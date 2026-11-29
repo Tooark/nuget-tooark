@@ -132,6 +132,27 @@ public class GcpStorageServiceTests
     Assert.Equal([7, 8, 9], leitor.ToArray());
   }
 
+  // Testa se o stream com busca fora do início é enviado inteiro
+  [Fact]
+  public async Task UploadAsync_ShouldRewindSeekableStream()
+  {
+    // Arrange
+    long? posicao = null;
+    var cliente = new Mock<StorageClient>();
+    cliente
+      .Setup(c => c.UploadObjectAsync(It.IsAny<StorageObject>(), It.IsAny<Stream>(), It.IsAny<UploadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IUploadProgress>>()))
+      .Callback<StorageObject, Stream, UploadObjectOptions, CancellationToken, IProgress<IUploadProgress>>((_, stream, _, _, _) => posicao = stream.Position)
+      .ReturnsAsync(new StorageObject());
+    using var conteudo = new MemoryStream([1, 2, 3]);
+    conteudo.Position = 2;
+
+    // Act
+    await Criar(cliente.Object).UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal(0, posicao);
+  }
+
   // Testa se o upload sem Cache-Control nas opções não envia o cabeçalho, com o bloco configurado
   [Fact]
   public async Task UploadAsync_ShouldUseConfiguredChunk_WithoutCacheControl()

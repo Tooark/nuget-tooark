@@ -147,6 +147,49 @@ public class AwsStorageServiceTests
     Assert.True(conteudo.CanRead);
   }
 
+  // Testa se o stream com busca fora do início é enviado inteiro, e não só do ponto atual em diante
+  [Theory]
+  [InlineData(3)]
+  [InlineData(11)]
+  public async Task UploadAsync_ShouldSendWholeStream_WhenPositionIsNotAtStart(int megabytesLidos)
+  {
+    // Arrange
+    var partes = new List<UploadPartRequest>();
+    var cliente = ClienteMultipart(partes);
+    var servico = Criar(cliente.Object, o => o.UploadPartSizeMegabytes = 5);
+    using var conteudo = new MemoryStream(new byte[(11 * MiB) + 7]);
+    conteudo.Position = Math.Min(megabytesLidos * (long)MiB, conteudo.Length);
+
+    // Act
+    var resultado = await servico.UploadAsync("videos/a.mp4", conteudo, "video/mp4", cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal((11 * MiB) + 7, partes.Sum(p => p.PartSize!.Value));
+    Assert.Equal((11 * MiB) + 7, resultado.Size);
+  }
+
+  // Testa se o stream pequeno já lido até o fim também é enviado inteiro, numa requisição só
+  [Fact]
+  public async Task UploadAsync_ShouldRewindSmallStream_BeforeSingleRequest()
+  {
+    // Arrange
+    long? posicao = null;
+    var cliente = new Mock<IAmazonS3>();
+    cliente.Setup(c => c.Config).Returns(new AmazonS3Config());
+    cliente
+      .Setup(c => c.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+      .Callback<PutObjectRequest, CancellationToken>((request, _) => posicao = request.InputStream.Position)
+      .ReturnsAsync(new PutObjectResponse());
+    using var conteudo = new MemoryStream([1, 2, 3]);
+    conteudo.Position = 3;
+
+    // Act
+    await Criar(cliente.Object).UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal(0, posicao);
+  }
+
   // Testa se o stream sem busca sai em multipart e continua aberto, como o contrato promete
   [Fact]
   public async Task UploadAsync_ShouldUploadNonSeekableStream_WithoutClosingIt()
