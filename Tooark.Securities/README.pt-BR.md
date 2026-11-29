@@ -273,7 +273,9 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   (`Cryptography.InvalidCipherText`); `CBC` usa IV aleatório e não detecta alteração; `CBCUnsafe` (IV zerado) só lê
   dados legados, e o `Encrypt` lança `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe`. O `Decrypt` usa só o
   modo configurado: trocar o modo torna ilegíveis os valores gravados com o anterior. Com `Keys`, vale para todas
-  as chaves, inclusive a legada. Sem diferenciar maiúsculas de minúsculas; ausente ou vazio vale `GCM`.
+  as chaves, inclusive a legada. Sem diferenciar maiúsculas de minúsculas; ausente ou vazio vale `GCM`. A leitura
+  devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
+  `CBCUnsafe`.
 - **`SecretBase64`**: obrigatória sem `Keys`, com exatamente 32 bytes, usados como chave sem derivação. Gere com
   `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida quando o
   serviço é criado, na primeira vez em que o `ICryptographyService` é injetado, e não no registro. Trocar a chave

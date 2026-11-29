@@ -9,8 +9,8 @@ public class CryptographyOptionsTests
   [Theory]
   [InlineData("CBC", "CBC")]
   [InlineData("GCM", "GCM")]
-  [InlineData("CBCUnsafe", "CBCZeroIv")]
-  [InlineData("cbcunsafe", "CBCZeroIv")]
+  [InlineData("CBCUnsafe", "CBCUnsafe")]
+  [InlineData("cbcunsafe", "CBCUnsafe")]
   [InlineData(" gcm ", "GCM")]
   [InlineData("", "GCM")]
   [InlineData("   ", "GCM")]
@@ -24,7 +24,43 @@ public class CryptographyOptionsTests
     };
 
     // Assert
-    Assert.Contains(expected, options.Algorithm, StringComparison.OrdinalIgnoreCase);
+    Assert.Equal(expected, options.Algorithm);
+  }
+
+  // Testa se o valor lido sem nenhuma atribuição é o padrão, e não nulo
+  [Fact]
+  public void Algorithm_NotSet_ReturnsGcm()
+  {
+    // Arrange & Act
+    var options = new CryptographyOptions();
+
+    // Assert
+    Assert.Equal("GCM", options.Algorithm);
+  }
+
+  // Testa se o valor lido pode ser atribuído de volta sem mudar o modo: copiar as opções preserva o algoritmo,
+  // inclusive o CBCUnsafe, que antes era lido como CBCZeroIv
+  [Theory]
+  [InlineData(null)]
+  [InlineData("GCM")]
+  [InlineData("CBC")]
+  [InlineData("CBCUnsafe")]
+  [InlineData("cbcunsafe")]
+  public void Algorithm_ReadValue_ShouldRoundTrip(string? input)
+  {
+    // Arrange
+    var source = new CryptographyOptions();
+
+    if (input is not null)
+    {
+      source.Algorithm = input;
+    }
+
+    // Act
+    var copy = new CryptographyOptions { Algorithm = source.Algorithm };
+
+    // Assert
+    Assert.Equal(source.Algorithm, copy.Algorithm);
   }
 
   // Testa se um algoritmo desconhecido falha, em vez de cair em GCM em silêncio como na linha 4.x
