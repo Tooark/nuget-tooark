@@ -49,7 +49,7 @@
       configuração estrita, log) não aparecem aqui, porque não mudam a assinatura de nenhum membro. Depois
       de publicar a 5.0.0, a baseline passa para ela e os CompatibilitySuppressions.xml saem.
     -->
-    <PackageValidationBaselineVersion>4.11.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>4.12.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
