@@ -127,6 +127,28 @@ public class SanitizersInjectionTests
     Assert.Equal("<p>x</p>", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("<p>x</p><strong>y</strong>"));
   }
 
+  // Testa se um valor vazio nos esquemas de URL da configuração vira lista vazia, e nenhuma URL absoluta passa
+  [Fact]
+  public void AddTooarkSanitizers_ShouldRejectAbsoluteUrls_WhenConfiguredUrlSchemesAreEmpty()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Sanitizers:Url:AllowedSchemes"] = "",
+      ["Sanitizers:Url:AllowRelative"] = "true"
+    });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var url = provider.GetRequiredService<IUrlSanitizerService>();
+
+    // Assert
+    Assert.False(url.IsSafe("https://tooark.com"));
+    Assert.True(url.IsSafe("/pagina"));
+  }
+
   // Testa se um item em branco na configuração falha no registro, com o nome da opção
   [Fact]
   public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenListHasEmptyItem()

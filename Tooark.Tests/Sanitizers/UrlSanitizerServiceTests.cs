@@ -174,4 +174,49 @@ public class UrlSanitizerServiceTests
     // Assert
     Assert.Contains($"Options.Sanitizers.SchemeNotAllowed;{scheme}", ex.GetErrorMessages());
   }
+
+  // Testa se a lista vazia de esquemas recusa toda URL absoluta e deixa a relativa seguir AllowRelative
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void Sanitize_ShouldRejectEveryAbsoluteUrl_WhenAllowedSchemesIsEmpty(bool relativa)
+  {
+    // Arrange
+    var sanitizador = Criar(new UrlOptions { AllowedSchemes = [], AllowRelative = relativa });
+
+    // Act & Assert
+    Assert.False(sanitizador.IsSafe("https://tooark.com"));
+    Assert.False(sanitizador.IsSafe("mailto:contato@tooark.com"));
+    Assert.Equal(relativa, sanitizador.IsSafe("/pagina"));
+  }
+
+  // Testa se a lista nula de esquemas vale http e https
+  [Fact]
+  public void Sanitize_ShouldAcceptHttpAndHttps_WhenAllowedSchemesIsNull()
+  {
+    // Arrange
+    var sanitizador = Criar(new UrlOptions { AllowedSchemes = null });
+
+    // Act & Assert
+    Assert.True(sanitizador.IsSafe("http://tooark.com"));
+    Assert.True(sanitizador.IsSafe("https://tooark.com"));
+    Assert.False(sanitizador.IsSafe("mailto:contato@tooark.com"));
+  }
+
+  // Testa se um item em branco na lista de esquemas é recusado, com o nome da opção
+  [Theory]
+  [InlineData("")]
+  [InlineData(" ")]
+  [InlineData(null)]
+  public void Constructor_ShouldThrow_WhenAllowedSchemesHasEmptyItem(string? item)
+  {
+    // Arrange
+    var url = new UrlOptions { AllowedSchemes = ["https", item!] };
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => Criar(url));
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.Url.ItemEmpty;AllowedSchemes", ex.GetErrorMessages());
+  }
 }

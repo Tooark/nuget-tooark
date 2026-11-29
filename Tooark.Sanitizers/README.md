@@ -204,8 +204,11 @@ the URLs in wysiwyg content follow the component's fixed rule.
 
 - **`AllowedSchemes`**: an absolute URL with another scheme is rejected (`Sanitize` returns empty text and `IsSafe`,
   `false`); with the default, `mailto:` and `tel:` are rejected. The list provided replaces `http` and `https`: with
-  `["https", "mailto"]`, `http://example.com` becomes rejected. `javascript`, `vbscript` and `data` stop the
-  application from starting.
+  `["https", "mailto"]`, `http://example.com` becomes rejected. Same rules as the HTML lists: a missing (null) list
+  keeps `http` and `https`; with `[]` (also `[]`, `""` or an empty environment variable in configuration) no scheme
+  is accepted, every absolute URL is rejected and only relative URLs pass, with `AllowRelative`; a blank item stops
+  the application from starting, with `Options.Sanitizers.Url.ItemEmpty`. `javascript`, `vbscript` and `data` stop
+  the application from starting.
 - **`AllowRelative`**: with `true`, the relative URL passes as is. A path without a prefix (`uploads/x.png`) is still
   rejected. A URL starting with `//` or `/\` (`//other-site.com/x`) also counts as relative and passes, even though
   the browser takes it to another host: do not use the option to make sure a link stays on your own site.
@@ -433,6 +436,7 @@ throw: what is not accepted is removed.
 | `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{name}` | `srcdoc` in `AllowedAttributes` with `SafeMode` on     | Remove the attribute, or set `SafeMode` to `false` after weighing the risks     |
 | `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` next to other classes in `AllowedClasses`          | Keep only `["*"]` to accept any class, or list only the classes                 |
 | `Options.Sanitizers.Html.ItemEmpty;{option}`                  | Empty or whitespace-only item in one of the HTML lists | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
+| `Options.Sanitizers.Url.ItemEmpty;AllowedSchemes`             | Empty or whitespace-only item in `Url:AllowedSchemes`  | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
 
 ---
 

@@ -201,8 +201,11 @@ URLs do conteúdo do wysiwyg seguem a regra fixa do componente.
 
 - **`AllowedSchemes`**: uma URL absoluta com outro esquema é recusada (`Sanitize` devolve texto vazio e `IsSafe`,
   `false`); com o padrão, `mailto:` e `tel:` são recusados. A lista informada substitui `http` e `https`: com
-  `["https", "mailto"]`, `http://exemplo.com` passa a ser recusada. `javascript`, `vbscript` e `data` impedem a
-  aplicação de subir.
+  `["https", "mailto"]`, `http://exemplo.com` passa a ser recusada. As regras são as das listas do HTML: ausente
+  (nula), valem `http` e `https`; com `[]` (também `[]`, `""` ou uma variável de ambiente vazia na configuração),
+  nenhum esquema é aceito, toda URL absoluta é recusada e só as relativas passam, com `AllowRelative`; um item em
+  branco impede a aplicação de subir, com `Options.Sanitizers.Url.ItemEmpty`. `javascript`, `vbscript` e `data`
+  impedem a aplicação de subir.
 - **`AllowRelative`**: com `true`, a URL relativa passa como está. Um caminho sem prefixo (`uploads/x.png`)
   continua recusado. Uma URL que começa com `//` ou `/\` (`//outro-site.com/x`) também conta como relativa e passa,
   embora o navegador a leve a outro host: não use a opção para garantir que um link fica no próprio site.
@@ -427,6 +430,7 @@ na criação do serviço sem injeção de dependência. A sanitização em si n�
 | `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{nome}` | `srcdoc` em `AllowedAttributes` com o `SafeMode` ligado      | Remova o atributo, ou ponha `SafeMode` em `false` depois de pesar os riscos     |
 | `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` junto de outras classes em `AllowedClasses`              | Deixe só `["*"]` para aceitar qualquer classe, ou liste só as classes           |
 | `Options.Sanitizers.Html.ItemEmpty;{opção}`                   | Item vazio ou só com espaços numa das listas de HTML         | Remova o item; para ficar com o padrão, omita a chave; para nenhum item, `[]`   |
+| `Options.Sanitizers.Url.ItemEmpty;AllowedSchemes`             | Item vazio ou só com espaços em `Url:AllowedSchemes`         | Remova o item; para ficar com o padrão, omita a chave; para nenhum item, `[]`   |
 
 ---
 

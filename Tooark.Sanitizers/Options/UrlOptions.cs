@@ -1,3 +1,5 @@
+using Tooark.Exceptions;
+
 namespace Tooark.Sanitizers.Options;
 
 /// <summary>
@@ -27,8 +29,15 @@ public class UrlOptions
   /// <para>
   /// Uma URL absoluta com outro esquema é recusada: <c>Sanitize</c> devolve texto vazio e <c>IsSafe</c>, false. Com
   /// o padrão, <c>mailto:</c> e <c>tel:</c> são recusados. A lista informada substitui <c>http</c> e <c>https</c>:
-  /// com <c>["https", "mailto"]</c>, <c>http://exemplo.com</c> passa a ser recusada. Ausente ou vazia, valem
-  /// <c>http</c> e <c>https</c>; a lista do <c>appsettings.json</c> não se soma a elas.
+  /// com <c>["https", "mailto"]</c>, <c>http://exemplo.com</c> passa a ser recusada. Nula, valem <c>http</c> e
+  /// <c>https</c>; a lista do <c>appsettings.json</c> não se soma a elas.
+  /// </para>
+  /// <para>
+  /// Com <c>[]</c>, nenhum esquema é aceito: toda URL absoluta é recusada, e só passam as relativas, com
+  /// <see cref="AllowRelative"/>. No <c>appsettings.json</c>, <c>[]</c>, <c>""</c> e uma variável de ambiente vazia
+  /// também chegam como lista vazia; para ficar com o padrão, omita a chave. Numa fonte que sobrepõe outra, o
+  /// <c>[]</c> e o valor vazio não apagam os itens da fonte de baixo, e as listas se juntam por posição. Um item em
+  /// branco impede a aplicação de subir, com <c>Options.Sanitizers.Url.ItemEmpty;AllowedSchemes</c>.
   /// </para>
   /// <para>
   /// O esquema é aceito com ou sem os dois-pontos e sem diferenciar maiúsculas. <c>javascript</c>, <c>vbscript</c>
@@ -74,8 +83,19 @@ public class UrlOptions
   /// <summary>
   /// Valida as opções do sanitizador de URL.
   /// </summary>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando um esquema é inválido ou está bloqueado.</exception>
-  public void Validate() => SchemeRules.Validate(AllowedSchemes);
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">
+  /// Quando a lista de esquemas tem um item em branco, ou quando um esquema é inválido ou está bloqueado.
+  /// </exception>
+  public void Validate()
+  {
+    // Um item em branco não tem significado: é uma vírgula a mais ou uma variável vazia, e não pode mudar a lista
+    if (AllowedSchemes?.Any(string.IsNullOrWhiteSpace) == true)
+    {
+      throw new InternalServerErrorException($"Options.Sanitizers.Url.ItemEmpty;{nameof(AllowedSchemes)}");
+    }
+
+    SchemeRules.Validate(AllowedSchemes);
+  }
 
   #endregion
 }

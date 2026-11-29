@@ -161,6 +161,7 @@
   "Options.Sanitizers.Html.TagRequiresSafeModeOff": "The {0} tag can only be allowed in the HTML sanitizer with SafeMode turned off.",
   "Options.Sanitizers.SchemeInvalid": "The scheme {0} is not a valid URL scheme.",
   "Options.Sanitizers.SchemeNotAllowed": "The {0} scheme runs code or embeds content and cannot be allowed in the sanitizers.",
+  "Options.Sanitizers.Url.ItemEmpty": "The {0} list of the URL sanitizer has a blank item.",
   "Options.Secrets.Aws.ProfileInvalid": "The AWS profile {0} does not form a credential the SDK can build.",
   "Options.Secrets.Aws.ProfileNotFound": "The AWS profile {0} was not found in the AWS config and credentials files.",
   "Options.Secrets.Aws.RegionInvalid": "The AWS region {0} is invalid. Use the AWS format, such as us-east-1, or, with ServiceUrl, a value that fits in a host name.",
