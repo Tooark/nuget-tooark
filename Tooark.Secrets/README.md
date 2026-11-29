@@ -131,8 +131,10 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
   `ISecretService` reads.
 - **`TimeoutSeconds`**: covers the whole load, with every listing and read from the store and the login, when there is
   one. Startup waits until the load finishes or the time runs out; after that, the load is cancelled and counts as a
-  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. A
-  value below 1 stops the application from starting, with `Options.Secrets.TimeoutInvalid`.
+  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. It
+  accepts 1 to 4294967 seconds (about 49 days, the longest delay the .NET timer accepts); outside that, the
+  application does not start, with `Options.Secrets.TimeoutInvalid;1;4294967`, even with `Optional`. In v5 the maximum
+  becomes 300.
 - **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the
   store; a rotated secret only shows up after the stored value expires. The cache lives in the process memory, per
   name, with the exact casing, and also serves `GetFieldAsync`. A negative value stops the application from starting,
@@ -272,17 +274,17 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 
 ## ⚠️ Error Codes and Solutions
 
-| Message                               | Exception                      | Description                                           | Solution                                                 |
-| ------------------------------------- | ------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- |
-| `Secrets.LoadFailed;{store}`          | `InternalServerErrorException` | The source did not load: access, network or timeout   | See the `InnerException`; check the identity and network |
-| `Secrets.NameRequired`                | `BadRequestException`          | Blank secret name                                     | Provide the name                                         |
-| `Secrets.FieldRequired`               | `BadRequestException`          | Blank field in `GetFieldAsync`                        | Provide the field                                        |
-| `Secrets.NotJsonObject;{name}`        | `InternalServerErrorException` | `GetFieldAsync` on a secret that is not a JSON object | Use `GetAsync`, or keep the secret as an object          |
-| `Secrets.AccessDenied`                | `InternalServerErrorException` | The identity cannot read the secret                   | Grant the read permission                                |
-| `Secrets.OperationFailed`             | `InternalServerErrorException` | Store or network failure                              | See the `InnerException`                                 |
-| `Options.Secrets.TimeoutInvalid`      | `InternalServerErrorException` | `TimeoutSeconds` below 1                              | Use at least 1 second                                    |
-| `Options.Secrets.CacheMinutesInvalid` | `InternalServerErrorException` | Negative `CacheMinutes`                               | Use zero or more                                         |
-| `Options.Secrets.SourceNotConfigured` | `InternalServerErrorException` | Configuration source without a prefix or path         | Provide the store prefix or path                         |
+| Message                                    | Exception                      | Description                                           | Solution                                                 |
+| ------------------------------------------ | ------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- |
+| `Secrets.LoadFailed;{store}`               | `InternalServerErrorException` | The source did not load: access, network or timeout   | See the `InnerException`; check the identity and network |
+| `Secrets.NameRequired`                     | `BadRequestException`          | Blank secret name                                     | Provide the name                                         |
+| `Secrets.FieldRequired`                    | `BadRequestException`          | Blank field in `GetFieldAsync`                        | Provide the field                                        |
+| `Secrets.NotJsonObject;{name}`             | `InternalServerErrorException` | `GetFieldAsync` on a secret that is not a JSON object | Use `GetAsync`, or keep the secret as an object          |
+| `Secrets.AccessDenied`                     | `InternalServerErrorException` | The identity cannot read the secret                   | Grant the read permission                                |
+| `Secrets.OperationFailed`                  | `InternalServerErrorException` | Store or network failure                              | See the `InnerException`                                 |
+| `Options.Secrets.TimeoutInvalid;1;4294967` | `InternalServerErrorException` | `TimeoutSeconds` outside 1 to 4294967                 | Use a value from 1 to 4294967 seconds                    |
+| `Options.Secrets.CacheMinutesInvalid`      | `InternalServerErrorException` | Negative `CacheMinutes`                               | Use zero or more                                         |
+| `Options.Secrets.SourceNotConfigured`      | `InternalServerErrorException` | Configuration source without a prefix or path         | Provide the store prefix or path                         |
 
 Each store's own errors are in its README.
 

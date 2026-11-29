@@ -99,7 +99,9 @@ command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A va
 - **`Namespace`**: sent in the `X-Vault-Namespace` header of every call, including the login, and the KV and the
   authentication method are looked up inside that namespace.
 - **`Mount`**: reads go to `/v1/{Mount}/data/{path}` and listings to `/v1/{Mount}/metadata/{path}`, in the source and
-  in `ISecretService`. Only KV version 2 is supported.
+  in `ISecretService`. Only KV version 2 is supported. Slashes at the ends are ignored (`/kv/` means `kv`); an empty
+  value, one with only slashes, a blank segment or `.` and `..` stops the application from starting, with
+  `Options.Secrets.Vault.MountInvalid;{value}`.
 - **`Path`**: walked down to 10 levels below it, and each field of a secret becomes a key (see
   [Behavior on Vault](#-behavior-on-vault)). Required for the configuration source; without it, the application does
   not start, with `Options.Secrets.SourceNotConfigured`. `ISecretService` does not use `Path` and reads any KV path.
@@ -109,7 +111,8 @@ command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A va
   or `Role` (`Options.Secrets.Vault.KubernetesRoleNotConfigured`). The configuration source and `ISecretService` each
   log in on their own. See [Authentication](#-authentication).
 - **`AuthMount`**: the login goes to `/v1/auth/{AuthMount}/login`. Set it when the method was enabled at another path,
-  such as one path per Kubernetes cluster. Ignored in the `Token` method.
+  such as one path per Kubernetes cluster. Ignored in the `Token` method. It follows the same rule as `Mount`, with
+  `Options.Secrets.Vault.AuthMountInvalid;{value}`.
 - **`Token`**: sent as is in every call and never renewed: when it expires or is revoked, reads fail with
   `Secrets.AccessDenied`. Deliver it through the environment, never through the versioned `appsettings.json`.
 - **`SecretId`**: it is the login credential; deliver it through the environment. The same Secret ID is used in every
@@ -189,16 +192,18 @@ The common errors are in the
 [`Tooark.Secrets` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#️-error-codes-and-solutions).
 A failure to load the source arrives as `Secrets.LoadFailed;Vault`, with the store error in `InnerException`.
 
-| Message                                             | Description                                      | Solution                                          |
-| --------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------- |
-| `Options.Secrets.Vault.AddressNotConfigured`        | No address nor `VAULT_ADDR`/`BAO_ADDR`           | Configure `Secrets:Address`                       |
-| `Options.Secrets.Vault.AddressInvalid;{value}`      | Address is not an absolute `http` or `https` URL | Use the full address, with the port               |
-| `Options.Secrets.Vault.AuthMethodInvalid;{value}`   | Unknown authentication method                    | Use `Token`, `AppRole` or `Kubernetes`            |
-| `Options.Secrets.Vault.TokenNotConfigured`          | `Token` method without a token nor `VAULT_TOKEN` | Provide the token through the environment         |
-| `Options.Secrets.Vault.AppRoleNotConfigured`        | `AppRole` method without Role ID or Secret ID    | Provide both                                      |
-| `Options.Secrets.Vault.KubernetesRoleNotConfigured` | `Kubernetes` method without `Role`               | Provide the role configured in the store          |
-| `Secrets.Vault.LoginFailed`                         | The store rejected the login                     | Check the role, the Role ID and the Secret ID     |
-| `Secrets.Vault.KubernetesTokenNotFound;{path}`      | The service account token does not exist         | Check `automountServiceAccountToken` and the path |
+| Message                                             | Description                                              | Solution                                                           |
+| --------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
+| `Options.Secrets.Vault.AddressNotConfigured`        | No address nor `VAULT_ADDR`/`BAO_ADDR`                   | Configure `Secrets:Address`                                        |
+| `Options.Secrets.Vault.AddressInvalid;{value}`      | Address is not an absolute `http` or `https` URL         | Use the full address, with the port                                |
+| `Options.Secrets.Vault.MountInvalid;{value}`        | `Mount` empty, only slashes, a blank segment or `.`/`..` | Set the path where KV was enabled, such as `secret`                |
+| `Options.Secrets.Vault.AuthMountInvalid;{value}`    | `AuthMount` with the same problem                        | Set the path of the authentication method, such as `k8s-cluster-a` |
+| `Options.Secrets.Vault.AuthMethodInvalid;{value}`   | Unknown authentication method                            | Use `Token`, `AppRole` or `Kubernetes`                             |
+| `Options.Secrets.Vault.TokenNotConfigured`          | `Token` method without a token nor `VAULT_TOKEN`         | Provide the token through the environment                          |
+| `Options.Secrets.Vault.AppRoleNotConfigured`        | `AppRole` method without Role ID or Secret ID            | Provide both                                                       |
+| `Options.Secrets.Vault.KubernetesRoleNotConfigured` | `Kubernetes` method without `Role`                       | Provide the role configured in the store                           |
+| `Secrets.Vault.LoginFailed`                         | The store rejected the login                             | Check the role, the Role ID and the Secret ID                      |
+| `Secrets.Vault.KubernetesTokenNotFound;{path}`      | The service account token does not exist                 | Check `automountServiceAccountToken` and the path                  |
 
 ---
 
