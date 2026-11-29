@@ -113,12 +113,33 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
 
 ### Propriedades de `SecretsOptions`
 
-| Propriedade      | Tipo   | Padrão  | Descrição                                                                           |
-| ---------------- | ------ | ------- | ----------------------------------------------------------------------------------- |
-| `ExpandJson`     | `bool` | `false` | Um valor que é objeto JSON vira chaves filhas. Veja [ExpandJson](#expandjson)       |
-| `Optional`       | `bool` | `false` | Ignora a falha ao carregar a fonte, e a aplicação sobe sem as chaves do cofre       |
-| `TimeoutSeconds` | `int`  | `30`    | Tempo máximo para carregar a fonte no startup                                       |
-| `CacheMinutes`   | `int`  | `5`     | Tempo que um segredo lido pelo `ISecretService` fica em cache. Zero desliga o cache |
+| Propriedade      | Tipo | Padrão  | Para que serve                                                                            |
+| ---------------- | ---- | ------- | ----------------------------------------------------------------------------------------- |
+| `ExpandJson`     | bool | `false` | Valores da fonte que são objetos JSON viram chaves filhas. Veja [ExpandJson](#expandjson) |
+| `Optional`       | bool | `false` | Deixa a aplicação subir, sem as chaves do cofre, quando a carga da fonte falha            |
+| `TimeoutSeconds` | int  | `30`    | Tempo máximo da carga da fonte no startup                                                 |
+| `CacheMinutes`   | int  | `5`     | Tempo que um valor lido pelo `ISecretService` fica em cache; zero desliga o cache         |
+
+- **`ExpandJson`**: com `true`, um documento JSON guarda várias chaves; com `false`, o valor fica como texto e o
+  segredo com o nome exato do prefixo é ignorado. Detalhes em [ExpandJson](#expandjson). Não afeta o
+  `ISecretService`.
+- **`Optional`**: com `false`, qualquer falha na carga (cofre fora do ar, acesso negado, credencial ausente ou o fim
+  de `TimeoutSeconds`) impede a aplicação de subir, com `Secrets.LoadFailed;{cofre}` e o erro original na
+  `InnerException`. Com `true`, a falha é ignorada sem aviso, e as opções que viriam do cofre ficam com o valor das
+  outras fontes ou com o padrão. Não cobre os erros das próprias opções (endereço inválido, projeto ausente, fonte sem
+  prefixo), que continuam impedindo a aplicação de subir, nem as leituras do `ISecretService`.
+- **`TimeoutSeconds`**: conta a carga inteira, com todas as listagens e leituras do cofre e o login, quando há. O
+  startup fica parado até a carga terminar ou o prazo acabar; passado o prazo, a carga é cancelada e conta como falha
+  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Um valor menor
+  que 1 impede a aplicação de subir, com `Options.Secrets.TimeoutInvalid`.
+- **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
+  um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,
+  com a caixa exata, e vale também para o `GetFieldAsync`. Um valor negativo impede a aplicação de subir, com
+  `Options.Secrets.CacheMinutesInvalid`.
+
+As opções são validadas no registro, tanto da fonte quanto do `ISecretService`. Com a configuração estrita do Tooark
+ligada (`"Tooark": { "StrictConfiguration": true }`, desligada por padrão), uma chave da seção `Secrets` que o
+provedor em uso não conhece também impede a aplicação de subir.
 
 ---
 

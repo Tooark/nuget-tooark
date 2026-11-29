@@ -71,16 +71,31 @@ client already registered by the application is kept.
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
 
-| Property         | Type      | Default | Description                                                                                  |
-| ---------------- | --------- | ------- | -------------------------------------------------------------------------------------------- |
-| `Region`         | `string?` | —       | Store region, such as `sa-east-1`. Without it, the region from the AWS default chain applies |
-| `ServiceUrl`     | `string?` | —       | Address of a compatible service, such as LocalStack                                          |
-| `SecretsPrefix`  | `string?` | —       | Name prefix of the Secrets Manager secrets that become configuration, such as `arkuest/prod` |
-| `ParametersPath` | `string?` | —       | Path of the Parameter Store parameters that become configuration, such as `/arkuest/prod`    |
+| Property         | Type    | Default | What it is for                                                                                                    |
+| ---------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Region`         | string? | `null`  | Secrets Manager and Parameter Store region, such as `sa-east-1`; without it, the one from the environment applies |
+| `ServiceUrl`     | string? | `null`  | Address of a compatible service, such as LocalStack                                                               |
+| `SecretsPrefix`  | string? | `null`  | Name prefix of the Secrets Manager secrets loaded into configuration, such as `arkuest/prod`                      |
+| `ParametersPath` | string? | `null`  | Path of the Parameter Store parameters loaded into configuration, such as `/arkuest/prod`                         |
 
-Credentials always come from the **AWS default chain**: environment variables, the `~/.aws/credentials` profile, the
-ECS task role, the EKS pod role or the EC2 instance profile. There is no access key in the options: the store
-credential cannot come from the store.
+- **`Region`**: secrets and parameters are read only from this region, by the configuration source and by
+  `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
+  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the requests.
+- **`ServiceUrl`**: both services are called at this address, by the source and by `ISecretService`. It must be an
+  absolute `http` or `https` URL; any other value stops the application from starting, with
+  `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.
+- **`SecretsPrefix`**: each secret below the prefix becomes a key (`arkuest/prod/Storage/SecretKey` becomes
+  `Storage:SecretKey`). The prefix respects the one-level boundary and is case-sensitive; the secret named exactly like
+  the prefix only comes in with `ExpandJson`. Each secret found costs one read at startup, within `TimeoutSeconds`.
+  Without a value, no secret is loaded. `ISecretService` does not use the prefix: it reads any name or ARN.
+- **`ParametersPath`**: the path is read recursively (`/arkuest/prod/Storage/Bucket` becomes `Storage:Bucket`), and
+  the leading slash is optional. `SecureString` parameters arrive decrypted. Without a value, no parameter is loaded.
+  Parameters only come in through the configuration source.
+
+Credentials always come from the **AWS credential chain**, in this order: the `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` variables, EKS web identity (IRSA), the AWS profile in use (`~/.aws/credentials` or
+`~/.aws/config`), the container credentials (ECS task role or EKS Pod Identity) and the EC2 instance profile. There is
+no access key in the options: the store credential cannot come from the store.
 
 ---
 

@@ -71,16 +71,32 @@ cliente já registrado pela aplicação é mantido.
 
 Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.pt-BR.md#propriedades-de-secretsoptions):
 
-| Propriedade      | Tipo      | Padrão | Descrição                                                                                   |
-| ---------------- | --------- | ------ | ------------------------------------------------------------------------------------------- |
-| `Region`         | `string?` | —      | Região do cofre, como `sa-east-1`. Sem ela, vale a região da cadeia padrão da AWS           |
-| `ServiceUrl`     | `string?` | —      | Endereço de um serviço compatível, como o LocalStack                                        |
-| `SecretsPrefix`  | `string?` | —      | Prefixo do nome dos segredos do Secrets Manager que viram configuração, como `arkuest/prod` |
-| `ParametersPath` | `string?` | —      | Caminho dos parâmetros do Parameter Store que viram configuração, como `/arkuest/prod`      |
+| Propriedade      | Tipo    | Padrão | Para que serve                                                                                  |
+| ---------------- | ------- | ------ | ----------------------------------------------------------------------------------------------- |
+| `Region`         | string? | `null` | Região do Secrets Manager e do Parameter Store, como `sa-east-1`; sem ela, vale a do ambiente   |
+| `ServiceUrl`     | string? | `null` | Endereço de um serviço compatível, como o LocalStack                                            |
+| `SecretsPrefix`  | string? | `null` | Prefixo do nome dos segredos do Secrets Manager carregados na configuração, como `arkuest/prod` |
+| `ParametersPath` | string? | `null` | Caminho dos parâmetros do Parameter Store carregados na configuração, como `/arkuest/prod`      |
 
-As credenciais vêm sempre da **cadeia padrão da AWS**: variáveis de ambiente, perfil do `~/.aws/credentials`, role da
-tarefa no ECS, do pod no EKS ou da instância no EC2. Não há chave de acesso nas opções: a credencial do cofre não pode
-vir do cofre.
+- **`Region`**: segredos e parâmetros são lidos só dessa região, na fonte de configuração e no `ISecretService`. Sem
+  valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou os metadados da instância no
+  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições.
+- **`ServiceUrl`**: os dois serviços passam a ser chamados nesse endereço, na fonte e no `ISecretService`. Precisa ser
+  uma URL `http` ou `https` absoluta; outro valor impede a aplicação de subir, com
+  `Options.Secrets.Aws.ServiceUrlInvalid;{valor}`.
+- **`SecretsPrefix`**: cada segredo abaixo do prefixo vira uma chave (`arkuest/prod/Storage/SecretKey` vira
+  `Storage:SecretKey`). O prefixo respeita o limite de um nível e diferencia maiúsculas de minúsculas; o segredo com o
+  nome exato do prefixo só entra com `ExpandJson`. Cada segredo encontrado custa uma leitura no startup, dentro de
+  `TimeoutSeconds`. Sem valor, nenhum segredo é carregado. O `ISecretService` não usa o prefixo: lê qualquer nome ou
+  ARN.
+- **`ParametersPath`**: o caminho é lido recursivamente (`/arkuest/prod/Storage/Bucket` vira `Storage:Bucket`), e a
+  barra inicial é opcional. Parâmetros `SecureString` chegam descriptografados. Sem valor, nenhum parâmetro é
+  carregado. Os parâmetros só entram pela fonte de configuração.
+
+A credencial vem sempre da **cadeia de credenciais da AWS**, nesta ordem: as variáveis `AWS_ACCESS_KEY_ID` e
+`AWS_SECRET_ACCESS_KEY`, o web identity do EKS (IRSA), o perfil da AWS em uso (`~/.aws/credentials` ou
+`~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no
+EC2. Não há chave de acesso nas opções: a credencial do cofre não pode vir do cofre.
 
 ---
 

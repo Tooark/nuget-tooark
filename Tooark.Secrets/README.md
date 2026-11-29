@@ -113,12 +113,34 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
 
 ### `SecretsOptions` properties
 
-| Property         | Type   | Default | Description                                                                               |
-| ---------------- | ------ | ------- | ----------------------------------------------------------------------------------------- |
-| `ExpandJson`     | `bool` | `false` | A value that is a JSON object becomes child keys. See [ExpandJson](#expandjson)           |
-| `Optional`       | `bool` | `false` | Ignores a failure to load the source, and the application starts without the store's keys |
-| `TimeoutSeconds` | `int`  | `30`    | Maximum time to load the source at startup                                                |
-| `CacheMinutes`   | `int`  | `5`     | How long a secret read by `ISecretService` stays cached. Zero turns the cache off         |
+| Property         | Type | Default | What it is for                                                                       |
+| ---------------- | ---- | ------- | ------------------------------------------------------------------------------------ |
+| `ExpandJson`     | bool | `false` | Source values that are JSON objects become child keys. See [ExpandJson](#expandjson) |
+| `Optional`       | bool | `false` | Lets the application start, without the store's keys, when loading the source fails  |
+| `TimeoutSeconds` | int  | `30`    | Maximum time to load the source at startup                                           |
+| `CacheMinutes`   | int  | `5`     | How long a value read by `ISecretService` stays cached; zero turns the cache off     |
+
+- **`ExpandJson`**: with `true`, one JSON document holds several keys; with `false`, the value stays as text and the
+  secret named exactly like the prefix is ignored. Details in [ExpandJson](#expandjson). It does not affect
+  `ISecretService`.
+- **`Optional`**: with `false`, any failure while loading (store down, access denied, missing credential or the end of
+  `TimeoutSeconds`) stops the application from starting, with `Secrets.LoadFailed;{store}` and the original error in
+  `InnerException`. With `true`, the failure is ignored without warning, and the options that would come from the
+  store keep the value from the other sources or the default. It does not cover errors in the options themselves
+  (invalid address, missing project, source without a prefix), which still stop the application from starting, nor
+  `ISecretService` reads.
+- **`TimeoutSeconds`**: covers the whole load, with every listing and read from the store and the login, when there is
+  one. Startup waits until the load finishes or the time runs out; after that, the load is cancelled and counts as a
+  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. A
+  value below 1 stops the application from starting, with `Options.Secrets.TimeoutInvalid`.
+- **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the
+  store; a rotated secret only shows up after the stored value expires. The cache lives in the process memory, per
+  name, with the exact casing, and also serves `GetFieldAsync`. A negative value stops the application from starting,
+  with `Options.Secrets.CacheMinutesInvalid`.
+
+The options are validated at registration, both of the source and of `ISecretService`. With Tooark's strict
+configuration on (`"Tooark": { "StrictConfiguration": true }`, off by default), a key in the `Secrets` section that the
+provider in use does not know also stops the application from starting.
 
 ---
 

@@ -8,9 +8,10 @@ namespace Tooark.Secrets.Vault.Options;
 /// </summary>
 /// <remarks>
 /// Lidas da seção <c>Secrets</c>, junto com as opções comuns. O OpenBao mantém a API do Vault, então as mesmas
-/// opções servem aos dois. Endereço, token e namespace ausentes são lidos das variáveis de ambiente do cliente de
-/// linha de comando: <c>VAULT_ADDR</c>, <c>VAULT_TOKEN</c> e <c>VAULT_NAMESPACE</c>, ou <c>BAO_ADDR</c>,
-/// <c>BAO_TOKEN</c> e <c>BAO_NAMESPACE</c>.
+/// opções servem aos dois. Endereço, token e namespace ausentes na configuração e no ajuste por código são lidos das
+/// variáveis de ambiente do cliente de linha de comando: primeiro <c>VAULT_ADDR</c>, <c>VAULT_TOKEN</c> e
+/// <c>VAULT_NAMESPACE</c>, depois <c>BAO_ADDR</c>, <c>BAO_TOKEN</c> e <c>BAO_NAMESPACE</c>. Um valor informado vale
+/// por cima delas.
 /// </remarks>
 public class VaultSecretsOptions : SecretsOptions
 {
@@ -29,61 +30,147 @@ public class VaultSecretsOptions : SecretsOptions
   /// <summary>
   /// Endereço do cofre, como <c>https://vault.empresa.com:8200</c>. Obrigatório.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Sem valor, vem da variável <c>VAULT_ADDR</c> e, sem ela, da <c>BAO_ADDR</c>. Ausente nos três lugares, a
+  /// aplicação não sobe, com <c>Options.Secrets.Vault.AddressNotConfigured</c>; um valor que não é uma URL
+  /// <c>http</c> ou <c>https</c> absoluta também impede, com <c>Options.Secrets.Vault.AddressInvalid;{valor}</c>.
+  /// </para>
+  /// <para>
+  /// Um caminho no endereço é mantido: com <c>https://proxy.empresa.com/vault</c>, as chamadas vão para
+  /// <c>https://proxy.empresa.com/vault/v1/...</c>.
+  /// </para>
+  /// </remarks>
   public string? Address { get; set; }
 
   /// <summary>
-  /// Namespace do cofre, no Vault Enterprise ou no OpenBao. Opcional.
+  /// Namespace do cofre, no Vault Enterprise ou no OpenBao. Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// Com valor, vai no cabeçalho <c>X-Vault-Namespace</c> de todas as chamadas, inclusive a do login: o KV e o método
+  /// de autenticação são procurados dentro desse namespace. Sem valor, vem da variável <c>VAULT_NAMESPACE</c> e, sem
+  /// ela, da <c>BAO_NAMESPACE</c>; sem nenhum, as chamadas vão sem namespace.
+  /// </remarks>
   public string? Namespace { get; set; }
 
   /// <summary>
-  /// Caminho de montagem do KV versão 2. Padrão: <c>secret</c>.
+  /// Caminho de montagem do segredo KV versão 2. Padrão: <c>secret</c>.
   /// </summary>
+  /// <remarks>
+  /// As leituras vão para <c>/v1/{Mount}/data/{caminho}</c> e as listagens para <c>/v1/{Mount}/metadata/{caminho}</c>,
+  /// na fonte de configuração e no <c>ISecretService</c>. Só o KV versão 2 é suportado. Mude quando o KV foi
+  /// habilitado em outro caminho, como <c>kv</c> ou <c>apps</c>.
+  /// </remarks>
   public string Mount { get; set; } = "secret";
 
   /// <summary>
-  /// Caminho no KV que vira configuração, como <c>arkuest/prod</c>. Obrigatório para a fonte de configuração.
+  /// Caminho no KV carregado na configuração, como <c>arkuest/prod</c>. Padrão: nenhum. Obrigatório para a fonte de
+  /// configuração.
   /// </summary>
   /// <remarks>
-  /// O caminho é lido recursivamente. Cada campo de um segredo vira uma chave: o campo <c>SecretKey</c> do segredo
-  /// <c>arkuest/prod/Storage</c> vira <c>Storage:SecretKey</c>, e os campos do segredo no próprio caminho ficam na raiz.
+  /// <para>
+  /// O caminho é percorrido recursivamente, até 10 níveis abaixo dele, e cada campo de um segredo vira uma chave: o
+  /// campo <c>SecretKey</c> do segredo <c>arkuest/prod/Storage</c> vira <c>Storage:SecretKey</c>, e os campos do
+  /// segredo no próprio caminho ficam na raiz (o campo <c>Jwt__Secret</c> do segredo <c>arkuest/prod</c> vira
+  /// <c>Jwt:Secret</c>). Vale a versão atual de cada segredo; um segredo cuja versão atual foi excluída fica de fora.
+  /// </para>
+  /// <para>
+  /// Sem valor, o <c>AddTooarkSecretsVault</c> do <c>IConfigurationBuilder</c> impede a aplicação de subir, com
+  /// <c>Options.Secrets.SourceNotConfigured</c>. O <c>ISecretService</c> não usa o caminho: lê qualquer caminho do KV.
+  /// </para>
   /// </remarks>
   public string? Path { get; set; }
 
   /// <summary>
-  /// Método de autenticação: <c>Token</c>, <c>AppRole</c> ou <c>Kubernetes</c>. Padrão: <c>Token</c>.
+  /// Como a aplicação se autentica no cofre: <c>Token</c>, <c>AppRole</c> ou <c>Kubernetes</c>. Padrão: <c>Token</c>.
   /// </summary>
+  /// <remarks>
+  /// <list type="bullet">
+  ///   <item><description><c>Token</c>: o <see cref="Token"/> vai direto em cada chamada, sem login, e não é renovado: quando ele expira ou é revogado, as leituras passam a falhar com <c>Secrets.AccessDenied</c>. Para desenvolvimento e testes.</description></item>
+  ///   <item><description><c>AppRole</c>: login com <see cref="RoleId"/> e <see cref="SecretId"/> no primeiro uso. Quando o cofre recusa o token recebido, por ter expirado ou sido revogado, é feito um novo login e a chamada é repetida uma vez. Para máquinas, VMs e pipelines.</description></item>
+  ///   <item><description><c>Kubernetes</c>: login com <see cref="Role"/> e o token da conta de serviço do pod, lido de <see cref="KubernetesTokenPath"/>, com a mesma renovação do <c>AppRole</c>. Para aplicações num cluster Kubernetes.</description></item>
+  /// </list>
+  /// <para>
+  /// O nome é comparado sem diferenciar maiúsculas de minúsculas. Outro valor impede a aplicação de subir, com
+  /// <c>Options.Secrets.Vault.AuthMethodInvalid;{valor}</c>, e cada método exige as próprias credenciais no registro.
+  /// A fonte de configuração e o <c>ISecretService</c> fazem cada um o próprio login.
+  /// </para>
+  /// </remarks>
   public string AuthMethod { get; set; } = "Token";
 
   /// <summary>
-  /// Caminho de montagem do método de autenticação. Opcional: sem ele, vale <c>approle</c> ou <c>kubernetes</c>.
+  /// Caminho de montagem do método de autenticação. Padrão: <c>approle</c> no método <c>AppRole</c> e
+  /// <c>kubernetes</c> no método <c>Kubernetes</c>.
   /// </summary>
+  /// <remarks>
+  /// O login vai para <c>/v1/auth/{AuthMount}/login</c>. Informe quando o método foi habilitado em outro caminho,
+  /// como um caminho por cluster Kubernetes. Ignorado no método <c>Token</c>.
+  /// </remarks>
   public string? AuthMount { get; set; }
 
   /// <summary>
-  /// Token de acesso, no método <c>Token</c>.
+  /// Token de acesso, no método <c>Token</c>. Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// Sem valor, vem da variável <c>VAULT_TOKEN</c> e, sem ela, da <c>BAO_TOKEN</c>. Obrigatório no método
+  /// <c>Token</c>: ausente nos três lugares, a aplicação não sobe, com <c>Options.Secrets.Vault.TokenNotConfigured</c>.
+  /// Ignorado nos outros métodos. Não é renovado. Entregue pelo ambiente, e nunca pelo <c>appsettings.json</c>
+  /// versionado.
+  /// </remarks>
   public string? Token { get; set; }
 
   /// <summary>
-  /// Role ID, no método <c>AppRole</c>.
+  /// Role ID, no método <c>AppRole</c>. Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// Obrigatório no método <c>AppRole</c>, junto com <see cref="SecretId"/>: sem um dos dois, a aplicação não sobe,
+  /// com <c>Options.Secrets.Vault.AppRoleNotConfigured</c>. Ignorado nos outros métodos.
+  /// </remarks>
   public string? RoleId { get; set; }
 
   /// <summary>
-  /// Secret ID, no método <c>AppRole</c>. Entregue pelo ambiente, e nunca pelo <c>appsettings.json</c> versionado.
+  /// Secret ID, no método <c>AppRole</c>. Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Obrigatório no método <c>AppRole</c>, junto com <see cref="RoleId"/>: sem um dos dois, a aplicação não sobe, com
+  /// <c>Options.Secrets.Vault.AppRoleNotConfigured</c>. É a credencial do login: entregue pelo ambiente, e nunca pelo
+  /// <c>appsettings.json</c> versionado.
+  /// </para>
+  /// <para>
+  /// O mesmo Secret ID é usado em cada login, inclusive nos novos logins depois que o token expira, e a fonte de
+  /// configuração e o <c>ISecretService</c> fazem um login cada. Um Secret ID de uso único ou de validade curta faz um
+  /// desses logins falhar, com <c>Secrets.Vault.LoginFailed</c>.
+  /// </para>
+  /// </remarks>
   public string? SecretId { get; set; }
 
   /// <summary>
-  /// Role do cofre, no método <c>Kubernetes</c>.
+  /// Role do cofre, no método <c>Kubernetes</c>. Padrão: nenhuma.
   /// </summary>
+  /// <remarks>
+  /// É a role criada no método <c>kubernetes</c> do cofre, que liga a conta de serviço do pod às políticas.
+  /// Obrigatória no método <c>Kubernetes</c>: sem ela, a aplicação não sobe, com
+  /// <c>Options.Secrets.Vault.KubernetesRoleNotConfigured</c>. Ignorada nos outros métodos.
+  /// </remarks>
   public string? Role { get; set; }
 
   /// <summary>
-  /// Caminho do token da conta de serviço do pod, no método <c>Kubernetes</c>. Padrão: o caminho montado pelo
-  /// Kubernetes.
+  /// Arquivo com o token da conta de serviço do pod, enviado no login do método <c>Kubernetes</c>. Padrão:
+  /// <c>/var/run/secrets/kubernetes.io/serviceaccount/token</c>.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// O arquivo é lido a cada login, então um token que o Kubernetes renova no arquivo vale no login seguinte. Mude
+  /// quando o token é projetado em outro caminho, como um token com audiência própria para o cofre.
+  /// </para>
+  /// <para>
+  /// A existência do arquivo não é conferida no registro: sem ele, o login falha com
+  /// <c>Secrets.Vault.KubernetesTokenNotFound;{caminho}</c>, na carga da configuração (veja
+  /// <see cref="SecretsOptions.Optional"/>) ou na primeira leitura do <c>ISecretService</c>. Ignorado nos outros
+  /// métodos.
+  /// </para>
+  /// </remarks>
   public string KubernetesTokenPath { get; set; } = "/var/run/secrets/kubernetes.io/serviceaccount/token";
 
   #endregion
