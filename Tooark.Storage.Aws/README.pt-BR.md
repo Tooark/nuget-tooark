@@ -72,23 +72,42 @@ O registro valida as opções e falha no startup quando elas estão incompletas.
 Além de `Bucket` e `SignedUrlExpirationMinutes`, as
 [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions):
 
-| Propriedade      | Tipo      | Padrão  | Descrição                                                                                             |
-| ---------------- | --------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `Region`         | `string?` | —       | Região do bucket, como `sa-east-1`. Sem ela, vale a região da cadeia padrão da AWS                    |
-| `AccessKey`      | `string?` | —       | Chave de acesso. Informe junto com `SecretKey`, ou nenhuma das duas                                   |
-| `SecretKey`      | `string?` | —       | Chave secreta. Informe junto com `AccessKey`, ou nenhuma das duas                                     |
-| `SessionToken`   | `string?` | —       | Token de sessão, para credenciais temporárias. Só vale com as duas chaves                             |
-| `ServiceUrl`     | `string?` | —       | Endereço de um serviço compatível com o S3. URL `http` ou `https` absoluta                            |
-| `ForcePathStyle` | `bool`    | `false` | Coloca o bucket no caminho da URL (`host/bucket/chave`), como costumam exigir os serviços compatíveis |
+| Propriedade      | Tipo    | Padrão  | Para que serve                                                                |
+| ---------------- | ------- | ------- | ----------------------------------------------------------------------------- |
+| `Region`         | string? | `null`  | Região do bucket, como `sa-east-1`; sem ela, vale a do ambiente               |
+| `AccessKey`      | string? | `null`  | Chave de acesso; sem ela e `SecretKey`, as credenciais vêm da cadeia da AWS   |
+| `SecretKey`      | string? | `null`  | Chave secreta do par de `AccessKey`                                           |
+| `SessionToken`   | string? | `null`  | Token de sessão de uma credencial temporária, junto com as duas chaves        |
+| `ServiceUrl`     | string? | `null`  | Endereço de um serviço compatível com o S3 (MinIO, LocalStack, Cloudflare R2) |
+| `ForcePathStyle` | bool    | `false` | Bucket no caminho da URL (`host/bucket/chave`) em vez do subdomínio           |
+
+- **`Region`**: sem `ServiceUrl`, define a região da AWS para onde as requisições vão e com que região elas e as URLs
+  assinadas são assinadas. Sem valor, a região vem do ambiente: as variáveis `AWS_REGION` ou `AWS_DEFAULT_REGION`, o
+  perfil da AWS em uso ou os metadados da instância no EC2. Com `ServiceUrl`, vale só para a assinatura: informe a
+  região que o serviço compatível confere.
+- **`AccessKey`** e **`SecretKey`**: com as duas, o cliente usa só elas, e a cadeia de credenciais do ambiente não é
+  consultada (veja [Credenciais](#-credenciais)). Só uma das duas impede a aplicação de subir, com
+  `Options.Storage.Aws.CredentialsIncomplete`. Uma chave de longa duração não expira nem é trocada pela AWS: guarde-a
+  num cofre de segredos ou numa variável de ambiente.
+- **`SessionToken`**: faz as duas chaves valerem como credencial temporária (as de um `AssumeRole`, por exemplo). Sem
+  as duas chaves, impede a aplicação de subir. Não é renovado: quando a sessão expira, as operações passam a falhar e
+  as URLs assinadas com ela deixam de valer, mesmo antes da validade pedida.
+- **`ServiceUrl`**: as requisições e as URLs assinadas passam a usar esse endereço, em geral com `ForcePathStyle` em
+  `true`. Precisa ser uma URL `http` ou `https` absoluta; outro valor impede a aplicação de subir, com
+  `Options.Storage.Aws.ServiceUrlInvalid;{valor}`. Veja [Serviços compatíveis](#-serviços-compatíveis).
+- **`ForcePathStyle`**: vale para as requisições e para as URLs assinadas. Com o bucket `arquivos` num MinIO em
+  `http://localhost:9000`, a URL é `http://localhost:9000/arquivos/chave` com `true` e
+  `http://arquivos.localhost:9000/chave` com `false`, que só funciona se esse nome resolver no DNS.
 
 ---
 
 ## 🔑 Credenciais
 
-Sem `AccessKey` e `SecretKey`, as credenciais vêm da **cadeia padrão da AWS**, na ordem do SDK: variáveis de ambiente
-(`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), perfil do `~/.aws/credentials`, role da tarefa no ECS, role do pod no
-EKS e perfil da instância no EC2. **É o caminho recomendado em produção**: nenhuma chave fica na configuração, e a
-role é trocada pela AWS sem intervenção.
+Sem `AccessKey` e `SecretKey`, as credenciais vêm da **cadeia de credenciais da AWS**, nesta ordem: as variáveis
+`AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, o web identity do EKS (IRSA), o perfil da AWS em uso
+(`~/.aws/credentials` ou `~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o
+perfil da instância no EC2. **É o caminho recomendado em produção**: nenhuma chave fica na configuração, e a
+credencial temporária da role é renovada sem intervenção.
 
 Com as chaves nas opções, elas têm prioridade. Uma chave sem a outra falha no registro: cair na cadeia padrão em
 silêncio faria a aplicação usar outra identidade.

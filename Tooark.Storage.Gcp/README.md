@@ -73,12 +73,21 @@ use, and the client is registered as `StorageClient`, with one instance for the 
 Besides `Bucket` and `SignedUrlExpirationMinutes`, the
 [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#storageoptions-properties):
 
-| Property          | Type      | Default | Description                                                                                   |
-| ----------------- | --------- | ------- | --------------------------------------------------------------------------------------------- |
-| `CredentialsJson` | `string?` | —       | Content of the service account key, as JSON. Meant for a vault that delivers the JSON as text |
-| `CredentialsPath` | `string?` | —       | Path of the service account key file                                                          |
+| Property          | Type    | Default | What it is for                                                                                |
+| ----------------- | ------- | ------- | --------------------------------------------------------------------------------------------- |
+| `CredentialsJson` | string? | `null`  | Content, as JSON, of a service account key, for a secrets store that delivers the key as text |
+| `CredentialsPath` | string? | `null`  | Path of the file with a service account key                                                   |
 
-Provide one of them, or neither to use Application Default Credentials. Both together fail at registration.
+Provide one of them, or neither to use Application Default Credentials. Both together stop the application from
+starting, with `Options.Storage.Gcp.CredentialsAmbiguous`.
+
+- **`CredentialsJson`**: with it, operations use that service account and URLs are signed locally, with the private
+  key. The content is only read on the storage's first use: malformed JSON or another credential type does not stop
+  the application from starting, and the first use throws `Options.Storage.Gcp.CredentialsInvalid`.
+- **`CredentialsPath`**: for a key delivered as a file, such as a secret volume mounted in the container; it has the
+  same effect as `CredentialsJson`. The file must exist at registration, otherwise the application does not start,
+  with `Options.Storage.Gcp.CredentialsNotFound;{path}`; a relative path starts from the process working directory.
+  The content is read once, on first use: a file replaced after that only applies after the application restarts.
 
 ---
 
