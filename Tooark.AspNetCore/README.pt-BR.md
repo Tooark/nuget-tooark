@@ -501,13 +501,14 @@ positivo aplica o padrão de 5MB.
 
 | Método       | Extensões aceitas                                                                       |
 | ------------ | --------------------------------------------------------------------------------------- |
-| `IsImage`    | `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP`, `.SVG` e `.WEBP`                               |
+| `IsImage`    | `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` e `.WEBP`                                       |
 | `IsDocument` | `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` e `.PPTX`      |
 | `IsVideo`    | `.AVI`, `.MP4`, `.MPG`, `.MPEG` e `.WMV`                                                |
 | `IsCustom`   | As de `permittedExtensions`; nulo ou vazio aplica todas as de imagem, documento e vídeo |
 
 As extensões do `IsCustom` são comparadas sem diferenciar maiúsculas de minúsculas e podem ser informadas com ou
-sem o ponto inicial: `"pdf"` e `".PDF"` têm o mesmo efeito.
+sem o ponto inicial: `"pdf"` e `".PDF"` têm o mesmo efeito. O `.SVG` não está na lista de imagens desde a v5,
+porque pode carregar script; para aceitá-lo, informe a lista no `IsCustom`, com o `.svg` e as demais extensões.
 
 **Migração do `Tooark.Utils`.** Os métodos do `Tooark.Utils` que recebiam um `IFormFile` foram removidos na v5,
 junto com a dependência dele no pacote `Microsoft.AspNetCore.Http` 2.x; estavam obsoletos desde a v4.11.0. Cada um

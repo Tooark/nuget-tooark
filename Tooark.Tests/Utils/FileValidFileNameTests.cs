@@ -11,7 +11,7 @@ public class FileValidFileNameTests
   [InlineData("test.png", true)]
   [InlineData("test.gif", true)]
   [InlineData("test.bmp", true)]
-  [InlineData("test.svg", true)]
+  [InlineData("test.svg", false)]
   [InlineData("test.webp", true)]
   [InlineData("test.txt", false)]
   [InlineData("test.csv", false)]
@@ -125,7 +125,7 @@ public class FileValidFileNameTests
   [InlineData("test.png", true)]
   [InlineData("test.gif", true)]
   [InlineData("test.bmp", true)]
-  [InlineData("test.svg", true)]
+  [InlineData("test.svg", false)]
   [InlineData("test.webp", true)]
   [InlineData("test.txt", true)]
   [InlineData("test.csv", true)]
@@ -190,6 +190,24 @@ public class FileValidFileNameTests
 
     // Act
     var result = FileValid.IsCustomFile(name, length, 2048, extensions);
+
+    // Assert
+    Assert.Equal(expected, result);
+  }
+
+  // Teste de SVG: fora da lista padrão de imagens, aceito quando a lista personalizada o inclui
+  [Theory]
+  [InlineData("logo.svg", true)]
+  [InlineData("logo.SVG", true)]
+  [InlineData("foto.png", true)]
+  [InlineData("foto.webp", false)]
+  public void IsCustom_ShouldAcceptSvg_WhenListedExplicitly(string fileName, bool expected)
+  {
+    // Arrange
+    string[] extensions = ["svg", ".png"];
+
+    // Act
+    var result = FileValid.IsCustomFile(fileName, 1024, 2048, extensions);
 
     // Assert
     Assert.Equal(expected, result);

@@ -499,13 +499,14 @@ non-positive value applies the 5MB default.
 
 | Method       | Accepted extensions                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------- |
-| `IsImage`    | `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP`, `.SVG` and `.WEBP`                               |
+| `IsImage`    | `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` and `.WEBP`                                       |
 | `IsDocument` | `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` and `.PPTX`      |
 | `IsVideo`    | `.AVI`, `.MP4`, `.MPG`, `.MPEG` and `.WMV`                                                |
 | `IsCustom`   | Those in `permittedExtensions`; null or empty applies every image, document and video one |
 
 The `IsCustom` extensions are compared case-insensitively and may be given with or without the leading dot: `"pdf"`
-and `".PDF"` have the same effect.
+and `".PDF"` have the same effect. `.SVG` is not in the image list since v5, because it can carry script; to accept
+it, pass the list to `IsCustom`, with `.svg` and the other extensions.
 
 **Migration from `Tooark.Utils`.** The `Tooark.Utils` methods that took an `IFormFile` were removed in v5, together
 with its dependency on the `Microsoft.AspNetCore.Http` 2.x package; they were obsolete since v4.11.0. Each one has

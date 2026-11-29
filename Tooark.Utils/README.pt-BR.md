@@ -103,7 +103,8 @@ Os quatro existem desde a v4.11.0. `fileName` é o nome do arquivo, de onde sai 
 **Comportamento:**
 
 - A verificação considera o **tamanho** e a **extensão declarada no nome do arquivo**. Ela não inspeciona o conteúdo, portanto não substitui a checagem do tipo real do arquivo quando o conteúdo enviado não é confiável.
-- As extensões de imagem são `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP`, `.SVG` e `.WEBP`; as de documento, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` e `.PPTX`; as de vídeo, `.AVI`, `.MP4`, `.MPG`, `.MPEG` e `.WMV`.
+- As extensões de imagem são `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` e `.WEBP`; as de documento, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` e `.PPTX`; as de vídeo, `.AVI`, `.MP4`, `.MPG`, `.MPEG` e `.WMV`.
+- O `.SVG` não está na lista de imagens desde a v5: é um XML que pode carregar script. Para aceitá-lo, informe a lista no `IsCustomFile`, com o `.svg` e as demais extensões aceitas.
 - O tamanho máximo padrão é 5242880 bytes (5MB), aplicado quando `maxBytes` é zero ou negativo. Um arquivo com `length` zero ou negativo é inválido.
 - As extensões personalizadas são comparadas sem diferenciar maiúsculas de minúsculas e podem ser informadas **com ou sem o ponto inicial**: `"pdf"` e `".PDF"` têm o mesmo efeito.
 - Se `permittedExtensions` for nulo, vazio ou contiver apenas entradas em branco, todas as extensões de imagem, documento e vídeo são aceitas.

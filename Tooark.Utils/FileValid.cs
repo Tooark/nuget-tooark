@@ -15,7 +15,8 @@ public static class FileValid
   /// Verifica, pelo nome e pelo tamanho, se o arquivo é uma imagem válida.
   /// </summary>
   /// <remarks>
-  /// As extensões de imagem permitidas são: .JPG, .JPEG, .PNG, .GIF, .BMP, .SVG e .WEBP.
+  /// As extensões de imagem permitidas são: .JPG, .JPEG, .PNG, .GIF, .BMP e .WEBP. O SVG fica de fora porque pode
+  /// carregar script; para aceitá-lo, use <see cref="IsCustomFile"/> com a lista de extensões desejada.
   /// </remarks>
   /// <param name="fileName">Nome do arquivo, de onde sai a extensão.</param>
   /// <param name="length">Tamanho do arquivo em bytes.</param>
@@ -91,7 +92,7 @@ internal static class InternalFileValid
   /// <summary>
   /// Extensões de imagem permitidas por padrão.
   /// </summary>
-  private static readonly string[] DefaultImageExtensions = [".JPG", ".JPEG", ".PNG", ".GIF", ".BMP", ".SVG", ".WEBP"];
+  private static readonly string[] DefaultImageExtensions = [".JPG", ".JPEG", ".PNG", ".GIF", ".BMP", ".WEBP"];
 
   /// <summary>
   /// Extensões de documento permitidas por padrão.

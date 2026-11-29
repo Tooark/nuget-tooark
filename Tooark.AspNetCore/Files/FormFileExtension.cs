@@ -101,8 +101,9 @@ public static class FormFileExtension
   /// Verifica se o arquivo é uma imagem válida, pela extensão do nome e pelo tamanho.
   /// </summary>
   /// <remarks>
-  /// As extensões de imagem permitidas são: .JPG, .JPEG, .PNG, .GIF, .BMP, .SVG e .WEBP. O conteúdo não é
-  /// inspecionado.
+  /// As extensões de imagem permitidas são: .JPG, .JPEG, .PNG, .GIF, .BMP e .WEBP. O conteúdo não é inspecionado.
+  /// O SVG fica de fora porque pode carregar script; para aceitá-lo, use <see cref="IsCustom"/> com a lista de
+  /// extensões desejada.
   /// </remarks>
   /// <param name="file">Arquivo enviado.</param>
   /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>

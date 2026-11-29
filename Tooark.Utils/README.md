@@ -103,7 +103,8 @@ The four exist since v4.11.0. `fileName` is the name of the file, where the exte
 **Behavior:**
 
 - The check considers the **size** and the **extension declared in the file name**. It does not inspect the content, so it does not replace checking the actual file type when the uploaded content is untrusted.
-- The image extensions are `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP`, `.SVG` and `.WEBP`; the document ones, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` and `.PPTX`; the video ones, `.AVI`, `.MP4`, `.MPG`, `.MPEG` and `.WMV`.
+- The image extensions are `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` and `.WEBP`; the document ones, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` and `.PPTX`; the video ones, `.AVI`, `.MP4`, `.MPG`, `.MPEG` and `.WMV`.
+- `.SVG` is not in the image list since v5: it is XML that can carry script. To accept it, pass the list to `IsCustomFile`, with `.svg` and the other accepted extensions.
 - The default maximum size is 5242880 bytes (5MB), applied when `maxBytes` is zero or negative. A file with a zero or negative `length` is invalid.
 - Custom extensions are compared case-insensitively and may be given **with or without the leading dot**: `"pdf"` and `".PDF"` have the same effect.
 - If `permittedExtensions` is null, empty or contains only blank entries, every image, document and video extension is accepted.
