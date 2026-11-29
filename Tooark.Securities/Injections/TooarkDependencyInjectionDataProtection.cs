@@ -18,9 +18,9 @@ public static partial class TooarkDependencyInjection
   /// seção <c>DataProtection</c>.
   /// </summary>
   /// <remarks>
-  /// A seção é opcional: sem ela, e sem <paramref name="configure"/>, o Data Protection é registrado com os
-  /// padrões do ASP.NET Core. As opções apenas configuram o builder nativo — a aplicação continua livre para
-  /// chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. Com
+  /// A seção é opcional: sem ela, e sem <paramref name="configure"/>, o Data Protection é registrado sem que o
+  /// Tooark mude onde nem como as chaves são guardadas. As opções apenas configuram o builder nativo — a aplicação
+  /// continua livre para chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. Com
   /// <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de armazenamento de chaves lança
   /// <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do Data Protection sem host.
   /// Sem valor informado, a trava vem ligada quando a aplicação roda em contêiner

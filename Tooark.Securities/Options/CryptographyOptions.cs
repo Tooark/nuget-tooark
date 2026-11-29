@@ -3,8 +3,21 @@ using Tooark.Exceptions;
 namespace Tooark.Securities.Options;
 
 /// <summary>
-/// Classe que representa as opções de configuração para criptografia.
+/// Opções da criptografia AES-256 do <see cref="Interfaces.ICryptographyService"/> e do
+/// <see cref="Interfaces.IKeyedCryptographyService"/>, lidas da seção <c>Cryptography</c>.
 /// </summary>
+/// <remarks>
+/// <para>
+/// O <c>AddTooarkCryptography</c> (e o <c>AddTooarkSecurities</c>, quando a seção existe) lê a seção no registro e
+/// escolhe o serviço: com <see cref="Keys"/> preenchido, o <see cref="KeyedCryptographyService"/> atende as duas
+/// interfaces; sem <see cref="Keys"/>, o <see cref="CryptographyService"/> de chave única usa
+/// <see cref="SecretBase64"/>.
+/// </para>
+/// <para>
+/// Para dados gravados por tempo indeterminado, como colunas criptografadas no banco: a chave fica sob controle da
+/// aplicação e não gira sozinha.
+/// </para>
+/// </remarks>
 public class CryptographyOptions
 {
   #region Section
@@ -28,16 +41,27 @@ public class CryptographyOptions
   #region Properties
 
   /// <summary>
-  /// Algoritmo de criptografia a ser utilizado.
+  /// Modo do AES-256 usado para cifrar e decifrar. Padrão: <c>GCM</c>.
   /// </summary>
   /// <remarks>
-  /// Valores válidos (case insensitive):
-  ///   - "CBC"  que representa o modo AES-256-CBC
-  ///   - "GCM"  que representa o modo AES-256-GCM
-  ///   - "CBCUnsafe" que representa o modo AES-256-CBC com IV zerado (legado, somente descriptografia)
-  /// Ausente, vazio ou só com espaços vale "GCM". Qualquer outro valor lança exceção: em configuração de
-  /// segurança, um algoritmo digitado errado nunca deve ser substituído em silêncio por outro. Na linha 4.x um
-  /// valor desconhecido caía em "GCM".
+  /// <para>
+  /// Valores aceitos, sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas:
+  /// </para>
+  /// <list type="bullet">
+  ///   <item><description><c>GCM</c>: AES-256-GCM, com nonce aleatório e tag de autenticação em cada valor. Um valor alterado no banco não abre: o <c>Decrypt</c> lança <c>Cryptography.InvalidCipherText</c> em vez de devolver um texto adulterado.</description></item>
+  ///   <item><description><c>CBC</c>: AES-256-CBC com IV aleatório em cada valor, sem autenticação: a alteração de um valor não é detectada como tal.</description></item>
+  ///   <item><description><c>CBCUnsafe</c>: AES-256-CBC com IV zerado, só para ler dados legados gravados assim. O <c>Encrypt</c> lança <c>Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe</c>.</description></item>
+  /// </list>
+  /// <para>
+  /// O <c>Decrypt</c> usa só o modo configurado: trocar o modo torna ilegíveis os valores gravados com o anterior,
+  /// e a troca pede recifrar tudo. Com <see cref="Keys"/>, o modo vale para todas as chaves, inclusive a legada.
+  /// </para>
+  /// <para>
+  /// Ausente, vazio ou só com espaços vale <c>GCM</c>. Qualquer outro valor lança
+  /// <see cref="InternalServerErrorException"/> (<c>Options.Cryptography.AlgorithmNotSupported;{valor}</c>) no
+  /// registro, e a aplicação não sobe. Depois de atribuído, o valor lido fica normalizado: <c>GCM</c>, <c>CBC</c>
+  /// ou <c>CBCZeroIv</c> (o nome interno de <c>CBCUnsafe</c>).
+  /// </para>
   /// </remarks>
   /// <exception cref="InternalServerErrorException">Quando o valor não corresponde a um algoritmo suportado.</exception>
   public string Algorithm
@@ -54,14 +78,26 @@ public class CryptographyOptions
   }
 
   /// <summary>
-  /// Chave secreta em Base64 para algoritmos simétricos.
+  /// Chave AES-256, em Base64, do serviço de chave única. Padrão: nenhum (obrigatória sem <see cref="Keys"/>).
   /// </summary>
   /// <remarks>
-  /// Obrigatória, a menos que <see cref="Keys"/> esteja preenchido. É usada diretamente como chave simétrica e
-  /// deve representar exatamente 32 bytes (AES-256); valores inválidos falham no startup. Gere uma chave
-  /// aleatória com <c>Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))</c>.
-  /// Com <see cref="Keys"/>, esta chave passa a ser a chave legada: só abre os valores gravados sem prefixo de
-  /// chave, e pode ser removida quando não restar nenhum deles.
+  /// <para>
+  /// Precisa representar exatamente 32 bytes, usados diretamente como chave, sem derivação. Gere uma chave
+  /// aleatória com <c>Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))</c> ou
+  /// <c>openssl rand -base64 32</c>. Trocar a chave torna ilegível tudo o que foi cifrado com a anterior: para
+  /// trocar sem perder os valores, use <see cref="Keys"/>.
+  /// </para>
+  /// <para>
+  /// É conferida quando o serviço é criado, na primeira vez em que o <c>ICryptographyService</c> é injetado, e não
+  /// no registro: ausente, lança <c>Options.Cryptography.SecretNotConfigured</c>; fora do Base64,
+  /// <c>Options.Cryptography.SecretBase64Invalid</c>; com outro tamanho,
+  /// <c>Options.Cryptography.SecretBase64InvalidSize</c>.
+  /// </para>
+  /// <para>
+  /// Com <see cref="Keys"/>, passa a ser a chave legada: só abre os valores gravados sem o prefixo <c>tk1.</c>, e
+  /// pode ser removida quando não restar nenhum deles. Sem ela, um valor legado falha com
+  /// <c>Cryptography.LegacyKeyNotConfigured</c>.
+  /// </para>
   /// <para>
   /// Na linha 4.x existia também o <c>Secret</c> em texto, removido na v5. A chave que ele derivava é o SHA-256
   /// do texto: <c>Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(secret)))</c> informado aqui abre
@@ -71,24 +107,42 @@ public class CryptographyOptions
   public string? SecretBase64 { get; set; } = null;
 
   /// <summary>
-  /// Identificador da chave corrente em <see cref="Keys"/>, usada para cifrar os valores novos.
+  /// Identificador, em <see cref="Keys"/>, da chave que cifra os valores novos. Padrão: nenhum (obrigatório com
+  /// <see cref="Keys"/>).
   /// </summary>
   /// <remarks>
-  /// Obrigatório quando <see cref="Keys"/> está preenchido, e precisa ser um dos identificadores da coleção.
-  /// A rotação de chave é trocar este valor: os valores antigos continuam abrindo com a chave que os cifrou.
+  /// <para>
+  /// A rotação é trocar este valor: os valores novos saem com a chave indicada, e os antigos continuam abrindo com a
+  /// chave que os cifrou. É também a chave de destino do <c>ReEncrypt</c> e a referência do <c>IsCurrent</c>.
+  /// </para>
+  /// <para>
+  /// Precisa ser um dos identificadores de <see cref="Keys"/>, com a mesma grafia (maiúsculas e minúsculas
+  /// contam). Conferido no registro: ausente, lança <c>Options.Cryptography.CurrentKeyId.NotConfigured</c>; fora
+  /// de <see cref="Keys"/>, <c>Options.Cryptography.CurrentKeyId.NotFound;{id}</c>. Sem <see cref="Keys"/>, não é
+  /// usado.
+  /// </para>
   /// </remarks>
   public string? CurrentKeyId { get; set; } = null;
 
   /// <summary>
-  /// Chaves de criptografia por identificador, para cifrar com várias chaves e rotacionar sem recifrar tudo de uma vez.
+  /// Chaves AES-256 por identificador, para trocar a chave sem recifrar tudo de uma vez. Padrão: vazio (serviço de
+  /// chave única com <see cref="SecretBase64"/>).
   /// </summary>
   /// <remarks>
+  /// <para>
   /// Cada entrada mapeia um identificador (letras, dígitos, hífen e sublinhado, sem ponto) para uma chave AES-256
-  /// em Base64, de exatamente 32 bytes. Quando preenchido, o pacote registra o
-  /// <see cref="Interfaces.IKeyedCryptographyService"/>, que grava os valores no formato
-  /// <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>; vazio, vale o <see cref="Interfaces.ICryptographyService"/> de chave
-  /// única com <see cref="SecretBase64"/>. Remover uma chave torna ilegíveis os valores
-  /// cifrados com ela.
+  /// em Base64, de exatamente 32 bytes. Preenchido, o registro passa a ser o do
+  /// <see cref="Interfaces.IKeyedCryptographyService"/>, que atende também quem injeta o
+  /// <see cref="Interfaces.ICryptographyService"/>: os valores novos saem no formato
+  /// <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>, com a chave de <see cref="CurrentKeyId"/>, e cada valor abre com a
+  /// chave do próprio prefixo. O prefixo aumenta o tamanho do valor gravado: dimensione a coluna.
+  /// </para>
+  /// <para>
+  /// As chaves e os identificadores são conferidos no registro, e a aplicação não sobe com um deles inválido
+  /// (<c>Options.Cryptography.KeyId.Invalid;{id}</c> ou <c>Options.Cryptography.Keys.Invalid;{id}</c>). Remover
+  /// uma chave torna ilegíveis os valores cifrados com ela: o <c>Decrypt</c> lança
+  /// <c>Cryptography.KeyNotFound;{id}</c>.
+  /// </para>
   /// </remarks>
   public Dictionary<string, string> Keys { get; set; } = [];
 

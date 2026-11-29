@@ -3,11 +3,22 @@ using Tooark.Exceptions;
 namespace Tooark.Securities.Options;
 
 /// <summary>
-/// Classe que representa as opções de configuração do hash de senha.
+/// Opções do hash de senha (PBKDF2-HMAC-SHA256) do <see cref="Interfaces.IPasswordHashService"/>, lidas da seção
+/// <c>PasswordHash</c>.
 /// </summary>
 /// <remarks>
-/// Todas as opções têm padrão seguro: a seção é opcional. Os mínimos existem porque um valor baixo demais
-/// tornaria o hash rápido de atacar; a configuração abaixo deles falha no startup.
+/// <para>
+/// A seção é opcional: sem ela valem os padrões abaixo. O <c>AddTooarkPasswordHash</c> (chamado também pelo
+/// <c>AddTooarkSecurities</c>) aplica a seção e a sobrecarga com <c>Action&lt;PasswordHashOptions&gt;</c> e
+/// confere os mínimos no registro: abaixo de um deles, a aplicação não sobe.
+/// </para>
+/// <para>
+/// Cada hash guarda no próprio texto as iterações, o salt e o hash com que foi gerado
+/// (<c>$pbkdf2-sha256$i=600000$&lt;salt&gt;$&lt;hash&gt;</c>). Por isso mudar as opções não invalida senha
+/// nenhuma: o <c>Verify</c> usa os parâmetros gravados no hash, e as opções valem para os hashes novos. O
+/// <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> aponta os hashes gerados com parâmetros diferentes dos
+/// atuais, para a aplicação regravá-los no login seguinte; o Tooark não regrava nada sozinho.
+/// </para>
 /// </remarks>
 public class PasswordHashOptions
 {
@@ -47,23 +58,42 @@ public class PasswordHashOptions
   #region Properties
 
   /// <summary>
-  /// Iterações do PBKDF2. Padrão: 600.000. Mínimo: 100.000.
+  /// Quantas vezes o PBKDF2 repete o HMAC-SHA256 em cada hash. Padrão: 600.000. Mínimo: 100.000.
   /// </summary>
   /// <remarks>
-  /// Mais iterações encarecem cada tentativa do atacante e cada login legítimo na mesma proporção. Ao aumentar,
-  /// os hashes antigos passam a responder verdadeiro em <see cref="Interfaces.IPasswordHashService.NeedsRehash"/>
-  /// e são refeitos no login seguinte.
+  /// <para>
+  /// O custo de cada hash cresce na mesma proporção para o login legítimo e para cada tentativa de quem obteve os
+  /// hashes: dobrar as iterações dobra o tempo do login e o da força bruta. Meça o login no hardware de produção
+  /// antes de aumentar.
+  /// </para>
+  /// <para>
+  /// Os hashes já gravados continuam conferindo com as iterações com que foram gerados. Depois de qualquer mudança,
+  /// para mais ou para menos, o <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para
+  /// eles. Abaixo do mínimo, o registro lança <c>Options.PasswordHash.IterationsTooLow;100000</c>.
+  /// </para>
   /// </remarks>
   public int Iterations { get; set; } = DefaultIterations;
 
   /// <summary>
-  /// Tamanho do salt em bytes. Padrão e mínimo: 16.
+  /// Tamanho, em bytes, do salt aleatório gerado para cada senha. Padrão e mínimo: 16.
   /// </summary>
+  /// <remarks>
+  /// O salt faz duas senhas iguais terem hashes diferentes e impede tabelas pré-calculadas. Mudar o tamanho vale
+  /// para os hashes novos; os gravados continuam conferindo, e o
+  /// <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para eles. Abaixo do mínimo, o
+  /// registro lança <c>Options.PasswordHash.SaltSizeTooSmall;16</c>.
+  /// </remarks>
   public int SaltSize { get; set; } = DefaultSaltSize;
 
   /// <summary>
-  /// Tamanho do hash derivado em bytes. Padrão e mínimo: 32.
+  /// Tamanho, em bytes, do hash derivado que é guardado. Padrão e mínimo: 32.
   /// </summary>
+  /// <remarks>
+  /// Um valor maior deixa o texto guardado mais longo; dimensione a coluna. Mudar o tamanho vale para os hashes
+  /// novos; os gravados continuam conferindo com o tamanho que têm, e o
+  /// <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para eles. Abaixo do mínimo, o
+  /// registro lança <c>Options.PasswordHash.HashSizeTooSmall;32</c>.
+  /// </remarks>
   public int HashSize { get; set; } = DefaultHashSize;
 
   #endregion

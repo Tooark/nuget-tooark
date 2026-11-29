@@ -12,16 +12,25 @@ using Tooark.Exceptions;
 namespace Tooark.Securities.Options;
 
 /// <summary>
-/// Classe que representa as opções de configuração do key ring do Data Protection do ASP.NET Core.
+/// Opções do key ring do Data Protection do ASP.NET Core, lidas da seção <c>DataProtection</c>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// O Data Protection protege payloads de vida curta — cookie de autenticação, cookies de correlação e o
 /// <c>state</c> do OpenID Connect, antiforgery, TempData — com chaves que giram sozinhas. Estas opções dizem
-/// onde o key ring fica, como as chaves são protegidas em repouso e qual aplicação ele isola; nenhuma é
-/// obrigatória, e o que não for informado segue o padrão do ASP.NET Core. Para dados que ficam gravados por
-/// tempo indeterminado (colunas criptografadas no banco), use <c>ICryptographyService</c>: se o key ring se
-/// perder, tudo o que ele protegeu fica ilegível. O nome da classe evita colidir com
-/// <see cref="DataProtectionOptions"/>, do próprio ASP.NET Core.
+/// onde o key ring fica, como as chaves são protegidas em repouso e qual aplicação ele isola. Nenhuma é
+/// obrigatória: o que não for informado não é alterado pelo Tooark.
+/// </para>
+/// <para>
+/// O <c>AddTooarkDataProtection</c> (e o <c>AddTooarkSecurities</c>, quando a seção existe) aplica a seção e a
+/// sobrecarga com <c>Action&lt;KeyRingOptions&gt;</c> e confere as opções no registro, com <see cref="Validate"/>
+/// e ao carregar o certificado: uma configuração inconsistente impede a aplicação de subir.
+/// </para>
+/// <para>
+/// Para dados que ficam gravados por tempo indeterminado (colunas criptografadas no banco), use
+/// <c>ICryptographyService</c>: se o key ring se perder, tudo o que ele protegeu fica ilegível. O nome da classe
+/// evita colidir com <see cref="DataProtectionOptions"/>, do próprio ASP.NET Core.
+/// </para>
 /// </remarks>
 public class KeyRingOptions
 {
@@ -37,7 +46,7 @@ public class KeyRingOptions
   #region Constants
 
   /// <summary>
-  /// Vida útil mínima de uma chave, em dias, aceita pelo ASP.NET Core.
+  /// Menor valor aceito em <see cref="KeyLifetimeDays"/>, em dias.
   /// </summary>
   public const int MinimumKeyLifetimeDays = 7;
 
@@ -46,76 +55,140 @@ public class KeyRingOptions
   #region Properties
 
   /// <summary>
-  /// Nome que isola o key ring da aplicação.
+  /// Nome da aplicação no Data Protection, que decide quais instâncias abrem os payloads umas das outras. Padrão:
+  /// nenhum (o Tooark não define o nome).
   /// </summary>
   /// <remarks>
-  /// Instâncias com o mesmo nome e o mesmo armazenamento de chaves abrem os payloads umas das outras. Quando
-  /// não é informado, o ASP.NET Core usa o caminho da aplicação, que pode variar entre instâncias.
+  /// <para>
+  /// Instâncias com o mesmo nome e o mesmo armazenamento de chaves abrem os payloads umas das outras: o cookie
+  /// emitido por uma é aceito pela outra. Aplicações com nomes diferentes não abrem os payloads umas das outras,
+  /// mesmo compartilhando o armazenamento. Informe o mesmo valor em todas as instâncias da aplicação.
+  /// </para>
+  /// <para>
+  /// O nome entra na proteção de cada payload: trocá-lo torna ilegível o que foi protegido com o nome anterior,
+  /// com usuários deslogados e formulários antiforgery recusados até a próxima emissão.
+  /// </para>
   /// </remarks>
   public string? ApplicationName { get; set; } = null;
 
   /// <summary>
-  /// Diretório em que as chaves são gravadas.
+  /// Diretório em que as chaves são gravadas e lidas. Padrão: nenhum (o Tooark não define o armazenamento).
   /// </summary>
   /// <remarks>
-  /// Em contêiner, aponte para um volume persistente e compartilhado entre as instâncias. Quando não é
-  /// informado, vale o local padrão do ASP.NET Core — ou o armazenamento que a aplicação configurar em
-  /// <see cref="ConfigureDataProtection"/> (Redis, Azure Blob, banco de dados).
+  /// <para>
+  /// Todas as instâncias que apontam para o mesmo diretório compartilham o key ring. Em contêiner, aponte para um
+  /// volume persistente e compartilhado entre as instâncias: um diretório dentro do contêiner some com ele, e as
+  /// chaves junto. Sem certificado (<see cref="CertificatePath"/> ou <see cref="CertificateThumbprint"/>) nem outra
+  /// proteção configurada em <see cref="ConfigureDataProtection"/>, as chaves ficam gravadas sem criptografia.
+  /// </para>
+  /// <para>
+  /// Atende a trava de <see cref="RequirePersistentKeyStorage"/>. Não pode ser informado junto com
+  /// <see cref="ReadKeys"/> e <see cref="WriteKey"/> (<c>Options.DataProtection.KeyStorageAmbiguous</c>). Um
+  /// armazenamento configurado em <see cref="ConfigureDataProtection"/> roda depois e o substitui.
+  /// </para>
   /// </remarks>
   public string? KeysPath { get; set; } = null;
 
   /// <summary>
-  /// Vida útil de cada chave, em dias. Nulo mantém o padrão do ASP.NET Core (90 dias).
+  /// Validade, em dias, de cada chave criada. Padrão: nenhum (o Tooark não altera a validade). Mínimo: 7.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Perto do fim da validade da chave corrente, o Data Protection cria uma chave nova, que passa a proteger os
+  /// payloads novos; as chaves vencidas continuam abrindo o que protegeram. Um valor menor troca a chave com mais
+  /// frequência e acumula mais chaves no armazenamento.
+  /// </para>
+  /// <para>
+  /// Vale para as chaves criadas depois da mudança: cada chave grava a própria data de expiração. Abaixo de 7, o
+  /// registro lança <c>Options.DataProtection.KeyLifetimeTooShort;7</c>.
+  /// </para>
+  /// </remarks>
   public int? KeyLifetimeDays { get; set; } = null;
 
   /// <summary>
-  /// Indica se esta aplicação deixa de gerar chaves novas, apenas lendo as existentes.
+  /// Impede esta aplicação de criar chaves: ela só lê as que outra criou. Padrão: <c>false</c>.
   /// </summary>
   /// <remarks>
-  /// Útil quando várias aplicações compartilham o key ring e apenas uma delas deve criar e girar as chaves.
+  /// Para várias aplicações que compartilham o key ring, com uma só criando e girando as chaves. Com <c>true</c>, a
+  /// aplicação depende dessa outra: sem uma chave ativa no armazenamento, proteger um payload pode falhar, e com as
+  /// chaves vencidas os payloads novos podem sair protegidos por uma chave expirada.
   /// </remarks>
   public bool DisableAutomaticKeyGeneration { get; set; } = false;
 
   /// <summary>
-  /// Indica se a aplicação exige um armazenamento de chaves configurado, e falha no startup sem ele.
+  /// Exige um armazenamento de chaves configurado; sem ele, a aplicação não sobe. Padrão: ligada em contêiner e
+  /// desligada fora dele.
   /// </summary>
   /// <remarks>
-  /// Sem armazenamento configurado, o ASP.NET Core grava as chaves no perfil do usuário ou apenas em memória e só
-  /// registra um aviso. Em contêiner, o perfil fica dentro da instância, e as chaves morrem com ela: usuários
-  /// deslogados e tudo o que foi protegido ilegível. Com <c>true</c>, a aplicação não sobe sem um armazenamento,
-  /// seja <see cref="KeysPath"/>, os callbacks <see cref="ReadKeys"/> e <see cref="WriteKey"/>, um
-  /// <c>PersistKeysTo*</c> em <see cref="ConfigureDataProtection"/> ou um encadeado ao
-  /// <c>services.AddDataProtection()</c>. A trava confere que o armazenamento existe, não que ele sobrevive à
-  /// instância: <see cref="KeysPath"/> precisa apontar para um volume persistente e compartilhado, e os callbacks,
-  /// para um armazenamento fora da instância.
-  /// Nulo segue o padrão: ligada quando a aplicação roda em contêiner (variável
-  /// <c>DOTNET_RUNNING_IN_CONTAINER</c>, que as imagens oficiais do .NET definem, ou <c>KUBERNETES_SERVICE_HOST</c>)
-  /// e desligada fora dele. Informe <c>false</c> para mantê-la desligada em contêiner, como em uma API que não
-  /// depende de chaves persistentes. Na linha 4.x o padrão era sempre desligado.
+  /// <para>
+  /// Sem armazenamento configurado, o Data Protection escolhe sozinho onde guardar as chaves, como o perfil do
+  /// usuário, ou as mantém só em memória. Em contêiner, esse local fica dentro da instância, e as chaves morrem com
+  /// ela: usuários deslogados e tudo o que foi protegido ilegível.
+  /// </para>
+  /// <para>
+  /// Ligada, a aplicação não sobe sem um armazenamento (<c>Options.DataProtection.KeyStorageNotConfigured</c>, no
+  /// startup do host ou, sem host, no primeiro uso do Data Protection). Contam <see cref="KeysPath"/>, os callbacks
+  /// <see cref="ReadKeys"/> e <see cref="WriteKey"/>, um <c>PersistKeysTo*</c> em
+  /// <see cref="ConfigureDataProtection"/> ou um encadeado ao <c>services.AddDataProtection()</c>. A trava confere
+  /// que o armazenamento existe, não que ele sobrevive à instância: <see cref="KeysPath"/> precisa apontar para um
+  /// volume persistente e compartilhado, e os callbacks, para um armazenamento fora da instância.
+  /// </para>
+  /// <para>
+  /// Sem valor, a trava liga quando a aplicação roda em contêiner (<c>DOTNET_RUNNING_IN_CONTAINER</c> igual a
+  /// <c>true</c> ou <c>1</c>, que as imagens oficiais do .NET definem, ou <c>KUBERNETES_SERVICE_HOST</c> presente) e
+  /// fica desligada fora dele. Informe <c>false</c> para mantê-la desligada em contêiner, como em uma API que não
+  /// depende de chaves persistentes. Entre várias chamadas, vale a última que informou um valor. Na linha 4.x a
+  /// trava era sempre desligada.
+  /// </para>
   /// </remarks>
   public bool? RequirePersistentKeyStorage { get; set; } = null;
 
   /// <summary>
-  /// Caminho do certificado PKCS#12 (<c>.pfx</c>) que protege as chaves em repouso.
+  /// Arquivo PKCS#12 (<c>.pfx</c>) do certificado que cifra as chaves antes de gravá-las. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// O certificado precisa da chave privada, usada para abrir as chaves. Não pode ser informado junto com
-  /// <see cref="CertificateThumbprint"/>.
+  /// <para>
+  /// Com ele, cada chave nova é gravada cifrada com a chave pública do certificado e aberta com a privada: quem lê
+  /// o armazenamento sem o certificado não consegue usar as chaves. Todas as instâncias que compartilham o key ring
+  /// precisam do mesmo certificado. Ao trocá-lo, as chaves cifradas com o anterior só abrem enquanto ele continuar
+  /// disponível para a leitura, por exemplo com <c>UnprotectKeysWithAnyCertificate</c> em
+  /// <see cref="ConfigureDataProtection"/>.
+  /// </para>
+  /// <para>
+  /// O arquivo é carregado no registro, e a aplicação não sobe quando ele não existe
+  /// (<c>Options.DataProtection.CertificateNotFound;{caminho}</c>), não abre com a senha informada
+  /// (<c>CertificateInvalid</c>), não tem a chave privada (<c>CertificateWithoutPrivateKey</c>) ou não usa chave
+  /// RSA (<c>CertificateNotRsa</c>). Não pode ser informado junto com <see cref="CertificateThumbprint"/>
+  /// (<c>CertificateAmbiguous</c>).
+  /// </para>
   /// </remarks>
   public string? CertificatePath { get; set; } = null;
 
   /// <summary>
-  /// Senha do certificado informado em <see cref="CertificatePath"/>.
+  /// Senha do arquivo de <see cref="CertificatePath"/>. Padrão: nenhum (arquivo sem senha).
   /// </summary>
+  /// <remarks>
+  /// Uma senha errada impede a aplicação de subir (<c>Options.DataProtection.CertificateInvalid</c>), e uma senha
+  /// sem <see cref="CertificatePath"/> também (<c>Options.DataProtection.CertificatePathNotConfigured</c>). Guarde o
+  /// valor num cofre de segredos ou numa variável de ambiente, e não no <c>appsettings.json</c>.
+  /// </remarks>
   public string? CertificatePassword { get; set; } = null;
 
   /// <summary>
-  /// Thumbprint do certificado, no repositório do sistema, que protege as chaves em repouso.
+  /// Thumbprint de um certificado instalado no repositório do sistema, no lugar de <see cref="CertificatePath"/>.
+  /// Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// O certificado é procurado nos repositórios <c>My</c> do usuário atual e da máquina. Não pode ser
-  /// informado junto com <see cref="CertificatePath"/>.
+  /// <para>
+  /// Tem o mesmo efeito de <see cref="CertificatePath"/>, com o certificado procurado no repositório <c>My</c> do
+  /// usuário atual e depois no da máquina; em Linux, só o do usuário atual é consultado. Só um certificado válido
+  /// (dentro da validade e com cadeia confiável) é encontrado.
+  /// </para>
+  /// <para>
+  /// A busca é feita no registro: sem o certificado, a aplicação não sobe
+  /// (<c>Options.DataProtection.CertificateNotFound;{thumbprint}</c>). Não pode ser informado junto com
+  /// <see cref="CertificatePath"/>.
+  /// </para>
   /// </remarks>
   public string? CertificateThumbprint { get; set; } = null;
 
@@ -124,38 +197,48 @@ public class KeyRingOptions
   #region Callbacks
 
   /// <summary>
-  /// Callback que lê todas as chaves do armazenamento próprio da aplicação (banco, storage, vault).
+  /// Callback que lê todas as chaves do armazenamento próprio da aplicação (banco, storage, vault). Padrão: nenhum.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// Informado junto com <see cref="WriteKey"/>, no lugar de <see cref="KeysPath"/>, guarda o key ring onde a
-  /// aplicação quiser, sem pacote de provedor. Devolve o XML de todas as chaves gravadas, inclusive as expiradas,
-  /// que continuam abrindo o que protegeram. Recebe o provedor de serviços de um escopo criado para a chamada:
-  /// serviços com escopo, como o <c>DbContext</c>, são resolvidos direto. O ASP.NET Core lê o armazenamento de
-  /// forma síncrona e o Tooark aguarda a tarefa; as leituras são raras, ao carregar o key ring (no startup e a
-  /// cada 24 horas) e depois de criar uma chave. Só em código.
+  /// aplicação quiser, sem pacote de provedor, e atende a trava de <see cref="RequirePersistentKeyStorage"/>.
+  /// Devolve o XML de todas as chaves gravadas, inclusive as expiradas, que continuam abrindo o que protegeram: uma
+  /// chave que fica de fora torna ilegível o que ela protegeu, e uma lista vazia faz o Data Protection criar chaves
+  /// novas.
+  /// </para>
+  /// <para>
+  /// Recebe o provedor de serviços de um escopo criado para a chamada: serviços com escopo, como o
+  /// <c>DbContext</c>, são resolvidos direto. O Data Protection lê o armazenamento de forma síncrona e o Tooark
+  /// aguarda a tarefa. As leituras são raras: ao carregar o key ring, no startup e depois periodicamente, e depois
+  /// de criar uma chave. Informar só um dos dois callbacks, ou os dois junto com <see cref="KeysPath"/>, impede a
+  /// aplicação de subir. Só em código.
+  /// </para>
   /// </remarks>
   public Func<IServiceProvider, Task<IEnumerable<string>>>? ReadKeys { get; set; }
 
   /// <summary>
-  /// Callback que grava uma chave nova no armazenamento próprio da aplicação (banco, storage, vault).
+  /// Callback que grava uma chave nova no armazenamento próprio da aplicação (banco, storage, vault). Padrão:
+  /// nenhum.
   /// </summary>
   /// <remarks>
   /// Informado junto com <see cref="ReadKeys"/>. Recebe o provedor de serviços do escopo da chamada, o nome da
   /// chave (<c>key-{guid}</c>, único) e o XML da chave, já cifrado quando há certificado configurado. A gravação
   /// só insere: uma chave nunca é alterada nem apagada, e sobrescrever ou descartar chaves antigas torna ilegível o
-  /// que elas protegeram. É chamado a cada chave nova, na primeira execução e a cada rotação (90 dias por padrão).
-  /// Só em código.
+  /// que elas protegeram. É chamado a cada chave nova: na primeira execução e a cada troca de chave (veja
+  /// <see cref="KeyLifetimeDays"/>). Só em código.
   /// </remarks>
   public Func<IServiceProvider, string, string, Task>? WriteKey { get; set; }
 
   /// <summary>
-  /// Callback para configuração adicional do Data Protection, executado após os padrões Tooark.
+  /// Callback para configuração adicional do Data Protection, executado depois das opções acima. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// Dá acesso ao builder nativo para o que as opções não cobrem: outros armazenamentos
   /// (<c>PersistKeysToStackExchangeRedis</c>, <c>PersistKeysToAzureBlobStorage</c>,
   /// <c>PersistKeysToDbContext</c>), proteção por Azure Key Vault ou certificados antigos
-  /// (<c>UnprotectKeysWithAnyCertificate</c>). Por rodar por último, sobrescreve o que as opções configuraram.
+  /// (<c>UnprotectKeysWithAnyCertificate</c>). Por rodar por último, sobrescreve o que as opções configuraram. Só
+  /// em código.
   /// </remarks>
   public Action<IDataProtectionBuilder>? ConfigureDataProtection { get; set; }
 
@@ -219,9 +302,9 @@ public class KeyRingOptions
   /// Aplica as opções ao builder nativo do Data Protection.
   /// </summary>
   /// <remarks>
-  /// Apenas o que foi informado é aplicado; o restante segue o padrão do ASP.NET Core. O callback
+  /// Apenas o que foi informado é aplicado; o restante o Tooark não altera. O callback
   /// <see cref="ConfigureDataProtection"/> é executado por último, para que o consumidor possa sobrescrever
-  /// qualquer padrão. Chame <see cref="Validate"/> antes.
+  /// qualquer ajuste. Chame <see cref="Validate"/> antes.
   /// </remarks>
   /// <param name="builder">Builder do Data Protection.</param>
   /// <exception cref="InternalServerErrorException">Quando o certificado de <see cref="CertificatePath"/> não pode ser carregado.</exception>
