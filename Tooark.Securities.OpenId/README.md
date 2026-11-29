@@ -53,8 +53,11 @@ The Tooark defaults applied to the handlers:
   they are, without becoming `ClaimTypes.NameIdentifier` and the like.
 - **Issuer, audience and lifetime validation** always on, with a configurable clock skew.
 - **HTTPS required** for the discovery document, unless explicitly relaxed for development.
-- **Fail at startup**: missing `ClientId`, `Authority`/tenant and secret, invalid addresses and a multi-tenant
-  tenant without issuers are reported on registration, not on the first login.
+- **Callback paths per provider** — `/signin-{name}`, `/signout-callback-{name}` and `/signout-{name}`,
+  derived from the scheme name, so several providers can live in the same application.
+- **Fail at startup**: missing `ClientId`, `Authority`/tenant and secret, invalid addresses, a multi-tenant
+  tenant without issuers and callback paths repeated across providers are reported on registration, not on the
+  first login.
 
 ---
 
@@ -132,34 +135,64 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 Apply to the presets and to the generic provider. The **SSO** and **Bearer** columns show in which handler the
 property takes effect.
 
-| Property                        | Type      | Default                  | SSO | Bearer | Description                                                                            |
-| ------------------------------- | --------- | ------------------------ | :-: | :----: | -------------------------------------------------------------------------------------- |
-| `Authority`                     | string?   | `null`                   |  ✔  |   ✔    | Issuer address; discovery is read from `/.well-known/openid-configuration`             |
-| `MetadataAddress`               | string?   | `null`                   |  ✔  |   ✔    | Explicit address of the discovery document, when outside the default path              |
-| `ClientId`                      | string?   | `null`                   |  ✔  |   ✔    | Application identifier at the provider. **Required**                                   |
-| `ClientSecret`                  | string?   | `null`                   |  ✔  |        | Application secret. Required in the presets; optional in the generic one (PKCE)        |
-| `Scopes`                        | string[]? | `openid profile email`   |  ✔  |        | Requested scopes. `openid` is always included                                          |
-| `UsePkce`                       | bool      | `true`                   |  ✔  |        | PKCE on the code exchange. Turn off only for providers without support                 |
-| `CallbackPath`                  | string    | `/signin-oidc`           |  ✔  |        | Redirect URI registered at the provider: `https://{host}/signin-oidc`                  |
-| `SignedOutCallbackPath`         | string    | `/signout-callback-oidc` |  ✔  |        | Return after logging out at the provider                                               |
-| `SignInScheme`                  | string?   | `null`                   |  ✔  |        | Session scheme. Null registers the default cookie (`Cookies`) once                     |
-| `SaveTokens`                    | bool      | `false`                  |  ✔  |   ✔    | Keeps the tokens in the session (bigger cookie). Turn on only to call other APIs       |
-| `GetClaimsFromUserInfoEndpoint` | bool      | `false`                  |  ✔  |        | Complements the claims by querying the userinfo endpoint                               |
-| `RequireHttpsMetadata`          | bool      | `true`                   |  ✔  |   ✔    | Rejects `http://` in Authority/MetadataAddress. Turn off only in development           |
-| `MapInboundClaims`              | bool      | `false`                  |  ✔  |   ✔    | Renames claims to the legacy `ClaimTypes.*` types. Turn on only for legacy code        |
-| `NameClaimType`                 | string    | `name`                   |  ✔  |   ✔    | Claim of `User.Identity.Name`. Presets: `preferred_username` (Entra), `email` (Google) |
-| `RoleClaimType`                 | string    | `roles`                  |  ✔  |   ✔    | Claim of `User.IsInRole`                                                               |
-| `ValidIssuers`                  | string[]? | `null`                   |  ✔  |   ✔    | Accepted issuers, besides the one published in discovery. Presets derive their own     |
-| `ValidAudiences`                | string[]? | `null`                   |  ✔  |   ✔    | Accepted audiences. Bearer: default `ClientId`; Entra adds `api://{ClientId}`          |
-| `ClockSkewSeconds`              | int       | `300`                    |  ✔  |   ✔    | Clock skew tolerance in lifetime validation                                            |
-| `Prompt`                        | string?   | `null`                   |  ✔  |        | `prompt` parameter of the login screen (`login`, `select_account`...)                  |
-| `DisplayName`                   | string?   | scheme name              |  ✔  |        | Name in the external login provider lists                                              |
-| `ConfigureOpenIdConnect`        | Action?   | `null`                   |  ✔  |        | Final callback over `OpenIdConnectOptions` — the consumer has the last word            |
-| `ConfigureJwtBearer`            | Action?   | `null`                   |     |   ✔    | Final callback over `JwtBearerOptions` — the consumer has the last word                |
+| Property                        | Type      | Default                    | SSO | Bearer | Description                                                                            |
+| ------------------------------- | --------- | -------------------------- | :-: | :----: | -------------------------------------------------------------------------------------- |
+| `Authority`                     | string?   | `null`                     |  ✔  |   ✔    | Issuer address; discovery is read from `/.well-known/openid-configuration`             |
+| `MetadataAddress`               | string?   | `null`                     |  ✔  |   ✔    | Explicit address of the discovery document, when outside the default path              |
+| `ClientId`                      | string?   | `null`                     |  ✔  |   ✔    | Application identifier at the provider. **Required**                                   |
+| `ClientSecret`                  | string?   | `null`                     |  ✔  |        | Application secret. Required in the presets; optional in the generic one (PKCE)        |
+| `Scopes`                        | string[]? | `openid profile email`     |  ✔  |        | Requested scopes. `openid` is always included                                          |
+| `UsePkce`                       | bool      | `true`                     |  ✔  |        | PKCE on the code exchange. Turn off only for providers without support                 |
+| `CallbackPath`                  | string?   | `/signin-{name}`           |  ✔  |        | Redirect URI registered at the provider: `https://{host}/signin-{name}`                |
+| `SignedOutCallbackPath`         | string?   | `/signout-callback-{name}` |  ✔  |        | Return after logging out at the provider                                               |
+| `RemoteSignOutPath`             | string?   | `/signout-{name}`          |  ✔  |        | Logout started at the provider (front-channel), when used                              |
+| `SignInScheme`                  | string?   | `null`                     |  ✔  |        | Session scheme. Null registers the default cookie (`Cookies`) once                     |
+| `SaveTokens`                    | bool      | `false`                    |  ✔  |   ✔    | Keeps the tokens in the session (bigger cookie). Turn on only to call other APIs       |
+| `GetClaimsFromUserInfoEndpoint` | bool      | `false`                    |  ✔  |        | Complements the claims by querying the userinfo endpoint                               |
+| `RequireHttpsMetadata`          | bool      | `true`                     |  ✔  |   ✔    | Rejects `http://` in Authority/MetadataAddress. Turn off only in development           |
+| `MapInboundClaims`              | bool      | `false`                    |  ✔  |   ✔    | Renames claims to the legacy `ClaimTypes.*` types. Turn on only for legacy code        |
+| `NameClaimType`                 | string    | `name`                     |  ✔  |   ✔    | Claim of `User.Identity.Name`. Presets: `preferred_username` (Entra), `email` (Google) |
+| `RoleClaimType`                 | string    | `roles`                    |  ✔  |   ✔    | Claim of `User.IsInRole`                                                               |
+| `ValidIssuers`                  | string[]? | `null`                     |  ✔  |   ✔    | Accepted issuers, besides the one published in discovery. Presets derive their own     |
+| `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Accepted audiences. Bearer: default `ClientId`; Entra adds `api://{ClientId}`          |
+| `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Clock skew tolerance in lifetime validation                                            |
+| `Prompt`                        | string?   | `null`                     |  ✔  |        | `prompt` parameter of the login screen (`login`, `select_account`...)                  |
+| `DisplayName`                   | string?   | scheme name                |  ✔  |        | Name in the external login provider lists                                              |
+| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Final callback over `OpenIdConnectOptions` — the consumer has the last word            |
+| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Final callback over `JwtBearerOptions` — the consumer has the last word                |
 
 > The issuers in `ValidIssuers` **add to** the issuer of the discovery document, which the handler always
 > accepts. `ValidAudiences` in the interactive handler only complements the `ClientId`, which is the audience of
 > the `id_token` by definition.
+
+### Callback paths
+
+Each interactive login provider answers on its own paths, derived from the lowercased scheme name
+(`Entra` → `/signin-entra`). A value set in the provider subsection takes precedence over the default.
+
+| Property                | Default                    | Registration at the provider                                     |
+| ----------------------- | -------------------------- | ---------------------------------------------------------------- |
+| `CallbackPath`          | `/signin-{name}`           | Redirect URI: `https://{host}/signin-entra`                      |
+| `SignedOutCallbackPath` | `/signout-callback-{name}` | Post-logout return address                                       |
+| `RemoteSignOutPath`     | `/signout-{name}`          | Front-channel logout URL, when the application uses that feature |
+
+- **One owner per path.** The handler that receives another provider's callback cannot unprotect its `state`
+  and fails the login. That is why registration fails with `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`
+  when two providers registered by the package would answer on the same path: any of the three, set or
+  derived, compared case-insensitively. The message names the provider that already handles the path.
+  Providers the application registers directly with `AddOpenIdConnect` are not covered by this check.
+- **Name in the path.** The name goes into the path without encoding: when any path is derived, it may only
+  contain ASCII letters, digits, `-`, `.`, `_` and `~`. A name with a space, a slash or an accent fails on
+  registration with `Options.OpenId.Name.Invalid;{name}`; to use it, set the three paths.
+- **API handler.** `JwtBearer` has no callback paths and is not part of the check.
+
+> **Coming from 4.x:** every provider used `/signin-oidc`, `/signout-callback-oidc` and `/signout-oidc`.
+> Register the new redirect URI at the provider (`https://{host}/signin-entra`) or pin the old paths in the
+> provider subsection — with a single provider, there is no conflict:
+>
+> ```json
+> { "OpenId": { "Entra": { "CallbackPath": "/signin-oidc", "SignedOutCallbackPath": "/signout-callback-oidc", "RemoteSignOutPath": "/signout-oidc" } } }
+> ```
 
 ### Default schemes
 
@@ -337,12 +370,13 @@ app.MapGet("/logout", () => Results.SignOut(
 
 ### Two providers in the same application
 
-The providers share the same cookie; the first registered is the default challenge. The login screen picks the
-provider by scheme:
+The providers share the same cookie; the first registered is the default challenge. Each one answers on its
+own [callback paths](#callback-paths): register `https://{host}/signin-entra` at Entra and
+`https://{host}/signin-google` at Google. The login screen picks the provider by scheme:
 
 ```csharp
-builder.Services.AddTooarkEntraSso(builder.Configuration);
-builder.Services.AddTooarkGoogleSso(builder.Configuration);
+builder.Services.AddTooarkEntraSso(builder.Configuration);    // callback on /signin-entra
+builder.Services.AddTooarkGoogleSso(builder.Configuration);   // callback on /signin-google
 
 app.MapGet("/login/{provider}", (string provider) => Results.Challenge(
   new AuthenticationProperties { RedirectUri = "/" },
@@ -512,8 +546,11 @@ rejection happens during token validation and results in an authentication failu
 | `Options.OpenId.AuthorityNotConfigured`                         | Neither `Authority` nor `MetadataAddress`             | Configure the provider's `Authority`                                           |
 | `Options.OpenId.Authority.Invalid;{value}`                      | `Authority` is not an absolute URL or uses HTTP       | Use `https://`; in development, `RequireHttpsMetadata = false`                 |
 | `Options.OpenId.MetadataAddress.Invalid;{value}`                | `MetadataAddress` is not an absolute URL or uses HTTP | Same as above                                                                  |
-| `Options.OpenId.CallbackPath.Invalid;{value}`                   | `CallbackPath` does not start with `/`                | Use a root-relative path, e.g. `/signin-oidc`                                  |
+| `Options.OpenId.CallbackPath.Invalid;{value}`                   | `CallbackPath` does not start with `/`                | Use a root-relative path, e.g. `/signin-entra`                                 |
 | `Options.OpenId.SignedOutCallbackPath.Invalid;{value}`          | `SignedOutCallbackPath` does not start with `/`       | Same as above                                                                  |
+| `Options.OpenId.RemoteSignOutPath.Invalid;{value}`              | `RemoteSignOutPath` does not start with `/`           | Same as above                                                                  |
+| `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`         | Two providers of the package on the same path         | Set a path of its own for one of them, or keep the one derived from the name   |
+| `Options.OpenId.Name.Invalid;{name}`                            | Name with a character not valid in a derived path     | Use letters, digits, `-`, `.`, `_` and `~`, or set the three paths             |
 | `Options.OpenId.ClockSkew.Invalid;{value}`                      | Negative `ClockSkewSeconds`                           | Use zero or a positive value                                                   |
 | `Options.OpenId.Entra.TenantIdNotConfigured`                    | Missing `TenantId`                                    | Configure the tenant GUID or domain                                            |
 | `Options.OpenId.Entra.Instance.Invalid;{value}`                 | `Instance` is not an absolute HTTPS URL               | Use the cloud instance, e.g. `https://login.microsoftonline.com/`              |

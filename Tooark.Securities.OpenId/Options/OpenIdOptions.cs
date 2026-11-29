@@ -41,16 +41,6 @@ public class OpenIdOptions
   public static readonly string[] DefaultScopes = ["openid", "profile", "email"];
 
   /// <summary>
-  /// Caminho padrão em que o provedor devolve o código de autorização.
-  /// </summary>
-  public const string DefaultCallbackPath = "/signin-oidc";
-
-  /// <summary>
-  /// Caminho padrão em que o provedor devolve o navegador após o logout.
-  /// </summary>
-  public const string DefaultSignedOutCallbackPath = "/signout-callback-oidc";
-
-  /// <summary>
   /// Claim padrão usada como nome do usuário (<c>User.Identity.Name</c>).
   /// </summary>
   public const string DefaultNameClaimType = "name";
@@ -65,9 +55,26 @@ public class OpenIdOptions
   /// </summary>
   public const int DefaultClockSkewSeconds = 300;
 
+  /// <summary>
+  /// Segmento dos caminhos de retorno derivados quando <see cref="Name"/> não foi definido.
+  /// </summary>
+  private const string UnnamedPathSegment = "oidc";
+
   #endregion
 
   #region Properties
+
+  /// <summary>
+  /// Nome do provedor: a subseção <c>OpenId:{nome}</c> e o esquema de autenticação. Definido pelo registro.
+  /// </summary>
+  /// <remarks>
+  /// Os métodos de registro do pacote atribuem o nome recebido antes de ler a configuração, então ele já está
+  /// disponível na ação <c>configure</c>. Não é lido da configuração. Compõe os caminhos de retorno derivados
+  /// (<see cref="ResolveCallbackPath"/>, <see cref="ResolveSignedOutCallbackPath"/> e
+  /// <see cref="ResolveRemoteSignOutPath"/>). Em opções criadas fora do registro fica nulo, e os caminhos
+  /// derivados usam o segmento <c>oidc</c>.
+  /// </remarks>
+  public string? Name { get; internal set; }
 
   /// <summary>
   /// Nome de exibição do provedor, usado nas listas de provedores externos de login. Padrão: o nome do esquema.
@@ -123,17 +130,36 @@ public class OpenIdOptions
   public bool UsePkce { get; set; } = true;
 
   /// <summary>
-  /// Caminho em que o provedor devolve o código de autorização. Padrão: <see cref="DefaultCallbackPath"/>.
+  /// Caminho em que o provedor devolve o código de autorização. Padrão: <c>/signin-{nome}</c>, com o nome do
+  /// provedor em minúsculas (ex.: <c>/signin-entra</c>).
   /// </summary>
   /// <remarks>
-  /// Deve ser registrado no provedor como redirect URI, na forma <c>https://{host}{CallbackPath}</c>.
+  /// Deve ser registrado no provedor como redirect URI, na forma <c>https://{host}{CallbackPath}</c>. Um valor
+  /// informado vence o padrão. Cada provedor responde no próprio caminho: o registro falha quando dois provedores
+  /// do pacote usariam o mesmo. Use <see cref="ResolveCallbackPath"/> para obter o caminho efetivo.
   /// </remarks>
-  public string CallbackPath { get; set; } = DefaultCallbackPath;
+  public string? CallbackPath { get; set; }
 
   /// <summary>
-  /// Caminho em que o provedor devolve o navegador após o logout. Padrão: <see cref="DefaultSignedOutCallbackPath"/>.
+  /// Caminho em que o provedor devolve o navegador após o logout. Padrão: <c>/signout-callback-{nome}</c>, com o
+  /// nome do provedor em minúsculas.
   /// </summary>
-  public string SignedOutCallbackPath { get; set; } = DefaultSignedOutCallbackPath;
+  /// <remarks>
+  /// Deve ser registrado no provedor como endereço de retorno do logout, na forma
+  /// <c>https://{host}{SignedOutCallbackPath}</c>. Um valor informado vence o padrão. Use
+  /// <see cref="ResolveSignedOutCallbackPath"/> para obter o caminho efetivo.
+  /// </remarks>
+  public string? SignedOutCallbackPath { get; set; }
+
+  /// <summary>
+  /// Caminho em que o provedor pede o encerramento da sessão local quando o logout começa nele (front-channel
+  /// logout). Padrão: <c>/signout-{nome}</c>, com o nome do provedor em minúsculas.
+  /// </summary>
+  /// <remarks>
+  /// Registre no provedor, na forma <c>https://{host}{RemoteSignOutPath}</c>, quando a aplicação usa esse recurso.
+  /// Um valor informado vence o padrão. Use <see cref="ResolveRemoteSignOutPath"/> para obter o caminho efetivo.
+  /// </remarks>
+  public string? RemoteSignOutPath { get; set; }
 
   /// <summary>
   /// Esquema em que a sessão é persistida após o login interativo.
@@ -280,6 +306,33 @@ public class OpenIdOptions
   /// <returns>Lista de destinatários; por padrão, apenas o <see cref="ClientId"/>.</returns>
   public virtual string[] ResolveValidAudiences() => ValidAudiences is { Length: > 0 } ? ValidAudiences : [ClientId!];
 
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor devolve o código de autorização: o configurado ou
+  /// <c>/signin-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho de retorno do login.</returns>
+  public string ResolveCallbackPath() => CallbackPath ?? $"/signin-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor devolve o navegador após o logout: o configurado ou
+  /// <c>/signout-callback-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho de retorno do logout.</returns>
+  public string ResolveSignedOutCallbackPath() => SignedOutCallbackPath ?? $"/signout-callback-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor pede o encerramento da sessão local: o configurado ou
+  /// <c>/signout-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho do logout iniciado no provedor.</returns>
+  public string ResolveRemoteSignOutPath() => RemoteSignOutPath ?? $"/signout-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o segmento que compõe os caminhos derivados: o nome do provedor em minúsculas.
+  /// </summary>
+  /// <returns>O nome em minúsculas, ou <c>oidc</c> quando o nome não foi definido.</returns>
+  private string PathSegment() => (Name ?? UnnamedPathSegment).ToLowerInvariant();
+
   #endregion
 
   #region Validate
@@ -292,7 +345,8 @@ public class OpenIdOptions
   /// <exception cref="InternalServerErrorException">Quando nem <see cref="Authority"/> nem <see cref="MetadataAddress"/> estão configurados.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="Authority"/> ou <see cref="MetadataAddress"/> não é uma URL absoluta, ou usa HTTP com <see cref="RequireHttpsMetadata"/> ligado.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="ClockSkewSeconds"/> é negativo.</exception>
-  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="CallbackPath"/> ou <see cref="SignedOutCallbackPath"/> não começa com "/".</exception>
+  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, um caminho é derivado e <see cref="Name"/> tem caracteres que não cabem em um segmento de URL.</exception>
+  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="CallbackPath"/>, <see cref="SignedOutCallbackPath"/> ou <see cref="RemoteSignOutPath"/> não começa com "/".</exception>
   public virtual void Validate(bool interactive)
   {
     // Sem o ClientId nenhum dos handlers consegue identificar a aplicação
@@ -327,14 +381,28 @@ public class OpenIdOptions
     // Os caminhos de callback só existem no handler interativo
     if (interactive)
     {
-      if (!IsValidPath(CallbackPath))
+      // Um caminho derivado leva o nome sem codificação: o que não cabe num segmento de URL falha aqui, e não
+      // como redirect URI recusada pelo provedor
+      var derived = CallbackPath is null || SignedOutCallbackPath is null || RemoteSignOutPath is null;
+
+      if (derived && Name is not null && !Name.All(IsPathSegmentChar))
+      {
+        throw new InternalServerErrorException($"Options.OpenId.Name.Invalid;{Name}");
+      }
+
+      if (!IsValidPath(ResolveCallbackPath()))
       {
         throw new InternalServerErrorException($"Options.OpenId.CallbackPath.Invalid;{CallbackPath}");
       }
 
-      if (!IsValidPath(SignedOutCallbackPath))
+      if (!IsValidPath(ResolveSignedOutCallbackPath()))
       {
         throw new InternalServerErrorException($"Options.OpenId.SignedOutCallbackPath.Invalid;{SignedOutCallbackPath}");
+      }
+
+      if (!IsValidPath(ResolveRemoteSignOutPath()))
+      {
+        throw new InternalServerErrorException($"Options.OpenId.RemoteSignOutPath.Invalid;{RemoteSignOutPath}");
       }
     }
   }
@@ -364,6 +432,13 @@ public class OpenIdOptions
   /// <returns>True quando o caminho começa com "/".</returns>
   private static bool IsValidPath(string? path) => !string.IsNullOrWhiteSpace(path) && path.StartsWith('/');
 
+  /// <summary>
+  /// Verifica se o caractere pode compor um segmento de URL sem codificação.
+  /// </summary>
+  /// <param name="c">Caractere a verificar.</param>
+  /// <returns>True para letras e dígitos ASCII e para <c>-</c>, <c>.</c>, <c>_</c> e <c>~</c>.</returns>
+  private static bool IsPathSegmentChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~';
+
   #endregion
 
   #region Configure Handlers
@@ -390,9 +465,10 @@ public class OpenIdOptions
     target.ResponseType = OpenIdConnectResponseType.Code;
     target.UsePkce = UsePkce;
 
-    // Caminhos de retorno e sessão
-    target.CallbackPath = CallbackPath;
-    target.SignedOutCallbackPath = SignedOutCallbackPath;
+    // Caminhos de retorno, um conjunto por provedor, e sessão
+    target.CallbackPath = ResolveCallbackPath();
+    target.SignedOutCallbackPath = ResolveSignedOutCallbackPath();
+    target.RemoteSignOutPath = ResolveRemoteSignOutPath();
     target.SignInScheme = SignInScheme ?? CookieAuthenticationDefaults.AuthenticationScheme;
     target.SaveTokens = SaveTokens;
     target.GetClaimsFromUserInfoEndpoint = GetClaimsFromUserInfoEndpoint;

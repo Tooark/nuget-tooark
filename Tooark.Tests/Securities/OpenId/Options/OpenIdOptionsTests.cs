@@ -41,8 +41,10 @@ public class OpenIdOptionsTests
     Assert.Null(options.ClientSecret);
     Assert.Null(options.Scopes);
     Assert.True(options.UsePkce);
-    Assert.Equal("/signin-oidc", options.CallbackPath);
-    Assert.Equal("/signout-callback-oidc", options.SignedOutCallbackPath);
+    Assert.Null(options.Name);
+    Assert.Null(options.CallbackPath);
+    Assert.Null(options.SignedOutCallbackPath);
+    Assert.Null(options.RemoteSignOutPath);
     Assert.Null(options.SignInScheme);
     Assert.False(options.SaveTokens);
     Assert.False(options.GetClaimsFromUserInfoEndpoint);
@@ -151,6 +153,57 @@ public class OpenIdOptionsTests
 
     // Act & Assert
     Assert.Equal(["api-a", "api-b"], options.ResolveValidAudiences());
+  }
+
+  #endregion
+
+  #region ResolveCallbackPath / ResolveSignedOutCallbackPath / ResolveRemoteSignOutPath
+
+  // Teste para verificar que os caminhos padrão são derivados do nome do provedor, em minúsculas
+  [Theory]
+  [InlineData("Entra", "/signin-entra", "/signout-callback-entra", "/signout-entra")]
+  [InlineData("Google", "/signin-google", "/signout-callback-google", "/signout-google")]
+  [InlineData("Keycloak-Corp_2", "/signin-keycloak-corp_2", "/signout-callback-keycloak-corp_2", "/signout-keycloak-corp_2")]
+  public void ResolvePaths_WhenNotConfigured_DeriveFromName(string name, string callback, string signedOut, string remoteSignOut)
+  {
+    // Arrange
+    var options = new OpenIdOptions { Name = name };
+
+    // Act & Assert
+    Assert.Equal(callback, options.ResolveCallbackPath());
+    Assert.Equal(signedOut, options.ResolveSignedOutCallbackPath());
+    Assert.Equal(remoteSignOut, options.ResolveRemoteSignOutPath());
+  }
+
+  // Teste para verificar que os caminhos informados vencem os derivados, um a um
+  [Fact]
+  public void ResolvePaths_WhenConfigured_ReturnConfigured()
+  {
+    // Arrange
+    var options = new OpenIdOptions
+    {
+      Name = "Entra",
+      CallbackPath = "/signin-oidc",
+      RemoteSignOutPath = "/auth/front-channel"
+    };
+
+    // Act & Assert
+    Assert.Equal("/signin-oidc", options.ResolveCallbackPath());
+    Assert.Equal("/signout-callback-entra", options.ResolveSignedOutCallbackPath());
+    Assert.Equal("/auth/front-channel", options.ResolveRemoteSignOutPath());
+  }
+
+  // Teste para verificar que, sem nome (opções criadas fora do registro), o segmento derivado é "oidc"
+  [Fact]
+  public void ResolvePaths_WithoutName_UseOidcSegment()
+  {
+    // Arrange
+    var options = new OpenIdOptions();
+
+    // Act & Assert
+    Assert.Equal("/signin-oidc", options.ResolveCallbackPath());
+    Assert.Equal("/signout-callback-oidc", options.ResolveSignedOutCallbackPath());
+    Assert.Equal("/signout-oidc", options.ResolveRemoteSignOutPath());
   }
 
   #endregion
@@ -310,14 +363,66 @@ public class OpenIdOptionsTests
     Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.SignedOutCallbackPath.Invalid;signout");
   }
 
-  // Teste para verificar que os caminhos de callback não importam para o handler de API
+  // Teste para verificar que o caminho do logout iniciado no provedor também é validado
+  [Fact]
+  public void Validate_Interactive_WithInvalidRemoteSignOutPath_ShouldThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.RemoteSignOutPath = "front-channel";
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(true));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.RemoteSignOutPath.Invalid;front-channel");
+  }
+
+  // Teste para verificar que um nome que não cabe num segmento de URL falha quando algum caminho é derivado
+  [Theory]
+  [InlineData("Entra Corp")]
+  [InlineData("Entra/Corp")]
+  [InlineData("Entra?x")]
+  [InlineData("Entração")]
+  public void Validate_Interactive_WithNameInvalidForPath_ShouldThrow(string name)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.Name = name;
+    options.CallbackPath = "/signin-corp";
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(true));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Name.Invalid;{name}");
+  }
+
+  // Teste para verificar que, com os três caminhos informados, o nome não compõe caminho nenhum e não é conferido
+  [Fact]
+  public void Validate_Interactive_WithNameInvalidForPath_AndExplicitPaths_ShouldNotThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.Name = "Entra Corp";
+    options.CallbackPath = "/signin-corp";
+    options.SignedOutCallbackPath = "/signout-callback-corp";
+    options.RemoteSignOutPath = "/signout-corp";
+
+    // Act & Assert
+    options.Validate(true);
+  }
+
+  // Teste para verificar que os caminhos de callback e o nome não importam para o handler de API
   [Fact]
   public void Validate_Bearer_IgnoresCallbackPaths()
   {
     // Arrange
     var options = CreateValidOptions();
+    options.Name = "Minha API";
     options.CallbackPath = "invalid";
     options.SignedOutCallbackPath = "invalid";
+    options.RemoteSignOutPath = "invalid";
 
     // Act & Assert
     options.Validate(false);
@@ -358,6 +463,7 @@ public class OpenIdOptionsTests
     Assert.True(target.UsePkce);
     Assert.Equal("/signin-oidc", target.CallbackPath.Value);
     Assert.Equal("/signout-callback-oidc", target.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-oidc", target.RemoteSignOutPath.Value);
     Assert.Equal(CookieAuthenticationDefaults.AuthenticationScheme, target.SignInScheme);
     Assert.False(target.SaveTokens);
     Assert.False(target.GetClaimsFromUserInfoEndpoint);
@@ -386,6 +492,7 @@ public class OpenIdOptionsTests
     options.UsePkce = false;
     options.CallbackPath = "/auth/callback";
     options.SignedOutCallbackPath = "/auth/signed-out";
+    options.RemoteSignOutPath = "/auth/front-channel";
     options.SignInScheme = "AppCookie";
     options.SaveTokens = true;
     options.GetClaimsFromUserInfoEndpoint = true;
@@ -408,6 +515,7 @@ public class OpenIdOptionsTests
     Assert.False(target.UsePkce);
     Assert.Equal("/auth/callback", target.CallbackPath.Value);
     Assert.Equal("/auth/signed-out", target.SignedOutCallbackPath.Value);
+    Assert.Equal("/auth/front-channel", target.RemoteSignOutPath.Value);
     Assert.Equal("AppCookie", target.SignInScheme);
     Assert.True(target.SaveTokens);
     Assert.True(target.GetClaimsFromUserInfoEndpoint);
@@ -419,6 +527,24 @@ public class OpenIdOptionsTests
     Assert.Equal(["https://issuer-a", "https://issuer-b"], target.TokenValidationParameters.ValidIssuers);
     Assert.Equal(["aud-a"], target.TokenValidationParameters.ValidAudiences);
     Assert.Equal(TimeSpan.FromSeconds(60), target.TokenValidationParameters.ClockSkew);
+  }
+
+  // Teste para verificar que o handler interativo recebe os três caminhos derivados do nome
+  [Fact]
+  public void ConfigureHandler_OpenIdConnect_AppliesPathsDerivedFromName()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.Name = "Keycloak";
+    var target = new OpenIdConnectOptions();
+
+    // Act
+    options.ConfigureHandler(target);
+
+    // Assert
+    Assert.Equal("/signin-keycloak", target.CallbackPath.Value);
+    Assert.Equal("/signout-callback-keycloak", target.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-keycloak", target.RemoteSignOutPath.Value);
   }
 
   // Teste para verificar que o callback do consumidor executa por último e pode sobrescrever os padrões

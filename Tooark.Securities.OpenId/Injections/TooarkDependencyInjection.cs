@@ -52,9 +52,13 @@ public static partial class TooarkDependencyInjection
   /// O esquema padrão de autenticação passa a ser o cookie e o esquema padrão de desafio passa a ser este
   /// provedor, a menos que a aplicação já os tenha definido — o primeiro provedor registrado vence. Quando
   /// <see cref="OpenIdOptions.SignInScheme"/> não é informado, o cookie padrão é registrado uma única vez,
-  /// compartilhado por todos os provedores.
+  /// compartilhado por todos os provedores. Cada provedor responde nos próprios caminhos de retorno, derivados do
+  /// nome quando não informados; o registro falha quando um deles já é atendido por outro provedor registrado
+  /// pelo pacote. Provedores que a aplicação registra direto com <c>AddOpenIdConnect</c> ficam fora dessa
+  /// conferência.
   /// </remarks>
   /// <exception cref="InternalServerErrorException">Quando as opções do provedor são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando um caminho de retorno já é atendido por outro provedor do pacote.</exception>
   public static IServiceCollection AddTooarkOpenIdSso<TOptions>(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -64,6 +68,9 @@ public static partial class TooarkDependencyInjection
   {
     // Carrega e valida as opções (falha no startup, não no primeiro login)
     var options = BindOptions(configuration, name, configure, interactive: true);
+
+    // Caminhos de retorno: cada um com um único dono, conferido antes de qualquer registro
+    AddCallbackPathMarkers(services, name, options);
 
     // Sessão: cookie padrão do pacote ou o esquema que a aplicação já registrou
     var signInScheme = options.SignInScheme ?? CookieAuthenticationDefaults.AuthenticationScheme;
@@ -167,8 +174,9 @@ public static partial class TooarkDependencyInjection
       throw new InternalServerErrorException("Options.OpenId.NameNotConfigured");
     }
 
-    // Carrega da configuração e aplica os overrides programáticos por cima
-    var options = new TOptions();
+    // Carrega da configuração e aplica os overrides programáticos por cima; o nome vem antes, para que os
+    // caminhos derivados e a ação configure já o enxerguem
+    var options = new TOptions { Name = name };
     StrictConfiguration.Bind(configuration, SectionName(name), options);
     configure?.Invoke(options);
 
@@ -206,6 +214,55 @@ public static partial class TooarkDependencyInjection
     builder.AddCookie();
   }
 
+  /// <summary>
+  /// Registra um marcador para cada caminho de retorno do provedor, recusando um caminho que outro provedor do
+  /// pacote já atende.
+  /// </summary>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="name">Nome do provedor (esquema).</param>
+  /// <param name="options">Opções já validadas do provedor.</param>
+  /// <remarks>
+  /// O handler que recebe o retorno de outro esquema não consegue abrir o <c>state</c> (a proteção é por esquema)
+  /// e falha o login em vez de passar a requisição adiante — e isso só apareceria no primeiro login. Os três
+  /// caminhos (<see cref="OpenIdOptions.CallbackPath"/>, <see cref="OpenIdOptions.SignedOutCallbackPath"/> e
+  /// <see cref="OpenIdOptions.RemoteSignOutPath"/>) de todos os provedores são comparados entre si, inclusive os de
+  /// um mesmo provedor, sem diferenciar maiúsculas, como o ASP.NET Core compara o caminho da requisição. O handler
+  /// de API não tem caminhos de retorno e não deixa marcador.
+  /// </remarks>
+  /// <exception cref="InternalServerErrorException">Quando um dos caminhos já tem dono.</exception>
+  private static void AddCallbackPathMarkers(IServiceCollection services, string name, OpenIdOptions options)
+  {
+    // Caminhos já registrados por outros provedores deste pacote
+    var claimed = services
+      .Where(descriptor => descriptor.ServiceType == typeof(OpenIdCallbackPathMarker) && !descriptor.IsKeyedService)
+      .Select(descriptor => descriptor.ImplementationInstance)
+      .OfType<OpenIdCallbackPathMarker>()
+      .ToList();
+
+    var markers = new List<OpenIdCallbackPathMarker>();
+    string[] paths = [options.ResolveCallbackPath(), options.ResolveSignedOutCallbackPath(), options.ResolveRemoteSignOutPath()];
+
+    foreach (var path in paths)
+    {
+      var owner = claimed
+        .Concat(markers)
+        .FirstOrDefault(marker => string.Equals(marker.Path, path, StringComparison.OrdinalIgnoreCase));
+
+      if (owner is not null)
+      {
+        throw new InternalServerErrorException($"Options.OpenId.CallbackPath.Duplicate;{path};{owner.Scheme}");
+      }
+
+      markers.Add(new OpenIdCallbackPathMarker(path, name));
+    }
+
+    // Só registra depois de conferir os três, para não deixar marcadores de um provedor recusado
+    foreach (var marker in markers)
+    {
+      services.AddSingleton(marker);
+    }
+  }
+
   #endregion
 }
 
@@ -215,3 +272,10 @@ public static partial class TooarkDependencyInjection
 internal sealed class OpenIdCookieSchemeMarker
 {
 }
+
+/// <summary>
+/// Marcador de um caminho de retorno já atendido por um provedor registrado por este pacote.
+/// </summary>
+/// <param name="Path">Caminho de retorno.</param>
+/// <param name="Scheme">Esquema do provedor que atende o caminho.</param>
+internal sealed record OpenIdCallbackPathMarker(string Path, string Scheme);

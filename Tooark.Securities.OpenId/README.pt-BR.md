@@ -52,8 +52,11 @@ Os padrões Tooark aplicados aos handlers:
   estão, sem virar `ClaimTypes.NameIdentifier` e afins.
 - **Validação de emissor, destinatário e expiração** sempre ligada, com tolerância de relógio configurável.
 - **HTTPS obrigatório** no documento de descoberta, salvo liberação explícita para desenvolvimento.
-- **Falha no startup**: `ClientId`, `Authority`/tenant e segredo ausentes, endereços inválidos e tenant
-  multi-tenant sem emissores são reportados ao registrar, não no primeiro login.
+- **Caminhos de retorno por provedor** — `/signin-{nome}`, `/signout-callback-{nome}` e `/signout-{nome}`,
+  derivados do nome do esquema, para que vários provedores convivam na mesma aplicação.
+- **Falha no startup**: `ClientId`, `Authority`/tenant e segredo ausentes, endereços inválidos, tenant
+  multi-tenant sem emissores e caminhos de retorno repetidos entre provedores são reportados ao registrar, não
+  no primeiro login.
 
 ---
 
@@ -131,34 +134,64 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 Valem para os presets e para o provedor genérico. As colunas **SSO** e **Bearer** indicam em qual handler a
 propriedade tem efeito.
 
-| Propriedade                     | Tipo      | Padrão                   | SSO | Bearer | Descrição                                                                              |
-| ------------------------------- | --------- | ------------------------ | :-: | :----: | -------------------------------------------------------------------------------------- |
-| `Authority`                     | string?   | `null`                   |  ✔  |   ✔    | Endereço do emissor; a descoberta é lida em `/.well-known/openid-configuration`        |
-| `MetadataAddress`               | string?   | `null`                   |  ✔  |   ✔    | Endereço explícito do documento de descoberta, quando fora do caminho padrão           |
-| `ClientId`                      | string?   | `null`                   |  ✔  |   ✔    | Identificador da aplicação no provedor. **Obrigatório**                                |
-| `ClientSecret`                  | string?   | `null`                   |  ✔  |        | Segredo da aplicação. Obrigatório nos presets; opcional no genérico (PKCE)             |
-| `Scopes`                        | string[]? | `openid profile email`   |  ✔  |        | Escopos solicitados. `openid` é sempre incluído                                        |
-| `UsePkce`                       | bool      | `true`                   |  ✔  |        | PKCE na troca do código. Desligue só para provedores sem suporte                       |
-| `CallbackPath`                  | string    | `/signin-oidc`           |  ✔  |        | Redirect URI registrada no provedor: `https://{host}/signin-oidc`                      |
-| `SignedOutCallbackPath`         | string    | `/signout-callback-oidc` |  ✔  |        | Retorno após o logout no provedor                                                      |
-| `SignInScheme`                  | string?   | `null`                   |  ✔  |        | Esquema da sessão. Nulo registra o cookie padrão (`Cookies`) uma única vez             |
-| `SaveTokens`                    | bool      | `false`                  |  ✔  |   ✔    | Guarda os tokens na sessão (cookie maior). Ligue só se chamar outras APIs              |
-| `GetClaimsFromUserInfoEndpoint` | bool      | `false`                  |  ✔  |        | Complementa as claims consultando o endpoint de userinfo                               |
-| `RequireHttpsMetadata`          | bool      | `true`                   |  ✔  |   ✔    | Rejeita `http://` na Authority/MetadataAddress. Desligue só em desenvolvimento         |
-| `MapInboundClaims`              | bool      | `false`                  |  ✔  |   ✔    | Renomeia claims para os tipos legados `ClaimTypes.*`. Ligue só para código legado      |
-| `NameClaimType`                 | string    | `name`                   |  ✔  |   ✔    | Claim de `User.Identity.Name`. Presets: `preferred_username` (Entra), `email` (Google) |
-| `RoleClaimType`                 | string    | `roles`                  |  ✔  |   ✔    | Claim de `User.IsInRole`                                                               |
-| `ValidIssuers`                  | string[]? | `null`                   |  ✔  |   ✔    | Emissores aceitos, além do publicado na descoberta. Presets derivam os seus            |
-| `ValidAudiences`                | string[]? | `null`                   |  ✔  |   ✔    | Destinatários aceitos. Bearer: padrão `ClientId`; Entra soma `api://{ClientId}`        |
-| `ClockSkewSeconds`              | int       | `300`                    |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
-| `Prompt`                        | string?   | `null`                   |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
-| `DisplayName`                   | string?   | nome do esquema          |  ✔  |        | Nome nas listas de provedores externos de login                                        |
-| `ConfigureOpenIdConnect`        | Action?   | `null`                   |  ✔  |        | Callback final sobre `OpenIdConnectOptions` — o consumidor fala por último             |
-| `ConfigureJwtBearer`            | Action?   | `null`                   |     |   ✔    | Callback final sobre `JwtBearerOptions` — o consumidor fala por último                 |
+| Propriedade                     | Tipo      | Padrão                     | SSO | Bearer | Descrição                                                                              |
+| ------------------------------- | --------- | -------------------------- | :-: | :----: | -------------------------------------------------------------------------------------- |
+| `Authority`                     | string?   | `null`                     |  ✔  |   ✔    | Endereço do emissor; a descoberta é lida em `/.well-known/openid-configuration`        |
+| `MetadataAddress`               | string?   | `null`                     |  ✔  |   ✔    | Endereço explícito do documento de descoberta, quando fora do caminho padrão           |
+| `ClientId`                      | string?   | `null`                     |  ✔  |   ✔    | Identificador da aplicação no provedor. **Obrigatório**                                |
+| `ClientSecret`                  | string?   | `null`                     |  ✔  |        | Segredo da aplicação. Obrigatório nos presets; opcional no genérico (PKCE)             |
+| `Scopes`                        | string[]? | `openid profile email`     |  ✔  |        | Escopos solicitados. `openid` é sempre incluído                                        |
+| `UsePkce`                       | bool      | `true`                     |  ✔  |        | PKCE na troca do código. Desligue só para provedores sem suporte                       |
+| `CallbackPath`                  | string?   | `/signin-{nome}`           |  ✔  |        | Redirect URI registrada no provedor: `https://{host}/signin-{nome}`                    |
+| `SignedOutCallbackPath`         | string?   | `/signout-callback-{nome}` |  ✔  |        | Retorno após o logout no provedor                                                      |
+| `RemoteSignOutPath`             | string?   | `/signout-{nome}`          |  ✔  |        | Logout iniciado no provedor (front-channel), quando usado                              |
+| `SignInScheme`                  | string?   | `null`                     |  ✔  |        | Esquema da sessão. Nulo registra o cookie padrão (`Cookies`) uma única vez             |
+| `SaveTokens`                    | bool      | `false`                    |  ✔  |   ✔    | Guarda os tokens na sessão (cookie maior). Ligue só se chamar outras APIs              |
+| `GetClaimsFromUserInfoEndpoint` | bool      | `false`                    |  ✔  |        | Complementa as claims consultando o endpoint de userinfo                               |
+| `RequireHttpsMetadata`          | bool      | `true`                     |  ✔  |   ✔    | Rejeita `http://` na Authority/MetadataAddress. Desligue só em desenvolvimento         |
+| `MapInboundClaims`              | bool      | `false`                    |  ✔  |   ✔    | Renomeia claims para os tipos legados `ClaimTypes.*`. Ligue só para código legado      |
+| `NameClaimType`                 | string    | `name`                     |  ✔  |   ✔    | Claim de `User.Identity.Name`. Presets: `preferred_username` (Entra), `email` (Google) |
+| `RoleClaimType`                 | string    | `roles`                    |  ✔  |   ✔    | Claim de `User.IsInRole`                                                               |
+| `ValidIssuers`                  | string[]? | `null`                     |  ✔  |   ✔    | Emissores aceitos, além do publicado na descoberta. Presets derivam os seus            |
+| `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Destinatários aceitos. Bearer: padrão `ClientId`; Entra soma `api://{ClientId}`        |
+| `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
+| `Prompt`                        | string?   | `null`                     |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
+| `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome nas listas de provedores externos de login                                        |
+| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback final sobre `OpenIdConnectOptions` — o consumidor fala por último             |
+| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback final sobre `JwtBearerOptions` — o consumidor fala por último                 |
 
 > Os emissores em `ValidIssuers` **somam-se** ao emissor do documento de descoberta, que o handler sempre
 > aceita. Já `ValidAudiences` no handler interativo apenas complementa o `ClientId`, que é o destinatário do
 > `id_token` por definição.
+
+### Caminhos de retorno
+
+Cada provedor do login interativo responde nos próprios caminhos, derivados do nome do esquema em minúsculas
+(`Entra` → `/signin-entra`). Um valor informado na subseção do provedor vence o padrão.
+
+| Propriedade             | Padrão                     | Registro no provedor                                             |
+| ----------------------- | -------------------------- | ---------------------------------------------------------------- |
+| `CallbackPath`          | `/signin-{nome}`           | Redirect URI: `https://{host}/signin-entra`                      |
+| `SignedOutCallbackPath` | `/signout-callback-{nome}` | Endereço de retorno do logout                                    |
+| `RemoteSignOutPath`     | `/signout-{nome}`          | URL de logout front-channel, quando a aplicação usa esse recurso |
+
+- **Um dono por caminho.** O handler que recebe o retorno de outro provedor não consegue abrir o `state` dele
+  e falha o login. Por isso o registro falha com `Options.OpenId.CallbackPath.Duplicate;{caminho};{esquema}`
+  quando dois provedores registrados pelo pacote responderiam no mesmo caminho: qualquer dos três, informado
+  ou derivado, comparado sem diferenciar maiúsculas. A mensagem aponta o provedor que já atende o caminho.
+  Provedores que a aplicação registra direto com `AddOpenIdConnect` ficam fora dessa conferência.
+- **Nome no caminho.** O nome entra no caminho sem codificação: quando algum caminho é derivado, ele só pode ter
+  letras ASCII, dígitos, `-`, `.`, `_` e `~`. Um nome com espaço, barra ou acento falha no registro com
+  `Options.OpenId.Name.Invalid;{nome}`; para usá-lo, informe os três caminhos.
+- **Handler de API.** O `JwtBearer` não tem caminhos de retorno e não entra na conferência.
+
+> **Vindo da 4.x:** todos os provedores usavam `/signin-oidc`, `/signout-callback-oidc` e `/signout-oidc`.
+> Registre no provedor a nova redirect URI (`https://{host}/signin-entra`) ou fixe os caminhos antigos na
+> subseção do provedor — com um provedor só, sem conflito:
+>
+> ```json
+> { "OpenId": { "Entra": { "CallbackPath": "/signin-oidc", "SignedOutCallbackPath": "/signout-callback-oidc", "RemoteSignOutPath": "/signout-oidc" } } }
+> ```
 
 ### Esquemas padrão
 
@@ -335,12 +368,13 @@ app.MapGet("/logout", () => Results.SignOut(
 
 ### Dois provedores na mesma aplicação
 
-Os provedores compartilham o mesmo cookie; o primeiro registrado é o desafio padrão. A tela de login escolhe
-o provedor pelo esquema:
+Os provedores compartilham o mesmo cookie; o primeiro registrado é o desafio padrão. Cada um responde nos
+próprios [caminhos de retorno](#caminhos-de-retorno): registre `https://{host}/signin-entra` no Entra e
+`https://{host}/signin-google` no Google. A tela de login escolhe o provedor pelo esquema:
 
 ```csharp
-builder.Services.AddTooarkEntraSso(builder.Configuration);
-builder.Services.AddTooarkGoogleSso(builder.Configuration);
+builder.Services.AddTooarkEntraSso(builder.Configuration);    // retorno em /signin-entra
+builder.Services.AddTooarkGoogleSso(builder.Configuration);   // retorno em /signin-google
 
 app.MapGet("/login/{provedor}", (string provedor) => Results.Challenge(
   new AuthenticationProperties { RedirectUri = "/" },
@@ -501,21 +535,24 @@ de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET
 Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). A rejeição
 de domínio ocorre na validação do token e resulta em falha de autenticação (401), sem exceção.
 
-| Mensagem                                                        | Descrição                                        | Solução                                                              |
-| --------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
-| `Options.OpenId.NameNotConfigured`                              | Nome do provedor vazio                           | Informe o nome (subseção e esquema) ao registrar                     |
-| `Options.OpenId.ClientIdNotConfigured`                          | `ClientId` ausente                               | Configure `ClientId` na subseção do provedor                         |
-| `Options.OpenId.ClientSecretNotConfigured`                      | `ClientSecret` ausente no SSO de um preset       | Configure `ClientSecret`; Entra e Google não trocam o código sem ele |
-| `Options.OpenId.AuthorityNotConfigured`                         | Sem `Authority` nem `MetadataAddress`            | Configure a `Authority` do provedor                                  |
-| `Options.OpenId.Authority.Invalid;{valor}`                      | `Authority` não é URL absoluta ou usa HTTP       | Use `https://`; em desenvolvimento, `RequireHttpsMetadata = false`   |
-| `Options.OpenId.MetadataAddress.Invalid;{valor}`                | `MetadataAddress` não é URL absoluta ou usa HTTP | Idem                                                                 |
-| `Options.OpenId.CallbackPath.Invalid;{valor}`                   | `CallbackPath` não começa com `/`                | Use um caminho relativo à raiz, ex.: `/signin-oidc`                  |
-| `Options.OpenId.SignedOutCallbackPath.Invalid;{valor}`          | `SignedOutCallbackPath` não começa com `/`       | Idem                                                                 |
-| `Options.OpenId.ClockSkew.Invalid;{valor}`                      | `ClockSkewSeconds` negativo                      | Use zero ou um valor positivo                                        |
-| `Options.OpenId.Entra.TenantIdNotConfigured`                    | `TenantId` ausente                               | Configure o GUID ou domínio do tenant                                |
-| `Options.OpenId.Entra.Instance.Invalid;{valor}`                 | `Instance` não é URL HTTPS absoluta              | Use a instância da nuvem, ex.: `https://login.microsoftonline.com/`  |
-| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}` | Tenant multi-tenant sem `ValidIssuers`           | Liste os emissores dos tenants aceitos, ou use o GUID de um tenant   |
-| `OpenId.HostedDomain.Invalid`                                   | Token de conta fora do `HostedDomain`            | Entrar com uma conta do domínio configurado                          |
+| Mensagem                                                        | Descrição                                        | Solução                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| `Options.OpenId.NameNotConfigured`                              | Nome do provedor vazio                           | Informe o nome (subseção e esquema) ao registrar                      |
+| `Options.OpenId.ClientIdNotConfigured`                          | `ClientId` ausente                               | Configure `ClientId` na subseção do provedor                          |
+| `Options.OpenId.ClientSecretNotConfigured`                      | `ClientSecret` ausente no SSO de um preset       | Configure `ClientSecret`; Entra e Google não trocam o código sem ele  |
+| `Options.OpenId.AuthorityNotConfigured`                         | Sem `Authority` nem `MetadataAddress`            | Configure a `Authority` do provedor                                   |
+| `Options.OpenId.Authority.Invalid;{valor}`                      | `Authority` não é URL absoluta ou usa HTTP       | Use `https://`; em desenvolvimento, `RequireHttpsMetadata = false`    |
+| `Options.OpenId.MetadataAddress.Invalid;{valor}`                | `MetadataAddress` não é URL absoluta ou usa HTTP | Idem                                                                  |
+| `Options.OpenId.CallbackPath.Invalid;{valor}`                   | `CallbackPath` não começa com `/`                | Use um caminho relativo à raiz, ex.: `/signin-entra`                  |
+| `Options.OpenId.SignedOutCallbackPath.Invalid;{valor}`          | `SignedOutCallbackPath` não começa com `/`       | Idem                                                                  |
+| `Options.OpenId.RemoteSignOutPath.Invalid;{valor}`              | `RemoteSignOutPath` não começa com `/`           | Idem                                                                  |
+| `Options.OpenId.CallbackPath.Duplicate;{caminho};{esquema}`     | Dois provedores do pacote no mesmo caminho       | Informe um caminho próprio para um deles, ou deixe o derivado do nome |
+| `Options.OpenId.Name.Invalid;{nome}`                            | Nome com caractere inválido em caminho derivado  | Use letras, dígitos, `-`, `.`, `_` e `~`, ou informe os três caminhos |
+| `Options.OpenId.ClockSkew.Invalid;{valor}`                      | `ClockSkewSeconds` negativo                      | Use zero ou um valor positivo                                         |
+| `Options.OpenId.Entra.TenantIdNotConfigured`                    | `TenantId` ausente                               | Configure o GUID ou domínio do tenant                                 |
+| `Options.OpenId.Entra.Instance.Invalid;{valor}`                 | `Instance` não é URL HTTPS absoluta              | Use a instância da nuvem, ex.: `https://login.microsoftonline.com/`   |
+| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}` | Tenant multi-tenant sem `ValidIssuers`           | Liste os emissores dos tenants aceitos, ou use o GUID de um tenant    |
+| `OpenId.HostedDomain.Invalid`                                   | Token de conta fora do `HostedDomain`            | Entrar com uma conta do domínio configurado                           |
 
 ---
 
