@@ -32,9 +32,10 @@ O pacote `Tooark.AspNetCore` fornece:
 - a validação dos atributos do `Tooark.Attributes` no MVC sem a mensagem duplicada do campo ausente, com `AddTooarkValidationAttributes`;
 - Problem Details (RFC 9457) para as exceções do `Tooark.Exceptions`, em controllers e minimal APIs, com `AddTooarkProblemDetails`;
 - resultados para minimal APIs que respondem uma notificação ou uma exceção com o mesmo Problem Details, com `TooarkResults`;
+- o tenant de cada requisição, resolvido uma vez a partir do usuário autenticado e mapeado para o identificador interno do tenant, com `AddTooarkTenant` e `UseTooarkTenant`;
 - o lugar para onde o requisito de ASP.NET Core foi movido, tirando-o dos pacotes de uso geral;
 - integração com o localizador do `Tooark.Extensions`, traduzindo as chaves de erro das validações;
-- o lugar previsto para os filtros e middlewares da família.
+- o lugar dos filtros e middlewares da família.
 
 **Por que o pacote existe.** O `Microsoft.AspNetCore.App` não é uma dependência NuGet comum: declará-lo faz a
 aplicação **exigir o runtime do ASP.NET Core instalado**, e esse requisito é contagioso — propaga para todo
@@ -86,6 +87,21 @@ builder.Services.AddTooarkProblemDetails();
 
 var app = builder.Build();
 app.UseExceptionHandler();
+```
+
+A [resolução do tenant](#resolução-do-tenant) também é opcional, e precisa do middleware `UseTooarkTenant` depois da
+autenticação:
+
+```csharp
+using Tooark.AspNetCore.Injections;
+using Tooark.AspNetCore.Middlewares;
+
+builder.Services.AddTooarkTenant();
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseTooarkTenant();
+app.UseAuthorization();
 ```
 
 > **Requisito de runtime**: por declarar o framework compartilhado, quem consome este pacote precisa do
@@ -551,13 +567,115 @@ Os parâmetros opcionais continuam na mesma ordem. Nos métodos de validação, 
 e passa a se chamar `maxBytes`: quem o informa pelo nome precisa trocá-lo. Para um arquivo que não chega como
 `IFormFile`, o `Tooark.Utils` tem as versões por `Stream` e por nome de arquivo.
 
+### Resolução do tenant
+
+O `AddTooarkTenant` e o `UseTooarkTenant` resolvem o tenant de cada requisição a partir do usuário autenticado, uma
+vez, e o guardam num `TenantContext` com escopo, que é o `ITenantProvider` (do `Tooark.Entities`) da requisição. O
+contexto do [`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-isolamento-por-tenant) o lê para filtrar as consultas e
+para preencher e conferir o tenant das gravações.
+
+```csharp
+using Tooark.AspNetCore.Injections;
+using Tooark.AspNetCore.Middlewares;
+
+builder.Services.AddTooarkTenant();
+
+var app = builder.Build();
+
+app.UseAuthentication();
+app.UseTooarkTenant();   // depois da autenticação, antes da autorização e dos endpoints
+app.UseAuthorization();
+```
+
+Como uma requisição recebe o tenant:
+
+1. A requisição sem identidade autenticada fica sem tenant, e o resolvedor nem é chamado.
+2. O middleware lê a claim indicada em `TooarkTenantOptions.ClaimType` (padrão `tid`, o tenant do Microsoft Entra ID)
+   nas identidades autenticadas. Sem a claim, ou com valores diferentes dela, não há tenant.
+3. O valor — o identificador externo do tenant, como texto — vai para o `ITenantResolver`, que devolve o `Guid` interno
+   do tenant, ou `null`. O `GuidTenantResolver` padrão aceita o valor quando ele é um GUID, com ou sem hífens, chaves ou
+   parênteses (`Guid.TryParse`); qualquer outro valor, e o `Guid.Empty`, deixam a requisição sem tenant.
+4. O resultado vai para o `TenantContext` do escopo da requisição. O resolvedor roda uma vez por requisição, quantas
+   vezes o tenant for lido.
+
+Sem tenant, as consultas às entidades com tenant não devolvem nada e a inclusão de uma entidade com tenant falha
+(falha fechada). O middleware não responde 401 nem 403: se uma rota exige tenant é decisão da autorização da
+aplicação.
+
+| Opção       | Tipo   | Padrão | Para que serve                                                                  |
+| ----------- | ------ | ------ | ------------------------------------------------------------------------------- |
+| `ClaimType` | string | `tid`  | Claim com o identificador externo do tenant (`tid` no Entra, `org_id` no Auth0) |
+
+As opções só são definidas por código, pela `Action<TooarkTenantOptions>` do `AddTooarkTenant`: a claim depende do
+provedor de identidade que a aplicação integra no código, e não do ambiente, por isso não há seção de configuração. Um
+`ClaimType` vazio falha no startup com `Options.Tenant.ClaimTypeRequired`.
+
+> **Mapeamento das claims.** Com o `MapInboundClaims` ligado — o padrão do `AddJwtBearer` e do `AddOpenIdConnect` do
+> ASP.NET Core — o handler troca `tid` por `http://schemas.microsoft.com/identity/claims/tenantid`. Informe esse nome em
+> `ClaimType`, ou desligue o mapeamento. O `AddTooarkJwtBearer` e os provedores do `Tooark.Securities.OpenId` já o
+> deixam desligado.
+
+#### Mapeando um identificador externo
+
+Quando o identificador do provedor de identidade não é o identificador interno do tenant — uma organização
+`org_abc123` do Auth0, ou um `tid` do Entra que a aplicação guarda ao lado do identificador próprio do tenant —
+implemente o `ITenantResolver` e registre-o com `AddTooarkTenant<TResolver>`:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Tooark.AspNetCore.Tenancy;
+
+public sealed class OrganizacaoTenantResolver(AppDbContext context) : ITenantResolver
+{
+  public async ValueTask<Guid?> ResolveAsync(string externalTenantId, CancellationToken cancellationToken = default) =>
+    await context.Tenants
+      .Where(tenant => tenant.OrganizacaoId == externalTenantId)   // "org_abc123"
+      .Select(tenant => (Guid?)tenant.Id)
+      .SingleOrDefaultAsync(cancellationToken);
+}
+```
+
+```csharp
+builder.Services.AddTooarkTenant<OrganizacaoTenantResolver>(options => options.ClaimType = "org_id");
+```
+
+O resolvedor tem escopo e pode depender do `DbContext` da aplicação: a tabela de tenants não implementa
+`ITenantEntity`, então não é filtrada. Mantenha um cache dentro do resolvedor quando a consulta tem custo. Ele só
+devolve o identificador: a configuração de cada tenant continua na aplicação.
+
+#### Registro
+
+| Chamada                                 | O que registra                                                                                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `AddTooarkTenant(configure)`            | As opções, o `TenantContext` (com escopo), o `ITenantProvider` como essa mesma instância e o `GuidTenantResolver` como `ITenantResolver` |
+| `AddTooarkTenant<TResolver>(configure)` | O mesmo, com o `TResolver` (com escopo) como `ITenantResolver`                                                                           |
+| `UseTooarkTenant()`                     | O middleware. Sem o `AddTooarkTenant`, falha no startup com `Tenant.ResolutionNotRegistered`                                             |
+
+Os serviços só entram quando a aplicação ainda não registrou os dela: um `ITenantProvider` registrado antes prevalece,
+e o tenant resolvido fica só no `TenantContext`.
+
+#### Fora de uma requisição
+
+Um serviço hospedado não tem requisição e, portanto, não tem tenant. Para trabalhar para um tenant, ele cria um escopo e
+informa o tenant antes de usar o contexto:
+
+```csharp
+await using var scope = scopeFactory.CreateAsyncScope();
+
+scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenantId(tenantId);
+```
+
+O `TenantContext` tem escopo, então um `DbContext` em pool não o recebe; o README do
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-tempos-de-vida-e-adddbcontextpool) mostra a alternativa.
+
 ### Filtros e middlewares
 
-Ainda não distribuídos. A resposta de validação não é um filtro: o ASP.NET Core já chama uma factory no ponto em
-que decide o corpo de uma falha de validação, e trocar essa factory bastou. O tratamento de exceções também não
-é um middleware: o ASP.NET Core 8 tem o contrato `IExceptionHandler`, que o middleware `UseExceptionHandler` já
-chama, e implementá-lo bastou. Quando filtros e middlewares existirem, entram neste pacote, nas pastas
-`Filters/` e `Middlewares/`.
+O primeiro middleware é o da [resolução do tenant](#resolução-do-tenant), na pasta `Middlewares/`: o tenant precisa
+ser resolvido antes do endpoint, e de forma assíncrona, o que só um middleware faz. A resposta de validação não é um
+filtro: o ASP.NET Core já chama uma factory no ponto em que decide o corpo de uma falha de validação, e trocar essa
+factory bastou. O tratamento de exceções também não é um middleware: o ASP.NET Core 8 tem o contrato
+`IExceptionHandler`, que o middleware `UseExceptionHandler` já chama, e implementá-lo bastou. Os próximos filtros e
+middlewares entram neste pacote, nas pastas `Filters/` e `Middlewares/`.
 A família só divide pacote quando o **perfil de dependência** difere — foi o que motivou separar o
 `Tooark.Mediator.EntityFrameworkCore`, que puxa o Entity Framework Core, do `Tooark.Mediator`, que não o usa.
 Filtros, middlewares e as extensões daqui compartilham exatamente o mesmo perfil, então dividi-los em pacotes
@@ -567,7 +685,9 @@ separados não reduziria nada.
 
 As extensões de ModelState e de validação ficam em `Tooark.AspNetCore.Extensions`, as de `IFormFile` em
 `Tooark.AspNetCore.Files`, os registros em `Tooark.AspNetCore.Injections`, o manipulador de exceções e as opções
-dele em `Tooark.AspNetCore.ExceptionHandling` e os resultados de minimal API em `Tooark.AspNetCore.Results`.
+dele em `Tooark.AspNetCore.ExceptionHandling`, os resultados de minimal API em `Tooark.AspNetCore.Results`, os tipos
+do tenant (`TooarkTenantOptions`, `ITenantResolver`, `GuidTenantResolver`, `TenantContext`) em
+`Tooark.AspNetCore.Tenancy` e o `UseTooarkTenant` em `Tooark.AspNetCore.Middlewares`.
 
 ---
 
@@ -923,17 +1043,60 @@ O `IsImage` devolve `false` para um arquivo acima do limite, e a action lança a
 `PayloadTooLargeException`. Com o [`AddTooarkProblemDetails`](#problem-details-para-as-exceções), as duas exceções
 saem como Problem Details, no status de cada uma: 400 e 413.
 
+### Exemplo de tenant por requisição com o Entity Framework Core
+
+A entidade implementa o `ITenantEntity` e o contexto implementa o `ITenantDbContext`, como no
+[exemplo completo](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#exemplo-completo) do `Tooark.Entities.EntityFrameworkCore`. A API resolve o tenant pela
+claim `tid` do Microsoft Entra ID:
+
+```csharp
+using Tooark.AspNetCore.Injections;
+using Tooark.AspNetCore.Middlewares;
+using Tooark.Entities.EntityFrameworkCore.Extensions;
+using Tooark.Entities.EntityFrameworkCore.Injections;
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTooarkTenant();
+builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>();
+builder.Services.AddDbContext<AppDbContext>((sp, options) => options
+  .UseNpgsql(connectionString)
+  .AddTooarkInterceptors(sp));
+
+var app = builder.Build();
+
+app.UseAuthentication();
+app.UseTooarkTenant();
+app.UseAuthorization();
+
+// O endpoint não lida com o tenant: a consulta vê só o tenant corrente, e o projeto novo o recebe
+app.MapGet("/projetos", (AppDbContext db, CancellationToken ct) => db.Projetos.ToListAsync(ct)).RequireAuthorization();
+app.MapPost("/projetos", async (CriarProjeto request, AppDbContext db, CancellationToken ct) =>
+{
+  db.Projetos.Add(new Projeto(request.Nome));
+  await db.SaveChangesAsync(ct);
+
+  return Results.NoContent();
+}).RequireAuthorization();
+```
+
+Com as organizações do Auth0, só o registro muda:
+
+```csharp
+builder.Services.AddTooarkTenant<OrganizacaoTenantResolver>(options => options.ClaimType = "org_id");
+```
+
 ---
 
 ## 📋 Dependências
 
-| Pacote                                                                                                          | Versão   | Descrição                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [`Tooark.Attributes`](https://www.nuget.org/packages/Tooark.Attributes)                                         | 4.x      | Os atributos reconhecidos pelo `AddTooarkValidationAttributes`                                                          |
-| [`Tooark.Dtos`](https://www.nuget.org/packages/Tooark.Dtos)                                                     | 4.x      | `ResponseDto`, o corpo da resposta de validação                                                                         |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                         | 4.x      | As exceções respondidas com Problem Details, e os itens de notificação delas                                            |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 4.x      | Localização das mensagens de erro                                                                                       |
-| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x     | `ModelStateDictionary`, `ApiBehaviorOptions`, `MvcOptions`, `IExceptionHandler`, `IProblemDetailsService` e `IFormFile` |
+| Pacote                                                                                                          | Versão | Descrição                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [`Tooark.Attributes`](https://www.nuget.org/packages/Tooark.Attributes)                                         | 4.x    | Os atributos reconhecidos pelo `AddTooarkValidationAttributes`                                                          |
+| [`Tooark.Dtos`](https://www.nuget.org/packages/Tooark.Dtos)                                                     | 4.x    | `ResponseDto`, o corpo da resposta de validação                                                                         |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                             | 4.x    | `ITenantProvider`, implementado pelo `TenantContext`                                                                    |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                         | 4.x    | As exceções respondidas com Problem Details, e os itens de notificação delas                                            |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 4.x    | Localização das mensagens de erro                                                                                       |
+| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x   | `ModelStateDictionary`, `ApiBehaviorOptions`, `MvcOptions`, `IExceptionHandler`, `IProblemDetailsService` e `IFormFile` |
 
 ---
 

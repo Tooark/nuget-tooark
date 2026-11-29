@@ -190,6 +190,8 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Entities.Tenant.Mismatch;Project")]
   [InlineData("Entities.Tenant.NotResolved;Project")]
   [InlineData("Entities.Tenant.ProviderNotResolved")]
+  [InlineData("Options.Tenant.ClaimTypeRequired")]
+  [InlineData("Tenant.ResolutionNotRegistered")]
   public void LocalizedString_ShouldBeTranslatedInEveryLanguage(string chave)
   {
     // Act & Assert
