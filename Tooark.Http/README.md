@@ -137,20 +137,55 @@ on every call does not go here: use the [methods with a request adjustment](#per
 
 ### Client options — `HttpClient`
 
-| Property                          | Type     | Default | Description                                                                                               |
-| --------------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------- |
-| `BaseAddress`                     | `string` | none    | Absolute `http` or `https` URL, without credentials, query string or fragment. Required for relative URIs |
-| `TotalTimeoutSeconds`             | `int`    | `30`    | Time limit of the call: all attempts and the body read (streaming: up to the headers). From 1 to 3600     |
-| `AttemptTimeoutSeconds`           | `int`    | `10`    | Time limit of each attempt, up to the response headers. From 1 to `TotalTimeoutSeconds`                   |
-| `RetryCount`                      | `int`    | `3`     | Retries after the first attempt. From 0 to 10; `0` turns retries off                                      |
-| `RetryNonIdempotentMethods`       | `bool`   | `true`  | Also retries POST and PATCH; with `false`, only the other verbs. In v5 the default becomes `false`        |
-| `RetryDelayMilliseconds`          | `int`    | `2000`  | Base delay between attempts; it grows exponentially, with jitter. From 0 to 60000                         |
-| `CircuitBreakerFailureRatio`      | `double` | `0.1`   | Failure ratio, from 0 to 1, that opens the circuit within the sampling window                             |
-| `CircuitBreakerMinimumThroughput` | `int`    | `100`   | Minimum number of requests in the window before the ratio is evaluated. At least 2                        |
-| `CircuitBreakerSamplingSeconds`   | `int`    | `30`    | Sampling window. From twice `AttemptTimeoutSeconds` to 86400                                              |
-| `CircuitBreakerBreakSeconds`      | `int`    | `5`     | How long the circuit stays open before the service is tried again. From 1 to 86400                        |
-| `Resilience`                      | `bool`   | `true`  | Registers the resilience handler. With `false`, only `TotalTimeoutSeconds` still applies                  |
-| `OutboundGuard`                   | object   | —       | Options of the [outbound guard](#-outbound-guard), below                                                  |
+Each table gives the Tooark default and what the option is for; below it, the practical effect of the options that
+need more explanation. The options are validated at registration, also with `Resilience` off: a value out of range
+fails at startup with `Options.HttpClient.*` (see [Error Codes](#️-error-codes-and-solutions)).
+
+| Property                          | Type                 | Default    | What it is for                                                                          |
+| --------------------------------- | -------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| `BaseAddress`                     | string?              | `null`     | Base address of the calls with a relative URI: absolute `http` or `https` URL           |
+| `TotalTimeoutSeconds`             | int                  | `30`       | Time limit of the whole call: attempts, delays and body. From 1 to 3600                 |
+| `AttemptTimeoutSeconds`           | int                  | `10`       | Time limit of each attempt, up to the response headers. From 1 to `TotalTimeoutSeconds` |
+| `RetryCount`                      | int                  | `3`        | Retries after the first attempt. From 0 to 10; `0` turns retries off                    |
+| `RetryNonIdempotentMethods`       | bool                 | `true`     | Also retries POST and PATCH                                                             |
+| `RetryDelayMilliseconds`          | int                  | `2000`     | Base delay between attempts, which grows exponentially. From 0 to 60000                 |
+| `CircuitBreakerFailureRatio`      | double               | `0.1`      | Fraction of failed attempts, from 0 to 1, that opens the circuit                        |
+| `CircuitBreakerMinimumThroughput` | int                  | `100`      | Attempts the window must gather before the fraction is evaluated. At least 2            |
+| `CircuitBreakerSamplingSeconds`   | int                  | `30`       | Window in which attempts are counted. From twice `AttemptTimeoutSeconds` to 86400       |
+| `CircuitBreakerBreakSeconds`      | int                  | `5`        | How long the circuit stays open, with calls refused at once. From 1 to 86400            |
+| `Resilience`                      | bool                 | `true`     | Turns on retries, circuit breaker, attempt timeout and concurrency limit                |
+| `OutboundGuard`                   | OutboundGuardOptions | (defaults) | [Outbound guard](#-outbound-guard) against SSRF, off; options below                     |
+
+- **`BaseAddress`**: without user and password, query string or fragment; any other value fails at registration
+  with `Options.HttpClient.BaseAddressInvalid`. An address with a path gets the missing trailing slash, and a
+  relative URI that starts with a slash replaces the whole path (see
+  [Request URI](#request-uri-and-base-address)). Without a base address, a relative URI fails on the call with
+  `Http.BaseAddressNotConfigured`; an absolute URI works with or without it.
+- **`TotalTimeoutSeconds`**: covers the attempts and the delays between them. When it runs out, the call fails with
+  `Http.RequestTimeout` (504), even if retries are left. In the per-verb methods and in `SendAsync`, it includes
+  reading the body; in `SendStreamingAsync`, it ends at the headers. It also applies with `Resilience: false`.
+- **`AttemptTimeoutSeconds`**: an attempt that runs over is canceled, retried and counted as a failure in the
+  circuit. Equal to `TotalTimeoutSeconds`, one slow attempt takes the whole call and leaves no time for another. The
+  circuit window must be at least twice as long: above 15 s per attempt, raise `CircuitBreakerSamplingSeconds` too.
+- **`RetryCount`**: a connection failure, an attempt timeout and the responses `408`, `429` and `5xx` are retried;
+  the other `4xx`, a guard refusal and an open circuit are not. With `3`, a call makes up to 4 sends, all within
+  `TotalTimeoutSeconds`.
+- **`RetryNonIdempotentMethods`**: with `true`, POST and PATCH are retried like the other verbs; with `false`, a
+  failure of a POST or of a PATCH is returned on the first attempt, and the other verbs are still retried. Turn it
+  off for the client that calls a service that is not idempotent. No effect with `RetryCount: 0` or
+  `Resilience: false`.
+- **`RetryDelayMilliseconds`**: with `2000`, the delays are around 2, 4 and 8 s, randomized so that many clients do
+  not retry at the same instant. A response with `Retry-After` sets the delay of that retry. `0` retries without
+  waiting.
+- **`CircuitBreaker*`**: the circuit counts the attempts of the client, to every host. On each failure, it opens
+  when the last `CircuitBreakerSamplingSeconds` add up to at least `CircuitBreakerMinimumThroughput` attempts and the
+  fraction of failures reaches `CircuitBreakerFailureRatio`: with the defaults, 10 failures in 100 attempts over the
+  last 30 s. Below the minimum volume, the circuit never opens, even with every attempt failing. While open, calls
+  fail at once with `Http.CircuitOpen` (503) for `CircuitBreakerBreakSeconds`; then one call goes through as a test,
+  and the circuit closes if it succeeds or opens again if it fails.
+- **`Resilience`**: with `false`, nothing is retried, and the client has no circuit breaker, no attempt timeout and
+  no concurrency limit. `TotalTimeoutSeconds` still applies, through `HttpClient.Timeout` and the service. Turn it
+  off when another layer already does the retries.
 
 `RetryNonIdempotentMethods` exists since v4.11.0. **In v5 its default becomes `false`**: a failure of a POST or of
 a PATCH is returned on the first attempt, and the other verbs are still retried. To keep the 4.x behavior after
@@ -161,13 +196,26 @@ A [named client](#named-clients) has the same options, in the section `HttpClien
 
 ### Guard options — `HttpClient:OutboundGuard`
 
-| Property          | Type       | Default | Description                                                                                                          |
-| ----------------- | ---------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Enabled`         | `bool`     | `false` | Turns the guard on for the client. It is off by default because the default client typically calls internal services |
-| `AllowedHosts`    | `string[]` | none    | Host names exempt from the address check: an exact name, or a suffix starting with a dot (`.internal.example.com`)   |
-| `AllowedNetworks` | `string[]` | none    | CIDR blocks, IPv4 or IPv6, exempt from the block list (`10.20.0.0/16`, `fd00:1::/64`)                                |
+| Property          | Type     | Default | What it is for                                                                        |
+| ----------------- | -------- | ------- | ------------------------------------------------------------------------------------- |
+| `Enabled`         | bool     | `false` | Turns the SSRF guard on for the client                                                |
+| `AllowedHosts`    | string[] | `[]`    | Host names exempt from the check: an exact name, or a suffix starting with a dot      |
+| `AllowedNetworks` | string[] | `[]`    | CIDR blocks, IPv4 or IPv6, exempt from the block list (`10.20.0.0/16`, `fd00:1::/64`) |
 
-For a named client, the guard section is `HttpClients:{name}:OutboundGuard`.
+- **`Enabled`**: when on, a URL that leads to an internal address fails with `Http.OutboundBlocked;{host}` (400)
+  without the connection to the destination being opened, and the refusal is neither retried nor counted in the
+  circuit. It is off in `AddTooarkHttpClient` and `AddTooarkNamedHttpClient`; in `AddTooarkOutboundGuard`, it is
+  already on. With an outbound proxy, only an IP literal in the URL is checked (see
+  [With an outbound proxy](#with-an-outbound-proxy)).
+- **`AllowedHosts`**: an allowed name is trusted, whatever it resolves to. `.internal.example.com` allows the
+  subdomains, not the domain itself. An entry with a scheme, port, path, `*` or IP address fails at registration. A
+  URL with an IP literal is not allowed by this list.
+- **`AllowedNetworks`**: an address in the network passes the guard, whether it comes from a name or from an IP
+  literal given by the user. A single address takes `/32` or `/128`, and the base address must be the network's
+  (`10.20.0.1/16` fails at registration).
+
+The lists are detailed in [Allow lists](#allow-lists). An invalid entry fails at registration even with the guard
+off. For a named client, the guard section is `HttpClients:{name}:OutboundGuard`.
 
 ### Named clients
 
@@ -450,15 +498,14 @@ What you need to know to tune it:
 
 - **What is retried**: a connection failure, an attempt timeout and the responses `408`, `429` and `5xx`. A
   `Retry-After` header of the response is honored. The other `4xx` are not retried.
-- **POST and PATCH are retried too, by default.** That is the behavior of the standard handler, and of 4.x. The two
-  verbs are not idempotent: a retry can repeat the effect of a call the called service had already processed (an
-  order created twice, a charge made twice). Since v4.11.0, `RetryNonIdempotentMethods: false` turns the retry off
-  for those two only: they are repeated neither on a `5xx` response nor on a connection failure. GET, PUT and
-  DELETE are still retried, and the failure of the POST or of the PATCH still counts in the circuit. The option
-  looks at the verb of the request, so it also applies to `SendAsync`, to `SendStreamingAsync` and to the methods
-  with a request adjustment; with `RetryCount: 0` or `Resilience: false` nothing is retried, and it has no effect.
-  The alternative is to make the operation idempotent, with an idempotency key sent
-  [per call](#per-call-headers).
+- **POST and PATCH are retried too, by default.** The two verbs are not idempotent: a retry can repeat the effect
+  of a call the called service had already processed (an order created twice, a charge made twice). Since v4.11.0,
+  `RetryNonIdempotentMethods: false` turns the retry off for those two only: they are repeated neither on a `5xx`
+  response nor on a connection failure. GET, PUT and DELETE are still retried, and the failure of the POST or of the
+  PATCH still counts in the circuit. The option looks at the verb of the request, so it also applies to
+  `SendAsync`, to `SendStreamingAsync` and to the methods with a request adjustment; with `RetryCount: 0` or
+  `Resilience: false` nothing is retried, and it has no effect. The alternative is to make the operation
+  idempotent, with an idempotency key sent [per call](#per-call-headers).
 - **In v5, POST and PATCH are no longer retried by default**: `RetryNonIdempotentMethods` becomes `false` when not
   set. To keep the 4.x behavior, set `"RetryNonIdempotentMethods": true`; to adopt the v5 behavior now, set it to
   `false`.
@@ -764,7 +811,9 @@ address. What happens in that case:
 - **Not covered**: a name that resolves to an internal address, and the hops of a redirect. Only the proxy sees
   them. Block the internal ranges in the proxy's own rules, and consider turning `AllowAutoRedirect` off.
 - **The proxy itself**: an internal proxy is a blocked address. Allow it by name in `AllowedHosts`; allowing its
-  network in `AllowedNetworks` would also allow IP literals in that network.
+  network in `AllowedNetworks` would also allow IP literals in that network. A proxy configured by IP
+  (`http://10.0.0.5:3128`) is not allowed by `AllowedHosts`: allow only its address, with `/32`, in
+  `AllowedNetworks`.
 
 ### What the guard does not protect against
 
