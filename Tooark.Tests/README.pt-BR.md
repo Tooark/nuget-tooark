@@ -21,8 +21,8 @@ Suíte de testes de todos os pacotes Tooark. Não é publicada no nuget.org (`Is
 ## 📖 Visão Geral
 
 Um único projeto cobre todos os pacotes, com uma pasta por pacote. Ele referencia o agregador
-`Tooark`, o `Tooark.AspNetCore` e os provedores de storage e de segredos, que o agregador não traz, então
-alcança toda a superfície pública sem uma referência por pacote.
+`Tooark`, o `Tooark.AspNetCore`, os provedores de storage e de segredos e os pacotes de cache, que o agregador não
+traz, então alcança toda a superfície pública sem uma referência por pacote.
 
 Os testes rodam no único alvo do repositório, o `net10.0`.
 
@@ -131,6 +131,7 @@ Uma pasta por pacote, espelhando a estrutura do projeto testado:
 | ---------------- | ------------------------------------------------------------------------------------------- |
 | `AspNetCore/`    | `Tooark.AspNetCore`                                                                         |
 | `Attributes/`    | `Tooark.Attributes`                                                                         |
+| `Caching/`       | `Tooark.Caching` e `Tooark.Caching.Distributed` (`Distributed/`)                            |
 | `Configuration/` | Configuração estrita (`Tooark:StrictConfiguration`), em todos os pacotes que leem uma seção |
 | `Dtos/`          | `Tooark.Dtos`                                                                               |
 | `Entities/`      | `Tooark.Entities` e `Tooark.Entities.EntityFrameworkCore` (`EntityFrameworkCore/`)          |
@@ -139,7 +140,7 @@ Uma pasta por pacote, espelhando a estrutura do projeto testado:
 | `Extensions/`    | `Tooark.Extensions`                                                                         |
 | `Http/`          | `Tooark.Http`                                                                               |
 | `Injections/`    | `Tooark` (o agregador)                                                                      |
-| `Mediator/`      | `Tooark.Mediator`, `.Abstractions` e `.EntityFrameworkCore`                                 |
+| `Mediator/`      | `Tooark.Mediator`, `.Abstractions`, `.EntityFrameworkCore` e `.Caching` (`Caching/`)        |
 | `Notifications/` | `Tooark.Notifications`                                                                      |
 | `Observability/` | `Tooark.Observability`                                                                      |
 | `Sanitizers/`    | `Tooark.Sanitizers`                                                                         |

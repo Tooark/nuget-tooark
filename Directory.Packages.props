@@ -32,8 +32,17 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.21.0-rc.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="ReportGenerator" Version="5.6.1" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <!--
+      Motor do Tooark.Caching e do Tooark.Caching.Distributed. Os pacotes do FusionCache saem juntos, na mesma
+      versão, e um depende do outro na versão exata: suba os quatro juntos (grupo próprio no dependabot.yml).
+    -->
+    <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Locking.Distributed.Redis" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Serialization.SystemTextJson" Version="2.10.0" />
   </ItemGroup>
 
   <!--
@@ -50,6 +59,7 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.15" />

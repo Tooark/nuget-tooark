@@ -43,12 +43,15 @@ env:
     Tooark.Entities
     Tooark.ValueObjects
     Tooark.Entities.EntityFrameworkCore
+    Tooark.Caching
+    Tooark.Caching.Distributed
     Tooark.Securities
     Tooark.Securities.OpenId
     Tooark.Observability
     Tooark.Mediator.Abstractions
     Tooark.Mediator
     Tooark.Mediator.EntityFrameworkCore
+    Tooark.Mediator.Caching
     Tooark.Sanitizers
     Tooark.Http
     Tooark.Storage

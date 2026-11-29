@@ -10,13 +10,14 @@ Example: "Closes #46 — adds Tooark.Securities.OpenId with the Entra and Google
 - [ ] `Tooark` (aggregator)
 - [ ] `Tooark.AspNetCore`
 - [ ] `Tooark.Attributes`
+- [ ] `Tooark.Caching` / `Tooark.Caching.Distributed`
 - [ ] `Tooark.Dtos`
 - [ ] `Tooark.Entities` / `Tooark.Entities.EntityFrameworkCore`
 - [ ] `Tooark.Enums`
 - [ ] `Tooark.Exceptions`
 - [ ] `Tooark.Extensions` (incl. translations in `Resources/`)
 - [ ] `Tooark.Http`
-- [ ] `Tooark.Mediator` / `Tooark.Mediator.Abstractions` / `Tooark.Mediator.EntityFrameworkCore`
+- [ ] `Tooark.Mediator` / `Tooark.Mediator.Abstractions` / `Tooark.Mediator.EntityFrameworkCore` / `Tooark.Mediator.Caching`
 - [ ] `Tooark.Notifications`
 - [ ] `Tooark.Observability`
 - [ ] `Tooark.Sanitizers`

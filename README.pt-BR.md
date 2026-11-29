@@ -40,8 +40,8 @@ Tooark é uma biblioteca voltada para projetos .NET, oferecendo uma coleção de
 o desenvolvimento de aplicações robustas e escaláveis. Cada pacote foi projetado para atender a uma necessidade
 específica — validações, notificações, objetos de valor, JWT e criptografia, SSO com OpenID Connect,
 observabilidade com OpenTelemetry, pipeline de mediator, sanitização de HTML e URL, storage de objetos em
-nuvem, segredos de cofres — e pode ser instalado sozinho ou pelo agregador `Tooark`, que referencia todos, menos
-os provedores de storage e de segredos.
+nuvem, segredos de cofres, cache da aplicação — e pode ser instalado sozinho ou pelo agregador `Tooark`, que referencia todos, menos
+os provedores de storage e de segredos e os pacotes de cache.
 
 Todos os pacotes têm como alvo o **.NET 10.0**, compartilham um único número de versão e são publicados juntos
 no [perfil da Tooark no NuGet](https://www.nuget.org/profiles/Tooark).
@@ -53,7 +53,7 @@ no [perfil da Tooark no NuGet](https://www.nuget.org/profiles/Tooark).
 
 ## 🔧 Instalação
 
-O agregador `Tooark` traz todos os pacotes, menos os provedores de storage e de segredos:
+O agregador `Tooark` traz todos os pacotes, menos os provedores de storage e de segredos e os pacotes de cache:
 
 ```bash
 dotnet add package Tooark
@@ -65,6 +65,10 @@ Esses provedores são instalados à parte, só o da nuvem que você usa:
 dotnet add package Tooark.Storage.Aws   # ou Tooark.Storage.Gcp
 dotnet add package Tooark.Secrets.Aws   # ou Tooark.Secrets.Gcp, Tooark.Secrets.Vault
 ```
+
+Os pacotes de cache (`Tooark.Caching`, `Tooark.Caching.Distributed` e `Tooark.Mediator.Caching`) também são
+instalados à parte, como esses provedores: trazem um motor de cache de terceiros (FusionCache) e, no nível
+distribuído, o cliente do Redis, de que uma aplicação sem cache não precisa.
 
 Ou apenas o que você precisa — cada pacote pode ser instalado individualmente (veja a tabela abaixo). O código
 de cada pacote fica na sua própria pasta deste repositório, junto com o README.
@@ -123,6 +127,8 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
 | `Tooark`                              | [![NuGet](https://img.shields.io/nuget/v/Tooark.svg)](https://nuget.org/packages/Tooark)                                                           | [![Nuget](https://img.shields.io/nuget/dt/Tooark.svg)](https://nuget.org/packages/Tooark)                                                           | `dotnet add package Tooark`                              |
 | `Tooark.AspNetCore`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.AspNetCore.svg)](https://nuget.org/packages/Tooark.AspNetCore)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.AspNetCore.svg)](https://nuget.org/packages/Tooark.AspNetCore)                                     | `dotnet add package Tooark.AspNetCore`                   |
 | `Tooark.Attributes`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.Attributes.svg)](https://nuget.org/packages/Tooark.Attributes)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Attributes.svg)](https://nuget.org/packages/Tooark.Attributes)                                     | `dotnet add package Tooark.Attributes`                   |
+| `Tooark.Caching`                      | [![NuGet](https://img.shields.io/nuget/v/Tooark.Caching.svg)](https://nuget.org/packages/Tooark.Caching)                                           | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Caching.svg)](https://nuget.org/packages/Tooark.Caching)                                           | `dotnet add package Tooark.Caching`                      |
+| `Tooark.Caching.Distributed`          | [![NuGet](https://img.shields.io/nuget/v/Tooark.Caching.Distributed.svg)](https://nuget.org/packages/Tooark.Caching.Distributed)                   | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Caching.Distributed.svg)](https://nuget.org/packages/Tooark.Caching.Distributed)                   | `dotnet add package Tooark.Caching.Distributed`          |
 | `Tooark.Dtos`                         | [![NuGet](https://img.shields.io/nuget/v/Tooark.Dtos.svg)](https://nuget.org/packages/Tooark.Dtos)                                                 | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Dtos.svg)](https://nuget.org/packages/Tooark.Dtos)                                                 | `dotnet add package Tooark.Dtos`                         |
 | `Tooark.Entities`                     | [![NuGet](https://img.shields.io/nuget/v/Tooark.Entities.svg)](https://nuget.org/packages/Tooark.Entities)                                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Entities.svg)](https://nuget.org/packages/Tooark.Entities)                                         | `dotnet add package Tooark.Entities`                     |
 | `Tooark.Entities.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Tooark.Entities.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Entities.EntityFrameworkCore) | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Entities.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Entities.EntityFrameworkCore) | `dotnet add package Tooark.Entities.EntityFrameworkCore` |
@@ -132,6 +138,7 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
 | `Tooark.Http`                         | [![NuGet](https://img.shields.io/nuget/v/Tooark.Http.svg)](https://nuget.org/packages/Tooark.Http)                                                 | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Http.svg)](https://nuget.org/packages/Tooark.Http)                                                 | `dotnet add package Tooark.Http`                         |
 | `Tooark.Mediator`                     | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.svg)](https://nuget.org/packages/Tooark.Mediator)                                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.svg)](https://nuget.org/packages/Tooark.Mediator)                                         | `dotnet add package Tooark.Mediator`                     |
 | `Tooark.Mediator.Abstractions`        | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.Abstractions.svg)](https://nuget.org/packages/Tooark.Mediator.Abstractions)               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.Abstractions.svg)](https://nuget.org/packages/Tooark.Mediator.Abstractions)               | `dotnet add package Tooark.Mediator.Abstractions`        |
+| `Tooark.Mediator.Caching`             | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.Caching.svg)](https://nuget.org/packages/Tooark.Mediator.Caching)                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.Caching.svg)](https://nuget.org/packages/Tooark.Mediator.Caching)                         | `dotnet add package Tooark.Mediator.Caching`             |
 | `Tooark.Mediator.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Mediator.EntityFrameworkCore) | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Mediator.EntityFrameworkCore) | `dotnet add package Tooark.Mediator.EntityFrameworkCore` |
 | `Tooark.Notifications`                | [![NuGet](https://img.shields.io/nuget/v/Tooark.Notifications.svg)](https://nuget.org/packages/Tooark.Notifications)                               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Notifications.svg)](https://nuget.org/packages/Tooark.Notifications)                               | `dotnet add package Tooark.Notifications`                |
 | `Tooark.Observability`                | [![NuGet](https://img.shields.io/nuget/v/Tooark.Observability.svg)](https://nuget.org/packages/Tooark.Observability)                               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Observability.svg)](https://nuget.org/packages/Tooark.Observability)                               | `dotnet add package Tooark.Observability`                |

@@ -33,6 +33,10 @@ A exceção são os provedores de storage e de segredos (`Tooark.Storage.Aws`, `
 `Tooark.Secrets.Aws`, `Tooark.Secrets.Gcp` e `Tooark.Secrets.Vault`): o agregador traz só as abstrações do
 `Tooark.Storage` e do `Tooark.Secrets`, e a aplicação instala o provedor que usa.
 
+Os pacotes de cache (`Tooark.Caching`, `Tooark.Caching.Distributed` e `Tooark.Mediator.Caching`) também ficam fora
+do agregador: trazem um motor de cache de terceiros (FusionCache) e, no nível distribuído, o cliente do Redis, de que
+uma aplicação sem cache não precisa. Instale os que usar.
+
 ---
 
 ## ⚙️ Configuração

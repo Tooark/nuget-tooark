@@ -15,6 +15,9 @@
 #     releases; a major bump is ignored, because it only happens together
 #     with a new target framework, in a Tooark major. Up to 4.x these pins
 #     were duplicated per target framework and bumped by hand.
+#   - FusionCache (ZiggyCreatures.FusionCache*): the packages are released
+#     together and depend on each other at the exact version, so their
+#     minor/patch releases come in one PR of their own.
 #   - GitHub Actions: weekly, minor/patch grouped into one PR.
 #   - The security-scanner image used by the release workflow is pinned by
 #     hand in the workflow env; Dependabot does not track it.
@@ -48,6 +51,12 @@ updates:
           - "Microsoft.NET.Test.Sdk"
         update-types:
           - "major"
+          - "minor"
+          - "patch"
+      fusioncache:
+        patterns:
+          - "ZiggyCreatures.FusionCache*"
+        update-types:
           - "minor"
           - "patch"
       nuget-minor-patch:

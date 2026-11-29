@@ -33,6 +33,10 @@ The exception is the storage and secrets providers (`Tooark.Storage.Aws`, `Tooar
 `Tooark.Secrets.Aws`, `Tooark.Secrets.Gcp` and `Tooark.Secrets.Vault`): the aggregator brings only the
 `Tooark.Storage` and `Tooark.Secrets` abstractions, and the application installs the provider it uses.
 
+The cache packages (`Tooark.Caching`, `Tooark.Caching.Distributed` and `Tooark.Mediator.Caching`) are not in the
+aggregator either: they bring a third-party cache engine (FusionCache) and, in the distributed level, the Redis
+client, which an application without a cache does not need. Install the ones you use.
+
 ---
 
 ## ⚙️ Configuration

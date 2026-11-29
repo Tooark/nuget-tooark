@@ -33,6 +33,10 @@
     <ProjectReference Include="..\Tooark.Secrets.Vault\Tooark.Secrets.Vault.csproj" />
     <ProjectReference Include="..\Tooark.Storage.Aws\Tooark.Storage.Aws.csproj" />
     <ProjectReference Include="..\Tooark.Storage.Gcp\Tooark.Storage.Gcp.csproj" />
+    <!-- Os pacotes de cache também ficam fora do agregador -->
+    <ProjectReference Include="..\Tooark.Caching\Tooark.Caching.csproj" />
+    <ProjectReference Include="..\Tooark.Caching.Distributed\Tooark.Caching.Distributed.csproj" />
+    <ProjectReference Include="..\Tooark.Mediator.Caching\Tooark.Mediator.Caching.csproj" />
   </ItemGroup>
 
   <ItemGroup>
