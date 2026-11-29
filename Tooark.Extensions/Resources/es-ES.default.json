@@ -82,6 +82,7 @@
   "Notify.Null": "No se proporcionó la notificación enviada al mediador.",
   "OK": "Aceptar",
   "OpenId.Entra.Issuer.Invalid": "El emisor del token no coincide con el tenant del token.",
+  "OpenId.Entra.SigningKey.Invalid": "El emisor del token no coincide con el emisor de la clave que lo firmó.",
   "OpenId.Entra.Tenant.Invalid": "El tenant del token no es aceptado.",
   "OpenId.HostedDomain.Invalid": "La cuenta no pertenece al dominio permitido.",
   "Options.Configuration.StrictInvalid": "El valor {0} de Tooark:StrictConfiguration no es válido. Use true o false.",

@@ -221,10 +221,19 @@ tipo de conta:
 - Um token sem `tid` no formato GUID, de um tipo de conta que o apelido recusa ou com emissor que não confere
   com o `tid` falha na validação (401 na API, falha remota no login), com `OpenId.Entra.Tenant.Invalid` ou
   `OpenId.Entra.Issuer.Invalid`.
+- A chave que assinou o token também é conferida, como faz o `EnableAadSigningKeyIssuerValidation` do
+  `Microsoft.IdentityModel.Validators`. O JWKS do Entra publica o emissor de cada chave (propriedade `issuer`, com
+  o marcador `{tenantid}` nas chaves compartilhadas); o token é recusado com `OpenId.Entra.SigningKey.Invalid`
+  quando esse emissor, com o marcador trocado pelo `tid` do token, não é o emissor do token. Uma chave exclusiva
+  de um tenant, como as das contas pessoais, não assina por outro. A chave sem `issuer` no JWKS passa sem essa
+  conferência, e o token v1 é comparado com o emissor do documento de descoberta. A conferência roda mesmo com
+  `ValidateIssuerSigningKey` desligado, o padrão dos handlers.
 - Não combina com `ValidIssuers` nem com um tenant específico (GUID ou domínio): as duas combinações falham no
   startup.
-- O validador vai para `TokenValidationParameters.IssuerValidator` antes de `ConfigureOpenIdConnect` e
-  `ConfigureJwtBearer`, que podem substituí-lo.
+- O validador de emissor vai para `TokenValidationParameters.IssuerValidator` antes de `ConfigureOpenIdConnect` e
+  `ConfigureJwtBearer`, que podem substituí-lo. A conferência da chave vai para
+  `IssuerSigningKeyValidatorUsingConfiguration` depois deles e compõe com o que o callback deixar ali ou em
+  `IssuerSigningKeyValidator`: a conferência roda primeiro, e o validador da aplicação em seguida.
 - O registro do aplicativo no Entra precisa aceitar contas de outros diretórios.
 
 > **"Qualquer tenant" é só autenticação.** Prova que o token é legítimo e veio do Entra, não que a organização é
@@ -603,6 +612,7 @@ exceção para a aplicação.
 | `OpenId.HostedDomain.Invalid`                                     | Token de conta fora do `HostedDomain`                                     | Entrar com uma conta do domínio configurado                                               |
 | `OpenId.Entra.Tenant.Invalid`                                     | Token sem `tid` GUID, ou de conta que o apelido recusa (`AllowAnyTenant`) | Entrar com uma conta aceita pelo `TenantId` configurado                                   |
 | `OpenId.Entra.Issuer.Invalid`                                     | Emissor do token não confere com o `tid` dele (`AllowAnyTenant`)          | Confira a `Instance`; o token é de outra nuvem ou foi adulterado                          |
+| `OpenId.Entra.SigningKey.Invalid`                                 | Chave que assinou o token é de outro tenant (`AllowAnyTenant`)            | O token foi assinado com a chave de outro tenant ou foi adulterado                        |
 
 ---
 

@@ -386,8 +386,10 @@ public class OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>OpenIdConnect</c> a configurar.</param>
   /// <remarks>
-  /// O callback <see cref="ConfigureOpenIdConnect"/> é executado por último, para que o consumidor possa
-  /// sobrescrever qualquer padrão. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// O callback <see cref="ConfigureOpenIdConnect"/> é executado depois dos padrões, para que o consumidor possa
+  /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
+  /// depois do callback, como a do emissor da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(OpenIdConnectOptions target)
   {
@@ -450,8 +452,9 @@ public class OpenIdOptions
       target.TokenValidationParameters.IssuerValidator = issuerValidator;
     }
 
-    // O consumidor fala por último
+    // O consumidor fala por último; depois dele vêm só as conferências do preset que compõem com as dele
     ConfigureOpenIdConnect?.Invoke(target);
+    ComposeTokenValidation(target.TokenValidationParameters);
   }
 
   /// <summary>
@@ -460,8 +463,10 @@ public class OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>JwtBearer</c> a configurar.</param>
   /// <remarks>
-  /// O callback <see cref="ConfigureJwtBearer"/> é executado por último, para que o consumidor possa
-  /// sobrescrever qualquer padrão. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// O callback <see cref="ConfigureJwtBearer"/> é executado depois dos padrões, para que o consumidor possa
+  /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
+  /// depois do callback, como a do emissor da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(JwtBearerOptions target)
   {
@@ -498,8 +503,22 @@ public class OpenIdOptions
       target.TokenValidationParameters.IssuerValidator = issuerValidator;
     }
 
-    // O consumidor fala por último
+    // O consumidor fala por último; depois dele vêm só as conferências do preset que compõem com as dele
     ConfigureJwtBearer?.Invoke(target);
+    ComposeTokenValidation(target.TokenValidationParameters);
+  }
+
+  /// <summary>
+  /// Acrescenta aos parâmetros de validação as conferências do preset que precisam compor com os validadores do
+  /// consumidor, em vez de serem substituídas por eles.
+  /// </summary>
+  /// <param name="parameters">Parâmetros de validação do handler, depois do callback do consumidor.</param>
+  /// <remarks>
+  /// Roda nos dois handlers depois de <see cref="ConfigureOpenIdConnect"/> e <see cref="ConfigureJwtBearer"/>, para
+  /// que a conferência guarde o validador que o consumidor informou e o chame. No provedor genérico não faz nada.
+  /// </remarks>
+  internal virtual void ComposeTokenValidation(TokenValidationParameters parameters)
+  {
   }
 
   #endregion

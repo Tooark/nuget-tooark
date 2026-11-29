@@ -82,6 +82,7 @@
   "Notify.Null": "The notification sent to the mediator was not provided.",
   "OK": "OK",
   "OpenId.Entra.Issuer.Invalid": "The token issuer does not match the token tenant.",
+  "OpenId.Entra.SigningKey.Invalid": "The token issuer does not match the issuer of the key that signed it.",
   "OpenId.Entra.Tenant.Invalid": "The token tenant is not allowed.",
   "OpenId.HostedDomain.Invalid": "The account does not belong to the allowed domain.",
   "Options.Configuration.StrictInvalid": "The value {0} of Tooark:StrictConfiguration is invalid. Use true or false.",
