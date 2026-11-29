@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Amazon.Runtime.CredentialManagement;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
 using Amazon.SimpleSystemsManagement;
@@ -207,6 +208,109 @@ public class AwsSecretsTests
 
     // Assert
     Assert.Contains("Options.Secrets.Aws.ServiceUrlInvalid;localhost:4566", ex.GetErrorMessages());
+  }
+
+  // Testa se uma região fora do formato da AWS falha no registro
+  [Theory]
+  [InlineData("SA-EAST-1")]
+  [InlineData("sa_east_1")]
+  [InlineData("auto")]
+  public void AddTooarkSecretsAws_ShouldThrow_WhenRegionIsInvalid(string regiao)
+  {
+    // Arrange
+    var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:SecretsPrefix"] = "app",
+      ["Secrets:Region"] = regiao
+    });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => builder.AddTooarkSecretsAws());
+
+    // Assert
+    Assert.Contains($"Options.Secrets.Aws.RegionInvalid;{regiao}", ex.GetErrorMessages());
+  }
+
+  // Testa se um perfil que não existe falha no registro, mesmo com a fonte opcional
+  [Fact]
+  public void AddTooarkSecretsAws_ShouldThrow_WhenProfileDoesNotExist_EvenWhenOptional()
+  {
+    // Arrange
+    var perfil = $"tooark-teste-{Guid.NewGuid():N}";
+    var builder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:SecretsPrefix"] = "app",
+      ["Secrets:Optional"] = "true",
+      ["Secrets:Profile"] = perfil
+    });
+
+    // Act
+    var daFonte = Assert.Throws<InternalServerErrorException>(() => builder.AddTooarkSecretsAws());
+    var doServico = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkSecretsAws(builder.Build()));
+
+    // Assert
+    Assert.Contains($"Options.Secrets.Aws.ProfileNotFound;{perfil}", daFonte.GetErrorMessages());
+    Assert.Contains($"Options.Secrets.Aws.ProfileNotFound;{perfil}", doServico.GetErrorMessages());
+  }
+
+  // Testa se o perfil monta a credencial e entrega a região dele
+  [Fact]
+  public void ResolveProfile_ShouldBuildCredentialsAndRegion_FromProfile()
+  {
+    // Arrange
+    var fonte = new FontePerfis(new CredentialProfile("dev", new CredentialProfileOptions { AccessKey = "AKIAPERFIL", SecretKey = "segredo" })
+    {
+      Region = Amazon.RegionEndpoint.SAEast1
+    });
+
+    // Act
+    var perfil = Tooark.Shared.AwsSdkSupport.ResolveProfile(" dev ", "Options.Secrets.Aws", fonte);
+
+    // Assert
+    Assert.NotNull(perfil);
+    Assert.Equal("AKIAPERFIL", perfil.Credentials.GetCredentials().AccessKey);
+    Assert.Equal(Amazon.RegionEndpoint.SAEast1, perfil.Region);
+  }
+
+  // Testa se o cliente usa a região do perfil quando as opções não informam uma
+  [Fact]
+  public void CreateSecretsManager_ShouldUseProfileRegion_WhenOptionsHaveNone()
+  {
+    // Arrange
+    var perfil = new Tooark.Shared.AwsProfile(new Amazon.Runtime.BasicAWSCredentials("AKIAPERFIL", "segredo"), Amazon.RegionEndpoint.SAEast1);
+
+    // Act
+    using var semRegiao = AwsClients.CreateSecretsManager(new AwsSecretsOptions(), perfil);
+    using var comRegiao = AwsClients.CreateSecretsManager(new AwsSecretsOptions { Region = "us-east-1" }, perfil);
+
+    // Assert
+    Assert.Equal(Amazon.RegionEndpoint.SAEast1, semRegiao.Config.RegionEndpoint);
+    Assert.Equal(Amazon.RegionEndpoint.USEast1, comRegiao.Config.RegionEndpoint);
+  }
+
+  // Testa se um perfil que não forma credencial falha com a mensagem do Tooark, com a do SDK na exceção interna
+  [Fact]
+  public void ResolveProfile_ShouldThrow_WhenProfileIsIncomplete()
+  {
+    // Arrange
+    var fonte = new FontePerfis(new CredentialProfile("incompleto", new CredentialProfileOptions { RoleArn = "arn:aws:iam::123456789012:role/x", SourceProfile = "nao-existe" }));
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => Tooark.Shared.AwsSdkSupport.ResolveProfile("incompleto", "Options.Secrets.Aws", fonte));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Aws.ProfileInvalid;incompleto", ex.GetErrorMessages());
+    Assert.NotNull(ex.InnerException);
+  }
+
+  // Fonte de perfis em memória, sem ler os arquivos da AWS da máquina
+  private sealed class FontePerfis(params CredentialProfile[] perfis) : ICredentialProfileSource
+  {
+    public bool TryGetProfile(string profileName, out CredentialProfile profile)
+    {
+      profile = perfis.FirstOrDefault(p => p.Name == profileName)!;
+      return profile is not null;
+    }
   }
 
   // Cria o serviço sobre o cliente informado

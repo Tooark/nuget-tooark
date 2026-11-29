@@ -72,12 +72,21 @@ o cliente é registrado como `StorageClient`, com uma instância para toda a apl
 Além de `Bucket` e `SignedUrlExpirationMinutes`, as
 [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions):
 
-| Propriedade       | Tipo      | Padrão | Descrição                                                                                           |
-| ----------------- | --------- | ------ | --------------------------------------------------------------------------------------------------- |
-| `CredentialsJson` | `string?` | —      | Conteúdo da chave da conta de serviço, em JSON. Pensado para um cofre que entrega o JSON como texto |
-| `CredentialsPath` | `string?` | —      | Caminho do arquivo de chave da conta de serviço                                                     |
+| Propriedade       | Tipo    | Padrão | Para que serve                                                                                    |
+| ----------------- | ------- | ------ | ------------------------------------------------------------------------------------------------- |
+| `CredentialsJson` | string? | `null` | Conteúdo, em JSON, da chave de uma conta de serviço, para um cofre que entrega a chave como texto |
+| `CredentialsPath` | string? | `null` | Caminho do arquivo com a chave de uma conta de serviço                                            |
 
-Informe uma das duas, ou nenhuma para usar o Application Default Credentials. As duas juntas falham no registro.
+Informe uma das duas, ou nenhuma para usar o Application Default Credentials. As duas juntas impedem a aplicação de
+subir, com `Options.Storage.Gcp.CredentialsAmbiguous`.
+
+- **`CredentialsJson`**: com ela, as operações usam essa conta de serviço e as URLs são assinadas localmente, com a
+  chave privada. O conteúdo só é lido no primeiro uso do storage: um JSON malformado ou de outro tipo de credencial
+  não impede a aplicação de subir, e o primeiro uso lança `Options.Storage.Gcp.CredentialsInvalid`.
+- **`CredentialsPath`**: para uma chave entregue como arquivo, como um volume de segredo montado no contêiner; tem o
+  mesmo efeito de `CredentialsJson`. O arquivo precisa existir no registro, senão a aplicação não sobe, com
+  `Options.Storage.Gcp.CredentialsNotFound;{caminho}`; um caminho relativo parte do diretório de trabalho do processo.
+  O conteúdo é lido uma vez, no primeiro uso: um arquivo trocado depois disso só vale com a aplicação reiniciada.
 
 ---
 

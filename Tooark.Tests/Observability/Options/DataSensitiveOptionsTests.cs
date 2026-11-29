@@ -31,14 +31,25 @@ public class DataSensitiveOptionsTests
       "authorization",
       "proxy-authorization",
       "cookie",
-      "set-cookie",
       "x-api-key",
       "api-key",
       "apikey",
+      "x-auth-token",
+      "x-access-token",
+      "x-csrf-token",
+      "x-xsrf-token",
       "x-functions-key",
+      "ocp-apim-subscription-key",
+      "x-ms-token-aad-access-token",
+      "x-ms-token-aad-id-token",
+      "x-azure-access-token",
       "x-amz-security-token",
+      "x-amzn-oidc-accesstoken",
+      "x-amzn-oidc-data",
+      "x-goog-api-key",
+      "x-goog-iap-jwt-assertion",
       "x-google-oauth-access-token",
-      "x-azure-access-token"
+      "x-vault-token"
     };
 
     // Assert
@@ -47,6 +58,18 @@ public class DataSensitiveOptionsTests
     {
       Assert.Contains(header, options.SensitiveRequestHeaders);
     }
+  }
+
+  // Teste para garantir que só cabeçalhos de requisição estão na lista padrão (set-cookie é de resposta).
+  [Fact]
+  public void DataSensitiveOptions_DefaultSensitiveHeaders_ShouldNotContainResponseHeaders()
+  {
+    // Arrange & Act
+    var options = new DataSensitiveOptions();
+
+    // Assert
+    Assert.DoesNotContain("set-cookie", options.SensitiveRequestHeaders, StringComparer.OrdinalIgnoreCase);
+    Assert.Equal(options.SensitiveRequestHeaders.Length, options.SensitiveRequestHeaders.Distinct(StringComparer.OrdinalIgnoreCase).Count());
   }
 
   #endregion

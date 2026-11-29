@@ -536,6 +536,14 @@ public static partial class TooarkDependencyInjection
         ScheduledDelayMilliseconds = scheduledDelayMilliseconds,
         ExporterTimeoutMilliseconds = batch.ExporterTimeoutMilliseconds
       };
+
+      // O tempo de cada envio é limitado pelo exportador, e não pelo processador em lote: os dois recebem o mesmo
+      // valor para que o configurado seja o que vale. As métricas não usam o processador em lote, e as opções de
+      // Batch não valem para elas: o exportador de métricas fica com o próprio limite
+      if (!string.Equals(signalPath, OtlpMetricsPath, StringComparison.Ordinal))
+      {
+        otlpOptions.TimeoutMilliseconds = batch.ExporterTimeoutMilliseconds;
+      }
     }
 
     // Configura headers
@@ -660,8 +668,8 @@ public static partial class TooarkDependencyInjection
     // Valida cada parte
     foreach (var part in parts)
     {
-      // Separa chave e valor
-      var param = part.Split('=', StringSplitOptions.TrimEntries);
+      // Separa chave e valor no primeiro '=': o valor pode conter '=' (preenchimento de Base64, por exemplo)
+      var param = part.Split('=', 2, StringSplitOptions.TrimEntries);
       if (param.Length != 2 || string.IsNullOrWhiteSpace(param[0]) || string.IsNullOrWhiteSpace(param[1]))
       {
         throw new InternalServerErrorException($"Options.Otlp.Headers.Invalid;{part}");

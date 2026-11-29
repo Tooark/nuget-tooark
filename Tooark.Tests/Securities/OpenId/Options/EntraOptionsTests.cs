@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 using Tooark.Securities.OpenId.Options;
 
@@ -45,6 +46,9 @@ public class EntraOptionsTests
     Assert.Equal("preferred_username", options.NameClaimType);
     Assert.Equal("roles", options.RoleClaimType);
     Assert.False(options.IsMultiTenant);
+    Assert.False(options.AllowAnyTenant);
+    Assert.Equal("tid", EntraOptions.TenantIdClaimType);
+    Assert.Equal("9188040d-6c67-4c5b-b112-36a304b66dad", EntraOptions.ConsumersTenantId);
   }
 
   #endregion
@@ -292,6 +296,57 @@ public class EntraOptionsTests
     options.Validate(true);
   }
 
+  // Teste para verificar que AllowAnyTenant dispensa ValidIssuers com os apelidos multi-tenant
+  [Theory]
+  [InlineData("common", true)]
+  [InlineData("organizations", false)]
+  [InlineData("consumers", true)]
+  public void Validate_AllowAnyTenant_WithMultiTenantAlias_ShouldNotThrow(string tenantId, bool interactive)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = tenantId;
+    options.AllowAnyTenant = true;
+
+    // Act & Assert
+    options.Validate(interactive);
+  }
+
+  // Teste para verificar que AllowAnyTenant com ValidIssuers é recusado: o validador ignoraria a lista
+  [Fact]
+  public void Validate_AllowAnyTenant_WithValidIssuers_ShouldThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowAnyTenant = true;
+    options.ValidIssuers = [$"https://login.microsoftonline.com/{TenantId}/v2.0"];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(false));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowAnyTenantWithValidIssuers");
+  }
+
+  // Teste para verificar que AllowAnyTenant com um tenant específico é recusado
+  [Theory]
+  [InlineData(TenantId)]
+  [InlineData("contoso.onmicrosoft.com")]
+  public void Validate_AllowAnyTenant_WithSpecificTenant_ShouldThrow(string tenantId)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = tenantId;
+    options.AllowAnyTenant = true;
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(true));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{tenantId}");
+  }
+
   // Teste para verificar que o handler interativo exige o segredo
   [Fact]
   public void Validate_Interactive_WithoutClientSecret_ShouldThrow()
@@ -378,6 +433,84 @@ public class EntraOptionsTests
       target.TokenValidationParameters.ValidIssuers
     );
     Assert.Equal(["client-id", "api://client-id"], target.TokenValidationParameters.ValidAudiences);
+  }
+
+  // Teste para verificar que sem AllowAnyTenant não há validador de emissor
+  [Theory]
+  [InlineData(TenantId, false)]
+  [InlineData("organizations", false)]
+  [InlineData(TenantId, true)]
+  public void ResolveIssuerValidator_WithoutAnyTenantMode_ReturnsNull(string tenantId, bool allowAnyTenant)
+  {
+    // Arrange - um tenant específico com AllowAnyTenant é recusado pelo Validate; aqui só não deriva validador
+    var options = new EntraOptions { TenantId = tenantId, AllowAnyTenant = allowAnyTenant };
+
+    // Act & Assert
+    Assert.Null(options.ResolveIssuerValidator());
+  }
+
+  // Teste para verificar que os dois handlers recebem o validador de qualquer tenant e nenhuma lista de emissores
+  [Fact]
+  public void ConfigureHandler_AllowAnyTenant_SetsIssuerValidatorOnBothHandlers()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowAnyTenant = true;
+    var oidc = new OpenIdConnectOptions();
+    var jwt = new JwtBearerOptions();
+
+    // Act
+    options.ConfigureHandler(oidc);
+    options.ConfigureHandler(jwt);
+
+    // Assert
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerValidator);
+    Assert.Null(oidc.TokenValidationParameters.ValidIssuers);
+    Assert.Null(jwt.TokenValidationParameters.ValidIssuers);
+    Assert.True(jwt.TokenValidationParameters.ValidateIssuer);
+  }
+
+  // Teste para verificar que o callback do consumidor roda depois e pode substituir o validador
+  [Fact]
+  public void ConfigureHandler_AllowAnyTenant_ConsumerCallbackCanReplaceValidator()
+  {
+    // Arrange
+    IssuerValidator custom = (issuer, _, _) => issuer;
+    var options = CreateValidOptions();
+    options.TenantId = "common";
+    options.AllowAnyTenant = true;
+    options.ConfigureOpenIdConnect = target => target.TokenValidationParameters.IssuerValidator = custom;
+    options.ConfigureJwtBearer = target => target.TokenValidationParameters.IssuerValidator = custom;
+    var oidc = new OpenIdConnectOptions();
+    var jwt = new JwtBearerOptions();
+
+    // Act
+    options.ConfigureHandler(oidc);
+    options.ConfigureHandler(jwt);
+
+    // Assert
+    Assert.Same(custom, oidc.TokenValidationParameters.IssuerValidator);
+    Assert.Same(custom, jwt.TokenValidationParameters.IssuerValidator);
+  }
+
+  // Teste para verificar que sem AllowAnyTenant os handlers não recebem validador de emissor
+  [Fact]
+  public void ConfigureHandler_WithoutAllowAnyTenant_DoesNotSetIssuerValidator()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    var oidc = new OpenIdConnectOptions();
+    var jwt = new JwtBearerOptions();
+
+    // Act
+    options.ConfigureHandler(oidc);
+    options.ConfigureHandler(jwt);
+
+    // Assert
+    Assert.Null(oidc.TokenValidationParameters.IssuerValidator);
+    Assert.Null(jwt.TokenValidationParameters.IssuerValidator);
   }
 
   #endregion

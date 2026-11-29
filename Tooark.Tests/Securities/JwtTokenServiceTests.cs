@@ -611,6 +611,115 @@ public class JwtTokenServiceTests
     Assert.Contains("Options.Jwt.InvalidKey", ex.GetErrorMessages());
   }
 
+  // Teste de chave privada fora do Base64 (PEM em outro formato): falha com o nome da chave, sem FormatException
+  [Theory]
+  [InlineData("RS256", "pkcs1")]
+  [InlineData("ES256", "sec1")]
+  [InlineData("RS256", "encrypted")]
+  public void Constructor_WithPrivateKeyNotInBase64_ShouldThrowInternalServerErrorException(string algorithm, string format)
+  {
+    // Arrange - as opções só removem as linhas do PKCS#8: as de outro PEM ficam no texto
+    using var rsa = RSA.Create(2048);
+    using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    var privateKey = format switch
+    {
+      "pkcs1" => rsa.ExportRSAPrivateKeyPem(),
+      "sec1" => ecdsa.ExportECPrivateKeyPem(),
+      _ => rsa.ExportEncryptedPkcs8PrivateKeyPem("senha", new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 1000))
+    };
+
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = algorithm,
+      PrivateKey = privateKey,
+      PublicKey = algorithm == "RS256"
+        ? Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo())
+        : Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo())
+    });
+
+    // Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
+    Assert.Equal("Options.Jwt.PrivateKey.InvalidFormat", ex.Message);
+  }
+
+  // Teste de chave pública fora do Base64 (PEM PKCS#1): falha com o nome da chave, sem FormatException
+  [Fact]
+  public void Constructor_WithPublicKeyNotInBase64_ShouldThrowInternalServerErrorException()
+  {
+    // Arrange - só a chave pública, no formato BEGIN RSA PUBLIC KEY, que as opções não removem
+    using var rsa = RSA.Create(2048);
+
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = "RS256",
+      PublicKey = rsa.ExportRSAPublicKeyPem()
+    });
+
+    // Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
+    Assert.Equal("Options.Jwt.PublicKey.InvalidFormat", ex.Message);
+  }
+
+  // Teste de chave ECDsa numa curva fora do JWT (secp256k1): abre e tem o tamanho do ES256, mas o
+  // Microsoft.IdentityModel não assina com ela; falha no startup em vez de lançar ArgumentException no Create
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void Constructor_AsymmetricES_WithCurveOutsideJwt_ShouldThrowInternalServerErrorException(bool withPrivateKey)
+  {
+    // Arrange
+    using var ecdsa = ECDsa.Create(ECCurve.CreateFromValue("1.3.132.0.10"));
+
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = "ES256",
+      PrivateKey = withPrivateKey ? Convert.ToBase64String(ecdsa.ExportPkcs8PrivateKey()) : null,
+      PublicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo())
+    });
+
+    // Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
+    Assert.Equal(withPrivateKey ? "Options.Jwt.PrivateKey.InvalidCurve" : "Options.Jwt.PublicKey.InvalidCurve", ex.Message);
+  }
+
+  // Teste de validade zero ou negativa com chave que assina: todo token nasceria expirado, então falha no startup
+  [Theory]
+  [InlineData("HS256", 0)]
+  [InlineData("HS256", -5)]
+  [InlineData("ES256", 0)]
+  public void Constructor_WithExpirationTimeNotPositive_ShouldThrowInternalServerErrorException(string algorithm, int expirationTime)
+  {
+    // Arrange
+    var jwtOptions = algorithm == "HS256" ? GetSymmetricOptions() : GetAsymmetricESOptions();
+    jwtOptions.ExpirationTime = expirationTime;
+
+    // Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(MEOptions.Options.Create(jwtOptions), GetMockLogger()));
+    Assert.Equal($"Options.Jwt.ExpirationTimeInvalid;{expirationTime}", ex.Message);
+  }
+
+  // Teste de validade zero no serviço que só valida: ele não emite, então o valor não é conferido
+  [Fact]
+  public void Constructor_PublicKeyOnly_WithExpirationTimeZero_ShouldCreateInstance()
+  {
+    // Arrange
+    using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = "ES256",
+      PublicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo()),
+      ExpirationTime = 0
+    });
+
+    // Act
+    var service = new JwtTokenService(options, GetMockLogger());
+
+    // Assert
+    Assert.NotNull(service);
+  }
+
   // Teste de validação com apenas chave privada configurada
   [Fact]
   public void Validate_WithPrivateKeyOnly_ShouldThrowInternalServerErrorException()

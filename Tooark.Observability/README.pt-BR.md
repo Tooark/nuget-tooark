@@ -110,33 +110,13 @@ Exemplo com **todas as opções disponíveis** no pacote:
         "Protocol": "http"
       },
       "IgnorePathPrefix": "/api",
-      "IgnorePaths": [
-        "/health",
-        "/healthz",
-        "/ready",
-        "/traces",
-        "/metrics",
-        "/logs",
-        "/favicon.ico"
-      ],
+      "IgnorePaths": ["/status"],
       "ActivitySourceName": "Tooark",
       "AdditionalSources": ["MinhaActivitySource", "OutraSource"],
       "DataSensitive": {
         "HideQueryParameters": true,
         "HideHeaders": true,
-        "SensitiveRequestHeaders": [
-          "authorization",
-          "proxy-authorization",
-          "cookie",
-          "set-cookie",
-          "x-api-key",
-          "api-key",
-          "apikey",
-          "x-functions-key",
-          "x-amz-security-token",
-          "x-google-oauth-access-token",
-          "x-azure-access-token"
-        ]
+        "SensitiveRequestHeaders": ["x-tenant-secret"]
       }
     },
     "Metrics": {
@@ -170,12 +150,16 @@ Exemplo com **todas as opções disponíveis** no pacote:
         "MaxQueueSize": 2048,
         "MaxExportBatchSize": 512,
         "ScheduledDelayMilliseconds": 5000,
-        "ExporterTimeoutMilliseconds": 30000
+        "ExporterTimeoutMilliseconds": 10000
       }
     }
   }
 }
 ```
+
+As listas `IgnorePaths` e `SensitiveRequestHeaders` do exemplo **somam-se** às listas padrão: `"/status"` passa a ser
+ignorado junto com `/health`, `/metrics` e os demais, e `x-tenant-secret` é marcado junto com `authorization`,
+`cookie` e os demais. Veja [Opções de Configuração](#-opções-de-configuração).
 
 ### Override de OTLP por recurso
 
@@ -296,7 +280,7 @@ builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options =>
 {
     // Sobrescreve configurações do appsettings.json
     options.ServiceName = "MeuServicoCustomizado";
-    options.Tracing.SamplingRatio = 0.5; // 50% dos traces
+    options.Tracing.SamplingRatio = 0.5; // metade dos traces que começam nesta aplicação
 
     // Adiciona sources/meters customizados
     options.Tracing.AdditionalSources = ["MinhaActivitySource"];
@@ -335,87 +319,184 @@ app.Run();
 
 ## 📊 Opções de Configuração
 
+Cada tabela traz o padrão do Tooark e para que serve a opção; logo abaixo, o efeito na prática das opções que
+pedem mais explicação. As listas (`IgnorePaths`, `SensitiveRequestHeaders`, `AdditionalSources`,
+`AdditionalMeters`) informadas no `appsettings.json` **somam-se** aos padrões, e não os substituem. Para trocar uma
+lista inteira, atribua o array pela sobrecarga com `Action<ObservabilityOptions>`.
+
 ### ObservabilityOptions
 
-| Propriedade                       | Tipo                      | Padrão  | Descrição                                                                                      |
-| --------------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `Enabled`                         | bool                      | `true`  | Habilita/desabilita Observability                                                              |
-| `ServiceName`                     | string?                   | `null`  | Nome do serviço (`OTEL_SERVICE_NAME`, depois o assembly de entrada, se não definido)           |
-| `ServiceVersion`                  | string?                   | `null`  | Versão do serviço (`OTEL_RESOURCE_ATTRIBUTES`, depois a versão informacional, se não definida) |
-| `ServiceInstanceId`               | string?                   | `null`  | ID único da instância (GUID se não definido)                                                   |
-| `ResourceAttributes`              | Dictionary<string,string> | `{}`    | Atributos adicionais para Resource (mesclados com `OTEL_RESOURCE_ATTRIBUTES`)                  |
-| `AllowSensitiveData`              | bool                      | `false` | Permitir dados sensíveis sem sanitização global                                                |
-| `UseConsoleExporterInDevelopment` | bool                      | `true`  | Usar Console exporter em Development                                                           |
-| `Tracing`                         | TracingOptions            | (novo)  | Configurações de rastreamento                                                                  |
-| `Metrics`                         | MetricsOptions            | (novo)  | Configurações de métricas                                                                      |
-| `Logging`                         | LoggingOptions            | (novo)  | Configurações de logging                                                                       |
-| `Otlp`                            | OtlpOptions               | (novo)  | Configurações do exportador OTLP                                                               |
+| Propriedade                       | Tipo                      | Padrão  | Para que serve                                                                               |
+| --------------------------------- | ------------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `Enabled`                         | bool                      | `true`  | Liga o OpenTelemetry na aplicação; com `false`, nenhum sinal é coletado                      |
+| `ServiceName`                     | string?                   | `null`  | Nome do serviço (`service.name`); ordem de resolução na seção Resource                       |
+| `ServiceVersion`                  | string?                   | `null`  | Versão do serviço (`service.version`); ordem de resolução na seção Resource                  |
+| `ServiceInstanceId`               | string?                   | `null`  | Identificador da réplica (`service.instance.id`); sem valor, um GUID por inicialização       |
+| `ResourceAttributes`              | Dictionary<string,string> | `{}`    | Atributos extras do Resource (nuvem, região, cluster), somados ao `OTEL_RESOURCE_ATTRIBUTES` |
+| `AllowSensitiveData`              | bool                      | `false` | Desliga a sanitização dos spans feita pelo Tooark                                            |
+| `UseConsoleExporterInDevelopment` | bool                      | `true`  | Em desenvolvimento, escreve no console os sinais que não vão para o OTLP                     |
+| `Tracing`                         | TracingOptions            | (novo)  | Configurações de rastreamento                                                                |
+| `Metrics`                         | MetricsOptions            | (novo)  | Configurações de métricas                                                                    |
+| `Logging`                         | LoggingOptions            | (novo)  | Configurações de logging                                                                     |
+| `Otlp`                            | OtlpOptions               | (novo)  | Exportador OTLP compartilhado pelos três sinais                                              |
+
+- **`Enabled`**: com `false`, nenhum provedor de traces, métricas ou logs é registrado, qualquer que seja o valor
+  das demais opções. O `TooarkInstrumentation` continua registrado, e o código que cria spans e métricas por ele
+  funciona sem nada ser coletado.
+- **`AllowSensitiveData`**: com `true`, as opções de `Tracing.DataSensitive` deixam de valer: a query string fica nos
+  spans e os cabeçalhos sensíveis não são marcados. Os valores da query continuam mascarados pela própria
+  instrumentação do OpenTelemetry (`?token=Redacted`), a menos que a aplicação desligue esse mascaramento pelas
+  variáveis `OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION` e
+  `OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION`. Não afeta os logs, que o Tooark nunca sanitiza.
+- **`UseConsoleExporterInDevelopment`**: vale com o ambiente (`ASPNETCORE_ENVIRONMENT` ou `DOTNET_ENVIRONMENT`) em
+  `Development` ou `Dev`, sinal a sinal: o sinal com o OTLP desligado vai para o console, e o com o OTLP ligado não
+  vai. Em outros ambientes, nada é escrito no console.
 
 Depois do registro, o `IOptions<ObservabilityOptions>` do container carrega os valores resolvidos:
 `ServiceName`, `ServiceVersion`, `Tracing.ActivitySourceName` e `Metrics.MeterName` deixam de ser `null` ou o
 padrão puro quando foram inferidos.
 
 Além das opções vinculáveis por `appsettings.json`, `ObservabilityOptions` expõe quatro callbacks que só podem
-ser definidos programaticamente, pela sobrecarga com `Action<ObservabilityOptions>`:
+ser definidos programaticamente, pela sobrecarga com `Action<ObservabilityOptions>`. Cada um roda depois da
+configuração do Tooark:
 
 | Callback            | Tipo                                  | Uso                                                                       |
 | ------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
-| `ConfigureTracing`  | `Action<TracerProviderBuilder>?`      | Instrumentações e processadores extras de trace                           |
-| `ConfigureMetrics`  | `Action<MeterProviderBuilder>?`       | Instrumentações e readers extras de métricas                              |
-| `ConfigureLogging`  | `Action<OpenTelemetryLoggerOptions>?` | Ajustes extras do logging OpenTelemetry                                   |
+| `ConfigureTracing`  | `Action<TracerProviderBuilder>?`      | Instrumentações, processadores e exportadores extras de trace             |
+| `ConfigureMetrics`  | `Action<MeterProviderBuilder>?`       | Instrumentações, views e readers extras de métricas                       |
+| `ConfigureLogging`  | `Action<OpenTelemetryLoggerOptions>?` | Processadores e exportadores extras de log                                |
 | `ConfigureResource` | `Action<ResourceBuilder>?`            | Detectores de recurso (nuvem, contêiner); roda por último, após os demais |
 
 ### TracingOptions
 
-| Propriedade          | Tipo                 | Padrão                       | Descrição                                                                                                                  |
-| -------------------- | -------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `Enabled`            | bool                 | `true`                       | Habilita tracing                                                                                                           |
-| `SamplingRatio`      | double               | `1.0`                        | Taxa de amostragem (0.0-1.0)                                                                                               |
-| `IgnorePathPrefix`   | string?              | `null`                       | Prefixo a adicionar aos paths ignorados                                                                                    |
-| `IgnorePaths`        | string[]             | health, metrics, traces, etc | Paths a serem ignorados no tracing                                                                                         |
-| `ActivitySourceName` | string               | `Tooark`                     | ActivitySource principal; deixado no padrão, vira o nome do serviço, com `Tooark` como fallback e sempre registrado também |
-| `AdditionalSources`  | string[]             | `[]`                         | ActivitySources adicionais para capturar                                                                                   |
-| `DataSensitive`      | DataSensitiveOptions | (defaults)                   | Configurações granulares de dados sensíveis                                                                                |
+| Propriedade          | Tipo                 | Padrão                    | Para que serve                                                                                                             |
+| -------------------- | -------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `Enabled`            | bool                 | `true`                    | Liga o tracing; métricas e logs não são afetados                                                                           |
+| `SamplingRatio`      | double               | `1.0`                     | Fração dos traces **novos** que é gravada (0.0 a 1.0)                                                                      |
+| `IgnorePathPrefix`   | string?              | `null`                    | Caminho base colocado antes de cada item de `IgnorePaths`                                                                  |
+| `IgnorePaths`        | string[]             | sondas, telemetria, ícone | Caminhos das requisições recebidas que não geram span                                                                      |
+| `ActivitySourceName` | string               | `Tooark`                  | ActivitySource principal; deixado no padrão, vira o nome do serviço, com `Tooark` como fallback e sempre registrado também |
+| `AdditionalSources`  | string[]             | `[]`                      | Outras ActivitySources coletadas; span de fonte não registrada não é gravado                                               |
+| `DataSensitive`      | DataSensitiveOptions | (padrões)                 | Query string e cabeçalhos sensíveis nos spans                                                                              |
+| `Otlp`               | OtlpOverrideOptions? | `null`                    | Ajustes do OTLP só para os traces                                                                                          |
+
+- **`SamplingRatio`**: decide só os traces que começam nesta aplicação. Uma requisição que chega com `traceparent`
+  segue a decisão de quem chamou: se o chamador gravou, esta aplicação grava; se não gravou, esta também não grava,
+  qualquer que seja a taxa. Com `0.25`, cerca de um em cada quatro traces novos é gravado, escolhido pelo TraceId;
+  com `0.0`, nenhum trace novo é gravado, mas os que chegam marcados como gravados continuam. Valores fora da faixa
+  viram `0.0` ou `1.0`.
+- **`IgnorePaths`**: tira do tracing as chamadas de infraestrutura, que são frequentes e não dizem nada sobre o uso
+  da aplicação. Vale só para as requisições recebidas pelo ASP.NET Core; métricas e logs dessas requisições
+  continuam. A comparação é **pelo começo do caminho**, sem diferenciar maiúsculas de minúsculas: `/health` ignora
+  `/health` e `/health/live`, e também `/healthcare`; `/logs` também ignora `/logs-de-auditoria`. Uma entrada em
+  branco ignora todas as requisições. Na v5 a comparação passa a ser por segmento inteiro. Padrão:
+  - sondas de saúde: `/health`, `/healthz` e `/ready`;
+  - coleta de telemetria: `/metrics`, `/traces` e `/logs`;
+  - ícone pedido pelos navegadores: `/favicon.ico`.
+
+  Se a aplicação tem uma rota de negócio que começa com um desses nomes (`/logs-de-auditoria`, por exemplo), troque
+  a lista inteira por código: pelo `appsettings.json` os itens só se somam.
+- **`IgnorePathPrefix`**: para aplicações publicadas sob um caminho base. Com `"/api"`, o `/health` da lista passa a
+  ignorar `/api/health`, e o `/health` sem o prefixo volta a ser rastreado. `"api/"` e `"/api"` têm o mesmo efeito.
 
 ### DataSensitiveOptions (Tracing)
 
-| Propriedade               | Tipo     | Padrão                     | Descrição                                     |
-| ------------------------- | -------- | -------------------------- | --------------------------------------------- |
-| `HideQueryParameters`     | bool     | `true`                     | Remove a query string dos atributos dos spans |
-| `HideHeaders`             | bool     | `true`                     | Mascara headers sensíveis                     |
-| `SensitiveRequestHeaders` | string[] | authorization, cookie, etc | Lista de headers a serem mascarados           |
+| Propriedade               | Tipo     | Padrão                        | Para que serve                                                     |
+| ------------------------- | -------- | ----------------------------- | ------------------------------------------------------------------ |
+| `HideQueryParameters`     | bool     | `true`                        | Tira a query string (nomes e valores) dos atributos dos spans      |
+| `HideHeaders`             | bool     | `true`                        | Marca nos spans a presença dos cabeçalhos sensíveis, sem o valor   |
+| `SensitiveRequestHeaders` | string[] | credenciais e tokens (abaixo) | Cabeçalhos de requisição tratados como sensíveis por `HideHeaders` |
+
+As três valem para os spans das requisições recebidas (ASP.NET Core) e das enviadas (HttpClient). Não valem para
+logs nem para métricas.
+
+- **`HideQueryParameters`**: com `true`, o atributo `url.query` sai dos spans das requisições recebidas e a query
+  sai do `url.full` das enviadas; o `http.target` legado, quando presente com query, é reescrito só com o caminho
+  (`/api/users?token=xxx` → `/api/users`). Com `false`, a query fica, com os nomes dos parâmetros e os valores
+  mascarados pela instrumentação do OpenTelemetry (veja `AllowSensitiveData`).
+- **`HideHeaders`**: com `true`, para cada cabeçalho da lista presente na requisição, o span recebe
+  `http.request.header.{nome}` com o valor `[REDACTED]`, para saber pelo trace que a chamada levava credencial sem
+  expô-la. Com `false`, nada é gravado sobre esses cabeçalhos. O Tooark nunca copia o valor de um cabeçalho para o
+  span.
+- **`SensitiveRequestHeaders`**: comparados sem diferenciar maiúsculas de minúsculas. Só cabeçalhos de requisição
+  são conferidos; os de resposta, como `set-cookie`, não entram. Padrão:
+  - `authorization`, `proxy-authorization` e `cookie`;
+  - `x-api-key`, `api-key` e `apikey`;
+  - `x-auth-token` e `x-access-token`;
+  - `x-csrf-token` e `x-xsrf-token` (tokens antifalsificação);
+  - `x-functions-key` e `ocp-apim-subscription-key` (Azure Functions e API Management);
+  - `x-ms-token-aad-access-token` e `x-ms-token-aad-id-token` (autenticação do Azure App Service) e `x-azure-access-token`;
+  - `x-amz-security-token`, `x-amzn-oidc-accesstoken` e `x-amzn-oidc-data` (AWS e autenticação do Application Load Balancer);
+  - `x-goog-api-key`, `x-goog-iap-jwt-assertion` e `x-google-oauth-access-token` (Google Cloud e Identity-Aware Proxy);
+  - `x-vault-token` (HashiCorp Vault, usado pelo `Tooark.Secrets.Vault`).
 
 ### MetricsOptions
 
-| Propriedade                  | Tipo     | Padrão   | Descrição                                                                                                         |
-| ---------------------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `Enabled`                    | bool     | `true`   | Habilita métricas                                                                                                 |
-| `ExportIntervalMilliseconds` | int?     | `null`   | Intervalo de export OTLP (null: 60000, ou 5000 em serverless)                                                     |
-| `RuntimeMetricsEnabled`      | bool     | `true`   | Habilita métricas de runtime .NET                                                                                 |
-| `ProcessMetricsEnabled`      | bool     | `true`   | Habilita métricas de processo                                                                                     |
-| `MeterName`                  | string   | `Tooark` | Meter principal; deixado no padrão, vira o nome do serviço, com `Tooark` como fallback e sempre registrado também |
-| `AdditionalMeters`           | string[] | `[]`     | Meters adicionais a registrar                                                                                     |
+| Propriedade                  | Tipo                 | Padrão   | Para que serve                                                                                                    |
+| ---------------------------- | -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Enabled`                    | bool                 | `true`   | Liga a coleta de métricas; traces e logs não são afetados                                                         |
+| `ExportIntervalMilliseconds` | int?                 | `null`   | Intervalo entre envios pelo OTLP: 60000, ou 5000 com `ServerlessOptimized`                                        |
+| `RuntimeMetricsEnabled`      | bool                 | `true`   | Métricas do runtime .NET: coletas de lixo, memória gerenciada, thread pool, JIT, exceções e locks                 |
+| `ProcessMetricsEnabled`      | bool                 | `true`   | Métricas do processo vistas pelo sistema operacional: CPU, memória e threads                                      |
+| `MeterName`                  | string               | `Tooark` | Meter principal; deixado no padrão, vira o nome do serviço, com `Tooark` como fallback e sempre registrado também |
+| `AdditionalMeters`           | string[]             | `[]`     | Outros Meters coletados; métrica de Meter não registrado não é coletada                                           |
+| `Otlp`                       | OtlpOverrideOptions? | `null`   | Ajustes do OTLP só para as métricas                                                                               |
+
+- **`ExportIntervalMilliseconds`**: a cada intervalo, o valor acumulado de cada métrica é lido e enviado. Menor
+  deixa os painéis mais próximos do tempo real e reduz o que se perde num encerramento sem aviso, com mais envios.
+  Valores menores ou iguais a zero aplicam o padrão. As opções de `Otlp:Batch` não valem para as métricas.
+- **`RuntimeMetricsEnabled`** e **`ProcessMetricsEnabled`**: desligue para reduzir o volume de séries no backend,
+  por exemplo quando a plataforma (Kubernetes, ECS, Cloud Run) já mede o contêiner.
 
 ### LoggingOptions
 
-| Propriedade               | Tipo | Padrão | Descrição                         |
-| ------------------------- | ---- | ------ | --------------------------------- |
-| `Enabled`                 | bool | `true` | Habilita logging OpenTelemetry    |
-| `IncludeFormattedMessage` | bool | `true` | Incluir mensagem formatada        |
-| `IncludeScopes`           | bool | `true` | Incluir scopes                    |
-| `ParseStateValues`        | bool | `true` | Fazer parse dos valores de estado |
+| Propriedade               | Tipo                 | Padrão | Para que serve                                                      |
+| ------------------------- | -------------------- | ------ | ------------------------------------------------------------------- |
+| `Enabled`                 | bool                 | `true` | Envia os logs do `ILogger` pelo OpenTelemetry, com TraceId e SpanId |
+| `IncludeFormattedMessage` | bool                 | `true` | Corpo do log com a mensagem já montada, com os valores no texto     |
+| `IncludeScopes`           | bool                 | `true` | Inclui nos logs os valores dos escopos abertos com `BeginScope`     |
+| `ParseStateValues`        | bool                 | `true` | `LogRecord.State` sempre nulo, com os valores só nos atributos      |
+| `Otlp`                    | OtlpOverrideOptions? | `null` | Ajustes do OTLP só para os logs                                     |
+
+- **`Enabled`**: o OpenTelemetry entra como mais um provedor do `ILogger`; os demais provedores continuam. Os
+  filtros de nível da seção `Logging` valem nos dois casos.
+- **`IncludeFormattedMessage`**: para `logger.LogInformation("Pedido {PedidoId} do cliente {Cliente}", 7, "Ana")`,
+  com `true` o corpo é `Pedido 7 do cliente Ana` e o modelo vai no atributo `{OriginalFormat}`; com `false`, o corpo
+  é o modelo. Nos dois casos `PedidoId` e `Cliente` vão como atributos: desligar não esconde dados sensíveis.
+  Desligue quando a ferramenta de logs agrupa pelo corpo.
+- **`IncludeScopes`**: cada log de uma requisição leva `RequestId`, `RequestPath`, `ConnectionId`, `TraceId`,
+  `SpanId`, `ParentId` e os escopos da aplicação, para filtrar todos os logs de uma requisição ou de um pedido. Aumenta
+  o tamanho de cada log. No OTLP, um escopo de texto puro (`BeginScope("pedido 7")`) não é enviado: use pares
+  chave/valor, com chaves que não se repetem entre escopos aninhados.
+- **`ParseStateValues`**: os atributos exportados são os mesmos nos dois valores. Com `false`, `LogRecord.State`
+  guarda o objeto passado ao `ILogger`. Só mude se um processador seu lê `LogRecord.State`.
+
+O conteúdo dos logs não passa pela sanitização de `DataSensitiveOptions`: não registre segredos nas mensagens nem
+nos escopos.
 
 ### OtlpOptions
 
-| Propriedade           | Tipo             | Padrão   | Descrição                                         |
-| --------------------- | ---------------- | -------- | ------------------------------------------------- |
-| `Enabled`             | bool             | `false`  | Habilita exportador OTLP                          |
-| `Endpoint`            | string?          | `null`   | Endpoint do coletor (ex: `http://localhost:4317`) |
-| `Protocol`            | EProtocolOtlp    | `grpc`   | Protocolo: `grpc` ou `http`                       |
-| `ExportProcessorType` | EProcessorType   | `batch`  | Processador: `batch` ou `simple`                  |
-| `ServerlessOptimized` | bool             | `false`  | Otimiza batch para ambientes serverless           |
-| `Headers`             | string?          | `null`   | Headers (formato: `key1=value1,key2=value2`)      |
-| `Batch`               | OtlpBatchOptions | defaults | Opções do batch                                   |
+| Propriedade           | Tipo             | Padrão    | Para que serve                                                          |
+| --------------------- | ---------------- | --------- | ----------------------------------------------------------------------- |
+| `Enabled`             | bool             | `false`   | Liga o envio de traces, métricas e logs para um coletor OTLP            |
+| `Endpoint`            | string?          | `null`    | Endereço do coletor; obrigatório com `Enabled`                          |
+| `Protocol`            | EProtocolOtlp    | `grpc`    | `grpc` (porta 4317) ou `http` (porta 4318, corpo em protobuf)           |
+| `ExportProcessorType` | EProcessorType   | `batch`   | `batch` (fila e envio em segundo plano) ou `simple` (envio item a item) |
+| `ServerlessOptimized` | bool             | `false`   | Envia com mais frequência, para perder menos num encerramento abrupto   |
+| `Headers`             | string?          | `null`    | Cabeçalhos de cada envio, em geral a credencial do provedor             |
+| `Batch`               | OtlpBatchOptions | (padrões) | Fila, lote e tempo limite do envio em lote                              |
+
+- **`Endpoint`**: é o que vale; a variável `OTEL_EXPORTER_OTLP_ENDPOINT` não é lida pelo Tooark. Um endereço ausente
+  ou que não é uma URL absoluta impede a aplicação de subir (`Options.Otlp.Endpoint.Invalid`).
+- **`ExportProcessorType`**: com `batch`, a requisição da aplicação não espera o envio. Com `simple`, cada span ou
+  log é enviado assim que termina, na thread que o terminou, que espera a resposta do coletor: serve para depuração e
+  deixa as requisições mais lentas em produção. Vale para traces e logs; as métricas seguem o próprio intervalo.
+- **`ServerlessOptimized`**: para plataformas que encerram ou congelam a instância sem esperar o envio. Os valores
+  aplicados estão em [Ambientes Serverless](#-ambientes-serverless).
+- **`Headers`**: formato `chave1=valor1,chave2=valor2`. Cada par é separado no primeiro `=`, então o valor pode ter
+  `=`, como o preenchimento de um Base64 (`Authorization=Basic dXNlcjpzZW5oYQ==`). Os nomes aceitam letras,
+  números, `.`, `_` e `-`; um par sem nome ou sem valor, ou com quebra de linha, impede a aplicação de subir. Guarde o
+  valor num cofre de segredos ou numa variável de ambiente.
 
 **Protocolo HTTP e o caminho do sinal.** Com `"Protocol": "http"`, cada sinal é enviado para o seu caminho: `/v1/traces`, `/v1/metrics` e `/v1/logs`. Informe só o endereço do coletor (`http://otel-collector:4318`) ou a URL base do provedor (`https://.../otlp`), no OTLP global ou no de um sinal: o pacote acrescenta o caminho. Um endereço que já termina em um desses caminhos é usado como está. No gRPC o endereço nunca é alterado.
 
@@ -423,12 +504,26 @@ ser definidos programaticamente, pela sobrecarga com `Action<ObservabilityOption
 
 ### OtlpBatchOptions
 
-| Propriedade                   | Tipo | Padrão  | Descrição                               |
-| ----------------------------- | ---- | ------- | --------------------------------------- |
-| `MaxQueueSize`                | int  | `2048`  | Tamanho máximo da fila interna          |
-| `MaxExportBatchSize`          | int  | `512`   | Tamanho máximo do lote (≤ MaxQueueSize) |
-| `ScheduledDelayMilliseconds`  | int  | `5000`  | Intervalo entre envios em lote (ms)     |
-| `ExporterTimeoutMilliseconds` | int  | `30000` | Timeout do export (ms)                  |
+Valem para traces e logs com `ExportProcessorType` `batch`. Os spans e os logs entram numa fila em memória, e uma
+thread de fundo os envia em lotes.
+
+| Propriedade                   | Tipo | Padrão  | Para que serve                                                                  |
+| ----------------------------- | ---- | ------- | ------------------------------------------------------------------------------- |
+| `MaxQueueSize`                | int  | `2048`  | Quantos itens podem esperar na fila; com a fila cheia, os novos são descartados |
+| `MaxExportBatchSize`          | int  | `512`   | Quantos itens vão, no máximo, em cada envio (limitado a `MaxQueueSize`)         |
+| `ScheduledDelayMilliseconds`  | int  | `5000`  | Intervalo entre dois envios; a fila também sai quando junta um lote cheio       |
+| `ExporterTimeoutMilliseconds` | int  | `10000` | Tempo máximo de cada envio ao coletor                                           |
+
+- **`MaxQueueSize`**: a fila enche quando o coletor está lento ou fora do ar. Os itens novos são descartados até
+  abrir espaço; a aplicação não espera nem falha. Aumente para absorver picos, ao custo de mais memória.
+- **`ScheduledDelayMilliseconds`**: menor faz os dados aparecerem antes no backend e reduz o que se perde num
+  encerramento abrupto, com mais envios.
+- **`ExporterTimeoutMilliseconds`**: passado esse tempo sem a resposta do coletor, o envio é cancelado e conta como
+  falha, e os itens daquele lote não são reenviados. Aumente para um coletor distante ou lento; diminua para a
+  thread de envio não ficar presa quando o coletor não responde.
+
+Valores menores ou iguais a zero (menores que zero, no `ScheduledDelayMilliseconds`) aplicam o padrão. Com
+`ServerlessOptimized`, os campos não informados seguem os valores serverless.
 
 ### OtlpOverrideOptions e OtlpBatchOverrideOptions
 
@@ -511,18 +606,20 @@ Quando habilitado (`Tracing.Enabled = true`):
   em silêncio.
 - **ASP.NET Core Instrumentation**: captura automaticamente traces de requisições HTTP de entrada
 - **HTTP Client Instrumentation**: captura traces de requisições HTTP de saída (HttpClient)
-- **Filter Paths**: por padrão ignora: `/health`, `/healthz`, `/ready`, `/traces`, `/metrics`, `/logs`, `/favicon.ico`
+- **Caminhos ignorados**: as requisições recebidas em `IgnorePaths` não geram span. A comparação é pelo começo do
+  caminho: `/health` ignora `/health/live` e também `/healthcare`. A lista padrão está em `TracingOptions`.
 - **RecordException**: exceções são registradas automaticamente nos spans
-- **Sampling**: configurável via `SamplingRatio` (0.0 = 0%, 1.0 = 100%)
+- **Amostragem**: `SamplingRatio` decide a fração dos traces que começam nesta aplicação; uma requisição que chega
+  com `traceparent` segue a decisão de quem chamou.
 
 ### Sanitização de Dados Sensíveis
 
 Quando `AllowSensitiveData = false` (padrão):
 
-- **Query Parameters**: removidos dos atributos das convenções semânticas atuais — `url.query` (ASP.NET Core) e `url.full` (HttpClient); o atributo legado `http.target` é reescrito quando presente com query (ex: `/api/users?token=xxx` → `/api/users`)
-- **Headers Sensíveis**: mascarados nos spans (Authorization, Cookie, API keys, etc.)
+- **Query string**: removida dos atributos das convenções semânticas atuais — `url.query` (ASP.NET Core) e `url.full` (HttpClient); o atributo legado `http.target` é reescrito quando presente com query (ex: `/api/users?token=xxx` → `/api/users`)
+- **Cabeçalhos sensíveis**: o span recebe `http.request.header.{nome}` com `[REDACTED]` para cada cabeçalho da lista presente na requisição; o valor nunca é copiado
 
-Com `AllowSensitiveData = true`, a sanitização é desligada globalmente e as opções granulares de `Tracing.DataSensitive` são ignoradas.
+Com `AllowSensitiveData = true`, as opções de `Tracing.DataSensitive` deixam de valer. A sanitização vale só para os spans: o conteúdo dos logs não é mascarado.
 
 ### Metrics
 

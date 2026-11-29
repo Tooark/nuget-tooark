@@ -75,22 +75,52 @@ The `IConfigurationBuilder` `AddTooarkSecretsVault` requires `Path`. The `IServi
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
 
-| Property              | Type      | Default                           | Description                                          |
-| --------------------- | --------- | --------------------------------- | ---------------------------------------------------- |
-| `Address`             | `string?` | `VAULT_ADDR`/`BAO_ADDR`           | Store address. Required                              |
-| `Namespace`           | `string?` | `VAULT_NAMESPACE`/`BAO_NAMESPACE` | Namespace, in Vault Enterprise or OpenBao            |
-| `Mount`               | `string`  | `secret`                          | Mount path of the KV version 2                       |
-| `Path`                | `string?` | —                                 | KV path that becomes configuration, read recursively |
-| `AuthMethod`          | `string`  | `Token`                           | `Token`, `AppRole` or `Kubernetes`                   |
-| `AuthMount`           | `string?` | `approle`/`kubernetes`            | Mount path of the authentication method              |
-| `Token`               | `string?` | `VAULT_TOKEN`/`BAO_TOKEN`         | Token, in the `Token` method                         |
-| `RoleId`              | `string?` | —                                 | Role ID, in the `AppRole` method                     |
-| `SecretId`            | `string?` | —                                 | Secret ID, in the `AppRole` method                   |
-| `Role`                | `string?` | —                                 | Store role, in the `Kubernetes` method               |
-| `KubernetesTokenPath` | `string`  | pod service account token         | Token file read in the `Kubernetes` method           |
+| Property              | Type    | Default           | What it is for                                                                             |
+| --------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------ |
+| `Address`             | string? | `null`            | Store address; without it, `VAULT_ADDR` or `BAO_ADDR`. Required                            |
+| `Namespace`           | string? | `null`            | Namespace in Vault Enterprise or OpenBao; without it, `VAULT_NAMESPACE` or `BAO_NAMESPACE` |
+| `Mount`               | string  | `secret`          | Mount path of the KV version 2                                                             |
+| `Path`                | string? | `null`            | KV path loaded into configuration, read recursively                                        |
+| `AuthMethod`          | string  | `Token`           | How the application authenticates: `Token`, `AppRole` or `Kubernetes`                      |
+| `AuthMount`           | string? | `null`            | Mount path of the authentication method; without it, `approle` or `kubernetes`             |
+| `Token`               | string? | `null`            | Token, in the `Token` method; without it, `VAULT_TOKEN` or `BAO_TOKEN`                     |
+| `RoleId`              | string? | `null`            | Role ID, in the `AppRole` method                                                           |
+| `SecretId`            | string? | `null`            | Secret ID, in the `AppRole` method                                                         |
+| `Role`                | string? | `null`            | Store role, in the `Kubernetes` method                                                     |
+| `KubernetesTokenPath` | string  | pod token (below) | File with the service account token sent in the `Kubernetes` login                         |
 
-A missing address, token and namespace come from the command-line client's environment variables: first `VAULT_*`,
-then `BAO_*`. A value set in the configuration wins over them.
+An address, token and namespace missing from the configuration and from the code adjustment come from the
+command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A value you set wins over them.
+
+- **`Address`**: missing in all three places, the application does not start, with
+  `Options.Secrets.Vault.AddressNotConfigured`; a value that is not an absolute `http` or `https` URL also stops it,
+  with `Options.Secrets.Vault.AddressInvalid;{value}`. A path in the address is kept: with
+  `https://proxy.company.com/vault`, the calls go to `https://proxy.company.com/vault/v1/...`.
+- **`Namespace`**: sent in the `X-Vault-Namespace` header of every call, including the login, and the KV and the
+  authentication method are looked up inside that namespace.
+- **`Mount`**: reads go to `/v1/{Mount}/data/{path}` and listings to `/v1/{Mount}/metadata/{path}`, in the source and
+  in `ISecretService`. Only KV version 2 is supported. Slashes at the ends are ignored (`/kv/` means `kv`); an empty
+  value, one with only slashes, a blank segment or `.` and `..` stops the application from starting, with
+  `Options.Secrets.Vault.MountInvalid;{value}`.
+- **`Path`**: walked down to 10 levels below it, and each field of a secret becomes a key (see
+  [Behavior on Vault](#-behavior-on-vault)). Required for the configuration source; without it, the application does
+  not start, with `Options.Secrets.SourceNotConfigured`. `ISecretService` does not use `Path` and reads any KV path.
+- **`AuthMethod`**: compared case-insensitively; any other value stops the application from starting, with
+  `Options.Secrets.Vault.AuthMethodInvalid;{value}`. Each method requires its own credentials at registration: `Token`
+  (`Options.Secrets.Vault.TokenNotConfigured`), `RoleId` and `SecretId` (`Options.Secrets.Vault.AppRoleNotConfigured`)
+  or `Role` (`Options.Secrets.Vault.KubernetesRoleNotConfigured`). The configuration source and `ISecretService` each
+  log in on their own. See [Authentication](#-authentication).
+- **`AuthMount`**: the login goes to `/v1/auth/{AuthMount}/login`. Set it when the method was enabled at another path,
+  such as one path per Kubernetes cluster. Ignored in the `Token` method. It follows the same rule as `Mount`, with
+  `Options.Secrets.Vault.AuthMountInvalid;{value}`.
+- **`Token`**: sent as is in every call and never renewed: when it expires or is revoked, reads fail with
+  `Secrets.AccessDenied`. Deliver it through the environment, never through the versioned `appsettings.json`.
+- **`SecretId`**: it is the login credential; deliver it through the environment. The same Secret ID is used in every
+  login, including the new logins after the token expires, and the source and `ISecretService` log in once each: a
+  single-use or short-lived Secret ID makes one of those logins fail, with `Secrets.Vault.LoginFailed`.
+- **`KubernetesTokenPath`**: default `/var/run/secrets/kubernetes.io/serviceaccount/token`. The file is read on every
+  login, so a token that Kubernetes renews in the file applies to the next login. Its existence is not checked at
+  registration: without the file, the login fails with `Secrets.Vault.KubernetesTokenNotFound;{path}`.
 
 ---
 
@@ -162,16 +192,18 @@ The common errors are in the
 [`Tooark.Secrets` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#️-error-codes-and-solutions).
 A failure to load the source arrives as `Secrets.LoadFailed;Vault`, with the store error in `InnerException`.
 
-| Message                                             | Description                                      | Solution                                          |
-| --------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------- |
-| `Options.Secrets.Vault.AddressNotConfigured`        | No address nor `VAULT_ADDR`/`BAO_ADDR`           | Configure `Secrets:Address`                       |
-| `Options.Secrets.Vault.AddressInvalid;{value}`      | Address is not an absolute `http` or `https` URL | Use the full address, with the port               |
-| `Options.Secrets.Vault.AuthMethodInvalid;{value}`   | Unknown authentication method                    | Use `Token`, `AppRole` or `Kubernetes`            |
-| `Options.Secrets.Vault.TokenNotConfigured`          | `Token` method without a token nor `VAULT_TOKEN` | Provide the token through the environment         |
-| `Options.Secrets.Vault.AppRoleNotConfigured`        | `AppRole` method without Role ID or Secret ID    | Provide both                                      |
-| `Options.Secrets.Vault.KubernetesRoleNotConfigured` | `Kubernetes` method without `Role`               | Provide the role configured in the store          |
-| `Secrets.Vault.LoginFailed`                         | The store rejected the login                     | Check the role, the Role ID and the Secret ID     |
-| `Secrets.Vault.KubernetesTokenNotFound;{path}`      | The service account token does not exist         | Check `automountServiceAccountToken` and the path |
+| Message                                             | Description                                              | Solution                                                           |
+| --------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
+| `Options.Secrets.Vault.AddressNotConfigured`        | No address nor `VAULT_ADDR`/`BAO_ADDR`                   | Configure `Secrets:Address`                                        |
+| `Options.Secrets.Vault.AddressInvalid;{value}`      | Address is not an absolute `http` or `https` URL         | Use the full address, with the port                                |
+| `Options.Secrets.Vault.MountInvalid;{value}`        | `Mount` empty, only slashes, a blank segment or `.`/`..` | Set the path where KV was enabled, such as `secret`                |
+| `Options.Secrets.Vault.AuthMountInvalid;{value}`    | `AuthMount` with the same problem                        | Set the path of the authentication method, such as `k8s-cluster-a` |
+| `Options.Secrets.Vault.AuthMethodInvalid;{value}`   | Unknown authentication method                            | Use `Token`, `AppRole` or `Kubernetes`                             |
+| `Options.Secrets.Vault.TokenNotConfigured`          | `Token` method without a token nor `VAULT_TOKEN`         | Provide the token through the environment                          |
+| `Options.Secrets.Vault.AppRoleNotConfigured`        | `AppRole` method without Role ID or Secret ID            | Provide both                                                       |
+| `Options.Secrets.Vault.KubernetesRoleNotConfigured` | `Kubernetes` method without `Role`                       | Provide the role configured in the store                           |
+| `Secrets.Vault.LoginFailed`                         | The store rejected the login                             | Check the role, the Role ID and the Secret ID                      |
+| `Secrets.Vault.KubernetesTokenNotFound;{path}`      | The service account token does not exist                 | Check `automountServiceAccountToken` and the path                  |
 
 ---
 

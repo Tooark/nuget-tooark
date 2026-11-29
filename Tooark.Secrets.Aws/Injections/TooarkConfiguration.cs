@@ -37,6 +37,13 @@ public static class TooarkConfiguration
       throw new InternalServerErrorException("Options.Secrets.SourceNotConfigured");
     }
 
-    return builder.Add(new AwsSecretsConfigurationSource(options));
+    // O perfil é lido aqui, fora da carga: um nome errado falha mesmo com a fonte opcional
+    var profile = AwsSdkSupport.ResolveProfile(options.Profile, "Options.Secrets.Aws");
+
+    return builder.Add(new AwsSecretsConfigurationSource(
+      options,
+      () => AwsClients.CreateSecretsManager(options, profile),
+      () => AwsClients.CreateParameterStore(options, profile)
+    ));
   }
 }

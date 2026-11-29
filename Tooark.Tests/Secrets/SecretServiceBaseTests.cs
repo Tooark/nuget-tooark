@@ -197,7 +197,9 @@ public class SecretServiceBaseTests
 
   // Testa as validações das opções comuns
   [Theory]
-  [InlineData(0, 5, "Options.Secrets.TimeoutInvalid")]
+  [InlineData(0, 5, "Options.Secrets.TimeoutInvalid;1;4294967")]
+  [InlineData(4_294_968, 5, "Options.Secrets.TimeoutInvalid;1;4294967")]
+  [InlineData(int.MaxValue, 5, "Options.Secrets.TimeoutInvalid;1;4294967")]
   [InlineData(30, -1, "Options.Secrets.CacheMinutesInvalid")]
   public void SecretsOptions_Validate_ShouldThrow_WhenOutOfRange(int timeout, int cache, string chave)
   {
@@ -209,6 +211,21 @@ public class SecretServiceBaseTests
 
     // Assert
     Assert.Contains(chave, ex.GetErrorMessages());
+  }
+
+  // Testa os limites aceitos do tempo limite
+  [Theory]
+  [InlineData(1)]
+  [InlineData(300)]
+  [InlineData(600)]
+  [InlineData(4_294_967)]
+  public void SecretsOptions_Validate_ShouldAccept_TimeoutWithinRange(int timeout)
+  {
+    // Arrange
+    var opcoes = new SecretsOptions { TimeoutSeconds = timeout };
+
+    // Act & Assert
+    opcoes.Validate();
   }
 
   // Testa se as opções são lidas da configuração já montada, com o ajuste do código por cima

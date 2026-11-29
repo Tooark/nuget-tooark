@@ -30,7 +30,7 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   /// Cria o serviço a partir das opções dos sanitizadores.
   /// </summary>
   /// <param name="options">As opções dos sanitizadores.</param>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de HTML liberam algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de HTML são inválidas ou liberam algo inseguro.</exception>
   public HtmlSanitizerService(IOptions<SanitizerOptions> options)
   {
     var html = options.Value.Html;
@@ -41,7 +41,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
       KeepChildNodes = html.KeepChildNodes
     };
 
-    // Cada lista informada substitui a padrão da biblioteca; ausente ou vazia, a padrão fica
+    // Cada lista informada substitui a padrão da biblioteca; ausente ou vazia, a padrão fica. Uma lista só com itens
+    // em branco fica vazia depois do descarte, e nada passa naquele grupo, como antes da 4.12.0
     if (html.AllowedTags is { Length: > 0 })
     {
       Replace(_sanitizer.AllowedTags, html.AllowedTags);
@@ -62,10 +63,23 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
       Replace(_sanitizer.AllowedCssProperties, html.AllowedCssProperties);
     }
 
-    // O atributo class não está na lista padrão da biblioteca: informar as classes é o que o libera
-    if (html.AllowedClasses is { Length: > 0 })
+    // As listas informadas já foram validadas; o modo seguro também tira os seus itens da lista padrão
+    if (html.SafeMode)
     {
-      Replace(_sanitizer.AllowedClasses, html.AllowedClasses);
+      _sanitizer.AllowedTags.ExceptWith(HtmlOptions.SafeModeTags);
+      _sanitizer.AllowedAttributes.ExceptWith(HtmlOptions.SafeModeAttributes);
+    }
+
+    // O atributo class não está na lista padrão da biblioteca: informar as classes é o que o libera. Com a lista de
+    // classes da biblioteca vazia, o class liberado aceita qualquer classe: é o que o curinga pede, e por isso uma
+    // lista só com itens em branco não pode liberar o atributo
+    if (HtmlOptions.Informed(html.AllowedClasses) is { } classes)
+    {
+      if (!HtmlOptions.IsClassWildcard(classes))
+      {
+        Replace(_sanitizer.AllowedClasses, classes);
+      }
+
       _sanitizer.AllowedAttributes.Add("class");
     }
   }

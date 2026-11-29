@@ -17,18 +17,31 @@ public class TracingOptions
   #region Properties
 
   /// <summary>
-  /// Indica se o rastreamento está habilitado. Padrão: true.
+  /// Liga o tracing. Padrão: true.
   /// </summary>
+  /// <remarks>
+  /// Com false, nenhum span é coletado nem exportado, nem os das instrumentações de ASP.NET Core e HttpClient, nem
+  /// os das fontes da aplicação. Métricas e logs não são afetados.
+  /// </remarks>
   public bool Enabled { get; set; } = true;
 
   /// <summary>
-  /// Taxa de amostragem para traces (0.0 a 1.0). Padrão: 1.0 (100% dos traces).
+  /// Fração dos traces novos que é gravada, de 0.0 a 1.0. Padrão: 1.0.
   /// </summary>
   /// <remarks>
-  /// Valores:
-  /// - 1.0: captura 100% dos traces
-  /// - 0.5: captura 50% dos traces
-  /// - 0.0: não captura nenhum trace
+  /// <para>
+  /// Decide só os traces que começam nesta aplicação. Uma requisição que chega com <c>traceparent</c> segue a decisão
+  /// de quem chamou: se o chamador gravou, esta aplicação grava; se não gravou, esta também não grava, qualquer que
+  /// seja a taxa. Assim um trace não fica com partes faltando entre os serviços.
+  /// </para>
+  /// <list type="bullet">
+  ///   <item><description><c>1.0</c>: grava todos os traces novos;</description></item>
+  ///   <item><description><c>0.25</c>: grava cerca de um em cada quatro, escolhidos pelo TraceId;</description></item>
+  ///   <item><description><c>0.0</c>: não grava traces novos, mas continua gravando os que chegam marcados como gravados.</description></item>
+  /// </list>
+  /// <para>
+  /// Valores abaixo de 0.0 viram 0.0, e acima de 1.0 viram 1.0. Não afeta métricas nem logs.
+  /// </para>
   /// </remarks>
   public double SamplingRatio
   {
@@ -54,20 +67,42 @@ public class TracingOptions
   }
 
   /// <summary>
-  /// Prefixo para adicionar aos paths a serem ignorados no rastreamento de requisições HTTP.
+  /// Prefixo colocado antes de cada caminho de <see cref="IgnorePaths"/>. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// Exemplo:
-  /// - "/api" -> com IgnorePaths = ["/health"], irá ignorar "/api/health"
-  /// - "/internal" -> com IgnorePaths = ["/metrics"], irá ignorar "/internal/metrics"
+  /// <para>
+  /// Para aplicações publicadas sob um caminho base. Com <c>"/api"</c>, o <c>"/health"</c> da lista passa a
+  /// ignorar <c>/api/health</c>, e o <c>/health</c> sem o prefixo volta a ser rastreado. As barras nas pontas são
+  /// ajustadas: <c>"api/"</c> e <c>"/api"</c> têm o mesmo efeito.
+  /// </para>
   /// </remarks>
   public string? IgnorePathPrefix { get; set; }
 
   /// <summary>
-  /// Paths a serem ignorados no rastreamento de requisições HTTP.
+  /// Caminhos das requisições recebidas que não geram span.
   /// </summary>
   /// <remarks>
-  /// Padrão: ["/health", "/healthz", "/ready", "/traces", "/metrics", "/logs", "/favicon.ico"]
+  /// <para>
+  /// Serve para tirar do tracing as chamadas de infraestrutura (sondas de saúde, coleta de métricas), que são
+  /// frequentes e não dizem nada sobre o uso da aplicação. Só vale para as requisições recebidas pelo ASP.NET Core;
+  /// as métricas e os logs dessas requisições continuam.
+  /// </para>
+  /// <para>
+  /// A comparação é pelo começo do caminho e não diferencia maiúsculas de minúsculas: <c>"/health"</c> ignora
+  /// <c>/health</c> e <c>/health/live</c>, e também <c>/healthcare</c>; <c>"/logs"</c> também ignora
+  /// <c>/logs-de-auditoria</c>. Uma entrada em branco ignora todas as requisições. Na v5 a comparação passa a ser
+  /// por segmento inteiro. Lista padrão:
+  /// </para>
+  /// <list type="bullet">
+  ///   <item><description>sondas de saúde: <c>/health</c>, <c>/healthz</c> e <c>/ready</c>;</description></item>
+  ///   <item><description>coleta de telemetria: <c>/metrics</c>, <c>/traces</c> e <c>/logs</c>;</description></item>
+  ///   <item><description>ícone pedido pelos navegadores: <c>/favicon.ico</c>.</description></item>
+  /// </list>
+  /// <para>
+  /// Itens informados no <c>appsettings.json</c> são somados a essa lista, e não a substituem. Para trocar a lista
+  /// inteira, por exemplo quando a aplicação tem uma rota de negócio que começa com <c>/logs</c>, atribua o array pela
+  /// sobrecarga com <c>Action&lt;ObservabilityOptions&gt;</c>. Veja também <see cref="IgnorePathPrefix"/>.
+  /// </para>
   /// </remarks>
   public string[] IgnorePaths { get; set; } =
   [
@@ -96,26 +131,27 @@ public class TracingOptions
   public string ActivitySourceName { get; set; } = "Tooark";
 
   /// <summary>
-  /// Nomes de ActivitySource adicionais a serem registrados para tracing.
+  /// Nomes de <c>ActivitySource</c> adicionais coletados pelo tracing. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// Utilizado para adicionar outras fontes de tracing além da principal.
-  /// Exemplo:
-  /// - "Tooark.MyComponent"
-  /// - "orders-api"
-  /// - "orders-api.billing"
-  /// - "MyCompany.MyLib"
+  /// Um span criado por um <c>ActivitySource</c> que não está registrado não é gravado. Informe aqui as fontes da
+  /// aplicação e de bibliotecas que criam spans próprios (por exemplo <c>"orders-api.billing"</c> ou
+  /// <c>"MyCompany.MyLib"</c>). As instrumentações de ASP.NET Core e HttpClient já vêm registradas.
   /// </remarks>
   public string[] AdditionalSources { get; set; } = [];
 
   /// <summary>
-  /// Configura coleta e exibição de dados sensíveis granulares para Tracing.
+  /// Tratamento da query string e dos cabeçalhos sensíveis nos spans. Veja <see cref="DataSensitiveOptions"/>.
   /// </summary>
   public DataSensitiveOptions DataSensitive { get; set; } = new();
 
   /// <summary>
-  /// Overrides de configuração do exportador OTLP para tracing. Valores não informados herdam do OTLP global.
+  /// Ajustes do exportador OTLP só para os traces. Padrão: nenhum (herda tudo de <see cref="ObservabilityOptions.Otlp"/>).
   /// </summary>
+  /// <remarks>
+  /// Cada campo informado substitui o do OTLP global só para os traces; os não informados herdam. Exemplo: um
+  /// endpoint próprio para traces, ou <c>Enabled</c> em false para não exportar traces.
+  /// </remarks>
   public OtlpOverrideOptions? Otlp { get; set; }
 
   #endregion

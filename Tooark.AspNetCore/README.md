@@ -313,9 +313,34 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 });
 ```
 
-The level of a status in `StatusCodeLogLevels` wins over the level of its range, and `LogLevel.None` leaves the
-status out of the log. The options exist since v4.10.0, are code only (there is no configuration section) and keep
-`Warning` as the 4xx default; v5 changes that default to `Information`.
+**Options.** `TooarkProblemDetailsOptions` is code only, through `services.Configure<TooarkProblemDetailsOptions>`
+before or after `AddTooarkProblemDetails`: there is no configuration section for it. It is read from the request
+container on each response. The table gives the Tooark default and what each option is for; below it, the practical
+effect.
+
+| Property                    | Type                       | Default   | What it is for                                                  |
+| --------------------------- | -------------------------- | --------- | --------------------------------------------------------------- |
+| `ClientErrorLogLevel`       | LogLevel                   | `Warning` | Log level of a Tooark exception answered with a 4xx             |
+| `ServerErrorLogLevel`       | LogLevel                   | `Error`   | Log level of a Tooark exception answered with a 5xx             |
+| `StatusCodeLogLevels`       | IDictionary<int, LogLevel> | `{}`      | Log level per status, which wins over the level of its range    |
+| `ConvertValidationProblems` | bool                       | `false`   | Answers the ASP.NET Core validation failures in the Tooark list |
+
+- **`ClientErrorLogLevel`**: the log entry of a 4xx carries the status and the message, without the exception. The
+  level goes through the filters of the `Logging` section: with `Information` and `"Default": "Warning"` in
+  production, 4xx entries are not written unless the `Tooark.AspNetCore.ExceptionHandling.TooarkExceptionHandler`
+  category is allowed.
+- **`ServerErrorLogLevel`**: the log entry of a 5xx carries the exception, with its stack trace, whatever the level.
+  On .NET 10 this is the only entry for the exception, so `LogLevel.None` leaves 5xx responses with no log at all;
+  on .NET 8 the `UseExceptionHandler` entry remains (see ASP.NET Core's own entry, below).
+- **`StatusCodeLogLevels`**: the dictionary is read-only as a property; add the entries to it, as in the example
+  above. `LogLevel.None` leaves the status out of the handler's log.
+- **`ConvertValidationProblems`**: with `true`, the ASP.NET Core validation failures come out in the Tooark
+  `errors` list (see validation failures, below); with `false`, they come out in the ASP.NET Core format, with
+  `errors` per field. The conversion is registered by `AddTooarkProblemDetails`: with `TooarkExceptionHandler`
+  registered on its own, nothing is converted.
+
+The levels apply only to the Tooark exceptions answered by the handler: the `TooarkResults` results and the other
+exceptions do not go through them. The options exist since v4.10.0; v5 changes the 4xx default to `Information`.
 
 `GetLogLevel(int statusCode)` returns the level a status resolves to, by the same rule the handler applies: the
 level of the status when it is in `StatusCodeLogLevels`; otherwise `ServerErrorLogLevel` from 500 up and

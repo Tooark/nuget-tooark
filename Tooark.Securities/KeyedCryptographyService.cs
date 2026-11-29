@@ -80,7 +80,7 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
     {
       _services[keyId] = new CryptographyService(Microsoft.Extensions.Options.Options.Create(new CryptographyOptions
       {
-        Algorithm = ConfiguredAlgorithm(configured.Algorithm),
+        Algorithm = configured.Algorithm,
         SecretBase64 = key
       }));
     }
@@ -91,7 +91,7 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
     {
       _legacy = new CryptographyService(Microsoft.Extensions.Options.Options.Create(new CryptographyOptions
       {
-        Algorithm = ConfiguredAlgorithm(configured.Algorithm),
+        Algorithm = configured.Algorithm,
         Secret = configured.Secret,
         SecretBase64 = configured.SecretBase64
       }));
@@ -295,15 +295,6 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
       return false;
     }
   }
-
-  /// <summary>
-  /// Converte o algoritmo já normalizado pelas opções no valor aceito pelo setter de <see cref="CryptographyOptions.Algorithm"/>.
-  /// </summary>
-  /// <param name="algorithm">Algoritmo normalizado (<c>GCM</c>, <c>CBC</c> ou <c>CBCZeroIv</c>).</param>
-  /// <returns>O valor a atribuir ao setter.</returns>
-  private static string ConfiguredAlgorithm(string algorithm) =>
-    // O setter só reconhece o nome configurável do modo legado, não o nome interno
-    algorithm == "CBCZeroIv" ? "CBCUnsafe" : algorithm;
 
   #endregion
 
