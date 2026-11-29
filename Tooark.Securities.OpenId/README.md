@@ -256,10 +256,19 @@ The alias restricts the kind of account:
 - A token without a GUID `tid`, from a kind of account the alias rejects or with an issuer that does not match
   its `tid` fails validation (401 in the API, remote failure on login), with `OpenId.Entra.Tenant.Invalid` or
   `OpenId.Entra.Issuer.Invalid`.
+- The key that signed the token is checked too, like `EnableAadSigningKeyIssuerValidation` from
+  `Microsoft.IdentityModel.Validators` does. The Entra JWKS publishes the issuer of each key (the `issuer`
+  property, with the `{tenantid}` placeholder in the shared keys); the token is rejected with
+  `OpenId.Entra.SigningKey.Invalid` when that issuer, with the placeholder replaced by the token's `tid`, is not the
+  token issuer. A key exclusive to one tenant, such as the personal accounts' keys, does not sign for another. A
+  key without `issuer` in the JWKS passes without this check, and a v1 token is compared with the issuer of the
+  discovery document. The check runs even with `ValidateIssuerSigningKey` off, the handlers' default.
 - It does not combine with `ValidIssuers` nor with a specific tenant (GUID or domain): both combinations fail at
   startup.
-- The validator goes into `TokenValidationParameters.IssuerValidator` before `ConfigureOpenIdConnect` and
-  `ConfigureJwtBearer`, which can replace it.
+- The issuer validator goes into `TokenValidationParameters.IssuerValidator` before `ConfigureOpenIdConnect` and
+  `ConfigureJwtBearer`, which can replace it. The signing key check goes into
+  `IssuerSigningKeyValidatorUsingConfiguration` after them and composes with what the callback leaves there or in
+  `IssuerSigningKeyValidator`: the check runs first, then the application's validator.
 - The app registration in Entra must accept accounts from other directories.
 
 > **"Any tenant" is authentication only.** It proves the token is legitimate and came from Entra, not that the
@@ -628,6 +637,7 @@ exception for the application.
 | `OpenId.HostedDomain.Invalid`                                     | Token from an account outside `HostedDomain`                                        | Sign in with an account of the configured domain                                        |
 | `OpenId.Entra.Tenant.Invalid`                                     | Token without a GUID `tid`, or from an account the alias rejects (`AllowAnyTenant`) | Sign in with an account accepted by the configured `TenantId`                           |
 | `OpenId.Entra.Issuer.Invalid`                                     | Token issuer does not match its `tid` (`AllowAnyTenant`)                            | Check `Instance`; the token is from another cloud or was tampered with                  |
+| `OpenId.Entra.SigningKey.Invalid`                                 | Token signed with a key whose JWKS `issuer` is another tenant's (`AllowAnyTenant`)  | The token was signed with another tenant's key or was tampered with                     |
 
 ---
 

@@ -144,15 +144,28 @@ public class EntraOptions : OpenIdOptions
   /// <item><description><c>consumers</c> aceita só as contas pessoais.</description></item>
   /// </list>
   /// <para>
+  /// A chave que assinou o token também é conferida, como faz o <c>EnableAadSigningKeyIssuerValidation</c> do
+  /// <c>Microsoft.IdentityModel.Validators</c>. O JWKS do Entra publica o emissor de cada chave (propriedade
+  /// <c>issuer</c>, com o marcador <c>{tenantid}</c> nas chaves compartilhadas); o token é recusado
+  /// (<c>OpenId.Entra.SigningKey.Invalid</c>) quando esse emissor, com o marcador trocado pelo <c>tid</c> do token,
+  /// não é o emissor do token. Assim, uma chave exclusiva de um tenant, como as das contas pessoais, não assina por
+  /// outro. A chave sem <c>issuer</c> no JWKS passa sem essa conferência, e o token v1 é comparado com o emissor do
+  /// documento de descoberta. A conferência roda mesmo com <c>ValidateIssuerSigningKey</c> desligado, o padrão dos
+  /// handlers.
+  /// </para>
+  /// <para>
   /// "Qualquer tenant" é só autenticação: prova que o token é legítimo e veio do Entra ID. Quais tenants têm conta
   /// na aplicação continua sendo autorização, pela claim <see cref="TenantIdClaimType"/> — numa política de
   /// autorização que confira o <c>tid</c> contra o cadastro de clientes, ou no <c>OnTokenValidated</c>.
   /// </para>
   /// <para>
   /// Não combina com <see cref="OpenIdOptions.ValidIssuers"/> nem com um tenant específico (GUID ou domínio): as duas
-  /// combinações falham no startup. O validador vai para <c>TokenValidationParameters.IssuerValidator</c> antes de
-  /// <see cref="OpenIdOptions.ConfigureOpenIdConnect"/> e <see cref="OpenIdOptions.ConfigureJwtBearer"/>, que podem
-  /// substituí-lo.
+  /// combinações falham no startup. O validador de emissor vai para <c>TokenValidationParameters.IssuerValidator</c>
+  /// antes de <see cref="OpenIdOptions.ConfigureOpenIdConnect"/> e <see cref="OpenIdOptions.ConfigureJwtBearer"/>,
+  /// que podem substituí-lo. A conferência da chave vai para
+  /// <c>TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration</c> depois deles e compõe com o que o
+  /// callback deixar nessa propriedade ou em <c>IssuerSigningKeyValidator</c>: ela roda primeiro, e o validador do
+  /// consumidor em seguida.
   /// </para>
   /// </remarks>
   public bool AllowAnyTenant { get; set; } = false;
@@ -231,6 +244,19 @@ public class EntraOptions : OpenIdOptions
   public override IssuerValidator? ResolveIssuerValidator() => AllowAnyTenant && IsMultiTenant
     ? EntraIssuerValidator.Create(Instance, TenantId!)
     : base.ResolveIssuerValidator();
+
+  /// <summary>
+  /// Liga, com <see cref="AllowAnyTenant"/> e um apelido multi-tenant, a conferência do emissor da chave que
+  /// assinou o token, nos dois handlers.
+  /// </summary>
+  /// <param name="parameters">Parâmetros de validação do handler, depois do callback do consumidor.</param>
+  internal override void ComposeTokenValidation(TokenValidationParameters parameters)
+  {
+    if (AllowAnyTenant && IsMultiTenant)
+    {
+      EntraSigningKeyValidator.Apply(parameters);
+    }
+  }
 
   #endregion
 

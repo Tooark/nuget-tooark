@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 using Tooark.Securities.OpenId.Injections;
 
@@ -256,6 +257,59 @@ public class TooarkDependencyInjectionEntraTests
     Assert.NotNull(oidc.TokenValidationParameters.IssuerValidator);
     Assert.NotNull(jwt.TokenValidationParameters.IssuerValidator);
     Assert.Null(jwt.TokenValidationParameters.ValidIssuers);
+  }
+
+  // Teste para verificar que AllowAnyTenant leva a conferência da chave de assinatura aos dois handlers, depois do
+  // callback do consumidor, e que o validador de chave dele continua lá dentro
+  [Fact]
+  public void AddTooarkEntraSsoAndBearer_WithAllowAnyTenant_ShouldComposeSigningKeyValidator()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var settings = new Dictionary<string, string?>
+    {
+      ["OpenId:Entra:TenantId"] = "common",
+      ["OpenId:Entra:AllowAnyTenant"] = "true",
+      ["OpenId:Entra:ClientId"] = "client-id",
+      ["OpenId:Entra:ClientSecret"] = "client-secret",
+      ["OpenId:EntraApi:TenantId"] = "common",
+      ["OpenId:EntraApi:AllowAnyTenant"] = "true",
+      ["OpenId:EntraApi:ClientId"] = "api-client-id"
+    };
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+    IssuerSigningKeyValidatorUsingConfiguration consumer = (_, _, _, _) => true;
+
+    // Act - o consumidor informa o próprio validador no callback, que roda antes da conferência
+    services.AddTooarkEntraSso(configuration, configure: options =>
+      options.ConfigureOpenIdConnect = oidc => oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration = consumer);
+    services.AddTooarkEntraBearer(configuration, "EntraApi");
+    using var provider = services.BuildServiceProvider();
+    var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Entra");
+    var jwt = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("EntraApi");
+
+    // Assert - o validador do consumidor foi embrulhado pela conferência, e não a substituiu
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.NotSame(consumer, oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+  }
+
+  // Teste para verificar que um tenant específico não recebe a conferência da chave de assinatura
+  [Fact]
+  public void AddTooarkEntraSsoAndBearer_WithSpecificTenant_ShouldNotSetSigningKeyValidator()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+
+    // Act
+    services.AddTooarkEntraSso(EntraConfiguration());
+    services.AddTooarkEntraBearer(EntraConfiguration("EntraApi", includeSecret: false), "EntraApi");
+    using var provider = services.BuildServiceProvider();
+    var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Entra");
+    var jwt = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("EntraApi");
+
+    // Assert
+    Assert.Null(oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.Null(jwt.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
   }
 
   // Teste para verificar que AllowAnyTenant com ValidIssuers falha no registro

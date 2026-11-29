@@ -130,6 +130,7 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.OpenId.Entra.MultiTenantRequiresValidIssuers;organizations")]
   [InlineData("Options.OpenId.ClientSecretNotConfigured")]
   [InlineData("OpenId.HostedDomain.Invalid")]
+  [InlineData("OpenId.Entra.SigningKey.Invalid")]
   [InlineData("Options.DataProtection.KeyLifetimeTooShort;7")]
   [InlineData("Options.DataProtection.CertificateNotFound;/certs/dataprotection.pfx")]
   [InlineData("Options.DataProtection.KeyStorageNotConfigured")]
