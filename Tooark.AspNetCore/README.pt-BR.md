@@ -640,8 +640,10 @@ builder.Services.AddTooarkTenant<OrganizacaoTenantResolver>(options => options.C
 ```
 
 O resolvedor tem escopo e pode depender do `DbContext` da aplicação: a tabela de tenants não implementa
-`ITenantEntity`, então não é filtrada. Mantenha um cache dentro do resolvedor quando a consulta tem custo. Ele só
-devolve o identificador: a configuração de cada tenant continua na aplicação.
+`ITenantEntity`, então não é filtrada. Mantenha um cache dentro do resolvedor quando a consulta tem custo: com o
+[`Tooark.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#resolvedor-do-tenant-com-cache), no escopo `Shared`, porque o
+resolvedor roda antes de a requisição ter tenant. Ele só devolve o identificador: a configuração de cada tenant continua
+na aplicação.
 
 #### Registro
 

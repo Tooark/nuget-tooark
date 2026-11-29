@@ -453,8 +453,9 @@ public sealed class OrganizationTenantResolver(AppDbContext context) : ITenantRe
 builder.Services.AddTooarkTenant<OrganizationTenantResolver>(options => options.ClaimType = "org_id");
 ```
 
-The resolver runs once per authenticated request; keep a cache inside it when the lookup has a cost. An unknown
-organization returns `null`, and the request has no tenant.
+The resolver runs once per authenticated request; keep a cache inside it when the lookup has a cost — with
+[`Tooark.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#tenant-resolver-with-cache), in the `Shared` scope, because there is
+no tenant yet. An unknown organization returns `null`, and the request has no tenant.
 
 A handler then works as if there were a single tenant:
 

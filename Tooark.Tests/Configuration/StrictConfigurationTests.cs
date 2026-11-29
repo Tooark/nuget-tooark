@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Http.Injections;
 using Tooark.Observability.Injections;
@@ -95,6 +96,19 @@ public class StrictConfigurationTests
       },
       "HttpClients:pagamentos:RetryNonIdempotentMethod", "RetryNonIdempotentMethod",
       (services, configuration) => services.AddTooarkNamedHttpClient("pagamentos", configuration)),
+
+    new Site(
+      "Cache", "Cache",
+      new()
+      {
+        ["Cache:DefaultDurationSeconds"] = "300",
+        ["Cache:FailSafe:MaxStaleSeconds"] = "600",
+        ["Cache:Bloom:Enabled"] = "true",
+        // A subseção do nível distribuído é do Tooark.Caching.Distributed, que a confere com as próprias opções
+        ["Cache:Distributed:ConnectionString"] = "localhost:6379"
+      },
+      "Cache:DefaultDuration", "DefaultDuration",
+      (services, configuration) => services.AddTooarkCache(configuration)),
 
     new Site(
       "JwtToken", "Jwt",

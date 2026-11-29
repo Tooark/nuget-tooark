@@ -639,8 +639,10 @@ builder.Services.AddTooarkTenant<OrganizationTenantResolver>(options => options.
 ```
 
 The resolver is scoped and can depend on the application's `DbContext`: the tenant table does not implement
-`ITenantEntity`, so it is not filtered. Keep a cache inside the resolver when the lookup has a cost. It returns only the
-identifier: the settings of each tenant stay in the application.
+`ITenantEntity`, so it is not filtered. Keep a cache inside the resolver when the lookup has a cost: with
+[`Tooark.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#tenant-resolver-with-cache), in the `Shared` scope, because the
+resolver runs before the request has a tenant. It returns only the identifier: the settings of each tenant stay in the
+application.
 
 #### Registration
 

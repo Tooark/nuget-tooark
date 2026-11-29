@@ -12,7 +12,8 @@ namespace Tooark.Entities.Interfaces;
 /// </para>
 /// <para>
 /// O contrato fica neste pacote, que não depende do Entity Framework Core nem do ASP.NET Core, para que os pacotes que
-/// leem o tenant (o <c>Tooark.Entities.EntityFrameworkCore</c>, o <c>Tooark.AspNetCore</c>) usem a mesma interface.
+/// leem o tenant (o <c>Tooark.Entities.EntityFrameworkCore</c>, o <c>Tooark.AspNetCore</c>, o <c>Tooark.Caching</c>) usem a
+/// mesma interface.
 /// </para>
 /// </remarks>
 public interface ITenantProvider

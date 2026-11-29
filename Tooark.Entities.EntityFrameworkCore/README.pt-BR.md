@@ -451,8 +451,9 @@ public sealed class OrganizacaoTenantResolver(AppDbContext context) : ITenantRes
 builder.Services.AddTooarkTenant<OrganizacaoTenantResolver>(options => options.ClaimType = "org_id");
 ```
 
-O resolvedor roda uma vez por requisição autenticada; mantenha um cache dentro dele quando a consulta tem custo. Uma
-organização desconhecida devolve `null`, e a requisição fica sem tenant.
+O resolvedor roda uma vez por requisição autenticada; mantenha um cache dentro dele quando a consulta tem custo — com
+o [`Tooark.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#resolvedor-do-tenant-com-cache), no escopo `Shared`, porque
+ainda não há tenant. Uma organização desconhecida devolve `null`, e a requisição fica sem tenant.
 
 Daí em diante, o handler trabalha como se houvesse um único tenant:
 
