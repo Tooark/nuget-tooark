@@ -46,6 +46,38 @@ public class JwtOptionsTests
     Assert.Contains(ex.GetErrorMessages(), message => message.StartsWith("Options.Jwt.AlgorithmNotSupported"));
   }
 
+  // Teste para verificar que os espaços das pontas são ignorados antes do mapeamento
+  [Theory]
+  [InlineData(" RS256 ", "RS256")]
+  [InlineData("\tes384\n", "ES384")]
+  [InlineData("hs512 ", "HS512")]
+  public void Algorithm_SetValueWithSurroundingSpaces_MapsToExpectedAlgorithm(string input, string expected)
+  {
+    // Arrange & Act
+    var options = new JwtOptions
+    {
+      Algorithm = input
+    };
+
+    // Assert
+    Assert.Equal(expected, options.Algorithm);
+  }
+
+  // Teste para verificar que um valor em branco continua recusado: tirar os espaços não o transforma no padrão
+  [Theory]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("\t")]
+  public void Algorithm_SetBlankValue_ShouldThrowInternalServerErrorException(string input)
+  {
+    // Arrange & Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtOptions
+    {
+      Algorithm = input
+    });
+    Assert.Equal("Options.Jwt.AlgorithmNotSupported;", ex.Message);
+  }
+
   // Teste para verificar o algoritmo padrão quando não configurado
   [Fact]
   public void Algorithm_DefaultValue_IsES256()

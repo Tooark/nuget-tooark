@@ -210,8 +210,9 @@ need more explanation.
   does not start with an invalid key. With `AddTooarkJwtToken`, the check happens when the `JwtTokenService` is
   created, the first time it is injected. The messages are in
   [Error Codes and Solutions](#️-error-codes-and-solutions).
-- **`Algorithm`**: case-insensitive. Validation accepts only the configured key: changing the algorithm or the key
-  invalidates the tokens already issued. A value outside the list, or an empty one, throws
+- **`Algorithm`**: case-insensitive, and the spaces at the ends are ignored (`" rs256 "` means `RS256`). Validation
+  accepts only the configured key: changing the algorithm or the key invalidates the tokens already issued. Absent
+  from the configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
   `Options.Jwt.AlgorithmNotSupported;{value}` when the configuration is read.
 - **`Secret`**: used as its UTF-8 bytes, without decoding Base64; a non-ASCII character takes more than one byte.
   The same key signs and checks: whoever validates can also issue. Use random text, such as the output of
@@ -219,10 +220,12 @@ need more explanation.
 - **`PrivateKey`** and **`PublicKey`**: accept the raw Base64 or the PEM with the `-----BEGIN PRIVATE KEY-----`
   (PKCS#8) and `-----BEGIN PUBLIC KEY-----` (SPKI) lines; line breaks are removed. Other PEM formats
   (`BEGIN RSA PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN ENCRYPTED PRIVATE KEY`, `BEGIN RSA PUBLIC KEY`) are not
-  accepted: convert with `openssl pkcs8 -topk8 -nocrypt` (see [Generating Keys](#-generating-keys)). RSA requires
-  at least 2048 bits; ECDSA, the algorithm's curve (P-256, P-384 or P-521). With only the `PublicKey`, the service
-  validates and does not issue; with only the `PrivateKey`, it issues and does not validate. Tooark does not check
-  that the two form a pair: a mismatched pair only shows up on validation, as an invalid signature.
+  accepted and fail with `Options.Jwt.PrivateKey.InvalidFormat` or `Options.Jwt.PublicKey.InvalidFormat`: convert
+  with `openssl pkcs8 -topk8 -nocrypt` (see [Generating Keys](#-generating-keys)). RSA requires at least 2048 bits;
+  ECDSA, the curve P-256, P-384 or P-521, no smaller than the algorithm's (another curve, such as secp256k1, fails
+  with `InvalidCurve`). With only the `PublicKey`, the service validates and does not issue; with only the
+  `PrivateKey`, it issues and does not validate. Tooark does not check that the two form a pair: a mismatched pair
+  only shows up on validation, as an invalid signature.
 - **`Issuer`/`Issuers`** and **`Audience`/`Audiences`**: providing either of the two turns on the check of the
   field, and the token must carry a value equal to one of the configured ones; a token without the field is
   rejected. With neither, the field is not checked: a token signed with the configured key passes with any issuer
@@ -232,7 +235,10 @@ need more explanation.
 - **`ExpirationTime`**: `exp` is the issue time plus the value. Validation allows no clock skew, in the service and
   in `AddTooarkJwtBearer`: the token is rejected from the instant of `exp`, and a clock difference between issuer
   and validator shortens or lengthens the lifetime by the same amount. Changing the value applies to tokens issued
-  afterwards. The value is not checked: zero or negative issues a token that validation already rejects.
+  afterwards. It must be greater than zero, since with zero or negative every issued token would be born expired:
+  with a signing key (`Secret` or `PrivateKey`), creating the `JwtTokenService` fails with
+  `Options.Jwt.ExpirationTimeInvalid;{value}`. A service that only validates (only `PublicKey`) and
+  `AddTooarkJwtBearer` do not issue tokens and do not check it.
 - **`EmitLegacyClaims`** and **`EmitStandardClaims`**: apply only to issuing; `UserTokenDto` reads both sets, and
   validation does not check these names. See [Claim names](#claim-names).
 
@@ -1711,15 +1717,18 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` not configured                                 | Configure `Secret` in `JwtOptions` for a symmetric token         | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretTooShort`                          | `Secret` below the algorithm minimum                    | Use at least 32/48/64 bytes for HS256/HS384/HS512                | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.KeysNotConfigured`                       | `Private` and `Public` not configured                   | Configure the keys in `JwtOptions` for an asymmetric token       | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidFormat`                | `PrivateKey` is not Base64 (another PEM format)         | Use the PKCS#8 format (`BEGIN PRIVATE KEY`)                      | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidFormat`                 | `PublicKey` is not Base64 (another PEM format)          | Use the SPKI format (`BEGIN PUBLIC KEY`)                         | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidSize`                  | Invalid `Private` key size                              | Use a `Private` key of at least 2048 bits                        | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidSize`                   | Invalid `Public` key size                               | Use a `Public` key of at least 2048 bits                         | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidCurve`                 | Invalid `Private` key curve                             | Use a `Private` key with the correct curve                       | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidCurve`                  | Invalid `Public` key curve                              | Use a `Public` key with the correct curve                        | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidCurve`                 | Curve outside P-256/P-384/P-521 or below the algorithm  | Use a `Private` key on the algorithm's curve                     | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidCurve`                  | Curve outside P-256/P-384/P-521 or below the algorithm  | Use a `Public` key on the algorithm's curve                      | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.InvalidKey`                              | Invalid key                                             | [Use valid keys](#-generating-keys) for the chosen algorithm     | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.AlgorithmNotSupported`                   | Unsupported algorithm                                   | [Use a supported algorithm](#-jwt---supported-algorithms)        | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.AlgorithmNotSupported;{value}`           | Unsupported or blank algorithm                          | [Use a supported algorithm](#-jwt---supported-algorithms)        | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PrivateKey`             | `Private` key not configured                            | Configure `PrivateKey` in `JwtOptions` to generate a token       | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PublicKey`              | `Public` key not configured                             | Configure `PublicKey` in `JwtOptions` to validate a token        | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.ClaimsNotConfigured`                     | `EmitLegacyClaims` and `EmitStandardClaims` both off    | Turn on at least one of the two claim sets                       | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.ExpirationTimeInvalid;{value}`           | `ExpirationTime` zero or negative with a signing key    | Use a lifetime greater than zero minutes                         | `InternalServerError` |
 | `AddTooarkJwtBearer`       | `Options.Jwt.KeyNotConfigured;PublicKey`              | No validation key for the `Bearer` scheme               | Configure `Secret` (HMAC) or `PublicKey` in the `Jwt` section    | `InternalServerError` |
 | `JwtTokenService`          | `Token.Expired`                                       | Expired token                                           | Generate a new token                                             | N/A                   |
 | `JwtTokenService`          | `Token.InvalidSignature`                              | Token with an invalid signature                         | Use only tokens with a valid signature                           | N/A                   |

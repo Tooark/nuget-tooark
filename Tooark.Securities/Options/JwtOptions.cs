@@ -55,7 +55,8 @@ public class JwtOptions
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Valores aceitos, sem diferenciar maiúsculas de minúsculas:
+  /// Valores aceitos, sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (<c>" rs256 "</c> vale
+  /// <c>RS256</c>):
   /// </para>
   /// <list type="bullet">
   ///   <item><description><c>HS256</c>, <c>HS384</c> e <c>HS512</c>: HMAC com <see cref="Secret"/>. A mesma chave assina e confere, então quem valida também consegue emitir.</description></item>
@@ -63,8 +64,9 @@ public class JwtOptions
   ///   <item><description><c>ES256</c>, <c>ES384</c> e <c>ES512</c>: ECDSA com <see cref="PrivateKey"/> e <see cref="PublicKey"/> nas curvas P-256, P-384 e P-521.</description></item>
   /// </list>
   /// <para>
-  /// A validação aceita só a chave configurada: trocar o algoritmo ou a chave invalida os tokens já emitidos. Um
-  /// valor fora da lista, ou vazio, lança <see cref="InternalServerErrorException"/>
+  /// A validação aceita só a chave configurada: trocar o algoritmo ou a chave invalida os tokens já emitidos. Sem o
+  /// valor na configuração, vale <c>ES256</c>. Um valor fora da lista, ou em branco (vazio ou só com espaços, como
+  /// <c>"Algorithm": ""</c>), lança <see cref="InternalServerErrorException"/>
   /// (<c>Options.Jwt.AlgorithmNotSupported;{valor}</c>) ao ler a configuração.
   /// </para>
   /// </remarks>
@@ -72,7 +74,7 @@ public class JwtOptions
   public string Algorithm
   {
     get => _algorithm;
-    set => _algorithm = value?.ToUpperInvariant() switch
+    set => _algorithm = value?.Trim().ToUpperInvariant() switch
     {
       "HS256" => SecurityAlgorithms.HmacSha256,
       "HS384" => SecurityAlgorithms.HmacSha384,
@@ -119,10 +121,12 @@ public class JwtOptions
   /// aceitos: converta com <c>openssl pkcs8 -topk8 -nocrypt</c>.
   /// </para>
   /// <para>
-  /// Sem ela, o serviço só valida: o <c>Create</c> lança <c>Options.Jwt.KeyNotConfigured;PrivateKey</c>. Uma chave
-  /// RSA com menos de 2048 bits lança <c>Options.Jwt.PrivateKey.InvalidSize</c>; uma curva menor que a do
-  /// algoritmo, <c>Options.Jwt.PrivateKey.InvalidCurve</c>; uma chave que não abre no tipo do algoritmo,
-  /// <c>Options.Jwt.InvalidKey</c>. Com os algoritmos HMAC, não é usada.
+  /// Sem ela, o serviço só valida: o <c>Create</c> lança <c>Options.Jwt.KeyNotConfigured;PrivateKey</c>. Um texto
+  /// fora do Base64, como um PEM em outro formato (as linhas <c>BEGIN</c> dele não são removidas), lança
+  /// <c>Options.Jwt.PrivateKey.InvalidFormat</c>; uma chave RSA com menos de 2048 bits,
+  /// <c>Options.Jwt.PrivateKey.InvalidSize</c>; uma curva fora de P-256, P-384 e P-521 (como a secp256k1) ou
+  /// menor que a do algoritmo, <c>Options.Jwt.PrivateKey.InvalidCurve</c>; uma chave que não abre no tipo do
+  /// algoritmo, <c>Options.Jwt.InvalidKey</c>. Com os algoritmos HMAC, não é usada.
   /// </para>
   /// </remarks>
   public string? PrivateKey
@@ -148,10 +152,11 @@ public class JwtOptions
   /// </para>
   /// <para>
   /// Sem ela, o <c>Validate</c> e o <c>ValidateAsync</c> lançam <c>Options.Jwt.KeyNotConfigured;PublicKey</c>, e o
-  /// <c>AddTooarkJwtBearer</c> não registra. Os limites de tamanho e de curva são os de <see cref="PrivateKey"/>
-  /// (<c>Options.Jwt.PublicKey.InvalidSize</c> e <c>Options.Jwt.PublicKey.InvalidCurve</c>). Sem nenhuma das duas
-  /// chaves, lança <c>Options.Jwt.KeysNotConfigured</c>. O Tooark não confere se as duas formam um par: um par
-  /// trocado só aparece na validação, como assinatura inválida.
+  /// <c>AddTooarkJwtBearer</c> não registra. O formato e os limites de tamanho e de curva são os de
+  /// <see cref="PrivateKey"/> (<c>Options.Jwt.PublicKey.InvalidFormat</c>, <c>Options.Jwt.PublicKey.InvalidSize</c>
+  /// e <c>Options.Jwt.PublicKey.InvalidCurve</c>). Sem nenhuma das duas chaves, lança
+  /// <c>Options.Jwt.KeysNotConfigured</c>. O Tooark não confere se as duas formam um par: um par trocado só aparece
+  /// na validação, como assinatura inválida.
   /// </para>
   /// </remarks>
   public string? PublicKey
@@ -226,8 +231,11 @@ public class JwtOptions
   /// diferença de relógio entre quem emite e quem valida encurta ou alonga a validade na mesma medida.
   /// </para>
   /// <para>
-  /// Mudar o valor vale para os tokens emitidos depois; os já emitidos mantêm o próprio <c>exp</c>. O valor não é
-  /// conferido: zero ou negativo emite um token que a validação já recusa.
+  /// Mudar o valor vale para os tokens emitidos depois; os já emitidos mantêm o próprio <c>exp</c>. Precisa ser
+  /// maior que zero, porque com zero ou negativo todo token emitido já nasceria expirado: com uma chave que assina
+  /// (<see cref="Secret"/> ou <see cref="PrivateKey"/>), a criação do <see cref="JwtTokenService"/> lança
+  /// <c>Options.Jwt.ExpirationTimeInvalid;{valor}</c>. O serviço que só valida (só <see cref="PublicKey"/>) e o
+  /// <c>AddTooarkJwtBearer</c> não emitem tokens e não conferem o valor.
   /// </para>
   /// </remarks>
   public int ExpirationTime { get; set; } = 5;

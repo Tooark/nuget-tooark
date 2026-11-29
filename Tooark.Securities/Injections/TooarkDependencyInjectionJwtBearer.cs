@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
@@ -46,7 +48,17 @@ public static partial class TooarkDependencyInjection
 
     // Carrega e valida as chaves no startup, e não na primeira requisição
     var options = new JwtOptions();
-    StrictConfiguration.Bind(configuration, JwtOptions.Section, options);
+
+    try
+    {
+      StrictConfiguration.Bind(configuration, JwtOptions.Section, options);
+    }
+    catch (TargetInvocationException exception) when (exception.InnerException is TooarkException inner)
+    {
+      // O binder atribui as propriedades por reflexão e embrulha a falha do setter (algoritmo desconhecido):
+      // devolve a exceção original, com a chave de mensagem, para o startup falhar com o erro legível
+      ExceptionDispatchInfo.Capture(inner).Throw();
+    }
 
     var keys = JwtSigningKeys.Load(options);
 
