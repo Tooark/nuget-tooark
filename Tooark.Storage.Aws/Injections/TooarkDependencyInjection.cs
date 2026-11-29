@@ -16,12 +16,14 @@ namespace Tooark.Storage.Aws.Injections;
 public static partial class TooarkDependencyInjection
 {
   /// <summary>
-  /// Adiciona o <see cref="IStorageService"/> sobre o Amazon S3, com as opções lidas da seção <c>Storage</c>.
+  /// Adiciona o <see cref="IStorageService"/> e o <see cref="IDirectUploadService"/> sobre o Amazon S3, com as opções
+  /// lidas da seção <c>Storage</c>.
   /// </summary>
   /// <remarks>
   /// O cliente do S3 é montado a partir das opções e registrado como <see cref="IAmazonS3"/>. Se a aplicação já
   /// registrou um <see cref="IAmazonS3"/>, o dela é usado, e região, credenciais e endereço das opções não se
-  /// aplicam. As opções são validadas aqui, no registro, para que uma configuração incompleta falhe no startup.
+  /// aplicam. As opções são validadas aqui, no registro, para que uma configuração incompleta falhe no startup. Os
+  /// dois serviços usam o mesmo cliente e as mesmas opções.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
@@ -54,6 +56,7 @@ public static partial class TooarkDependencyInjection
     // O cliente é thread-safe e caro de criar: uma instância atende a aplicação
     services.TryAddSingleton<IAmazonS3>(_ => CreateClient(options, profile));
     services.TryAddSingleton<IStorageService, AwsStorageService>();
+    services.TryAddSingleton<IDirectUploadService, AwsDirectUploadService>();
 
     return services;
   }

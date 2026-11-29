@@ -40,6 +40,7 @@ public class AwsStorageInjectionTests
 
     // Assert
     Assert.IsType<AwsStorageService>(provider.GetRequiredService<IStorageService>());
+    Assert.IsType<AwsDirectUploadService>(provider.GetRequiredService<IDirectUploadService>());
     var cliente = Assert.IsType<AmazonS3Client>(provider.GetRequiredService<IAmazonS3>());
     Assert.Equal(RegionEndpoint.SAEast1, cliente.Config.RegionEndpoint);
   }
@@ -283,6 +284,48 @@ public class AwsStorageInjectionTests
 
     // Assert
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IStorageService));
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDirectUploadService));
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IAmazonS3));
+  }
+
+  // Testa se as opções de upload são lidas da seção Storage, com a configuração estrita
+  [Fact]
+  public void AddTooarkStorageAws_ShouldBindUploadOptions()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Storage:Bucket"] = "tooark",
+      ["Storage:UploadPartSizeMegabytes"] = "32",
+      ["Storage:MaxUploadSizeMegabytes"] = "2048",
+      ["Storage:UploadSessionExpirationMinutes"] = "120",
+      ["Storage:CacheControl"] = "private, max-age=600"
+    });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkStorageAws(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var opcoes = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AwsStorageOptions>>().Value;
+
+    // Assert
+    Assert.Equal(32, opcoes.UploadPartSizeMegabytes);
+    Assert.Equal(2048, opcoes.MaxUploadSizeMegabytes);
+    Assert.Equal(120, opcoes.UploadSessionExpirationMinutes);
+    Assert.Equal("private, max-age=600", opcoes.CacheControl);
+  }
+
+  // Testa se uma opção de upload fora do intervalo falha no registro
+  [Fact]
+  public void AddTooarkStorageAws_ShouldThrow_WhenUploadPartSizeIsInvalid()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:UploadPartSizeMegabytes"] = "4" });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Storage.UploadPartSizeInvalid;5;1024", ex.GetErrorMessages());
   }
 }
