@@ -72,23 +72,42 @@ The registration validates the options and fails at startup when they are incomp
 Besides `Bucket` and `SignedUrlExpirationMinutes`, the
 [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#storageoptions-properties):
 
-| Property         | Type      | Default | Description                                                                                   |
-| ---------------- | --------- | ------- | --------------------------------------------------------------------------------------------- |
-| `Region`         | `string?` | —       | Bucket region, such as `sa-east-1`. Without it, the region from the AWS default chain applies |
-| `AccessKey`      | `string?` | —       | Access key. Provide it together with `SecretKey`, or neither                                  |
-| `SecretKey`      | `string?` | —       | Secret key. Provide it together with `AccessKey`, or neither                                  |
-| `SessionToken`   | `string?` | —       | Session token, for temporary credentials. Only valid with both keys                           |
-| `ServiceUrl`     | `string?` | —       | Address of an S3-compatible service. Absolute `http` or `https` URL                           |
-| `ForcePathStyle` | `bool`    | `false` | Puts the bucket in the URL path (`host/bucket/key`), as compatible services usually require   |
+| Property         | Type    | Default | What it is for                                                                       |
+| ---------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
+| `Region`         | string? | `null`  | Bucket region, such as `sa-east-1`; without it, the one from the environment applies |
+| `AccessKey`      | string? | `null`  | Access key; without it and `SecretKey`, the credentials come from the AWS chain      |
+| `SecretKey`      | string? | `null`  | Secret key paired with `AccessKey`                                                   |
+| `SessionToken`   | string? | `null`  | Session token of a temporary credential, together with both keys                     |
+| `ServiceUrl`     | string? | `null`  | Address of an S3-compatible service (MinIO, LocalStack, Cloudflare R2)               |
+| `ForcePathStyle` | bool    | `false` | Bucket in the URL path (`host/bucket/key`) instead of the subdomain                  |
+
+- **`Region`**: without `ServiceUrl`, sets the AWS region the requests go to and the region that requests and signed
+  URLs are signed with. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
+  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to the signature: set the region
+  the compatible service checks.
+- **`AccessKey`** and **`SecretKey`**: with both, the client uses only them, and the environment's credential chain is
+  not consulted (see [Credentials](#-credentials)). Only one of them stops the application from starting, with
+  `Options.Storage.Aws.CredentialsIncomplete`. A long-term key does not expire and AWS does not rotate it: keep it in a
+  secrets store or an environment variable.
+- **`SessionToken`**: makes both keys count as a temporary credential (the ones from an `AssumeRole`, for example).
+  Without both keys, it stops the application from starting. It is not renewed: when the session expires, operations
+  start failing and the URLs signed with it stop working, even before the requested expiration.
+- **`ServiceUrl`**: requests and signed URLs use this address, usually with `ForcePathStyle` set to `true`. It must be
+  an absolute `http` or `https` URL; any other value stops the application from starting, with
+  `Options.Storage.Aws.ServiceUrlInvalid;{value}`. See [Compatible services](#-compatible-services).
+- **`ForcePathStyle`**: applies to requests and signed URLs. With the `files` bucket on a MinIO at
+  `http://localhost:9000`, the URL is `http://localhost:9000/files/key` with `true` and
+  `http://files.localhost:9000/key` with `false`, which only works if that name resolves in DNS.
 
 ---
 
 ## 🔑 Credentials
 
-Without `AccessKey` and `SecretKey`, the credentials come from the **AWS default chain**, in the SDK's order:
-environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), the `~/.aws/credentials` profile, the ECS task
-role, the EKS pod role and the EC2 instance profile. **It is the recommended path in production**: no key stays in the
-configuration, and AWS rotates the role without intervention.
+Without `AccessKey` and `SecretKey`, the credentials come from the **AWS credential chain**, in this order: the
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` variables, EKS web identity (IRSA), the AWS profile in use
+(`~/.aws/credentials` or `~/.aws/config`), the container credentials (ECS task role or EKS Pod Identity) and the EC2
+instance profile. **It is the recommended path in production**: no key stays in the configuration, and the role's
+temporary credential is renewed without intervention.
 
 With the keys in the options, they take precedence. One key without the other fails at registration: silently falling
 back to the default chain would make the application use another identity.

@@ -84,12 +84,23 @@ The common options live in the `Storage` section, together with the provider's
 
 ### `StorageOptions` properties
 
-| Property                     | Type      | Default | Description                                                          |
-| ---------------------------- | --------- | ------- | -------------------------------------------------------------------- |
-| `Bucket`                     | `string?` | —       | Default bucket of the operations. Each operation can provide another |
-| `SignedUrlExpirationMinutes` | `int`     | `5`     | Default signed URL expiration, from 1 to 10080 minutes (7 days)      |
+| Property                     | Type    | Default | What it is for                                                                    |
+| ---------------------------- | ------- | ------- | --------------------------------------------------------------------------------- |
+| `Bucket`                     | string? | `null`  | Bucket of the operations that do not provide one                                  |
+| `SignedUrlExpirationMinutes` | int     | `5`     | Expiration of signed URLs requested without one, from 1 to 10080 minutes (7 days) |
 
-The options are validated when the provider is registered: an expiration out of range fails at startup.
+- **`Bucket`**: each operation accepts its own bucket, which applies instead of this one. With no bucket here or in the
+  call, the operation throws `Storage.BucketNotConfigured`; a missing bucket does not stop the application from
+  starting, and the bucket's existence is only checked by the operations.
+- **`SignedUrlExpirationMinutes`**: applies to `GetSignedUrlAsync` called without `expiration`. After that time, the
+  storage rejects the URL and whoever received it needs a new one. A longer time gives a slow download or upload room
+  to finish, and keeps the URL usable for longer if it leaks. The credential used to sign can end the URL earlier: on
+  AWS, a URL signed with a temporary credential stops working when the session expires.
+
+The options are validated when the provider is registered: an expiration outside 1 to 10080 stops the application from
+starting, with `Options.Storage.SignedUrlExpirationInvalid;10080`. With Tooark's strict configuration on
+(`"Tooark": { "StrictConfiguration": true }`, off by default), a key in the section that the provider in use does not
+know, such as `CredentialsJson` with the AWS provider, also stops it.
 
 ---
 

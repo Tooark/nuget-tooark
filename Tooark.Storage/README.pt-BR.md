@@ -83,12 +83,23 @@ As opções comuns ficam na seção `Storage`, junto com as do provedor
 
 ### Propriedades de `StorageOptions`
 
-| Propriedade                  | Tipo      | Padrão | Descrição                                                      |
-| ---------------------------- | --------- | ------ | -------------------------------------------------------------- |
-| `Bucket`                     | `string?` | —      | Bucket padrão das operações. Cada operação pode informar outro |
-| `SignedUrlExpirationMinutes` | `int`     | `5`    | Validade padrão da URL assinada, de 1 a 10080 minutos (7 dias) |
+| Propriedade                  | Tipo    | Padrão | Para que serve                                                                  |
+| ---------------------------- | ------- | ------ | ------------------------------------------------------------------------------- |
+| `Bucket`                     | string? | `null` | Bucket das operações que não informam um                                        |
+| `SignedUrlExpirationMinutes` | int     | `5`    | Validade das URLs assinadas pedidas sem validade, de 1 a 10080 minutos (7 dias) |
 
-As opções são validadas no registro do provedor: uma validade fora do intervalo falha no startup.
+- **`Bucket`**: cada operação aceita um bucket próprio, que vale no lugar deste. Sem bucket aqui nem na chamada, a
+  operação lança `Storage.BucketNotConfigured`; a falta dele não impede a aplicação de subir, e a existência do bucket
+  só é conferida nas operações.
+- **`SignedUrlExpirationMinutes`**: vale para o `GetSignedUrlAsync` chamado sem `expiration`. Depois do prazo, o
+  storage recusa a URL e quem a recebeu precisa de uma nova. Um prazo maior dá tempo para um download ou upload lento,
+  e deixa a URL utilizável por mais tempo se ela vazar. A credencial usada na assinatura pode encerrar a URL antes: na
+  AWS, uma URL assinada com credencial temporária deixa de valer quando a sessão expira.
+
+As opções são validadas no registro do provedor: uma validade fora de 1 a 10080 impede a aplicação de subir, com
+`Options.Storage.SignedUrlExpirationInvalid;10080`. Com a configuração estrita do Tooark ligada
+(`"Tooark": { "StrictConfiguration": true }`, desligada por padrão), uma chave da seção que o provedor em uso não
+conhece, como `CredentialsJson` com o provedor da AWS, também impede.
 
 ---
 

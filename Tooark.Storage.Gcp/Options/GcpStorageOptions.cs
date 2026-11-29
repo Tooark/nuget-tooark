@@ -7,27 +7,60 @@ namespace Tooark.Storage.Gcp.Options;
 /// Classe que representa as opções do storage no Google Cloud Storage.
 /// </summary>
 /// <remarks>
-/// Lidas da seção <c>Storage</c>, junto com as opções comuns. Sem <see cref="CredentialsJson"/> e
-/// <see cref="CredentialsPath"/>, a credencial vem do Application Default Credentials: a conta de serviço do Cloud
-/// Run, do GKE ou do Compute Engine, ou a variável <c>GOOGLE_APPLICATION_CREDENTIALS</c>. É o caminho recomendado em
-/// produção, porque não deixa chave na configuração.
+/// <para>
+/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e validadas no registro. A credencial é carregada uma
+/// vez, no primeiro uso do storage, e serve às operações e à assinatura das URLs. Se a aplicação já registrou o
+/// próprio <c>StorageClient</c>, ele é usado nas operações, e a credencial das opções vale só para assinar URLs.
+/// </para>
+/// <para>
+/// Sem <see cref="CredentialsJson"/> e <see cref="CredentialsPath"/>, a credencial vem do Application Default
+/// Credentials: a variável <c>GOOGLE_APPLICATION_CREDENTIALS</c>, o <c>gcloud auth application-default login</c> ou a
+/// conta de serviço do Cloud Run, do GKE ou do Compute Engine. É o caminho recomendado em produção, porque não deixa
+/// chave na configuração. Sem credencial no ambiente, o primeiro uso lança
+/// <c>Options.Storage.Gcp.CredentialsUnavailable</c>.
+/// </para>
 /// </remarks>
 public class GcpStorageOptions : StorageOptions
 {
   #region Properties
 
   /// <summary>
-  /// Conteúdo do arquivo de chave da conta de serviço, em JSON. Opcional; não combine com
-  /// <see cref="CredentialsPath"/>.
+  /// Conteúdo, em JSON, da chave de uma conta de serviço. Padrão: nenhum, e a credencial vem do Application Default
+  /// Credentials.
   /// </summary>
   /// <remarks>
-  /// Pensado para um cofre de segredos que entrega o JSON como texto. Só chave de conta de serviço é aceita.
+  /// <para>
+  /// Para quando um cofre de segredos entrega a chave como texto, como o <c>Tooark.Secrets</c> na chave
+  /// <c>Storage:CredentialsJson</c>. Com ela, as operações usam essa conta de serviço e as URLs são assinadas
+  /// localmente, com a chave privada.
+  /// </para>
+  /// <para>
+  /// Só chave de conta de serviço é aceita. O conteúdo só é lido no primeiro uso do storage: um JSON malformado ou de
+  /// outro tipo de credencial não impede a aplicação de subir, e o primeiro uso lança
+  /// <c>Options.Storage.Gcp.CredentialsInvalid</c>. Junto com <see cref="CredentialsPath"/>, impede a aplicação de
+  /// subir, com <c>Options.Storage.Gcp.CredentialsAmbiguous</c>.
+  /// </para>
   /// </remarks>
   public string? CredentialsJson { get; set; }
 
   /// <summary>
-  /// Caminho do arquivo de chave da conta de serviço. Opcional; não combine com <see cref="CredentialsJson"/>.
+  /// Caminho do arquivo com a chave de uma conta de serviço. Padrão: nenhum, e a credencial vem do Application Default
+  /// Credentials.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Para uma chave entregue como arquivo, como um volume de segredo montado no contêiner. Tem o mesmo efeito de
+  /// <see cref="CredentialsJson"/>, e só chave de conta de serviço é aceita. Um caminho relativo parte do diretório de
+  /// trabalho do processo.
+  /// </para>
+  /// <para>
+  /// O arquivo precisa existir no registro; sem ele, a aplicação não sobe, com
+  /// <c>Options.Storage.Gcp.CredentialsNotFound;{caminho}</c>. O conteúdo é lido uma vez, no primeiro uso: um arquivo
+  /// trocado depois disso só vale com a aplicação reiniciada, e um conteúdo inválido lança
+  /// <c>Options.Storage.Gcp.CredentialsInvalid</c>. Junto com <see cref="CredentialsJson"/>, impede a aplicação de
+  /// subir, com <c>Options.Storage.Gcp.CredentialsAmbiguous</c>.
+  /// </para>
+  /// </remarks>
   public string? CredentialsPath { get; set; }
 
   #endregion
