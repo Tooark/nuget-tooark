@@ -1016,6 +1016,31 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(exporterTimeoutMilliseconds, exporter.TimeoutMilliseconds);
   }
 
+  // Teste para ConfigureOtlpExporter: o tempo limite do Batch vale para traces e logs, e não para as métricas.
+  [Fact]
+  public void ConfigureOtlpExporter_ExporterTimeout_AppliesToTracesAndLogsOnly()
+  {
+    // Arrange
+    var opt = new OtlpOptions
+    {
+      Endpoint = "https://collector.example.com:4317",
+      Batch = new OtlpBatchOptions { ExporterTimeoutMilliseconds = 25000 }
+    };
+    var traces = new OtlpExporterOptions();
+    var logs = new OtlpExporterOptions();
+    var metrics = new OtlpExporterOptions();
+
+    // Act
+    TooarkDependencyInjection.ConfigureOtlpExporter(traces, opt, TooarkDependencyInjection.OtlpTracesPath);
+    TooarkDependencyInjection.ConfigureOtlpExporter(logs, opt, TooarkDependencyInjection.OtlpLogsPath);
+    TooarkDependencyInjection.ConfigureOtlpExporter(metrics, opt, TooarkDependencyInjection.OtlpMetricsPath);
+
+    // Assert
+    Assert.Equal(25000, traces.TimeoutMilliseconds);
+    Assert.Equal(25000, logs.TimeoutMilliseconds);
+    Assert.Equal(new OtlpExporterOptions().TimeoutMilliseconds, metrics.TimeoutMilliseconds);
+  }
+
   // Teste para ConfigureOtlpExporter com configuração serverless otimizada.
   [Fact]
   public void ConfigureOtlpExporter_WhenServerlessAndBatchDefaults_AppliesOptimizedBatch()

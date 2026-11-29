@@ -538,8 +538,12 @@ public static partial class TooarkDependencyInjection
       };
 
       // O tempo de cada envio é limitado pelo exportador, e não pelo processador em lote: os dois recebem o mesmo
-      // valor para que o configurado seja o que vale
-      otlpOptions.TimeoutMilliseconds = batch.ExporterTimeoutMilliseconds;
+      // valor para que o configurado seja o que vale. As métricas não usam o processador em lote, e as opções de
+      // Batch não valem para elas: o exportador de métricas fica com o próprio limite
+      if (!string.Equals(signalPath, OtlpMetricsPath, StringComparison.Ordinal))
+      {
+        otlpOptions.TimeoutMilliseconds = batch.ExporterTimeoutMilliseconds;
+      }
     }
 
     // Configura headers
