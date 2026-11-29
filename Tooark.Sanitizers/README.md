@@ -129,8 +129,8 @@ removed from the result, with no exception.
   tags. `name` is always removed from `embed`, `form`, `iframe`, `img` and `object`, even when allowed, because
   browsers expose those names as properties of `document` and `window`, and a `<img name="getElementById">` would
   replace the page's function (DOM clobbering). Event attributes (`on*`) stop the application from starting.
-- **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite`, `srcset` and the other
-  URL attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
+- **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite` and the other URL
+  attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
   `<a href="http://example.com">` becomes `<a>`. The list provided replaces `http` and `https`. A URL **without a
   scheme** is not checked and passes as is: `/a.png`, `uploads/b.png` and also `//other-site.com/c.png`, which the
   browser fetches from another host. The scheme is accepted with or without the colon and in any case. `javascript`,

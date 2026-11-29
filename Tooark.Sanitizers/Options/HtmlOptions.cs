@@ -83,8 +83,8 @@ public class HtmlOptions
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Valem para <c>href</c>, <c>src</c>, <c>action</c>, <c>formaction</c>, <c>poster</c>, <c>cite</c>,
-  /// <c>srcset</c> e os demais atributos de URL. Uma URL com outro esquema perde o atributo, e a tag fica: com
+  /// Valem para <c>href</c>, <c>src</c>, <c>action</c>, <c>formaction</c>, <c>poster</c>, <c>cite</c> e os
+  /// demais atributos de URL. Uma URL com outro esquema perde o atributo, e a tag fica: com
   /// <c>["https", "mailto"]</c>, <c>&lt;a href="http://exemplo.com"&gt;</c> vira <c>&lt;a&gt;</c>. A lista
   /// informada substitui <c>http</c> e <c>https</c>: inclua os dois se ainda forem aceitos.
   /// </para>

@@ -128,8 +128,8 @@ nas pontas, e os em branco são descartados. O que não é aceito na sanitizaç�
   `name` sai sempre de `embed`, `form`, `iframe`, `img` e `object`, mesmo liberado, porque o navegador expõe esses
   nomes como propriedades de `document` e `window`, e um `<img name="getElementById">` substituiria a função da
   página (DOM clobbering). Atributos de evento (`on*`) impedem a aplicação de subir.
-- **`AllowedSchemes`**: vale para `href`, `src`, `action`, `formaction`, `poster`, `cite`, `srcset` e os demais
-  atributos de URL. Uma URL com outro esquema perde o atributo, e a tag fica: com `["https", "mailto"]`,
+- **`AllowedSchemes`**: vale para `href`, `src`, `action`, `formaction`, `poster`, `cite` e os demais atributos de
+  URL. Uma URL com outro esquema perde o atributo, e a tag fica: com `["https", "mailto"]`,
   `<a href="http://exemplo.com">` vira `<a>`. A lista informada substitui `http` e `https`. Uma URL **sem esquema**
   não é conferida e passa como está: `/a.png`, `uploads/b.png` e também `//outro-site.com/c.png`, que o navegador
   busca em outro host. O esquema é aceito com ou sem os dois-pontos e sem diferenciar maiúsculas. `javascript`,

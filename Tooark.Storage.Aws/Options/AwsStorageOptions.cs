@@ -30,8 +30,8 @@ public class AwsStorageOptions : StorageOptions
   /// <remarks>
   /// <para>
   /// Sem <see cref="ServiceUrl"/>, define a região da AWS para onde as requisições vão e com que região elas e as URLs
-  /// assinadas são assinadas. Sem valor, a região vem do ambiente: as variáveis <c>AWS_REGION</c> ou
-  /// <c>AWS_DEFAULT_REGION</c>, o perfil da AWS em uso ou os metadados da instância no EC2.
+  /// assinadas são assinadas. Sem valor, a região vem do ambiente: a variável <c>AWS_REGION</c>, o perfil da AWS em
+  /// uso ou os metadados da instância no EC2.
   /// </para>
   /// <para>
   /// Com <see cref="ServiceUrl"/>, o endereço define o destino e a região vale só para a assinatura: informe a região

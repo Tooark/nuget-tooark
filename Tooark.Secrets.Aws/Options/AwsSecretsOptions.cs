@@ -28,9 +28,8 @@ public class AwsSecretsOptions : SecretsOptions
   /// </summary>
   /// <remarks>
   /// Segredos e parâmetros são lidos só dessa região, na fonte de configuração e no <c>ISecretService</c>. Sem valor,
-  /// a região vem do ambiente: as variáveis <c>AWS_REGION</c> ou <c>AWS_DEFAULT_REGION</c>, o perfil da AWS em uso ou
-  /// os metadados da instância no EC2. Com <see cref="ServiceUrl"/>, a região vale só para a assinatura das
-  /// requisições.
+  /// a região vem do ambiente: a variável <c>AWS_REGION</c>, o perfil da AWS em uso ou os metadados da instância no
+  /// EC2. Com <see cref="ServiceUrl"/>, a região vale só para a assinatura das requisições.
   /// </remarks>
   public string? Region { get; set; }
 

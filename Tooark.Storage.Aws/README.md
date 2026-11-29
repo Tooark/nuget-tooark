@@ -82,9 +82,9 @@ Besides `Bucket` and `SignedUrlExpirationMinutes`, the
 | `ForcePathStyle` | bool    | `false` | Bucket in the URL path (`host/bucket/key`) instead of the subdomain                  |
 
 - **`Region`**: without `ServiceUrl`, sets the AWS region the requests go to and the region that requests and signed
-  URLs are signed with. Without a value, the region comes from the environment: the `AWS_REGION` or
-  `AWS_DEFAULT_REGION` variables, the AWS profile in use or the EC2 instance metadata. With `ServiceUrl`, it only
-  applies to the signature: set the region the compatible service checks.
+  URLs are signed with. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
+  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to the signature: set the region
+  the compatible service checks.
 - **`AccessKey`** and **`SecretKey`**: with both, the client uses only them, and the environment's credential chain is
   not consulted (see [Credentials](#-credentials)). Only one of them stops the application from starting, with
   `Options.Storage.Aws.CredentialsIncomplete`. A long-term key does not expire and AWS does not rotate it: keep it in a

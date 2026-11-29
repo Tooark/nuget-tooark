@@ -79,9 +79,8 @@ Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/To
 | `ParametersPath` | string? | `null`  | Path of the Parameter Store parameters loaded into configuration, such as `/arkuest/prod`                         |
 
 - **`Region`**: secrets and parameters are read only from this region, by the configuration source and by
-  `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` or `AWS_DEFAULT_REGION`
-  variables, the AWS profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the
-  requests.
+  `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
+  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the requests.
 - **`ServiceUrl`**: both services are called at this address, by the source and by `ISecretService`. It must be an
   absolute `http` or `https` URL; any other value stops the application from starting, with
   `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.

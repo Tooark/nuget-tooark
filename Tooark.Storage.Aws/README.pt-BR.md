@@ -82,9 +82,9 @@ Além de `Bucket` e `SignedUrlExpirationMinutes`, as
 | `ForcePathStyle` | bool    | `false` | Bucket no caminho da URL (`host/bucket/chave`) em vez do subdomínio           |
 
 - **`Region`**: sem `ServiceUrl`, define a região da AWS para onde as requisições vão e com que região elas e as URLs
-  assinadas são assinadas. Sem valor, a região vem do ambiente: as variáveis `AWS_REGION` ou `AWS_DEFAULT_REGION`, o
-  perfil da AWS em uso ou os metadados da instância no EC2. Com `ServiceUrl`, vale só para a assinatura: informe a
-  região que o serviço compatível confere.
+  assinadas são assinadas. Sem valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou
+  os metadados da instância no EC2. Com `ServiceUrl`, vale só para a assinatura: informe a região que o serviço
+  compatível confere.
 - **`AccessKey`** e **`SecretKey`**: com as duas, o cliente usa só elas, e a cadeia de credenciais do ambiente não é
   consultada (veja [Credenciais](#-credenciais)). Só uma das duas impede a aplicação de subir, com
   `Options.Storage.Aws.CredentialsIncomplete`. Uma chave de longa duração não expira nem é trocada pela AWS: guarde-a
