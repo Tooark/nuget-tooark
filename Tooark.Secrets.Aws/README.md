@@ -97,6 +97,21 @@ Credentials always come from the **AWS credential chain**, in this order: the `A
 `~/.aws/config`), the container credentials (ECS task role or EKS Pod Identity) and the EC2 instance profile. There is
 no access key in the options: the store credential cannot come from the store.
 
+**Packages the chain loads at runtime.** Three steps use an AWS SDK package that Tooark does not reference; the
+application has to reference it, on the same AWS SDK line the package uses (4.1.x):
+
+- EKS web identity (IRSA, variables `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`) and a profile that assumes a
+  role (`role_arn`): `AWSSDK.SecurityToken`;
+- a single sign-on (SSO) profile: `AWSSDK.SSO` and `AWSSDK.SSOOIDC`.
+
+Without the package, the step is still chosen, and the first AWS call fails with `InvalidOperationException`
+(`Assembly AWSSDK.SecurityToken could not be found or loaded`), without moving on to the next step. The ECS task role
+and EKS Pod Identity use the container credentials and need no extra package.
+
+```shell
+dotnet add package AWSSDK.SecurityToken --version 4.1.*
+```
+
 ---
 
 ## 🔑 Permissions

@@ -98,6 +98,21 @@ A credencial vem sempre da **cadeia de credenciais da AWS**, nesta ordem: as var
 `~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no
 EC2. Não há chave de acesso nas opções: a credencial do cofre não pode vir do cofre.
 
+**Pacotes que a cadeia carrega em tempo de execução.** Três passos usam um pacote do AWS SDK que o Tooark não
+referencia; a aplicação precisa referenciá-lo, na mesma linha do AWS SDK usada pelo pacote (4.1.x):
+
+- web identity do EKS (IRSA, variáveis `AWS_WEB_IDENTITY_TOKEN_FILE` e `AWS_ROLE_ARN`) e perfil que assume uma role
+  (`role_arn`): `AWSSDK.SecurityToken`;
+- perfil de login único (SSO): `AWSSDK.SSO` e `AWSSDK.SSOOIDC`.
+
+Sem o pacote, o passo é escolhido do mesmo jeito, e a primeira chamada à AWS falha com `InvalidOperationException`
+(`Assembly AWSSDK.SecurityToken could not be found or loaded`), sem passar para o passo seguinte. A role da tarefa no
+ECS e o EKS Pod Identity usam as credenciais do contêiner e não precisam de pacote extra.
+
+```shell
+dotnet add package AWSSDK.SecurityToken --version 4.1.*
+```
+
 ---
 
 ## 🔑 Permissões

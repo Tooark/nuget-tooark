@@ -18,6 +18,12 @@ namespace Tooark.Secrets.Aws.Options;
 /// (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no EC2. A chave de acesso ao cofre não pode
 /// vir do próprio cofre.
 /// </para>
+/// <para>
+/// O web identity do EKS (IRSA) e um perfil que assume uma role precisam do pacote <c>AWSSDK.SecurityToken</c>, e
+/// um perfil de login único (SSO), de <c>AWSSDK.SSO</c> e <c>AWSSDK.SSOOIDC</c>, na linha 4.1.x do AWS SDK. O
+/// Tooark não os referencia: sem o pacote, a primeira chamada à AWS falha com <c>InvalidOperationException</c>, sem
+/// passar para o passo seguinte da cadeia.
+/// </para>
 /// </remarks>
 public class AwsSecretsOptions : SecretsOptions
 {
