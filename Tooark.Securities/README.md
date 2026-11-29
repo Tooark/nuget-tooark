@@ -67,7 +67,7 @@ Security library for .NET applications, providing **AES cryptography** (single k
 | `IKeyedCryptographyService.ReEncrypt`            | Decrypts with the key that wrote the value and encrypts with the current one  |
 | `IPasswordHashService.Hash`                      | Hashes a password with a random salt                                          |
 | `IPasswordHashService.Verify`                    | Checks a password against a stored hash, in constant time; never throws       |
-| `IPasswordHashService.NeedsRehash`               | Whether the hash uses parameters older than the current options               |
+| `IPasswordHashService.NeedsRehash`               | Whether the hash uses parameters different from the current options           |
 
 ### Static classes
 
@@ -187,35 +187,61 @@ Example configuration for password hashing (every key is optional — these are 
 }
 ```
 
+Each table gives the Tooark default and what the option is for; below it, the practical effect of the options that
+need more explanation.
+
 #### `JwtOptions` properties
 
-| Property             | Type      | Default | Description                                                                |
-| -------------------- | --------- | ------- | -------------------------------------------------------------------------- |
-| `Algorithm`          | string    | `ES256` | Signing algorithm. Unknown values throw                                    |
-| `Secret`             | string?   | `null`  | Key for symmetric algorithms (HS256/384/512)                               |
-| `PrivateKey`         | string?   | `null`  | Base64 private key (PKCS#8) for signing                                    |
-| `PublicKey`          | string?   | `null`  | Base64 public key (SPKI) for validation                                    |
-| `Issuer`             | string?   | `null`  | Issuer accepted on validation and written to the token                     |
-| `Issuers`            | string[]? | `null`  | Additional issuers accepted on validation                                  |
-| `Audience`           | string?   | `null`  | Audience accepted on validation and written to the token                   |
-| `Audiences`          | string[]? | `null`  | Additional audiences accepted on validation                                |
-| `ExpirationTime`     | int       | `5`     | Token expiration in **minutes**                                            |
-| `EmitLegacyClaims`   | bool      | `true`  | Emits the `id` and `login` claims (Tooark names)                           |
-| `EmitStandardClaims` | bool      | `false` | Emits the `sub` and `preferred_username` claims (JWT/OpenID Connect names) |
+| Property             | Type      | Default | What it is for                                                                 |
+| -------------------- | --------- | ------- | ------------------------------------------------------------------------------ |
+| `Algorithm`          | string    | `ES256` | Signing algorithm: HMAC (`HS*`), RSA (`RS*`, `PS*`) or ECDSA (`ES*`)           |
+| `Secret`             | string?   | `null`  | Key of the HMAC algorithms, with at least 32, 48 or 64 bytes in UTF-8          |
+| `PrivateKey`         | string?   | `null`  | PKCS#8 private key that signs the tokens (RSA and ECDSA)                       |
+| `PublicKey`          | string?   | `null`  | SPKI public key that checks the signature (RSA and ECDSA)                      |
+| `Issuer`             | string?   | `null`  | Issuer written to the tokens' `iss` and accepted on validation                 |
+| `Issuers`            | string[]? | `null`  | Other issuers accepted on validation; not written to the token                 |
+| `Audience`           | string?   | `null`  | Audience written to the tokens' `aud` and required on validation               |
+| `Audiences`          | string[]? | `null`  | Other audiences accepted on validation; not written to the token               |
+| `ExpirationTime`     | int       | `5`     | Lifetime of the issued tokens, in **minutes**                                  |
+| `EmitLegacyClaims`   | bool      | `true`  | Emits the `id` and `login` claims (Tooark names)                               |
+| `EmitStandardClaims` | bool      | `false` | Emits the `sub` and `preferred_username` claims (JWT and OpenID Connect names) |
 
-> `Issuer`/`Issuers` and `Audience`/`Audiences` add up: providing any of them turns on the validation of
-> that field. When none is provided, the validation of that field is turned off. The `audience` parameter
-> of `Create` and `Validate`/`ValidateAsync` takes precedence over the configuration.
->
-> `PrivateKey` and `PublicKey` accept both the raw Base64 and the full PEM: the
-> `-----BEGIN/END ... KEY-----` delimiters and the line breaks are removed on assignment.
->
+- **When the keys are checked**: `AddTooarkJwtBearer` loads and checks the key at registration, and the application
+  does not start with an invalid key. With `AddTooarkJwtToken`, the check happens when the `JwtTokenService` is
+  created, the first time it is injected. The messages are in
+  [Error Codes and Solutions](#️-error-codes-and-solutions).
+- **`Algorithm`**: case-insensitive. Validation accepts only the configured key: changing the algorithm or the key
+  invalidates the tokens already issued. A value outside the list, or an empty one, throws
+  `Options.Jwt.AlgorithmNotSupported;{value}` when the configuration is read.
+- **`Secret`**: used as its UTF-8 bytes, without decoding Base64; a non-ASCII character takes more than one byte.
+  The same key signs and checks: whoever validates can also issue. Use random text, such as the output of
+  `openssl rand -base64 64`.
+- **`PrivateKey`** and **`PublicKey`**: accept the raw Base64 or the PEM with the `-----BEGIN PRIVATE KEY-----`
+  (PKCS#8) and `-----BEGIN PUBLIC KEY-----` (SPKI) lines; line breaks are removed. Other PEM formats
+  (`BEGIN RSA PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN ENCRYPTED PRIVATE KEY`, `BEGIN RSA PUBLIC KEY`) are not
+  accepted: convert with `openssl pkcs8 -topk8 -nocrypt` (see [Generating Keys](#-generating-keys)). RSA requires
+  at least 2048 bits; ECDSA, the algorithm's curve (P-256, P-384 or P-521). With only the `PublicKey`, the service
+  validates and does not issue; with only the `PrivateKey`, it issues and does not validate. Tooark does not check
+  that the two form a pair: a mismatched pair only shows up on validation, as an invalid signature.
+- **`Issuer`/`Issuers`** and **`Audience`/`Audiences`**: providing either of the two turns on the check of the
+  field, and the token must carry a value equal to one of the configured ones; a token without the field is
+  rejected. With neither, the field is not checked: a token signed with the configured key passes with any issuer
+  or audience. Only `Issuer` and `Audience` are written to the issued tokens. The `audience` parameter of `Create`
+  replaces `Audience` in the token; the one of `Validate` and `ValidateAsync` replaces `Audience` and `Audiences`
+  for that call. `AddTooarkJwtBearer` always uses the values from the options.
+- **`ExpirationTime`**: `exp` is the issue time plus the value. Validation allows no clock skew, in the service and
+  in `AddTooarkJwtBearer`: the token is rejected from the instant of `exp`, and a clock difference between issuer
+  and validator shortens or lengthens the lifetime by the same amount. Changing the value applies to tokens issued
+  afterwards. The value is not checked: zero or negative issues a token that validation already rejects.
+- **`EmitLegacyClaims`** and **`EmitStandardClaims`**: apply only to issuing; `UserTokenDto` reads both sets, and
+  validation does not check these names. See [Claim names](#claim-names).
+
 > ⚠️ **Changes in v5:** the claim defaults invert — `EmitStandardClaims` becomes `true` and `EmitLegacyClaims`
 > becomes `false`. Set both flags explicitly today so the upgrade does not change your tokens. At least one of
-> them must be on; both off fail at startup (`Options.Jwt.ClaimsNotConfigured`). See
+> them must be on: with both off, creating the `JwtTokenService` fails with `Options.Jwt.ClaimsNotConfigured`. See
 > [Claim names](#claim-names).
 
-Example with multiple issuers and audiences:
+Example of a service that only validates, with multiple issuers and audiences:
 
 ```json
 {
@@ -223,31 +249,42 @@ Example with multiple issuers and audiences:
     "Algorithm": "ES256",
     "PublicKey": "your-public-key-in-base64",
     "Issuers": ["legacy-api", "new-api"],
-    "Audiences": ["web-app", "mobile-app"],
-    "ExpirationTime": 60
+    "Audiences": ["web-app", "mobile-app"]
   }
 }
 ```
 
 #### `CryptographyOptions` properties
 
-| Property       | Type                         | Default | Description                                              |
+| Property       | Type                         | Default | What it is for                                           |
 | -------------- | ---------------------------- | ------- | -------------------------------------------------------- |
 | `Algorithm`    | string                       | `GCM`   | AES-256 mode: `GCM`, `CBC` or `CBCUnsafe` (decrypt only) |
-| `Secret`       | string?                      | `null`  | **Obsolete**, removed in v5. Key derived via SHA256      |
-| `SecretBase64` | string?                      | `null`  | 32-byte AES key used directly                            |
+| `Secret`       | string?                      | `null`  | **Obsolete**, removed in v5. Key derived via SHA-256     |
+| `SecretBase64` | string?                      | `null`  | 32-byte AES key, in Base64, of the single-key service    |
 | `CurrentKeyId` | string?                      | `null`  | Identifier of the key in `Keys` that encrypts new values |
-| `Keys`         | `Dictionary<string, string>` | empty   | Identified 32-byte AES keys in Base64, for rotation      |
+| `Keys`         | `Dictionary<string, string>` | empty   | 32-byte AES keys in Base64, by identifier, for rotation  |
 
-> Without `Keys`, `SecretBase64` (or the obsolete `Secret`) is required. When both are provided, `SecretBase64`
-> takes precedence. `SecretBase64` must represent exactly 32 bytes (AES-256) — invalid values fail at startup.
-> Generate a key with `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))`.
->
-> With `Keys`, `CurrentKeyId` is required and must be one of the identifiers; each identifier uses only letters,
-> digits, hyphen and underscore (never a dot), and each key is exactly 32 bytes in Base64 — anything else fails
-> at startup. `Secret`/`SecretBase64` become the **legacy key**: they only open values written without a key
-> prefix, and can be removed once none is left.
->
+- **`Algorithm`**: `GCM` authenticates each value, and a value altered in the database does not open
+  (`Cryptography.InvalidCipherText`); `CBC` uses a random IV and does not detect tampering; `CBCUnsafe` (zero IV)
+  only reads legacy data, and `Encrypt` throws `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe`. `Decrypt` uses
+  only the configured mode: changing the mode makes the values written with the previous one unreadable. With
+  `Keys`, it applies to every key, the legacy one included. Case-insensitive. Missing or empty means `GCM`, and so
+  does any other value, without an error, a typo or a value with spaces at the ends (`"CBC "`) included.
+- **`SecretBase64`**: without `Keys`, this key or the obsolete `Secret` is required; with both, `SecretBase64`
+  takes precedence. It has exactly 32 bytes, used as the key without derivation. Generate it with
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` or `openssl rand -base64 32`. It is checked when the
+  service is created, the first time `ICryptographyService` is injected, not at registration. Changing the key
+  makes whatever was encrypted with the previous one unreadable; to change it without losing values, use `Keys`.
+  With `Keys`, it (or `Secret`, when it is not provided) becomes the **legacy key**: it only opens values written
+  without the `tk1.` prefix and can be removed once none is left.
+- **`Keys`** and **`CurrentKeyId`**: with `Keys` filled, the registration becomes that of
+  `KeyedCryptographyService`, which also serves whoever injects `ICryptographyService`. New values come out as
+  `tk1.<id>.<payload>`, with the `CurrentKeyId` key, and each value opens with the key of its own prefix: rotating
+  is adding the new key and pointing `CurrentKeyId` at it. `CurrentKeyId` must exist in `Keys` with the same
+  spelling (case matters); each identifier uses only letters, digits, hyphen and underscore (never a dot), and each
+  key is exactly 32 bytes in Base64. All of this is checked at registration, and the application does not start
+  with an error. Removing a key makes the values encrypted with it unreadable (`Cryptography.KeyNotFound;{id}`).
+
 > ⚠️ **Changes in v5:** the text `Secret` is obsolete since v4.8.0 and is removed in v5. The key it derives is the
 > SHA-256 of the text: put that value in `SecretBase64` and everything already encrypted keeps opening, with no
 > re-encryption, including the legacy values read with `CBCUnsafe`:
@@ -259,15 +296,22 @@ Example with multiple issuers and audiences:
 
 #### `PasswordHashOptions` properties
 
-| Property     | Type | Default  | Description                                               |
-| ------------ | ---- | -------- | --------------------------------------------------------- |
-| `Iterations` | int  | `600000` | PBKDF2 iterations (OWASP recommendation). Minimum 100.000 |
-| `SaltSize`   | int  | `16`     | Salt size in bytes. Minimum 16                            |
-| `HashSize`   | int  | `32`     | Derived hash size in bytes. Minimum 32                    |
+| Property     | Type | Default  | What it is for                                             |
+| ------------ | ---- | -------- | ---------------------------------------------------------- |
+| `Iterations` | int  | `600000` | PBKDF2-HMAC-SHA256 repetitions per hash; minimum 100,000   |
+| `SaltSize`   | int  | `16`     | Size, in bytes, of each password's random salt; minimum 16 |
+| `HashSize`   | int  | `32`     | Size, in bytes, of the stored hash; minimum 32             |
 
-> Values below the minimums fail at startup: a weak configuration is a configuration error, never silently
-> replaced. Raising a value does not break stored hashes — they keep validating and
-> [`NeedsRehash`](#-password-hashing) tells the login flow to rewrite them.
+- The section is optional. The minimums are checked at registration (`AddTooarkPasswordHash` or
+  `AddTooarkSecurities`): below one of them, the application does not start, and a weak configuration is never
+  silently replaced.
+- **`Iterations`**: the cost of each hash grows in the same proportion for the login and for each attempt by whoever
+  obtained the hashes. Measure the login on production hardware before raising it (see [Tuning](#tuning)).
+- **Changing any of the three** invalidates no password: each hash stores the parameters it was created with, and
+  `Verify` uses those. The options apply to new hashes, and [`NeedsRehash`](#-password-hashing) returns `true` for
+  hashes stored with different parameters, higher or lower. The application rewrites the hash on the next login;
+  Tooark rewrites nothing on its own.
+- A larger **`HashSize`** makes the stored text longer: size the column.
 
 Example configuration for Data Protection (every key is optional — see
 [Data Protection - Key Ring](#-data-protection---key-ring)):
@@ -286,26 +330,48 @@ Example configuration for Data Protection (every key is optional — see
 
 #### `KeyRingOptions` properties
 
-| Property                        | Type                                                 | Default | Description                                                                       |
-| ------------------------------- | ---------------------------------------------------- | ------- | --------------------------------------------------------------------------------- |
-| `ApplicationName`               | string?                                              | `null`  | Name that isolates the key ring. Same name and same storage share the keys        |
-| `KeysPath`                      | string?                                              | `null`  | Key directory. Null keeps the ASP.NET Core default location                       |
-| `KeyLifetimeDays`               | int?                                                 | `null`  | Lifetime of each key in **days** (minimum 7). Null keeps the ASP.NET Core 90 days |
-| `DisableAutomaticKeyGeneration` | bool                                                 | `false` | Only reads the keys, never creates new ones (another app rotates the key ring)    |
-| `RequirePersistentKeyStorage`   | bool?                                                | `null`  | With `true`, the app does not start without a key storage. Null keeps it off      |
-| `CertificatePath`               | string?                                              | `null`  | RSA `.pfx` certificate, with private key, that protects the keys at rest          |
-| `CertificatePassword`           | string?                                              | `null`  | Password of the `CertificatePath` certificate                                     |
-| `CertificateThumbprint`         | string?                                              | `null`  | Certificate from the `My` store (user or machine), instead of `CertificatePath`   |
-| `ReadKeys`                      | `Func<IServiceProvider, Task<IEnumerable<string>>>?` | `null`  | Reads the XML of every key from the custom storage. Code only                     |
-| `WriteKey`                      | `Func<IServiceProvider, string, string, Task>?`      | `null`  | Writes a new key (name and XML) to the custom storage. Code only                  |
-| `ConfigureDataProtection`       | `Action<IDataProtectionBuilder>?`                    | `null`  | Callback with the native builder, run last. Code only                             |
+| Property                        | Type                                                 | Default | What it is for                                                                               |
+| ------------------------------- | ---------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `ApplicationName`               | string?                                              | `null`  | Name that decides which instances open each other's payloads                                 |
+| `KeysPath`                      | string?                                              | `null`  | Directory where the keys are written and read                                                |
+| `KeyLifetimeDays`               | int?                                                 | `null`  | Lifetime of each created key, in **days**; minimum 7                                         |
+| `DisableAutomaticKeyGeneration` | bool                                                 | `false` | Only reads the keys, never creates new ones (another app rotates the key ring)               |
+| `RequirePersistentKeyStorage`   | bool?                                                | `null`  | With `true`, the app does not start without a key storage; without a value, off              |
+| `CertificatePath`               | string?                                              | `null`  | RSA `.pfx` certificate, with private key, that encrypts the stored keys                      |
+| `CertificatePassword`           | string?                                              | `null`  | Password of the `CertificatePath` file                                                       |
+| `CertificateThumbprint`         | string?                                              | `null`  | Certificate from the `My` store, instead of `CertificatePath`                                |
+| `ReadKeys`                      | `Func<IServiceProvider, Task<IEnumerable<string>>>?` | `null`  | Reads the XML of every key from the custom storage. Code only                                |
+| `WriteKey`                      | `Func<IServiceProvider, string, string, Task>?`      | `null`  | Writes a new key (name and XML) to the custom storage. Code only                             |
+| `ConfigureDataProtection`       | `Action<IDataProtectionBuilder>?`                    | `null`  | Callback with the native builder, run last. Code only                                        |
 
-> No key is required: whatever is not provided follows the ASP.NET Core default. Validation only stops, at
-> startup, what would fail later: a lifetime below 7 days, `CertificatePath` together with
-> `CertificateThumbprint`, `CertificatePassword` without `CertificatePath`, a certificate that is missing,
-> unreadable, without a private key or without an RSA key, only one of the `ReadKeys` and `WriteKey` callbacks,
-> and the callbacks together with `KeysPath`. The key storage lock (`RequirePersistentKeyStorage`)
-> is opt-in: see [Clusters, containers and autoscaling](#clusters-containers-and-autoscaling).
+- No option is required: whatever is not provided, Tooark leaves unchanged. Validation stops at registration, and
+  the application does not start with: a lifetime below 7 days, `CertificatePath` together with
+  `CertificateThumbprint`, `CertificatePassword` without `CertificatePath`, a certificate that is missing,
+  unreadable, without a private key or without an RSA key, a thumbprint not found, only one of the `ReadKeys` and
+  `WriteKey` callbacks, and the callbacks together with `KeysPath`.
+- **`ApplicationName`**: instances with the same name and the same storage open each other's payloads; applications
+  with different names do not, even when sharing the storage. Set the same value on every instance. The name is
+  part of each payload's protection: changing it makes what was protected before unreadable, with users logged out
+  and antiforgery forms rejected.
+- **`KeysPath`**: every instance pointing to the same directory shares the key ring; in containers, use a persistent,
+  shared volume. Without a certificate or another protection in `ConfigureDataProtection`, the keys are stored
+  unencrypted. A storage configured in `ConfigureDataProtection` runs later and replaces it.
+- **`KeyLifetimeDays`**: close to the end of the current key's lifetime, a new key is created and starts protecting
+  new payloads; expired keys keep opening what they protected. A smaller value changes the key more often and piles
+  up more keys in the storage. It applies to keys created after the change.
+- **`DisableAutomaticKeyGeneration`**: the application starts depending on another one to create the keys. Without
+  an active key in the storage, protecting a payload may fail, and with the keys expired new payloads may be
+  protected with an expired key.
+- **`RequirePersistentKeyStorage`**: checks that a storage exists (`KeysPath`, the callbacks, a `PersistKeysTo*` in
+  `ConfigureDataProtection` or one chained to `services.AddDataProtection()`), not that it survives the instance.
+  Without a value, it is off, in containers too: turn it on in an application that runs in containers and depends
+  on persistent keys. See [Clusters, containers and autoscaling](#clusters-containers-and-autoscaling).
+- **`CertificatePath`** and **`CertificateThumbprint`**: each new key is stored encrypted with the certificate, and
+  whoever reads the storage without it cannot use the keys. Every instance needs the same certificate; when it is
+  replaced, the keys encrypted with the previous one only open while it stays available for reading
+  (`UnprotectKeysWithAnyCertificate` in `ConfigureDataProtection`). The thumbprint is looked up in the current
+  user's `My` store and then in the machine's (on Linux, only the user's), and only a valid certificate, within its
+  validity and with a trusted chain, is found.
 
 ### Program.cs
 
@@ -405,8 +471,9 @@ app.UseAuthorization();
 | `HS384`   | HMAC-SHA384 | Secret (≥48 bytes) |
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
-> The minimums follow RFC 7518 (HMAC key at least as long as the hash output) and are validated at
-> startup (`Options.Jwt.SecretTooShort`). The size is measured in **bytes** (UTF-8): non-ASCII characters
+> The minimums follow RFC 7518 (HMAC key at least as long as the hash output) and are validated when the keys are
+> loaded (`Options.Jwt.SecretTooShort`): at registration with `AddTooarkJwtBearer`, and when the `JwtTokenService`
+> is created with `AddTooarkJwtToken`. The size is measured in **bytes** (UTF-8): non-ASCII characters
 > take more than one byte.
 
 ### Asymmetric Algorithms (RSA)
@@ -630,10 +697,10 @@ ring lives, how the keys are protected and which application it isolates.
 
 The feature is optional and does not replace `ICryptographyService`:
 
-| Feature                | Use for                                     | Key                                          |
-| ---------------------- | ------------------------------------------- | -------------------------------------------- |
-| `ICryptographyService` | Data stored indefinitely (database columns) | Fixed, under the application's control       |
-| Data Protection        | Short-lived payloads (cookies, link tokens) | Rotates on its own, every 90 days by default |
+| Feature                | Use for                                     | Key                                        |
+| ---------------------- | ------------------------------------------- | ------------------------------------------ |
+| `ICryptographyService` | Data stored indefinitely (database columns) | Fixed, under the application's control     |
+| Data Protection        | Short-lived payloads (cookies, link tokens) | Rotates on its own (see `KeyLifetimeDays`) |
 
 > Do not use Data Protection for long-lived data at rest: if the key ring is lost, everything it protected
 > becomes unreadable.
@@ -686,8 +753,8 @@ functions: `ReadKeys`, which returns the XML of every key, and `WriteKey`, which
 - `WriteKey` receives the key name (`key-{guid}`, unique) and the XML. With a certificate configured, the XML
   arrives already encrypted, and the storage never sees the key in the clear.
 - ASP.NET Core calls the storage synchronously, and Tooark waits for the task. Calls are rare: reads when the key
-  ring loads (at startup and every 24 hours) and after a key is created; writes on the first run and on every
-  rotation (90 days by default).
+  ring loads (at startup and periodically afterwards) and after a key is created; writes on the first run and on
+  every rotation (see `KeyLifetimeDays`).
 - An exception in the callbacks reaches whoever uses Data Protection. Let it propagate: handling the failure and
   returning an empty list makes ASP.NET Core create new keys (see the table below).
 - The callbacks exist in code only, like `ConfigureDataProtection`.
@@ -815,13 +882,13 @@ options.WriteKey = async (services, name, xml) =>
 };
 ```
 
-| Mistake                                                         | What happens                                                                                                                                                                                                                                        |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Keeping the keys in memory (list, `IMemoryCache`, static field) | Each instance has its own keys, and they are gone on restart: `The key {…} was not found in the key ring` on the other instance and after every deploy. It is the same as configuring no storage                                                    |
-| Overwriting the key instead of inserting                        | It works until the first rotation (90 days by default) and passes any short test. On rotation the previous key disappears: seconds later, when the key ring reloads, everything it protected stops opening, from sessions and tokens to stored data |
-| Reading only the latest key, or filtering out expired ones      | The same effect as the previous row, even with the table intact                                                                                                                                                                                     |
-| Deleting old keys (cleanup routine, TTL, cache with expiration) | What they protected becomes unreadable. For data at rest, the loss is permanent                                                                                                                                                                     |
-| Handling the read failure and returning an empty list           | With no keys, ASP.NET Core creates and writes new keys, and what was protected before does not open on that instance. Let the exception propagate                                                                                                   |
+| Mistake                                                         | What happens                                                                                                                                                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Keeping the keys in memory (list, `IMemoryCache`, static field) | Each instance has its own keys, and they are gone on restart: `The key {…} was not found in the key ring` on the other instance and after every deploy. It is the same as configuring no storage                               |
+| Overwriting the key instead of inserting                        | It works until the first rotation and passes any short test. On rotation the previous key disappears: seconds later, when the key ring reloads, everything it protected stops opening, from sessions and tokens to stored data |
+| Reading only the latest key, or filtering out expired ones      | The same effect as the previous row, even with the table intact                                                                                                                                                                |
+| Deleting old keys (cleanup routine, TTL, cache with expiration) | What they protected becomes unreadable. For data at rest, the loss is permanent                                                                                                                                                |
+| Handling the read failure and returning an empty list           | With no keys, ASP.NET Core creates and writes new keys, and what was protected before does not open on that instance. Let the exception propagate                                                                              |
 
 ### Clusters, containers and autoscaling
 
@@ -1501,7 +1568,7 @@ openssl genrsa -out private.pem 2048
 # Extract the public key
 openssl rsa -in private.pem -pubout -out public.pem
 
-# Convert to the PKCS8 format (recommended)
+# Convert to the PKCS8 format (required: PrivateKey only accepts PKCS#8)
 openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in private.pem -out private_pkcs8.pem
 
 # Get the key in Base64 (without headers)
@@ -1630,7 +1697,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `Totp`                     | `Totp.InvalidSecret`                                  | Secret that is not a valid Base32 value                 | Check the stored secret; enroll the second factor again          | `InternalServerError` |
 | `Totp`                     | `Totp.IssuerNotProvided`                              | Null or empty issuer in `BuildUri`                      | Provide the application name                                     | `BadRequest`          |
 | `Totp`                     | `Totp.AccountNotProvided`                             | Null or empty account in `BuildUri`                     | Provide the account identification, such as the e-mail           | `BadRequest`          |
-| `AddTooarkDataProtection`  | `Options.DataProtection.KeyLifetimeTooShort;7`        | `KeyLifetimeDays` below the minimum                     | Use at least 7 days, or leave it null for the default 90         | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.KeyLifetimeTooShort;7`        | `KeyLifetimeDays` below the minimum                     | Use at least 7 days, or leave it without a value                 | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` and `CertificateThumbprint` together  | Provide only one of them                                         | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` without `CertificatePath`         | Provide `CertificatePath` or remove the password                 | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{value}`  | File or thumbprint not found                            | Check the path, or install the certificate in the `My` store     | `InternalServerError` |
