@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -59,12 +61,15 @@ public class JwtTokenService : IJwtTokenService
   /// <param name="logger">Logger do serviço. Opcional: quando não fornecido, usa um logger nulo interno,
   /// sem registrar fallbacks globais de logging no container.</param>
   /// <exception cref="InternalServerErrorException">Quando as opções não estão configuradas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o algoritmo configurado não é suportado.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave secreta não está configurada para algoritmos simétricos.</exception>
   /// <exception cref="InternalServerErrorException">Quando as chaves pública/privada não estão configuradas para algoritmos assimétricos.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a chave pública ou a privada não é um Base64 válido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave RSA tem tamanho inválido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave ECDsa tem curva inválida.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave é inválida ou o algoritmo não é suportado.</exception>
   /// <exception cref="InternalServerErrorException">Quando nenhum conjunto de claims (legado ou padrão) está habilitado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando há chave de assinatura e a validade não é maior que zero.</exception>
   public JwtTokenService(IOptions<JwtOptions> jwtOptions, ILogger<JwtTokenService>? logger = null)
     : this(jwtOptions, TimeProvider.System, logger)
   { }
@@ -79,12 +84,15 @@ public class JwtTokenService : IJwtTokenService
   /// sem registrar fallbacks globais de logging no container.</param>
   /// <exception cref="ArgumentNullException">Quando o relógio é nulo.</exception>
   /// <exception cref="InternalServerErrorException">Quando as opções não estão configuradas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o algoritmo configurado não é suportado.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave secreta não está configurada para algoritmos simétricos.</exception>
   /// <exception cref="InternalServerErrorException">Quando as chaves pública/privada não estão configuradas para algoritmos assimétricos.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a chave pública ou a privada não é um Base64 válido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave RSA tem tamanho inválido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave ECDsa tem curva inválida.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave é inválida ou o algoritmo não é suportado.</exception>
   /// <exception cref="InternalServerErrorException">Quando nenhum conjunto de claims (legado ou padrão) está habilitado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando há chave de assinatura e a validade não é maior que zero.</exception>
   public JwtTokenService(IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, ILogger<JwtTokenService>? logger = null)
   {
     ArgumentNullException.ThrowIfNull(timeProvider);
@@ -94,7 +102,7 @@ public class JwtTokenService : IJwtTokenService
     _timeProvider = timeProvider;
 
     // Valida se as opções foram configuradas corretamente
-    _jwtOptions = jwtOptions.Value
+    _jwtOptions = ReadOptions(jwtOptions)
       ?? throw new InternalServerErrorException("Options.NotConfigured");
 
     // Um token sem id nem sub não identifica ninguém: falha no startup
@@ -105,6 +113,13 @@ public class JwtTokenService : IJwtTokenService
 
     // Carrega as chaves com as mesmas regras do esquema de autenticação (fail-fast)
     _keys = JwtSigningKeys.Load(_jwtOptions, _logger);
+
+    // Com validade zero ou negativa, todo token emitido já nasceria expirado: falha no startup quando há chave de
+    // assinatura (o serviço que só valida não emite e não usa o valor)
+    if (_keys.CanCreate && _jwtOptions.ExpirationTime <= 0)
+    {
+      throw new InternalServerErrorException($"Options.Jwt.ExpirationTimeInvalid;{_jwtOptions.ExpirationTime}");
+    }
   }
 
   #endregion
@@ -199,6 +214,27 @@ public class JwtTokenService : IJwtTokenService
   #endregion
 
   #region Private Methods
+
+  /// <summary>
+  /// Lê as opções do JWT, devolvendo a falha de um valor recusado com a chave de mensagem.
+  /// </summary>
+  /// <param name="jwtOptions">Opções de configuração do JWT.</param>
+  /// <returns>As opções lidas, ou nulo quando não foram configuradas.</returns>
+  /// <exception cref="InternalServerErrorException">Quando a configuração traz um valor recusado pelas opções, como um algoritmo não suportado.</exception>
+  private static JwtOptions? ReadOptions(IOptions<JwtOptions> jwtOptions)
+  {
+    try
+    {
+      return jwtOptions.Value;
+    }
+    catch (TargetInvocationException exception) when (exception.InnerException is TooarkException inner)
+    {
+      // O binder atribui as propriedades por reflexão e embrulha a falha do setter (algoritmo desconhecido):
+      // devolve a exceção original, com a chave de mensagem, para a falha ser legível
+      ExceptionDispatchInfo.Capture(inner).Throw();
+      throw;
+    }
+  }
 
   /// <summary>
   /// Converte o resultado da validação do handler nos dados do usuário ou no erro correspondente.

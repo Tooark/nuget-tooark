@@ -16,6 +16,20 @@ namespace Tooark.Securities;
 /// </remarks>
 internal sealed class JwtSigningKeys
 {
+  #region Private Static Properties
+
+  /// <summary>
+  /// Curvas do JWT (RFC 7518): P-256, P-384 e P-521.
+  /// </summary>
+  private static readonly ECCurve[] SupportedCurves =
+  [
+    ECCurve.NamedCurves.nistP256,
+    ECCurve.NamedCurves.nistP384,
+    ECCurve.NamedCurves.nistP521
+  ];
+
+  #endregion
+
   #region Constructors
 
   /// <summary>
@@ -72,6 +86,7 @@ internal sealed class JwtSigningKeys
   /// <returns>As chaves carregadas.</returns>
   /// <exception cref="InternalServerErrorException">Quando a chave secreta não está configurada para algoritmos simétricos.</exception>
   /// <exception cref="InternalServerErrorException">Quando as chaves pública/privada não estão configuradas para algoritmos assimétricos.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a chave pública ou a privada não é um Base64 válido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave RSA tem tamanho inválido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave ECDsa tem curva inválida.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave é inválida ou o algoritmo não é suportado.</exception>
@@ -117,9 +132,9 @@ internal sealed class JwtSigningKeys
       throw new InternalServerErrorException("Options.Jwt.KeysNotConfigured");
     }
 
-    // Carrega chaves pública e privada, caso não exista a privada, usa a pública
-    var privateKeyBytes = createToken ? Convert.FromBase64String(options.PrivateKey!) : null;
-    var publicKeyBytes = validateToken ? Convert.FromBase64String(options.PublicKey!) : null;
+    // Decodifica as chaves configuradas: um texto fora do Base64 (um PEM PKCS#1, por exemplo) falha com o nome da chave
+    var privateKeyBytes = createToken ? DecodeKey(options.PrivateKey!, "Options.Jwt.PrivateKey.InvalidFormat") : null;
+    var publicKeyBytes = validateToken ? DecodeKey(options.PublicKey!, "Options.Jwt.PublicKey.InvalidFormat") : null;
 
     SecurityKey? createKey = null;
     SecurityKey? validationKey = null;
@@ -163,7 +178,7 @@ internal sealed class JwtSigningKeys
           validationKey = new RsaSecurityKey(publicRsa);
         }
       }
-      catch (CryptographicException ex)
+      catch (Exception ex) when (ex is CryptographicException or NotSupportedException)
       {
         logger?.LogError("Error loading RSA key into JWT.\n{exception}", ex);
 
@@ -184,8 +199,8 @@ internal sealed class JwtSigningKeys
           var privateEcdsa = ECDsa.Create();
           privateEcdsa.ImportPkcs8PrivateKey(privateKeyBytes, out _);
 
-          // Valida curva da chave ECDsa conforme o algoritmo
-          if (privateEcdsa.KeySize < keySize)
+          // Valida a curva da chave ECDsa: uma das curvas do JWT, de ao menos o tamanho do algoritmo
+          if (!IsSupportedCurve(privateEcdsa) || privateEcdsa.KeySize < keySize)
           {
             throw new InternalServerErrorException("Options.Jwt.PrivateKey.InvalidCurve");
           }
@@ -201,8 +216,8 @@ internal sealed class JwtSigningKeys
           var publicEcdsa = ECDsa.Create();
           publicEcdsa.ImportSubjectPublicKeyInfo(publicKeyBytes, out _);
 
-          // Valida curva da chave ECDsa conforme o algoritmo
-          if (publicEcdsa.KeySize < keySize)
+          // Valida a curva da chave ECDsa: uma das curvas do JWT, de ao menos o tamanho do algoritmo
+          if (!IsSupportedCurve(publicEcdsa) || publicEcdsa.KeySize < keySize)
           {
             throw new InternalServerErrorException("Options.Jwt.PublicKey.InvalidCurve");
           }
@@ -211,7 +226,7 @@ internal sealed class JwtSigningKeys
           validationKey = new ECDsaSecurityKey(publicEcdsa);
         }
       }
-      catch (CryptographicException ex)
+      catch (Exception ex) when (ex is CryptographicException or NotSupportedException)
       {
         logger?.LogError("Error loading ECDsa key into JWT.\n{exception}", ex);
 
@@ -224,6 +239,50 @@ internal sealed class JwtSigningKeys
     }
 
     return new JwtSigningKeys(algorithm, createKey, validationKey);
+  }
+
+  #endregion
+
+  #region Private Methods
+
+  /// <summary>
+  /// Decodifica do Base64 uma chave assimétrica configurada.
+  /// </summary>
+  /// <param name="value">Chave em Base64, já sem as linhas do PEM.</param>
+  /// <param name="message">Chave da mensagem lançada quando o texto não é um Base64 válido.</param>
+  /// <returns>Os bytes da chave.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o texto não é um Base64 válido.</exception>
+  private static byte[] DecodeKey(string value, string message)
+  {
+    try
+    {
+      return Convert.FromBase64String(value);
+    }
+    catch (FormatException)
+    {
+      // As opções só removem as linhas do PKCS#8 e do SPKI: as de outro PEM (BEGIN RSA PRIVATE KEY) ficam no texto
+      throw new InternalServerErrorException(message);
+    }
+  }
+
+  /// <summary>
+  /// Verifica se a chave ECDsa usa uma das curvas do JWT: P-256, P-384 ou P-521 (RFC 7518).
+  /// </summary>
+  /// <remarks>
+  /// São as únicas que o Microsoft.IdentityModel assina e confere. Com outra curva do mesmo tamanho, como a
+  /// secp256k1, a chave abre e passa no tamanho mínimo, mas a emissão lança <see cref="ArgumentException"/> e a
+  /// validação recusa todo token.
+  /// </remarks>
+  /// <param name="ecdsa">Chave ECDsa carregada.</param>
+  /// <returns>True quando a curva é P-256, P-384 ou P-521.</returns>
+  private static bool IsSupportedCurve(ECDsa ecdsa)
+  {
+    var oid = ecdsa.ExportParameters(false).Curve.Oid;
+
+    // A mesma comparação do Microsoft.IdentityModel: pelo valor do OID ou pelo nome amigável
+    return oid is not null && SupportedCurves.Any(curve =>
+      string.Equals(oid.Value, curve.Oid.Value, StringComparison.Ordinal)
+      || string.Equals(oid.FriendlyName, curve.Oid.FriendlyName, StringComparison.Ordinal));
   }
 
   #endregion
