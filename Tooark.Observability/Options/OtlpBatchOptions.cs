@@ -3,6 +3,11 @@ namespace Tooark.Observability.Options;
 /// <summary>
 /// Opções do processador de exportação em lote (Batch) para OTLP.
 /// </summary>
+/// <remarks>
+/// Valem para traces e logs quando <see cref="OtlpOptions.ExportProcessorType"/> é <c>batch</c>. Os spans e os logs
+/// entram numa fila em memória e uma thread de fundo os envia em lotes. Com
+/// <see cref="OtlpOptions.ServerlessOptimized"/>, os valores não informados aqui seguem os padrões serverless.
+/// </remarks>
 public class OtlpBatchOptions
 {
   #region Constants
@@ -20,7 +25,7 @@ public class OtlpBatchOptions
   /// <summary>
   /// Valor padrão de <see cref="ExporterTimeoutMilliseconds"/>.
   /// </summary>
-  internal const int DefaultExporterTimeoutMilliseconds = 30000;
+  internal const int DefaultExporterTimeoutMilliseconds = 10000;
 
   /// <summary>
   /// Valor padrão de <see cref="MaxExportBatchSize"/>.
@@ -75,10 +80,12 @@ public class OtlpBatchOptions
   #region Properties
 
   /// <summary>
-  /// Tamanho máximo da fila interna de itens aguardando exportação. Padrão: 2048.
+  /// Quantos itens podem esperar na fila pelo envio. Padrão: 2048.
   /// </summary>
   /// <remarks>
-  /// Se o valor for menor ou igual a zero, será usado o valor padrão.
+  /// Quando a fila enche, porque o coletor está lento ou fora do ar, os itens novos são descartados até abrir
+  /// espaço; a aplicação não espera nem falha. Aumente para absorver picos, ao custo de mais memória. Valores
+  /// menores ou iguais a zero aplicam o padrão.
   /// </remarks>
   public int MaxQueueSize
   {
@@ -87,10 +94,12 @@ public class OtlpBatchOptions
   }
 
   /// <summary>
-  /// Intervalo (em ms) entre envios em lote. Padrão: 5000.
+  /// Intervalo, em milissegundos, entre dois envios. Padrão: 5000.
   /// </summary>
   /// <remarks>
-  /// Se o valor for menor que zero, será usado o valor padrão.
+  /// A fila também é enviada antes do intervalo quando junta <see cref="MaxExportBatchSize"/> itens. Um intervalo
+  /// menor faz os dados aparecerem antes no backend e reduz o que se perde num encerramento abrupto, com mais
+  /// envios. Valores menores que zero aplicam o padrão.
   /// </remarks>
   public int ScheduledDelayMilliseconds
   {
@@ -99,10 +108,18 @@ public class OtlpBatchOptions
   }
 
   /// <summary>
-  /// Timeout (em ms) máximo por tentativa de exportação. Padrão: 30000.
+  /// Tempo máximo, em milissegundos, de cada envio ao coletor. Padrão: 10000.
   /// </summary>
   /// <remarks>
-  /// Se o valor for menor ou igual a zero, será usado o valor padrão.
+  /// <para>
+  /// Passado esse tempo sem a resposta do coletor, o envio é cancelado e conta como falha: os itens daquele lote não
+  /// são reenviados. Aumente para um coletor distante ou lento; diminua para a thread de envio não ficar presa
+  /// quando o coletor não responde.
+  /// </para>
+  /// <para>
+  /// Vale para traces e logs com <see cref="OtlpOptions.ExportProcessorType"/> <c>batch</c>. Valores menores ou
+  /// iguais a zero aplicam o padrão.
+  /// </para>
   /// </remarks>
   public int ExporterTimeoutMilliseconds
   {
@@ -111,12 +128,12 @@ public class OtlpBatchOptions
   }
 
   /// <summary>
-  /// Tamanho máximo (em itens) de cada lote enviado. Padrão: 512.
+  /// Quantos itens vão, no máximo, em cada envio. Padrão: 512.
   /// </summary>
   /// <remarks>
-  /// Se o valor for maior que <see cref="MaxQueueSize"/>, será usado o valor de <see cref="MaxQueueSize"/>.
-  /// Se o valor for menor ou igual a zero, será usado o valor padrão.
-  /// O limite é aplicado na leitura, então independe da ordem em que as propriedades são definidas.
+  /// Lotes maiores fazem menos envios e cada envio maior; se o coletor ou o provedor limita o tamanho da
+  /// requisição, diminua. Um valor maior que <see cref="MaxQueueSize"/> fica limitado a ele, qualquer que seja a
+  /// ordem em que as duas propriedades são definidas. Valores menores ou iguais a zero aplicam o padrão.
   /// </remarks>
   public int MaxExportBatchSize
   {

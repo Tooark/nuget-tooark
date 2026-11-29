@@ -22,29 +22,47 @@ public class MetricsOptions
   #region Properties
 
   /// <summary>
-  /// Indica se a coleta de métricas está habilitada. Padrão: true.
+  /// Liga a coleta de métricas. Padrão: true.
   /// </summary>
+  /// <remarks>
+  /// Com true, coleta as métricas das requisições recebidas (ASP.NET Core) e enviadas (HttpClient), as dos medidores
+  /// registrados e, conforme as opções abaixo, as de runtime e de processo. Com false, nenhuma métrica é coletada
+  /// nem exportada. Traces e logs não são afetados.
+  /// </remarks>
   public bool Enabled { get; set; } = true;
 
   /// <summary>
-  /// Intervalo (em ms) entre exportações de métricas via OTLP. Padrão: null (usa 60000).
+  /// Intervalo, em milissegundos, entre dois envios de métricas pelo OTLP. Padrão: 60000, ou 5000 com
+  /// <see cref="OtlpOptions.ServerlessOptimized"/>.
   /// </summary>
   /// <remarks>
-  /// Métricas usam um reader periódico (não o processador Batch), então as opções de Batch do OTLP não se aplicam.
-  /// Quando null: usa 60000ms, ou 5000ms se o OTLP efetivo tiver ServerlessOptimized habilitado
-  /// (reduz perda de métricas em ambientes com scale-to-zero).
-  /// Valores menores ou iguais a zero são tratados como null.
+  /// <para>
+  /// A cada intervalo, o valor acumulado de cada métrica é lido e enviado. Um intervalo menor deixa os painéis mais
+  /// próximos do tempo real e reduz o que se perde quando a instância é encerrada sem aviso, ao custo de mais
+  /// envios ao coletor. Valores menores ou iguais a zero aplicam o padrão.
+  /// </para>
+  /// <para>
+  /// As opções de <c>Otlp:Batch</c> não valem para as métricas, que não usam o processador em lote.
+  /// </para>
   /// </remarks>
   public int? ExportIntervalMilliseconds { get; set; }
 
   /// <summary>
-  /// Indica se as métricas de runtime .NET estão habilitadas. Padrão: true.
+  /// Coleta as métricas do runtime .NET. Padrão: true.
   /// </summary>
+  /// <remarks>
+  /// Coletas de lixo e memória gerenciada, thread pool, compilação JIT, exceções lançadas e locks disputados. Úteis
+  /// para diagnosticar consumo de memória e travamentos. Desligue para reduzir o volume de séries no backend.
+  /// </remarks>
   public bool RuntimeMetricsEnabled { get; set; } = true;
 
   /// <summary>
-  /// Indica se as métricas de processo estão habilitadas. Padrão: true.
+  /// Coleta as métricas do processo. Padrão: true.
   /// </summary>
+  /// <remarks>
+  /// Tempo de CPU, memória física e virtual e número de threads do processo, vistos pelo sistema operacional.
+  /// Desligue para reduzir o volume de séries quando a plataforma (Kubernetes, ECS, Cloud Run) já mede o contêiner.
+  /// </remarks>
   public bool ProcessMetricsEnabled { get; set; } = true;
 
   /// <summary>
@@ -63,19 +81,21 @@ public class MetricsOptions
   public string MeterName { get; set; } = "Tooark";
 
   /// <summary>
-  /// Nomes de Meter adicionais a serem registrados para métricas.
+  /// Nomes de <c>Meter</c> adicionais coletados. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// Permite adicionar meters customizados além do meter principal.
-  /// Exemplo:
-  /// - "MyCompany.MyProduct"
-  /// - "MyCompany.MyProduct.MyComponent"
+  /// Uma métrica criada por um <c>Meter</c> que não está registrado não é coletada. Informe aqui os medidores da
+  /// aplicação e de bibliotecas que publicam métricas próprias (por exemplo <c>"MyCompany.MyProduct"</c>).
   /// </remarks>
   public string[] AdditionalMeters { get; set; } = [];
 
   /// <summary>
-  /// Overrides de configuração do exportador OTLP para métricas. Valores não informados herdam do OTLP global.
+  /// Ajustes do exportador OTLP só para as métricas. Padrão: nenhum (herda tudo de <see cref="ObservabilityOptions.Otlp"/>).
   /// </summary>
+  /// <remarks>
+  /// Cada campo informado substitui o do OTLP global só para as métricas; os não informados herdam. As opções de
+  /// <c>Batch</c> não valem para as métricas.
+  /// </remarks>
   public OtlpOverrideOptions? Otlp { get; set; }
 
   #endregion

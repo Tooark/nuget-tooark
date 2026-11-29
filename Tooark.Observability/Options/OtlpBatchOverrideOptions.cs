@@ -13,22 +13,22 @@ public class OtlpBatchOverrideOptions
   #region Properties
 
   /// <summary>
-  /// Tamanho máximo da fila interna de itens aguardando exportação. Null herda do global.
+  /// Quantos itens podem esperar na fila pelo envio. Null herda do global.
   /// </summary>
   public int? MaxQueueSize { get; set; }
 
   /// <summary>
-  /// Intervalo (em ms) entre envios em lote. Null herda do global.
+  /// Intervalo, em milissegundos, entre dois envios. Null herda do global.
   /// </summary>
   public int? ScheduledDelayMilliseconds { get; set; }
 
   /// <summary>
-  /// Timeout (em ms) máximo por tentativa de exportação. Null herda do global.
+  /// Tempo máximo, em milissegundos, de cada envio ao coletor. Null herda do global.
   /// </summary>
   public int? ExporterTimeoutMilliseconds { get; set; }
 
   /// <summary>
-  /// Tamanho máximo (em itens) de cada lote enviado. Null herda do global.
+  /// Quantos itens vão, no máximo, em cada envio. Null herda do global.
   /// </summary>
   public int? MaxExportBatchSize { get; set; }
 

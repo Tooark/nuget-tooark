@@ -37,7 +37,7 @@ public class OtlpOptionsTests
     Assert.NotNull(options.Batch);
     Assert.Equal(2048, options.Batch.MaxQueueSize);
     Assert.Equal(5000, options.Batch.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, options.Batch.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.Batch.ExporterTimeoutMilliseconds);
     Assert.Equal(512, options.Batch.MaxExportBatchSize);
   }
 

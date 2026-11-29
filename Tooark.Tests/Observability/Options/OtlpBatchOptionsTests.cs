@@ -16,7 +16,7 @@ public class OtlpBatchOptionsTests
     // Assert
     Assert.Equal(2048, options.MaxQueueSize);
     Assert.Equal(5000, options.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
     Assert.Equal(512, options.MaxExportBatchSize);
   }
 
@@ -142,7 +142,7 @@ public class OtlpBatchOptionsTests
     options.ExporterTimeoutMilliseconds = value;
 
     // Assert
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
   }
 
   // Teste para definir MaxExportBatchSize com valor inválido.
@@ -255,7 +255,7 @@ public class OtlpBatchOptionsTests
     // Assert
     Assert.Equal(512, options.MaxQueueSize);
     Assert.Equal(5000, options.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
     Assert.Equal(512, options.MaxExportBatchSize);
   }
 
