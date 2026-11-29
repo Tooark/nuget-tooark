@@ -19,10 +19,9 @@ namespace Tooark.Secrets.Aws.Options;
 /// vir do próprio cofre.
 /// </para>
 /// <para>
-/// O web identity do EKS (IRSA) e um perfil que assume uma role precisam do pacote <c>AWSSDK.SecurityToken</c>, e
-/// um perfil de login único (SSO), de <c>AWSSDK.SSO</c> e <c>AWSSDK.SSOOIDC</c>, na linha 4.1.x do AWS SDK. O
-/// Tooark não os referencia: sem o pacote, a primeira chamada à AWS falha com <c>InvalidOperationException</c>, sem
-/// passar para o passo seguinte da cadeia.
+/// O pacote traz o <c>AWSSDK.SecurityToken</c>, o <c>AWSSDK.SSO</c> e o <c>AWSSDK.SSOOIDC</c>, que o AWS SDK carrega
+/// em tempo de execução: o web identity do EKS (IRSA) e os perfis com role funcionam sem pacote extra. A cadeia
+/// recusa perfis de login único (SSO); para eles, informe <see cref="Profile"/>.
 /// </para>
 /// </remarks>
 public class AwsSecretsOptions : SecretsOptions
@@ -49,6 +48,25 @@ public class AwsSecretsOptions : SecretsOptions
   /// <c>Options.Secrets.Aws.ServiceUrlInvalid;{valor}</c>.
   /// </remarks>
   public string? ServiceUrl { get; set; }
+
+  /// <summary>
+  /// Perfil da AWS de onde vêm as credenciais, como <c>dev-sso</c>. Padrão: nenhum (cadeia de credenciais).
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Com um nome, as credenciais dos dois serviços vêm só desse perfil dos arquivos da AWS (<c>~/.aws/config</c> e
+  /// <c>~/.aws/credentials</c>), na fonte de configuração e no <c>ISecretService</c>, e a cadeia não é consultada.
+  /// Serve sobretudo para o login único (SSO) no desenvolvimento: a cadeia de credenciais do AWS SDK recusa perfis
+  /// SSO, e com <c>Profile</c> eles funcionam, usando o token deixado pelo <c>aws sso login</c>. Vale também para
+  /// perfis com chaves e com role (<c>role_arn</c>); perfis que pedem código de MFA não são aceitos.
+  /// </para>
+  /// <para>
+  /// Sem <see cref="Region"/>, a região do perfil é usada. Um perfil que não existe, ou que não forma uma credencial,
+  /// impede a aplicação de subir (<c>Options.Secrets.Aws.ProfileNotFound</c>, <c>Options.Secrets.Aws.ProfileInvalid</c>),
+  /// mesmo com a fonte opcional. Com o token do SSO vencido, a carga falha até um novo <c>aws sso login</c>.
+  /// </para>
+  /// </remarks>
+  public string? Profile { get; set; }
 
   /// <summary>
   /// Prefixo do nome dos segredos do Secrets Manager carregados na configuração, como <c>arkuest/prod</c>. Padrão:
@@ -96,12 +114,15 @@ public class AwsSecretsOptions : SecretsOptions
   /// Valida as opções.
   /// </summary>
   /// <exception cref="InternalServerErrorException">
-  /// Quando o tempo limite ou o cache estão fora do intervalo, ou o endereço do serviço não é uma URL http(s)
-  /// absoluta.
+  /// Quando o tempo limite ou o cache estão fora do intervalo, quando a região não está no formato aceito ou quando o
+  /// endereço do serviço não é uma URL http(s) absoluta.
   /// </exception>
   public override void Validate()
   {
     base.Validate();
+
+    // A região errada só apareceria na primeira leitura, assinada para outra região
+    AwsSdkSupport.ValidateRegion(Region, !string.IsNullOrWhiteSpace(ServiceUrl), "Options.Secrets.Aws.RegionInvalid");
 
     if (!string.IsNullOrWhiteSpace(ServiceUrl) &&
         !(Uri.TryCreate(ServiceUrl, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))

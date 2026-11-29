@@ -75,15 +75,25 @@ Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Too
 | ---------------- | ------- | ------ | ----------------------------------------------------------------------------------------------- |
 | `Region`         | string? | `null` | Região do Secrets Manager e do Parameter Store, como `sa-east-1`; sem ela, vale a do ambiente   |
 | `ServiceUrl`     | string? | `null` | Endereço de um serviço compatível, como o LocalStack                                            |
+| `Profile`        | string? | `null` | Perfil da AWS de onde vêm as credenciais, como `dev-sso`; para o login SSO no desenvolvimento   |
 | `SecretsPrefix`  | string? | `null` | Prefixo do nome dos segredos do Secrets Manager carregados na configuração, como `arkuest/prod` |
 | `ParametersPath` | string? | `null` | Caminho dos parâmetros do Parameter Store carregados na configuração, como `/arkuest/prod`      |
 
 - **`Region`**: segredos e parâmetros são lidos só dessa região, na fonte de configuração e no `ISecretService`. Sem
   valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou os metadados da instância no
-  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições.
+  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições. Com `Profile` e sem `Region`, vale a região do
+  perfil. Um valor fora do formato da AWS (`us-east-1`, `sa-east-1`) impede a aplicação de subir, com
+  `Options.Secrets.Aws.RegionInvalid;{valor}`; com `ServiceUrl`, valores próprios do serviço são aceitos.
 - **`ServiceUrl`**: os dois serviços passam a ser chamados nesse endereço, na fonte e no `ISecretService`. Precisa ser
   uma URL `http` ou `https` absoluta; outro valor impede a aplicação de subir, com
-  `Options.Secrets.Aws.ServiceUrlInvalid;{valor}`.
+    `Options.Secrets.Aws.ServiceUrlInvalid;{valor}`.
+- **`Profile`**: as credenciais dos dois serviços vêm só desse perfil dos arquivos da AWS (`~/.aws/config` e
+  `~/.aws/credentials`), na fonte e no `ISecretService`, e a cadeia não é consultada. É o caminho para o login único
+  (SSO) no desenvolvimento, que a cadeia do AWS SDK recusa (veja abaixo); vale também para perfis com chaves e com
+  role, mas não para os que pedem código de MFA. Um perfil que não existe ou que não forma uma credencial impede a
+  aplicação de subir, mesmo com a fonte opcional (`Options.Secrets.Aws.ProfileNotFound`,
+  `Options.Secrets.Aws.ProfileInvalid`).
+
 - **`SecretsPrefix`**: cada segredo abaixo do prefixo vira uma chave (`arkuest/prod/Storage/SecretKey` vira
   `Storage:SecretKey`). O prefixo respeita o limite de um nível e diferencia maiúsculas de minúsculas; o segredo com o
   nome exato do prefixo só entra com `ExpandJson`. Cada segredo encontrado custa uma leitura no startup, dentro de
@@ -98,19 +108,21 @@ A credencial vem sempre da **cadeia de credenciais da AWS**, nesta ordem: as var
 `~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no
 EC2. Não há chave de acesso nas opções: a credencial do cofre não pode vir do cofre.
 
-**Pacotes que a cadeia carrega em tempo de execução.** Três passos usam um pacote do AWS SDK que o Tooark não
-referencia; a aplicação precisa referenciá-lo, na mesma linha do AWS SDK usada pelo pacote (4.1.x):
+O pacote já traz o `AWSSDK.SecurityToken`, o `AWSSDK.SSO` e o `AWSSDK.SSOOIDC`, que o AWS SDK carrega em tempo de
+execução: o web identity do EKS (IRSA) e os perfis que assumem uma role (`role_arn`) funcionam sem pacote extra na
+aplicação.
 
-- web identity do EKS (IRSA, variáveis `AWS_WEB_IDENTITY_TOKEN_FILE` e `AWS_ROLE_ARN`) e perfil que assume uma role
-  (`role_arn`): `AWSSDK.SecurityToken`;
-- perfil de login único (SSO): `AWSSDK.SSO` e `AWSSDK.SSOOIDC`.
+**Login único (SSO) no desenvolvimento.** A cadeia de credenciais do AWS SDK recusa perfis SSO (`The profile [...] is
+an SSO profile. This type of profile is not allowed here`), com ou sem os pacotes, inclusive pelo `AWS_PROFILE`. Para
+usar um perfil SSO, informe `Profile`: as credenciais dos dois serviços passam a vir só dele, com o token que o
+`aws sso login` deixa em cache. Com o token vencido, a carga falha com `No valid SSO Token could be found` até um novo
+login.
 
-Sem o pacote, o passo é escolhido do mesmo jeito, e a primeira chamada à AWS falha com `InvalidOperationException`
-(`Assembly AWSSDK.SecurityToken could not be found or loaded`), sem passar para o passo seguinte. A role da tarefa no
-ECS e o EKS Pod Identity usam as credenciais do contêiner e não precisam de pacote extra.
-
-```shell
-dotnet add package AWSSDK.SecurityToken --version 4.1.*
+```json
+// appsettings.Development.json
+{
+  "Secrets": { "SecretsPrefix": "arkuest/dev", "Profile": "dev-sso" }
+}
 ```
 
 ---
@@ -144,12 +156,15 @@ A identidade da aplicação precisa de:
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                          | Versão   | Descrição                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------ |
-| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x      | Modelo e fonte de configuração |
-| [`AWSSDK.SecretsManager`](https://www.nuget.org/packages/AWSSDK.SecretsManager)                                                                 | 4.x      | Cliente do Secrets Manager     |
-| [`AWSSDK.SimpleSystemsManagement`](https://www.nuget.org/packages/AWSSDK.SimpleSystemsManagement)                                               | 4.x      | Cliente do Parameter Store     |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Registro no container          |
+| Pacote                                                                                                                                          | Versão | Descrição                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------- |
+| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x    | Modelo e fonte de configuração              |
+| [`AWSSDK.SecretsManager`](https://www.nuget.org/packages/AWSSDK.SecretsManager)                                                                 | 4.x    | Cliente do Secrets Manager                  |
+| [`AWSSDK.SimpleSystemsManagement`](https://www.nuget.org/packages/AWSSDK.SimpleSystemsManagement)                                               | 4.x    | Cliente do Parameter Store                  |
+| [`AWSSDK.SecurityToken`](https://www.nuget.org/packages/AWSSDK.SecurityToken)                                                                   | 4.x    | Credenciais do STS (IRSA e perfil com role) |
+| [`AWSSDK.SSO`](https://www.nuget.org/packages/AWSSDK.SSO)                                                                                       | 4.x    | Credenciais do login único (SSO)            |
+| [`AWSSDK.SSOOIDC`](https://www.nuget.org/packages/AWSSDK.SSOOIDC)                                                                               | 4.x    | Token do login único (SSO)                  |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container                       |
 
 ---
 
@@ -159,9 +174,12 @@ Os erros comuns estão no
 [README do `Tooark.Secrets`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.pt-BR.md#️-códigos-de-erro-e-soluções).
 A falha ao carregar a fonte chega como `Secrets.LoadFailed;AWS`, com o erro da AWS na `InnerException`.
 
-| Mensagem                                        | Descrição                                             | Solução                                               |
-| ----------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- |
-| `Options.Secrets.Aws.ServiceUrlInvalid;{valor}` | `ServiceUrl` não é uma URL `http` ou `https` absoluta | Use o endereço completo, como `http://localhost:4566` |
+| Mensagem                                        | Descrição                                                                          | Solução                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `Options.Secrets.Aws.ServiceUrlInvalid;{valor}` | `ServiceUrl` não é uma URL `http` ou `https` absoluta                              | Use o endereço completo, como `http://localhost:4566`        |
+| `Options.Secrets.Aws.RegionInvalid;{valor}`     | Região fora do formato da AWS, ou, com `ServiceUrl`, que não cabe num nome de host | Use o formato `us-east-1`, ou um valor do serviço compatível |
+| `Options.Secrets.Aws.ProfileNotFound;{perfil}`  | `Profile` não existe nos arquivos da AWS                                           | Confira o nome em `~/.aws/config` e o `AWS_CONFIG_FILE`      |
+| `Options.Secrets.Aws.ProfileInvalid;{perfil}`   | O perfil não forma uma credencial (role sem perfil de origem, por exemplo)         | Corrija o perfil; a mensagem do SDK vem na exceção interna   |
 
 ---
 

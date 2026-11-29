@@ -59,7 +59,9 @@ public class VaultSecretsOptions : SecretsOptions
   /// <remarks>
   /// As leituras vão para <c>/v1/{Mount}/data/{caminho}</c> e as listagens para <c>/v1/{Mount}/metadata/{caminho}</c>,
   /// na fonte de configuração e no <c>ISecretService</c>. Só o KV versão 2 é suportado. Mude quando o KV foi
-  /// habilitado em outro caminho, como <c>kv</c> ou <c>apps</c>.
+  /// habilitado em outro caminho, como <c>kv</c> ou <c>apps</c>. Barras nas pontas são ignoradas (<c>/kv/</c> vale
+  /// <c>kv</c>); um valor vazio, só com barras, com um trecho em branco ou com <c>.</c> e <c>..</c> impede a
+  /// aplicação de subir, com <c>Options.Secrets.Vault.MountInvalid;{valor}</c>.
   /// </remarks>
   public string Mount { get; set; } = "secret";
 
@@ -104,7 +106,9 @@ public class VaultSecretsOptions : SecretsOptions
   /// </summary>
   /// <remarks>
   /// O login vai para <c>/v1/auth/{AuthMount}/login</c>. Informe quando o método foi habilitado em outro caminho,
-  /// como um caminho por cluster Kubernetes. Ignorado no método <c>Token</c>.
+  /// como um caminho por cluster Kubernetes. Ignorado no método <c>Token</c>. Segue a mesma regra de
+  /// <see cref="Mount"/>; um valor inválido impede a aplicação de subir, com
+  /// <c>Options.Secrets.Vault.AuthMountInvalid;{valor}</c>.
   /// </remarks>
   public string? AuthMount { get; set; }
 
@@ -181,7 +185,8 @@ public class VaultSecretsOptions : SecretsOptions
   /// Valida as opções.
   /// </summary>
   /// <exception cref="InternalServerErrorException">
-  /// Quando o endereço está ausente ou é inválido, o método de autenticação não existe ou faltam as credenciais dele.
+  /// Quando o endereço está ausente ou é inválido, o caminho de montagem é inválido, o método de autenticação não
+  /// existe ou faltam as credenciais dele.
   /// </exception>
   public override void Validate()
   {
@@ -195,6 +200,17 @@ public class VaultSecretsOptions : SecretsOptions
     if (!(Uri.TryCreate(Address, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))
     {
       throw new InternalServerErrorException($"Options.Secrets.Vault.AddressInvalid;{Address}");
+    }
+
+    // Um caminho vazio montaria /v1//data/...; ".." levaria a chamada para outro caminho do Vault
+    if (!IsValidMount(Mount))
+    {
+      throw new InternalServerErrorException($"Options.Secrets.Vault.MountInvalid;{Mount}");
+    }
+
+    if (AuthMount is not null && !IsValidMount(AuthMount))
+    {
+      throw new InternalServerErrorException($"Options.Secrets.Vault.AuthMountInvalid;{AuthMount}");
     }
 
     if (!AuthMethods.Contains(AuthMethod ?? string.Empty))
@@ -250,6 +266,18 @@ public class VaultSecretsOptions : SecretsOptions
   /// <param name="values">Os valores, em ordem de preferência.</param>
   /// <returns>O primeiro valor preenchido, ou nulo.</returns>
   private static string? FirstFilled(params string?[] values) => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+
+  /// <summary>
+  /// Indica se o caminho de montagem forma um caminho válido na API do Vault.
+  /// </summary>
+  /// <param name="mount">O caminho informado.</param>
+  /// <returns>Verdadeiro com ao menos um trecho e nenhum trecho em branco, <c>.</c> ou <c>..</c>.</returns>
+  private static bool IsValidMount(string? mount)
+  {
+    var segments = (mount ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+    return segments.Length > 0 && segments.All(segment => !string.IsNullOrWhiteSpace(segment) && segment != "." && segment != "..");
+  }
 
   #endregion
 }

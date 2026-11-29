@@ -20,10 +20,9 @@ namespace Tooark.Storage.Aws.Options;
 /// sem intervenção.
 /// </para>
 /// <para>
-/// O web identity do EKS (IRSA) e um perfil que assume uma role precisam do pacote <c>AWSSDK.SecurityToken</c>, e
-/// um perfil de login único (SSO), de <c>AWSSDK.SSO</c> e <c>AWSSDK.SSOOIDC</c>, na linha 4.1.x do AWS SDK. O
-/// Tooark não os referencia: sem o pacote, a primeira chamada à AWS falha com <c>InvalidOperationException</c>, sem
-/// passar para o passo seguinte da cadeia.
+/// O pacote traz o <c>AWSSDK.SecurityToken</c>, o <c>AWSSDK.SSO</c> e o <c>AWSSDK.SSOOIDC</c>, que o AWS SDK carrega
+/// em tempo de execução: o web identity do EKS (IRSA) e os perfis com role funcionam sem pacote extra. A cadeia
+/// recusa perfis de login único (SSO); para eles, informe <see cref="Profile"/>.
 /// </para>
 /// </remarks>
 public class AwsStorageOptions : StorageOptions
@@ -89,6 +88,26 @@ public class AwsStorageOptions : StorageOptions
   public string? SessionToken { get; set; }
 
   /// <summary>
+  /// Perfil da AWS de onde vêm as credenciais, como <c>dev-sso</c>. Padrão: nenhum (cadeia de credenciais).
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Com um nome, as credenciais vêm só desse perfil dos arquivos da AWS (<c>~/.aws/config</c> e
+  /// <c>~/.aws/credentials</c>), e a cadeia não é consultada. Serve sobretudo para o login único (SSO) no
+  /// desenvolvimento: a cadeia de credenciais do AWS SDK recusa perfis SSO, e com <c>Profile</c> eles funcionam,
+  /// usando o token deixado pelo <c>aws sso login</c>. Vale também para perfis com chaves e com role
+  /// (<c>role_arn</c>); perfis que pedem código de MFA não são aceitos.
+  /// </para>
+  /// <para>
+  /// Sem <see cref="Region"/>, a região do perfil é usada. Um perfil que não existe, ou que não forma uma credencial,
+  /// impede a aplicação de subir (<c>Options.Storage.Aws.ProfileNotFound</c>, <c>Options.Storage.Aws.ProfileInvalid</c>).
+  /// Com o token do SSO vencido, a primeira chamada falha até um novo <c>aws sso login</c>. Não pode ser combinado
+  /// com <see cref="AccessKey"/>.
+  /// </para>
+  /// </remarks>
+  public string? Profile { get; set; }
+
+  /// <summary>
   /// Endereço de um serviço compatível com a API do S3, como MinIO, LocalStack ou Cloudflare R2. Padrão: nenhum.
   /// </summary>
   /// <remarks>
@@ -127,8 +146,9 @@ public class AwsStorageOptions : StorageOptions
   /// Valida as opções.
   /// </summary>
   /// <exception cref="InternalServerErrorException">
-  /// Quando só uma das chaves foi informada, quando o token de sessão vem sem as chaves ou quando o endereço do
-  /// serviço não é uma URL http(s) absoluta.
+  /// Quando só uma das chaves foi informada, quando o token de sessão vem sem as chaves, quando as chaves vêm junto
+  /// com um perfil, quando a região não está no formato aceito ou quando o endereço do serviço não é uma URL http(s)
+  /// absoluta.
   /// </exception>
   public override void Validate()
   {
@@ -142,6 +162,15 @@ public class AwsStorageOptions : StorageOptions
     {
       throw new InternalServerErrorException("Options.Storage.Aws.CredentialsIncomplete");
     }
+
+    // Duas fontes de credencial ao mesmo tempo: não há como saber qual a aplicação queria
+    if (hasAccessKey && !string.IsNullOrWhiteSpace(Profile))
+    {
+      throw new InternalServerErrorException("Options.Storage.Aws.ProfileWithKeys");
+    }
+
+    // A região errada só apareceria na primeira chamada, assinada para outra região
+    AwsSdkSupport.ValidateRegion(Region, !string.IsNullOrWhiteSpace(ServiceUrl), "Options.Storage.Aws.RegionInvalid");
 
     if (!string.IsNullOrWhiteSpace(ServiceUrl) &&
         !(Uri.TryCreate(ServiceUrl, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))

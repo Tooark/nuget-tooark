@@ -160,7 +160,6 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Secrets.OperationFailed")]
   [InlineData("Secrets.Vault.LoginFailed")]
   [InlineData("Secrets.Vault.KubernetesTokenNotFound;/var/run/secrets/token")]
-  [InlineData("Options.Secrets.TimeoutInvalid")]
   [InlineData("Options.Secrets.CacheMinutesInvalid")]
   [InlineData("Options.Secrets.SourceNotConfigured")]
   [InlineData("Options.Secrets.Aws.ServiceUrlInvalid;localhost:4566")]

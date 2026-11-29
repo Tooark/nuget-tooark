@@ -75,15 +75,26 @@ Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/To
 | ---------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
 | `Region`         | string? | `null`  | Secrets Manager and Parameter Store region, such as `sa-east-1`; without it, the one from the environment applies |
 | `ServiceUrl`     | string? | `null`  | Address of a compatible service, such as LocalStack                                                               |
+| `Profile`        | string? | `null`  | AWS profile the credentials come from, such as `dev-sso`; for SSO login in development                            |
 | `SecretsPrefix`  | string? | `null`  | Name prefix of the Secrets Manager secrets loaded into configuration, such as `arkuest/prod`                      |
 | `ParametersPath` | string? | `null`  | Path of the Parameter Store parameters loaded into configuration, such as `/arkuest/prod`                         |
 
 - **`Region`**: secrets and parameters are read only from this region, by the configuration source and by
-  `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
-  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the requests.
+  `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS profile
+  in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the requests. With `Profile` and
+  no `Region`, the profile's region applies. A value outside the AWS format (`us-east-1`, `sa-east-1`) stops the
+  application from starting, with `Options.Secrets.Aws.RegionInvalid;{value}`; with `ServiceUrl`, the service's own
+  values are accepted.
 - **`ServiceUrl`**: both services are called at this address, by the source and by `ISecretService`. It must be an
   absolute `http` or `https` URL; any other value stops the application from starting, with
-  `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.
+    `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.
+- **`Profile`**: the credentials of both services come only from this profile of the AWS files (`~/.aws/config` and
+  `~/.aws/credentials`), in the source and in `ISecretService`, and the chain is not consulted. It is the way to use
+  single sign-on (SSO) in development, which the AWS SDK chain refuses (see below); it also works for profiles with
+  keys or a role, but not for those that ask for an MFA code. A profile that does not exist or does not form a
+  credential stops the application from starting, even with an optional source (`Options.Secrets.Aws.ProfileNotFound`,
+  `Options.Secrets.Aws.ProfileInvalid`).
+
 - **`SecretsPrefix`**: each secret below the prefix becomes a key (`arkuest/prod/Storage/SecretKey` becomes
   `Storage:SecretKey`). The prefix respects the one-level boundary and is case-sensitive; the secret named exactly like
   the prefix only comes in with `ExpandJson`. Each secret found costs one read at startup, within `TimeoutSeconds`.
@@ -97,19 +108,21 @@ Credentials always come from the **AWS credential chain**, in this order: the `A
 `~/.aws/config`), the container credentials (ECS task role or EKS Pod Identity) and the EC2 instance profile. There is
 no access key in the options: the store credential cannot come from the store.
 
-**Packages the chain loads at runtime.** Three steps use an AWS SDK package that Tooark does not reference; the
-application has to reference it, on the same AWS SDK line the package uses (4.1.x):
+The package already brings `AWSSDK.SecurityToken`, `AWSSDK.SSO` and `AWSSDK.SSOOIDC`, which the AWS SDK loads at
+runtime: EKS web identity (IRSA) and profiles that assume a role (`role_arn`) work with no extra package in the
+application.
 
-- EKS web identity (IRSA, variables `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`) and a profile that assumes a
-  role (`role_arn`): `AWSSDK.SecurityToken`;
-- a single sign-on (SSO) profile: `AWSSDK.SSO` and `AWSSDK.SSOOIDC`.
+**Single sign-on (SSO) in development.** The AWS SDK credential chain refuses SSO profiles (`The profile [...] is an
+SSO profile. This type of profile is not allowed here`), with or without the packages, including through
+`AWS_PROFILE`. To use an SSO profile, set `Profile`: the credentials of both services then come only from it, with
+the token that `aws sso login` caches. With the token expired, the load fails with `No valid SSO Token could be found`
+until a new login.
 
-Without the package, the step is still chosen, and the first AWS call fails with `InvalidOperationException`
-(`Assembly AWSSDK.SecurityToken could not be found or loaded`), without moving on to the next step. The ECS task role
-and EKS Pod Identity use the container credentials and need no extra package.
-
-```shell
-dotnet add package AWSSDK.SecurityToken --version 4.1.*
+```json
+// appsettings.Development.json
+{
+  "Secrets": { "SecretsPrefix": "arkuest/dev", "Profile": "dev-sso" }
+}
 ```
 
 ---
@@ -143,12 +156,15 @@ The application's identity needs:
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Description                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------ |
-| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x      | Model and configuration source |
-| [`AWSSDK.SecretsManager`](https://www.nuget.org/packages/AWSSDK.SecretsManager)                                                                 | 4.x      | Secrets Manager client         |
-| [`AWSSDK.SimpleSystemsManagement`](https://www.nuget.org/packages/AWSSDK.SimpleSystemsManagement)                                               | 4.x      | Parameter Store client         |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Container registration         |
+| Package                                                                                                                                         | Version | Description                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------- |
+| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x     | Model and configuration source           |
+| [`AWSSDK.SecretsManager`](https://www.nuget.org/packages/AWSSDK.SecretsManager)                                                                 | 4.x     | Secrets Manager client                   |
+| [`AWSSDK.SimpleSystemsManagement`](https://www.nuget.org/packages/AWSSDK.SimpleSystemsManagement)                                               | 4.x     | Parameter Store client                   |
+| [`AWSSDK.SecurityToken`](https://www.nuget.org/packages/AWSSDK.SecurityToken)                                                                   | 4.x     | STS credentials (IRSA and role profiles) |
+| [`AWSSDK.SSO`](https://www.nuget.org/packages/AWSSDK.SSO)                                                                                       | 4.x     | Single sign-on (SSO) credentials         |
+| [`AWSSDK.SSOOIDC`](https://www.nuget.org/packages/AWSSDK.SSOOIDC)                                                                               | 4.x     | Single sign-on (SSO) token               |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                   |
 
 ---
 
@@ -158,9 +174,12 @@ The common errors are in the
 [`Tooark.Secrets` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#️-error-codes-and-solutions).
 A failure to load the source arrives as `Secrets.LoadFailed;AWS`, with the AWS error in `InnerException`.
 
-| Message                                         | Description                                           | Solution                                              |
-| ----------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- |
-| `Options.Secrets.Aws.ServiceUrlInvalid;{value}` | `ServiceUrl` is not an absolute `http` or `https` URL | Use the full address, such as `http://localhost:4566` |
+| Message                                         | Description                                                                                | Solution                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `Options.Secrets.Aws.ServiceUrlInvalid;{value}` | `ServiceUrl` is not an absolute `http` or `https` URL                                      | Use the full address, such as `http://localhost:4566`            |
+| `Options.Secrets.Aws.RegionInvalid;{value}`     | Region outside the AWS format, or, with `ServiceUrl`, one that does not fit in a host name | Use the `us-east-1` format, or a value of the compatible service |
+| `Options.Secrets.Aws.ProfileNotFound;{profile}` | `Profile` does not exist in the AWS files                                                  | Check the name in `~/.aws/config` and `AWS_CONFIG_FILE`          |
+| `Options.Secrets.Aws.ProfileInvalid;{profile}`  | The profile does not form a credential (a role without a source profile, for example)      | Fix the profile; the SDK message is in the inner exception       |
 
 ---
 
