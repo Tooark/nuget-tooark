@@ -126,12 +126,12 @@ public class CryptographyService : ICryptographyService
     }
 
     // Seleciona o algoritmo de criptografia
-    // CBCZeroIv (CBCUnsafe) é apenas para leitura de dados legados: criptografar com IV zero seria inseguro
+    // CBCUnsafe é apenas para leitura de dados legados: criptografar com IV zero seria inseguro
     return _algorithm switch
     {
       "CBC" => EncryptCbc(plainText),
       "GCM" => EncryptGcm(plainText),
-      "CBCZeroIv" => throw new InternalServerErrorException("Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe"),
+      "CBCUnsafe" => throw new InternalServerErrorException("Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe"),
       _ => EncryptGcm(plainText)
     };
   }
@@ -163,7 +163,7 @@ public class CryptographyService : ICryptographyService
       {
         "CBC" => DecryptCbc(cipherText),
         "GCM" => DecryptGcm(cipherText),
-        "CBCZeroIv" => DecryptCbcWithZeroIv(cipherText),
+        "CBCUnsafe" => DecryptCbcWithZeroIv(cipherText),
         _ => DecryptGcm(cipherText)
       };
     }

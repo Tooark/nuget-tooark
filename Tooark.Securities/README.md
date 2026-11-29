@@ -275,7 +275,8 @@ Example of a service that only validates, with multiple issuers and audiences:
   only reads legacy data, and `Encrypt` throws `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe`. `Decrypt` uses
   only the configured mode: changing the mode makes the values written with the previous one unreadable. With
   `Keys`, it applies to every key, the legacy one included. Case-insensitive. Missing or empty means `GCM`, and so
-  does any other value, without an error, a typo or a value with spaces at the ends (`"CBC "`) included.
+  does any other value, without an error, a typo or a value with spaces at the ends (`"CBC "`) included. Reading it
+  returns the canonical name, which can be assigned back: `GCM` (also when never set), `CBC` or `CBCUnsafe`.
 - **`SecretBase64`**: without `Keys`, this key or the obsolete `Secret` is required; with both, `SecretBase64`
   takes precedence. It has exactly 32 bytes, used as the key without derivation. Generate it with
   `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` or `openssl rand -base64 32`. It is checked when the

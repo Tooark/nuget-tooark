@@ -275,7 +275,9 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   dados legados, e o `Encrypt` lança `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe`. O `Decrypt` usa só o
   modo configurado: trocar o modo torna ilegíveis os valores gravados com o anterior. Com `Keys`, vale para todas
   as chaves, inclusive a legada. Sem diferenciar maiúsculas de minúsculas. Ausente ou vazio vale `GCM`, e qualquer
-  outro valor também, sem erro, inclusive um nome digitado errado ou com espaços nas pontas (`"CBC "`).
+  outro valor também, sem erro, inclusive um nome digitado errado ou com espaços nas pontas (`"CBC "`). A leitura
+  devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
+  `CBCUnsafe`.
 - **`SecretBase64`**: sem `Keys`, é obrigatório informar esta chave ou o `Secret` obsoleto; com os dois, o
   `SecretBase64` tem prioridade. Tem exatamente 32 bytes, usados como chave sem derivação. Gere com
   `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida quando o

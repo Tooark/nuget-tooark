@@ -30,9 +30,9 @@ public class CryptographyOptions
   #region Private Properties
 
   /// <summary>
-  /// Algoritmo de criptografia a ser utilizado.
+  /// Algoritmo de criptografia a ser utilizado, no nome canônico (<c>GCM</c>, <c>CBC</c> ou <c>CBCUnsafe</c>).
   /// </summary>
-  private string _algorithm = null!;
+  private string _algorithm = "GCM";
 
   #endregion
 
@@ -57,8 +57,9 @@ public class CryptographyOptions
   /// <para>
   /// Ausente ou nulo vale <c>GCM</c>. Qualquer outro valor também vale <c>GCM</c>, sem erro, inclusive um nome
   /// digitado errado ou com espaços nas pontas (<c>"CBC "</c>): confira o valor quando os dados foram gravados com
-  /// outro modo. Depois de atribuído, o valor lido fica normalizado: <c>GCM</c>, <c>CBC</c> ou <c>CBCZeroIv</c> (o
-  /// nome interno de <c>CBCUnsafe</c>).
+  /// outro modo. O valor lido é sempre o nome canônico, que o setter aceita de volta: <c>GCM</c> (também quando
+  /// nunca foi atribuído), <c>CBC</c> ou <c>CBCUnsafe</c>. Copiar as opções de uma instância para outra preserva o
+  /// modo.
   /// </para>
   /// </remarks>
   public string Algorithm
@@ -68,7 +69,7 @@ public class CryptographyOptions
     {
       "CBC" => "CBC",
       "GCM" => "GCM",
-      "CBCUNSAFE" => "CBCZeroIv",
+      "CBCUNSAFE" => "CBCUnsafe",
       _ => "GCM"
     } ?? "GCM";
   }
