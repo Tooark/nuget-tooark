@@ -21,6 +21,11 @@ public sealed class UploadFormDto
   /// <summary>
   /// Campos do formulário, enviados como estão, antes do arquivo.
   /// </summary>
+  /// <remarks>
+  /// Os nomes variam entre provedores (<c>Content-Type</c> na AWS, <c>content-type</c> no Google Cloud), e o storage
+  /// não diferencia maiúsculas nos nomes dos campos. Nos provedores do Tooark, a consulta a este dicionário também não
+  /// diferencia.
+  /// </remarks>
   public required IReadOnlyDictionary<string, string> Fields { get; init; }
 
   /// <summary>

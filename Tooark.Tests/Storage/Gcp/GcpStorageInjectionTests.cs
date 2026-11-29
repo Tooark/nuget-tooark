@@ -3,9 +3,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Tooark.Exceptions;
+using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
 using Tooark.Storage.Gcp;
 using Tooark.Storage.Gcp.Injections;
+using Tooark.Storage.Gcp.Options;
 using Tooark.Storage.Interfaces;
 
 namespace Tooark.Tests.Storage.Gcp;
@@ -41,6 +43,46 @@ public class GcpStorageInjectionTests
     Assert.IsType<GcpStorageService>(servico);
     Assert.NotNull(provider.GetRequiredService<StorageClient>());
     Assert.Contains("X-Goog-Signature=", url.Query);
+  }
+
+  // Testa se o upload direto é registrado e assina formulários com a mesma credencial
+  [Fact]
+  public async Task AddTooarkStorageGcp_ShouldRegisterDirectUpload_WithSameCredential()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Storage:Bucket"] = "tooark",
+      ["Storage:CredentialsJson"] = GcpStorageServiceTests.ContaDeServicoFalsa(),
+      ["Storage:UploadPartSizeMegabytes"] = "8",
+      ["Storage:CacheControl"] = "no-cache"
+    });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkStorageGcp(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var servico = provider.GetRequiredService<IDirectUploadService>();
+    var formulario = await servico.CreateUploadFormAsync(new UploadFormRequest { Key = "a.png", ContentType = "image/png" }, TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.IsType<GcpDirectUploadService>(servico);
+    Assert.Equal("no-cache", formulario.Fields["cache-control"]);
+    Assert.Equal(8, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GcpStorageOptions>>().Value.UploadPartSizeMegabytes);
+  }
+
+  // Testa se uma opção de upload fora do intervalo falha no registro
+  [Fact]
+  public void AddTooarkStorageGcp_ShouldThrow_WhenMaxUploadSizeIsInvalid()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:MaxUploadSizeMegabytes"] = "0" });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageGcp(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Storage.MaxUploadSizeInvalid;5242880", ex.GetErrorMessages());
   }
 
   // Testa se a chave em arquivo também é aceita
@@ -148,6 +190,7 @@ public class GcpStorageInjectionTests
 
     // Assert
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IStorageService));
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDirectUploadService));
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(StorageClient));
   }
 }

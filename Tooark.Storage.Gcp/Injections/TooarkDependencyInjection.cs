@@ -17,13 +17,14 @@ namespace Tooark.Storage.Gcp.Injections;
 public static partial class TooarkDependencyInjection
 {
   /// <summary>
-  /// Adiciona o <see cref="IStorageService"/> sobre o Google Cloud Storage, com as opções lidas da seção
-  /// <c>Storage</c>.
+  /// Adiciona o <see cref="IStorageService"/> e o <see cref="IDirectUploadService"/> sobre o Google Cloud Storage, com
+  /// as opções lidas da seção <c>Storage</c>.
   /// </summary>
   /// <remarks>
   /// O cliente é montado a partir das opções e registrado como <see cref="StorageClient"/>. Se a aplicação já
   /// registrou um <see cref="StorageClient"/>, o dela é usado nas operações, e a credencial das opções vale só para
-  /// assinar URLs. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso.
+  /// assinar URLs e formulários. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso.
+  /// Os dois serviços usam o mesmo cliente, o mesmo assinador e as mesmas opções.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
@@ -53,10 +54,18 @@ public static partial class TooarkDependencyInjection
     // A credencial é lida uma vez, no primeiro uso: o Application Default Credentials consulta o ambiente
     var credential = new Lazy<GoogleCredential>(() => CreateCredential(options));
 
+    // O assinador também é criado no primeiro uso, porque nem toda credencial assina
+    var signer = new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value));
+
     services.TryAddSingleton(_ => StorageClient.Create(credential.Value));
     services.TryAddSingleton<IStorageService>(provider => new GcpStorageService(
       provider.GetRequiredService<StorageClient>(),
-      new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value)),
+      signer,
+      provider.GetRequiredService<IOptions<GcpStorageOptions>>()
+    ));
+    services.TryAddSingleton<IDirectUploadService>(provider => new GcpDirectUploadService(
+      provider.GetRequiredService<StorageClient>(),
+      signer,
       provider.GetRequiredService<IOptions<GcpStorageOptions>>()
     ));
 

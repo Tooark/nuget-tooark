@@ -247,7 +247,8 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
     return new UploadFormDto
     {
       Url = new Uri(response.Url),
-      Fields = new Dictionary<string, string>(response.Fields),
+      // Os nomes dos campos do POST não diferenciam maiúsculas, e a consulta também não
+      Fields = new Dictionary<string, string>(response.Fields, StringComparer.OrdinalIgnoreCase),
       MaxSize = limit,
       ExpiresAt = new DateTimeOffset(expiresAt, TimeSpan.Zero)
     };
