@@ -182,6 +182,14 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Secrets.Vault.KubernetesRoleNotConfigured")]
   [InlineData("Invalid.Parameter;null")]
   [InlineData("Record.Deleted")]
+  [InlineData("Entities.Conventions.TenantAnonymousFilter;Project")]
+  [InlineData("Entities.Conventions.TenantContextRequired;Project")]
+  [InlineData("Entities.Conventions.TenantPropertyNotMapped;Project")]
+  [InlineData("Entities.Conventions.TenantRootNotSupported;Boat;Vehicle")]
+  [InlineData("Entities.Tenant.Changed;Project")]
+  [InlineData("Entities.Tenant.Mismatch;Project")]
+  [InlineData("Entities.Tenant.NotResolved;Project")]
+  [InlineData("Entities.Tenant.ProviderNotResolved")]
   public void LocalizedString_ShouldBeTranslatedInEveryLanguage(string chave)
   {
     // Act & Assert

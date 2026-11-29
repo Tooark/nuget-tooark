@@ -1,6 +1,6 @@
 # Tooark.Entities
 
-Library with base entities for .NET applications, including support for unique identifiers, auditing, versioning and soft delete.
+Library with base entities for .NET applications, including support for unique identifiers, auditing, versioning and soft delete, and the contracts of tenant isolation.
 
 📖 **Docs:** [Tooark.Entities on the site](https://tooark.com/nuget-tooark/packages/tooark.entities.html) · [All packages](https://tooark.com/nuget-tooark/) · [API reference](https://tooark.com/nuget-tooark/api/index.html)
 
@@ -14,6 +14,7 @@ Library with base entities for .NET applications, including support for unique i
 - [Installation](#-installation)
 - [Configuration](#️-configuration)
 - [Entities (Details)](#-entities-details)
+- [Tenant Interfaces](#-tenant-interfaces)
 - [Usage Examples](#-usage-examples)
 - [Dependencies](#-dependencies)
 - [Error Codes, Notifications and Solutions](#️-error-codes-notifications-and-solutions)
@@ -43,6 +44,13 @@ Library with base entities for .NET applications, including support for unique i
 The entities receive Value Objects from the `Tooark.ValueObjects` package — `CreatedBy`, `UpdatedBy`,
 `DeletedBy`, `RestoredBy`, `FileStorage` and `Title` — and keep the already converted value. What goes in
 is the value object (`CreatedBy`); what the entity exposes is the `Guid` (`CreatedById`).
+
+### Tenant interfaces
+
+| Interface                             | Description                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------- |
+| [`ITenantEntity`](#itenantentity)     | Marks an entity that belongs to a tenant (`Guid TenantId`)                |
+| [`ITenantProvider`](#itenantprovider) | Tells the current tenant (`Guid? TenantId`), or `null` when there is none |
 
 ---
 
@@ -224,6 +232,45 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - Inherits from `InitialEntity`.
   - `FileStorage` and `Title` are Value Objects. On invalid data, throws `BadRequestException`.
   - [Usage Examples](#file-entity).
+
+---
+
+## 🏢 Tenant Interfaces
+
+The package defines the two contracts of tenant isolation, in the `Tooark.Entities.Interfaces` namespace. They only
+describe the tenant. The isolation itself — filling the tenant of new rows, refusing writes to another tenant and
+filtering the queries — is done by
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#-tenant-isolation),
+and [`Tooark.AspNetCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md#tenant-resolution)
+resolves the tenant of each request from the signed-in user. The contracts live here, in a package with no reference
+to Entity Framework Core or ASP.NET Core, so that every package that reads the tenant uses the same interface.
+
+### ITenantEntity
+
+- **Property**
+  - `TenantId` (Guid) — the internal identifier of the tenant that owns the row
+- **Notes**
+  - Declare it on the entity as `public Guid TenantId { get; private set; }`. The private setter keeps application
+    code from moving a row to another tenant; Entity Framework Core still fills it.
+  - The value is the internal `Guid` of the tenant, like the `Id` of the Tooark entities, and not the identifier used
+    by the identity provider (the `tid` claim of Microsoft Entra ID, the `org_id` of Auth0). The external identifier
+    is mapped to the internal one when the tenant is resolved.
+  - It combines with any base class: `AuditableEntity, ITenantEntity`, `DetailedEntity, ITenantEntity` and so on.
+  - `Guid.Empty` means that the new entity has not received a tenant yet.
+  - [Usage Examples](#entity-with-a-tenant).
+
+### ITenantProvider
+
+- **Property**
+  - `TenantId` (Guid?) — the current tenant, or `null` when there is none
+- **Notes**
+  - `null` covers a request without a signed-in user, an external identifier that matches no tenant, and
+    administrative or background code. Without a tenant, the queries filtered by tenant return nothing (fail closed).
+    `Guid.Empty` counts as missing.
+  - In an API, `Tooark.AspNetCore` brings an implementation resolved once per request (`AddTooarkTenant`). In a
+    worker, the application implements it.
+  - The settings of each tenant (plan, limits, keys) stay in the application: the provider only tells which tenant
+    is current.
 
 ---
 
@@ -462,6 +509,37 @@ public class Program
       createdById: Guid.NewGuid()
     );
   }
+}
+```
+
+### Entity with a tenant
+
+```csharp
+using Tooark.Entities;
+using Tooark.Entities.Interfaces;
+
+public sealed class Project : AuditableEntity, ITenantEntity
+{
+  private Project() { }
+
+  public Project(string name) => Name = name;
+
+  // Filled with the current tenant when the entity is added (Tooark.Entities.EntityFrameworkCore)
+  public Guid TenantId { get; private set; }
+
+  public string Name { get; private set; } = string.Empty;
+}
+```
+
+A worker that processes the jobs of one tenant at a time implements the provider and sets the tenant in the scope of
+each job:
+
+```csharp
+using Tooark.Entities.Interfaces;
+
+public sealed class JobTenantProvider : ITenantProvider
+{
+  public Guid? TenantId { get; set; }
 }
 ```
 

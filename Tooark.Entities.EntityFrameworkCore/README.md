@@ -1,6 +1,6 @@
 # Tooark.Entities.EntityFrameworkCore
 
-Library that plugs the Tooark entities into Entity Framework Core: an interceptor that stamps the audit fields and turns `Remove()` into a soft delete, and model conventions for the soft delete filter and the concurrency token.
+Library that plugs the Tooark entities into Entity Framework Core: an interceptor that stamps the audit fields and the tenant, refuses writes to another tenant and turns `Remove()` into a soft delete, and model conventions for the tenant and soft delete filters and the concurrency token.
 
 📖 **Docs:** [Tooark.Entities.EntityFrameworkCore on the site](https://tooark.com/nuget-tooark/packages/tooark.entities.entityframeworkcore.html) · [All packages](https://tooark.com/nuget-tooark/) · [API reference](https://tooark.com/nuget-tooark/api/index.html)
 
@@ -16,6 +16,7 @@ Library that plugs the Tooark entities into Entity Framework Core: an intercepto
 - [What the Interceptor Does](#-what-the-interceptor-does)
 - [Soft Delete](#-soft-delete)
 - [Conventions](#-conventions)
+- [Tenant Isolation](#-tenant-isolation)
 - [Lifetimes and AddDbContextPool](#-lifetimes-and-adddbcontextpool)
 - [Background Jobs](#-background-jobs)
 - [With Tooark.Mediator.EntityFrameworkCore](#-with-tooarkmediatorentityframeworkcore)
@@ -37,7 +38,8 @@ The entities of [`Tooark.Entities`](https://github.com/Tooark/nuget-tooark/blob/
 
 - a `SaveChanges` interceptor that fills the creation and update fields with the current user, by calling the entity's own methods (`SetCreatedBy`, `SetUpdatedBy`);
 - the same interceptor turns `Remove()` into a soft delete (`SetDeleted`) on the entities that support it;
-- `ApplyTooarkConventions()` adds a query filter that hides the soft-deleted rows and marks `Version` as a concurrency token.
+- `ApplyTooarkConventions()` adds a query filter that hides the soft-deleted rows and marks `Version` as a concurrency token;
+- for the entities that implement `ITenantEntity`, the interceptor fills the tenant of the new rows and refuses writes to another tenant, and `ApplyTooarkConventions(this)` adds a filter that keeps only the rows of the current tenant (see [Tenant Isolation](#-tenant-isolation)).
 
 The entity that the application already stamped in the same unit of work is not stamped again, so `Version` goes up once per save.
 
@@ -78,14 +80,16 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-The three calls are independent pieces:
+The calls are independent pieces:
 
-| Call                                             | What it does                                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `AddTooarkEntityFrameworkCore(configure)`        | Registers the options and the interceptor. Does not register an `ICurrentUser`             |
-| `AddTooarkEntityFrameworkCore<TUser>(configure)` | Same, and registers `ICurrentUser` as scoped unless the application already registered one |
-| `AddTooarkInterceptors(sp)`                      | Adds the interceptor to the context. Use the `AddDbContext` overload that receives `sp`    |
-| `ApplyTooarkConventions()`                       | Adds the soft delete filter and the concurrency token to the model                         |
+| Call                                                      | What it does                                                                                                                |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `AddTooarkEntityFrameworkCore(configure)`                 | Registers the options and the interceptor. Does not register an `ICurrentUser`                                              |
+| `AddTooarkEntityFrameworkCore<TUser>(configure)`          | Same, and registers `ICurrentUser` as scoped unless the application already registered one                                  |
+| `AddTooarkEntityFrameworkCore<TUser, TTenant>(configure)` | Same, and registers `ITenantProvider` as scoped unless the application already registered one                               |
+| `AddTooarkInterceptors(sp)`                               | Adds the interceptor to the context. Use the `AddDbContext` overload that receives `sp`                                     |
+| `ApplyTooarkConventions()`                                | Adds the soft delete filter and the concurrency token to the model                                                          |
+| `ApplyTooarkConventions(this)`                            | Same, plus the tenant filter, for a context that implements `ITenantDbContext` (see [Tenant Isolation](#-tenant-isolation)) |
 
 ### The current user
 
@@ -148,8 +152,9 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
   of the queries.
 
 The two switches are independent: with `StampAudit = false` and `SoftDelete = true`, `Remove()` still records who
-deleted, because the soft delete is what calls `SetDeleted`. With both off, the interceptor does nothing and does not
-resolve the user.
+deleted, because the soft delete is what calls `SetDeleted`. With both off, the interceptor stamps nothing and does not
+resolve the user. The [tenant rules](#write-rules) do not depend on the options: they apply to the entities that
+implement `ITenantEntity` with any combination of the switches.
 
 ---
 
@@ -207,6 +212,16 @@ With `ApplyTooarkConventions()`, queries do not return the soft-deleted rows. To
 var all = await context.Products.IgnoreQueryFilters().ToListAsync(cancellationToken);
 ```
 
+On an entity that implements `ITenantEntity`, `IgnoreQueryFilters()` also turns off the tenant filter and returns the
+deleted rows of **every** tenant. To see the deleted rows of the current tenant only, turn off the soft delete filter
+by name, here and in the two examples below:
+
+```csharp
+var withDeleted = await context.Projects
+  .IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])
+  .SingleAsync(p => p.Id == id, cancellationToken);
+```
+
 ### Restoring
 
 Restoring is a regular update. Load the row without the filters and call the entity's `SetRestored`:
@@ -259,10 +274,11 @@ To soft-delete a principal together with all its dependents, load them (`Include
 
 `ApplyTooarkConventions()` goes over the entity types that are already in the model and applies:
 
-| Convention         | Applies to the descendants of            | Effect                                                               |
-| ------------------ | ---------------------------------------- | -------------------------------------------------------------------- |
-| Soft delete filter | `SoftDeletableEntity`, `AuditableEntity` | Query filter `!Deleted` on the entity (on the root of the hierarchy) |
-| Concurrency token  | `VersionedEntity`, `AuditableEntity`     | `Version` becomes a concurrency token                                |
+| Convention         | Applies to the descendants of            | Effect                                                                                                                                    |
+| ------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Soft delete filter | `SoftDeletableEntity`, `AuditableEntity` | Query filter `!Deleted` on the entity (on the root of the hierarchy)                                                                      |
+| Concurrency token  | `VersionedEntity`, `AuditableEntity`     | `Version` becomes a concurrency token                                                                                                     |
+| Tenant             | `ITenantEntity`                          | Named filter `Tooark.Tenant`, `TenantId` as concurrency token and an index (with the context; see [Tenant Isolation](#-tenant-isolation)) |
 
 ### Call it last
 
@@ -285,7 +301,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 
 ### Named filters (Entity Framework Core 10)
 
-Entity Framework Core 10 has named query filters and does not accept a named and an unnamed filter on the same entity. By default the soft delete filter is an unnamed filter, combined with the application's, with one exception: when the entity already has **named** filters, the soft delete filter is added as a named filter too, under `ModelBuilderExtensions.SoftDeleteFilterName` (`"Tooark.SoftDelete"`). It can then be turned off on its own:
+Entity Framework Core 10 has named query filters and does not accept a named and an unnamed filter on the same entity. By default the soft delete filter is an unnamed filter, combined with the application's, with one exception: when the entity already has **named** filters, the soft delete filter is added as a named filter too, under `ModelBuilderExtensions.SoftDeleteFilterName` (`"Tooark.SoftDelete"`). Every entity that implements `ITenantEntity` is in this case, because the tenant filter is always named. It can then be turned off on its own:
 
 ```csharp
 var withDeleted = await context.Products
@@ -310,6 +326,252 @@ A dependent that requires a soft-deletable principal is loaded with an inner joi
 With `Version` as a concurrency token, each `UPDATE` and `DELETE` carries `WHERE version = <value read>`. When another context changed the row in the meantime, `SaveChanges` throws `DbUpdateConcurrencyException` — also for a soft delete, which is an update.
 
 `Version` is incremented in the application, by `SetUpdatedBy`. The token only detects a conflict if something increments it: the interceptor, or the application when `StampAudit` is off.
+
+---
+
+## 🏢 Tenant Isolation
+
+An entity that implements `ITenantEntity`, from
+[`Tooark.Entities`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities/README.md#-tenant-interfaces),
+belongs to a tenant. With the context passed to `ApplyTooarkConventions(this)`, the package isolates the tenants on
+both sides:
+
+- **Queries**: a named query filter, `Tooark.Tenant`, keeps only the rows of the current tenant. Without a current
+  tenant, the queries return nothing (fail closed).
+- **Writes**: the interceptor fills the tenant of the new rows and refuses any write to another tenant.
+
+The tenant id stored in the entity is the internal `Guid` of the tenant, like the `Id` of the Tooark entities. The
+identifier that comes from the identity provider (the `tid` claim of Microsoft Entra ID, the `org_id` of Auth0) is
+read as text and mapped to the internal `Guid` when the tenant is resolved — in an API, by
+[`Tooark.AspNetCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md#tenant-resolution).
+The settings of each tenant (plan, limits, keys, connection) stay in the application: the package only provides the
+tenant context and the integration points.
+
+### The pieces
+
+| Piece                                          | Package                               | Role                                                                 |
+| ---------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| `ITenantEntity`                                | `Tooark.Entities`                     | Marks the entity; it exposes `Guid TenantId` with a private setter   |
+| `ITenantProvider`                              | `Tooark.Entities`                     | Tells the current tenant (`Guid? TenantId`), or `null`               |
+| `ITenantDbContext`                             | `Tooark.Entities.EntityFrameworkCore` | Implemented by the context: `Guid? CurrentTenantId`, read per query  |
+| `ApplyTooarkConventions(this)`                 | `Tooark.Entities.EntityFrameworkCore` | Adds the tenant filter, the concurrency token and the index          |
+| `AddTooarkEntityFrameworkCore<TUser, TTenant>` | `Tooark.Entities.EntityFrameworkCore` | Registers the application's `ITenantProvider` (scoped) with the user |
+| `AddTooarkTenant`, `UseTooarkTenant`           | `Tooark.AspNetCore`                   | Resolves the tenant of each request from the signed-in user          |
+
+### Complete example
+
+The entity declares `TenantId` with a private setter:
+
+```csharp
+using Tooark.Entities;
+using Tooark.Entities.Interfaces;
+
+public sealed class Project : AuditableEntity, ITenantEntity
+{
+  private Project() { }
+
+  public Project(string name) => Name = name;
+
+  public Guid TenantId { get; private set; }
+
+  public string Name { get; private set; } = string.Empty;
+
+  public void Rename(string name) => Name = name;
+}
+```
+
+The context implements `ITenantDbContext` by forwarding the `ITenantProvider` it receives, and passes itself to
+`ApplyTooarkConventions`:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Tooark.Entities.EntityFrameworkCore.Extensions;
+using Tooark.Entities.EntityFrameworkCore.Interfaces;
+using Tooark.Entities.Interfaces;
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenantProvider tenantProvider)
+  : DbContext(options), ITenantDbContext
+{
+  public Guid? CurrentTenantId => tenantProvider.TenantId;
+
+  public DbSet<Project> Projects => Set<Project>();
+
+  // The application's own tenant table: it does not implement ITenantEntity, so it is not filtered
+  public DbSet<Tenant> Tenants => Set<Tenant>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder)
+  {
+    modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+    // Last, with the context: the tenant filter reads CurrentTenantId at each query
+    modelBuilder.ApplyTooarkConventions(this);
+  }
+}
+```
+
+`Program.cs` of an API with Microsoft Entra ID, whose `tid` claim is already a GUID used as the tenant id:
+
+```csharp
+using Tooark.AspNetCore.Injections;
+using Tooark.AspNetCore.Middlewares;
+using Tooark.Entities.EntityFrameworkCore.Extensions;
+using Tooark.Entities.EntityFrameworkCore.Injections;
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTooarkTenant();   // claim "tid"; the value is accepted when it is a GUID
+builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>();
+
+builder.Services.AddDbContext<AppDbContext>((sp, options) => options
+  .UseNpgsql(connectionString)
+  .AddTooarkInterceptors(sp));
+
+var app = builder.Build();
+
+app.UseAuthentication();
+app.UseTooarkTenant();   // after the authentication, before the authorization and the endpoints
+app.UseAuthorization();
+```
+
+With an identity provider whose identifier is not the internal `Guid` — an Auth0 organization `org_abc123`, or an
+Entra `tid` that the application keeps next to its own tenant id — a resolver maps it:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Tooark.AspNetCore.Tenancy;
+
+public sealed class OrganizationTenantResolver(AppDbContext context) : ITenantResolver
+{
+  public async ValueTask<Guid?> ResolveAsync(string externalTenantId, CancellationToken cancellationToken = default) =>
+    await context.Tenants
+      .Where(tenant => tenant.OrganizationId == externalTenantId)   // "org_abc123"
+      .Select(tenant => (Guid?)tenant.Id)
+      .SingleOrDefaultAsync(cancellationToken);
+}
+```
+
+```csharp
+builder.Services.AddTooarkTenant<OrganizationTenantResolver>(options => options.ClaimType = "org_id");
+```
+
+The resolver runs once per authenticated request; keep a cache inside it when the lookup has a cost. An unknown
+organization returns `null`, and the request has no tenant.
+
+A handler then works as if there were a single tenant:
+
+```csharp
+var project = new Project("Portal");
+
+context.Projects.Add(project);
+await context.SaveChangesAsync(cancellationToken);   // project.TenantId = current tenant
+
+var projects = await context.Projects.ToListAsync(cancellationToken);   // only the current tenant
+```
+
+### How the filter reads the tenant
+
+Entity Framework Core builds the model once per context type, so a value captured in `OnModelCreating` would freeze
+the first tenant. The filter references the context instead — `entity.TenantId == context.CurrentTenantId` — and
+Entity Framework Core replaces that reference, at each query, with the instance that is querying. The tenant goes to
+the database as a parameter: the compiled query is shared by every tenant, and each execution reads `CurrentTenantId`
+again. `null` and `Guid.Empty` match no row.
+
+The same `CurrentTenantId` is the source of the interceptor, so the queries and the writes always see the same
+tenant. In a context that does not implement `ITenantDbContext`, the interceptor reads the `ITenantProvider` of the
+provider given to `AddTooarkInterceptors`.
+
+### Write rules
+
+The interceptor checks every entry of the save before changing anything: a failing save stamps nothing and writes
+nothing.
+
+| Situation                         | With a current tenant                                                                             | Without a current tenant      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------- |
+| Added, `TenantId` empty           | Receives the current tenant                                                                       | `Entities.Tenant.NotResolved` |
+| Added, `TenantId` set             | Accepted when it is the current tenant, otherwise `Entities.Tenant.Mismatch`                      | Accepted                      |
+| Modified or removed               | The value read from the database must be the current tenant, otherwise `Entities.Tenant.Mismatch` | Accepted                      |
+| `TenantId` of a saved row changed | `Entities.Tenant.Changed`                                                                         | `Entities.Tenant.Changed`     |
+
+The rules apply whatever the `EntityAuditOptions` are, also with `StampAudit` and `SoftDelete` off. A save that only
+touches entities without a tenant does not read the tenant.
+
+On tenant entities with a key, `TenantId` is also a concurrency token: every `UPDATE` and `DELETE` carries
+`WHERE tenant = <value read>`. A disconnected entity attached with `Update()` or `Remove()` that claims the current
+tenant for a row of another tenant changes nothing: the save throws `DbUpdateConcurrencyException`.
+
+### Fail closed
+
+There is no "all tenants" mode by accident. Without a current tenant — a request without a signed-in user, a claim
+that maps to no tenant, a job that did not set one — the tenant entities do not show up in the queries, and adding a
+tenant entity without `TenantId` throws `Entities.Tenant.NotResolved`. Entities without `ITenantEntity` are not
+affected.
+
+### Administrative and background code
+
+The administrative or background code turns the tenant filter off **explicitly**, by name, and keeps the soft delete
+filter:
+
+```csharp
+// Every tenant, without the deleted rows
+var all = await context.Projects
+  .IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])
+  .ToListAsync(cancellationToken);
+
+// Every tenant, with the deleted rows
+var everything = await context.Projects.IgnoreQueryFilters().ToListAsync(cancellationToken);
+```
+
+Code that runs without a current tenant can write to any tenant, as long as it sets `TenantId` on the new entities:
+the interceptor accepts an explicit `TenantId` when there is no current tenant. Code that works for one tenant at a
+time sets the tenant of its own scope instead, and gets the same filter and stamping as a request. In an API with
+`Tooark.AspNetCore`:
+
+```csharp
+await using var scope = scopeFactory.CreateAsyncScope();
+
+scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenantId(job.TenantId);
+
+var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+// queries filtered by job.TenantId; new entities receive it
+```
+
+In a worker without ASP.NET Core, implement `ITenantProvider` with a settable property, register it as scoped
+(`AddTooarkEntityFrameworkCore<TUser, TTenant>`) and set it at the start of each job.
+
+### Conventions on the tenant roots
+
+On each hierarchy root that implements `ITenantEntity`, `ApplyTooarkConventions(this)` adds:
+
+- the named filter `Tooark.Tenant` (`ModelBuilderExtensions.TenantFilterName`);
+- the soft delete filter as the named filter `Tooark.SoftDelete`, because Entity Framework Core 10 does not accept a
+  named and an unnamed filter on the same entity;
+- `TenantId` as a concurrency token, when the entity has a key;
+- an index on `TenantId`, when the entity has a key and the application has not declared an index that starts with
+  `TenantId`. Every query on the entity filters by tenant, and without the index each one would scan the table; an
+  index of the application such as `HasIndex(p => new { p.TenantId, p.Name })` already serves the filter, and no
+  other is added.
+
+The filter goes on the root and covers the derived types. The model build fails with a clear key when the isolation
+cannot be guaranteed:
+
+| Case                                                                 | Key                                            |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| `ApplyTooarkConventions()` without the context, with tenant entities | `Entities.Conventions.TenantContextRequired`   |
+| The application declared an unnamed filter on a tenant entity        | `Entities.Conventions.TenantAnonymousFilter`   |
+| A tenant type under a hierarchy root without a tenant                | `Entities.Conventions.TenantRootNotSupported`  |
+| `TenantId` ignored, mapped as a shadow property or not a `Guid`      | `Entities.Conventions.TenantPropertyNotMapped` |
+
+Name the application's own filters on tenant entities, and turn them off by name:
+
+```csharp
+modelBuilder.Entity<Project>().HasQueryFilter("Active", project => project.Active);
+
+modelBuilder.ApplyTooarkConventions(this);
+
+// Three filters: "Active", "Tooark.SoftDelete" and "Tooark.Tenant"
+var inactiveToo = await context.Projects.IgnoreQueryFilters(["Active"]).ToListAsync(cancellationToken);
+```
+
+A model without tenant entities gets exactly what the overload without the context gives.
 
 ---
 
@@ -341,6 +603,13 @@ A scoped `ICurrentUser` with options built from the root provider is a configura
 - with scope validation on (the default of the ASP.NET Core host in Development), the save throws `Entities.Audit.CurrentUserNotResolved`;
 - with scope validation off, the container resolves the scoped service from the root provider as a single instance for the whole application, which does not see the state of the request. The package cannot detect this case: keep scope validation on in development and register the user as a singleton.
 
+The tenant follows the same rule. With `AddDbContext`, the context receives the scoped `ITenantProvider` in its
+constructor. A pooled context cannot receive scoped services, so `CurrentTenantId` has to come from a singleton: for
+example an `ITenantProvider` that reads the `TenantContext` of the current request through `IHttpContextAccessor`
+(`accessor.HttpContext?.RequestServices.GetService<TenantContext>()?.TenantId`). The interceptor reads the tenant from
+the context when it implements `ITenantDbContext`; otherwise it resolves `ITenantProvider` from the provider it
+received, and a scoped one behind a pool throws `Entities.Tenant.ProviderNotResolved`.
+
 ---
 
 ## 🤖 Background Jobs
@@ -359,6 +628,10 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) => options
 ```
 
 In an application that has both — an API with hosted services — the current user wins when it has an identifier, and `SystemUserId` covers the work done outside a request.
+
+Outside a request there is no current tenant either: the tenant entities do not show up in the queries until the job
+turns off the tenant filter or sets the tenant of its scope (see
+[Administrative and background code](#administrative-and-background-code)).
 
 ---
 
@@ -399,14 +672,17 @@ A handler that already calls `SetUpdatedBy` keeps working: the interceptor recog
 
 ## 🚧 Limitations
 
-- **Bulk operations.** `ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`: no stamping, no soft delete (`ExecuteDelete` deletes the rows) and no change of `Version`.
-- **Raw SQL.** The query filter applies to the queries Entity Framework Core builds for the entity. SQL sent directly to the database sees every row and must filter `deleted` itself.
+- **Bulk operations.** `ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`: no stamping, no soft delete (`ExecuteDelete` deletes the rows), no change of `Version` and no tenant rule. They do follow the query filters: on a tenant entity they only reach the rows of the current tenant, and nothing without a tenant.
+- **Raw SQL.** The query filter applies to the queries Entity Framework Core builds for the entity. SQL sent directly to the database sees every row and must filter `deleted` and the tenant itself.
 - **Owned types and children.** A change made only in an owned type or in a child entity does not mark the owner as modified, so the owner is not stamped. Call `SetUpdatedBy` on the owner when the change must count as a change of the owner.
 - **Disconnected entities.** The detection compares current and original values. An entity attached with `Update()` has no original values, so the interceptor stamps it. Do not call `SetUpdatedBy` before attaching: on a `DetailedEntity` the author is replaced by the current user, and on an entity with `Version` the save fails with `DbUpdateConcurrencyException`, because the version taken as original is no longer the one in the database.
 - **Dependents that were not loaded.** A soft delete does not reach the dependents that are not tracked (see [Cascade](#cascade)).
 - **Unique indexes.** A soft-deleted row still occupies its values in a unique index. Use a filtered index when the value must be reusable.
 - **`FileEntity.Type`.** `EFileType` is a class, and Entity Framework Core does not map it by convention. The package does not configure it: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.
-- **Tenancy.** The package does not filter or stamp a tenant.
+- **Unique indexes and tenants.** A unique index on a tenant entity is unique across every tenant. Put `TenantId` in it (`HasIndex(p => new { p.TenantId, p.Code }).IsUnique()`) when the value is unique per tenant; that index also replaces the one the package would add.
+- **The tenant conventions change the model.** The index and the concurrency token on `TenantId` show up in the next migration.
+- **Moving a row to another tenant.** `TenantId` of a saved row cannot change through `SaveChanges`. A backfill or a move between tenants goes through `ExecuteUpdate` with `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])`, or through SQL.
+- **Contexts without the tenant filter.** The filter only exists in the context that calls `ApplyTooarkConventions(this)`. A context that maps tenant entities without calling the conventions has no filter; the interceptor still applies the write rules there.
 
 ---
 
@@ -483,12 +759,12 @@ catch (DbUpdateConcurrencyException)
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Usage                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------ |
-| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 4.x      | Base entities and their audit methods      |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x      | Configuration and missing author errors    |
-| [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x     | Interceptor, change tracking and the model |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Container registration                     |
+| Package                                                                                                                                         | Version | Usage                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------- |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 4.x     | Base entities, audit methods, tenant contracts |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x     | Configuration and missing author errors        |
+| [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x    | Interceptor, change tracking and the model     |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                         |
 
 The package is part of the `Tooark` aggregator, so whoever installs `Tooark` already gets it.
 
@@ -503,17 +779,27 @@ The package is part of the `Tooark` aggregator, so whoever installs `Tooark` alr
 - Load the dependents before removing a principal, when they must be soft-deleted with it.
 - Handle `DbUpdateConcurrencyException` where entities with `Version` are updated.
 - Do not mix bulk operations with entities that depend on the audit fields; when a bulk update is needed, set the audit columns in the same statement.
+- On tenant entities, turn off the filters by name: `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])` in administrative code, `IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])` to read the deleted rows of the current tenant. `IgnoreQueryFilters()` turns off both.
+- Keep the settings of each tenant in the application, keyed by the internal tenant id.
 
 ---
 
 ## ⚠️ Error Codes and Solutions
 
-| Message                                                         | Exception                      | Description                                                                             | Solution                                                                                                     |
-| --------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Entities.Audit.CurrentUserRequired`                            | `InternalServerErrorException` | The save needs an author and there is no current user and no `SystemUserId`             | Sign the user in, or set `SystemUserId` for the work done outside a request                                  |
-| `Entities.Audit.CurrentUserNotResolved`                         | `InternalServerErrorException` | `ICurrentUser` could not be resolved from the provider given to `AddTooarkInterceptors` | With a pooled context or singleton options, register `ICurrentUser` as a singleton. See the `InnerException` |
-| `Entities.Audit.InterceptorNotRegistered`                       | `InternalServerErrorException` | `AddTooarkInterceptors` was called without the registration                             | Call `AddTooarkEntityFrameworkCore` on the service collection                                                |
-| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}` | `InternalServerErrorException` | A soft-deletable type is under a hierarchy root that does not support soft delete       | Do not map the Tooark base class as the root, or make the hierarchy start at a soft-deletable type           |
+| Message                                                         | Exception                      | Description                                                                                  | Solution                                                                                                                          |
+| --------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Entities.Audit.CurrentUserRequired`                            | `InternalServerErrorException` | The save needs an author and there is no current user and no `SystemUserId`                  | Sign the user in, or set `SystemUserId` for the work done outside a request                                                       |
+| `Entities.Audit.CurrentUserNotResolved`                         | `InternalServerErrorException` | `ICurrentUser` could not be resolved from the provider given to `AddTooarkInterceptors`      | With a pooled context or singleton options, register `ICurrentUser` as a singleton. See the `InnerException`                      |
+| `Entities.Audit.InterceptorNotRegistered`                       | `InternalServerErrorException` | `AddTooarkInterceptors` was called without the registration                                  | Call `AddTooarkEntityFrameworkCore` on the service collection                                                                     |
+| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}` | `InternalServerErrorException` | A soft-deletable type is under a hierarchy root that does not support soft delete            | Do not map the Tooark base class as the root, or make the hierarchy start at a soft-deletable type                                |
+| `Entities.Conventions.TenantContextRequired;{type}`             | `InternalServerErrorException` | `ApplyTooarkConventions()` was called without the context, and the model has tenant entities | Implement `ITenantDbContext` in the context and call `ApplyTooarkConventions(this)`                                               |
+| `Entities.Conventions.TenantAnonymousFilter;{type}`             | `InternalServerErrorException` | The application declared an unnamed query filter on a tenant entity                          | Give the filter a name: `HasQueryFilter("Name", ...)`                                                                             |
+| `Entities.Conventions.TenantRootNotSupported;{type};{root}`     | `InternalServerErrorException` | A tenant type is under a hierarchy root without a tenant                                     | Implement `ITenantEntity` on the root of the hierarchy                                                                            |
+| `Entities.Conventions.TenantPropertyNotMapped;{type}`           | `InternalServerErrorException` | `TenantId` is ignored, a shadow property or not a `Guid`                                     | Map `public Guid TenantId { get; private set; }`                                                                                  |
+| `Entities.Tenant.NotResolved;{type}`                            | `InternalServerErrorException` | A tenant entity was added without `TenantId`, and there is no current tenant                 | Resolve the tenant (signed-in user, `UseTooarkTenant`), set it in the job scope, or set `TenantId`                                |
+| `Entities.Tenant.Mismatch;{type}`                               | `InternalServerErrorException` | The entity belongs to another tenant than the current one                                    | Write only the rows of the current tenant; administrative code runs without a current tenant                                      |
+| `Entities.Tenant.Changed;{type}`                                | `InternalServerErrorException` | The `TenantId` of a saved row was changed                                                    | Do not move rows between tenants through `SaveChanges`; see [Limitations](#-limitations)                                          |
+| `Entities.Tenant.ProviderNotResolved`                           | `InternalServerErrorException` | `ITenantProvider` could not be resolved from the provider given to `AddTooarkInterceptors`   | Implement `ITenantDbContext` in the context, or register `ITenantProvider` as a singleton behind a pool. See the `InnerException` |
 
 `DbUpdateConcurrencyException` comes from Entity Framework Core, when the row was changed or deleted by someone else after it was read.
 

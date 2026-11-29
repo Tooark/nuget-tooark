@@ -7,6 +7,7 @@ using Tooark.Entities.EntityFrameworkCore.Injections;
 using Tooark.Entities.EntityFrameworkCore.Interceptors;
 using Tooark.Entities.EntityFrameworkCore.Interfaces;
 using Tooark.Entities.EntityFrameworkCore.Options;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 using Tooark.Extensions;
 
@@ -24,6 +25,12 @@ public class TooarkDependencyInjectionTests : EntityFrameworkCoreTestBase
   public sealed class ScopedCurrentUser(RequestState state) : ICurrentUser
   {
     public Guid? Id => state.UserId;
+  }
+
+  // Tenant com escopo, como o que lê o tenant resolvido para a requisição
+  public sealed class ScopedTenantProvider(RequestState state) : ITenantProvider
+  {
+    public Guid? TenantId => state.UserId;
   }
 
   // Usuário atual singleton sobre um valor de ambiente, como o que lê o IHttpContextAccessor
@@ -144,6 +151,52 @@ public class TooarkDependencyInjectionTests : EntityFrameworkCoreTestBase
     // Act & Assert
     Assert.Throws<ArgumentNullException>(() => TooarkDependencyInjection.AddTooarkEntityFrameworkCore(null!));
     Assert.Throws<ArgumentNullException>(() => TooarkDependencyInjection.AddTooarkEntityFrameworkCore<ScopedCurrentUser>(null!));
+    Assert.Throws<ArgumentNullException>(() => TooarkDependencyInjection.AddTooarkEntityFrameworkCore<ScopedCurrentUser, ScopedTenantProvider>(null!));
+  }
+
+  // Testa se a versão com o tenant registra o usuário atual e o tenant com escopo e repassa a configuração
+  [Fact]
+  public void AddTooarkEntityFrameworkCore_ShouldRegisterCurrentUserAndTenantAsScoped_WhenTypesAreInformed()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    services.AddScoped<RequestState>();
+
+    // Act
+    var returned = services.AddTooarkEntityFrameworkCore<ScopedCurrentUser, ScopedTenantProvider>(options => options.SystemUserId = SystemUserId);
+
+    using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+    using var scope = provider.CreateScope();
+
+    // Assert
+    Assert.Same(services, returned);
+    Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, service => service.ServiceType == typeof(ICurrentUser)).Lifetime);
+    Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, service => service.ServiceType == typeof(ITenantProvider)).Lifetime);
+    Assert.IsType<ScopedTenantProvider>(scope.ServiceProvider.GetRequiredService<ITenantProvider>());
+    Assert.Equal(SystemUserId, provider.GetRequiredService<IOptions<EntityAuditOptions>>().Value.SystemUserId);
+    Assert.Contains(services, service => service.ServiceType == typeof(TooarkEntityInterceptor));
+  }
+
+  // Testa se o tenant registrado pela aplicação prevalece sobre o do pacote
+  [Fact]
+  public void AddTooarkEntityFrameworkCore_ShouldKeepApplicationTenant_WhenAlreadyRegistered()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var tenant = new TestTenantProvider(Guid.NewGuid());
+
+    services.AddScoped<RequestState>();
+    services.AddSingleton<ITenantProvider>(tenant);
+
+    // Act
+    services.AddTooarkEntityFrameworkCore<ScopedCurrentUser, ScopedTenantProvider>();
+
+    // Assert
+    var descriptor = Assert.Single(services, service => service.ServiceType == typeof(ITenantProvider));
+
+    Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
+    Assert.Same(tenant, descriptor.ImplementationInstance);
   }
 
   #endregion
@@ -403,7 +456,15 @@ public class TooarkDependencyInjectionTests : EntityFrameworkCoreTestBase
       "Entities.Audit.CurrentUserNotResolved",
       "Entities.Audit.CurrentUserRequired",
       "Entities.Audit.InterceptorNotRegistered",
-      "Entities.Conventions.SoftDeleteRootNotSupported"
+      "Entities.Conventions.SoftDeleteRootNotSupported",
+      "Entities.Conventions.TenantAnonymousFilter",
+      "Entities.Conventions.TenantContextRequired",
+      "Entities.Conventions.TenantPropertyNotMapped",
+      "Entities.Conventions.TenantRootNotSupported",
+      "Entities.Tenant.Changed",
+      "Entities.Tenant.Mismatch",
+      "Entities.Tenant.NotResolved",
+      "Entities.Tenant.ProviderNotResolved"
     ];
 
     // Act & Assert

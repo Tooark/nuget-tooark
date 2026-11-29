@@ -1,6 +1,6 @@
 # Tooark.Entities
 
-Biblioteca com entidades base para aplicações .NET, incluindo suporte a identificadores únicos, auditoria, controle de versão e exclusão lógica.
+Biblioteca com entidades base para aplicações .NET, incluindo suporte a identificadores únicos, auditoria, controle de versão e exclusão lógica, e os contratos do isolamento por tenant.
 
 📖 **Documentação:** [Tooark.Entities no site](https://tooark.com/nuget-tooark/pt-BR/packages/tooark.entities.html) · [Todos os pacotes](https://tooark.com/nuget-tooark/pt-BR/) · [Referência da API](https://tooark.com/nuget-tooark/pt-BR/api/index.html)
 
@@ -14,6 +14,7 @@ Biblioteca com entidades base para aplicações .NET, incluindo suporte a identi
 - [Instalação](#-instalação)
 - [Configuração](#️-configuração)
 - [Entidades (Detalhes)](#-entidades-detalhes)
+- [Interfaces de Tenant](#-interfaces-de-tenant)
 - [Exemplos de Uso](#-exemplos-de-uso)
 - [Dependências](#-dependências)
 - [Códigos de Erro, Notificações e Soluções](#️-códigos-de-erro-notificações-e-soluções)
@@ -43,6 +44,13 @@ Biblioteca com entidades base para aplicações .NET, incluindo suporte a identi
 As entidades recebem Value Objects do pacote `Tooark.ValueObjects` — `CreatedBy`, `UpdatedBy`,
 `DeletedBy`, `RestoredBy`, `FileStorage` e `Title` — e guardam o valor já convertido. O que entra é o
 objeto de valor (`CreatedBy`); o que a entidade expõe é o `Guid` (`CreatedById`).
+
+### Interfaces de tenant
+
+| Interface                             | Descrição                                                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| [`ITenantEntity`](#itenantentity)     | Marca a entidade que pertence a um tenant (`Guid TenantId`)                  |
+| [`ITenantProvider`](#itenantprovider) | Informa o tenant corrente (`Guid? TenantId`), ou `null` quando não há tenant |
 
 ---
 
@@ -225,6 +233,46 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - Herda de `InitialEntity`.
   - `FileStorage` e `Title` são Value Objects. Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-de-arquivo).
+
+---
+
+## 🏢 Interfaces de Tenant
+
+O pacote define os dois contratos do isolamento por tenant, no namespace `Tooark.Entities.Interfaces`. Eles só
+descrevem o tenant. O isolamento em si — preencher o tenant das linhas novas, recusar a gravação em outro tenant e
+filtrar as consultas — fica com o
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-isolamento-por-tenant),
+e o [`Tooark.AspNetCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md#resolução-do-tenant)
+resolve o tenant de cada requisição a partir do usuário autenticado. Os contratos ficam aqui, num pacote sem
+referência ao Entity Framework Core nem ao ASP.NET Core, para que todo pacote que lê o tenant use a mesma interface.
+
+### ITenantEntity
+
+- **Propriedade**
+  - `TenantId` (Guid) — o identificador interno do tenant dono da linha
+- **Observações**
+  - Declare na entidade como `public Guid TenantId { get; private set; }`. O setter privado impede que o código da
+    aplicação mova uma linha para outro tenant; o Entity Framework Core continua conseguindo preenchê-la.
+  - O valor é o `Guid` interno do tenant, como o `Id` das entidades do Tooark, e não o identificador usado pelo
+    provedor de identidade (a claim `tid` do Microsoft Entra ID, a `org_id` do Auth0). O identificador externo é
+    mapeado para o interno quando o tenant é resolvido.
+  - Combina com qualquer classe base: `AuditableEntity, ITenantEntity`, `DetailedEntity, ITenantEntity` e assim por
+    diante.
+  - `Guid.Empty` indica que a entidade nova ainda não recebeu um tenant.
+  - [Exemplos de Uso](#entidade-com-tenant).
+
+### ITenantProvider
+
+- **Propriedade**
+  - `TenantId` (Guid?) — o tenant corrente, ou `null` quando não há tenant
+- **Observações**
+  - `null` cobre a requisição sem usuário autenticado, o identificador externo que não corresponde a nenhum tenant e o
+    código administrativo ou em segundo plano. Sem tenant, as consultas filtradas por tenant não devolvem nada (falha
+    fechada). `Guid.Empty` conta como ausente.
+  - Numa API, o `Tooark.AspNetCore` traz uma implementação resolvida uma vez por requisição (`AddTooarkTenant`). Num
+    worker, a implementação é da aplicação.
+  - A configuração de cada tenant (plano, limites, chaves) continua na aplicação: o provedor só informa qual é o
+    tenant corrente.
 
 ---
 
@@ -463,6 +511,36 @@ public class Program
       createdById: Guid.NewGuid()
     );
   }
+}
+```
+
+### Entidade com tenant
+
+```csharp
+using Tooark.Entities;
+using Tooark.Entities.Interfaces;
+
+public sealed class Projeto : AuditableEntity, ITenantEntity
+{
+  private Projeto() { }
+
+  public Projeto(string nome) => Nome = nome;
+
+  // Preenchido com o tenant corrente quando a entidade é adicionada (Tooark.Entities.EntityFrameworkCore)
+  public Guid TenantId { get; private set; }
+
+  public string Nome { get; private set; } = string.Empty;
+}
+```
+
+Um worker que processa os jobs de um tenant por vez implementa o provedor e informa o tenant no escopo de cada job:
+
+```csharp
+using Tooark.Entities.Interfaces;
+
+public sealed class TenantDoJob : ITenantProvider
+{
+  public Guid? TenantId { get; set; }
 }
 ```
 
