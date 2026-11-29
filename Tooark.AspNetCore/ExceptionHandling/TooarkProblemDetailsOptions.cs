@@ -7,14 +7,17 @@ namespace Tooark.AspNetCore.ExceptionHandling;
 /// <see cref="TooarkExceptionHandler"/> e a conversão dos problemas de validação do ASP.NET Core.
 /// </summary>
 /// <remarks>
-/// Configure com <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c>, antes ou depois do
-/// <c>AddTooarkProblemDetails</c>. As opções são lidas do container da requisição a cada resposta, sem seção de
-/// configuração.
 /// <para>
-/// O nível de um status vem de <see cref="StatusCodeLogLevels"/> quando o status está lá; senão, de
-/// <see cref="ServerErrorLogLevel"/> para 5xx e de <see cref="ClientErrorLogLevel"/> para os demais.
-/// <see cref="LogLevel.None"/> não registra nada para aquele status. Só o log de um 5xx leva a exceção, com a
-/// pilha de chamadas: um erro do cliente é registrado com o status e a mensagem.
+/// Configure com <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c>, antes ou depois do
+/// <c>AddTooarkProblemDetails</c>. Não há seção de configuração: as opções são só por código e são lidas do
+/// container da requisição a cada resposta.
+/// </para>
+/// <para>
+/// O nível do log de um status vem de <see cref="StatusCodeLogLevels"/> quando o status está lá; senão, de
+/// <see cref="ServerErrorLogLevel"/> de 500 em diante e de <see cref="ClientErrorLogLevel"/> abaixo de 500. Os
+/// níveis valem só para as exceções do Tooark respondidas pelo <see cref="TooarkExceptionHandler"/>, registradas
+/// na categoria <c>Tooark.AspNetCore.ExceptionHandling.TooarkExceptionHandler</c>; os resultados do
+/// <c>TooarkResults</c> e as demais exceções não passam por eles.
 /// </para>
 /// </remarks>
 public sealed class TooarkProblemDetailsOptions
@@ -22,49 +25,67 @@ public sealed class TooarkProblemDetailsOptions
   #region Properties
 
   /// <summary>
-  /// Nível do log de uma exceção respondida com status de erro do cliente (4xx).
+  /// Nível do log de uma exceção do Tooark respondida com status de erro do cliente (4xx). Padrão:
+  /// <see cref="LogLevel.Information"/>.
   /// </summary>
-  /// <value>
-  /// Padrão: <see cref="LogLevel.Information"/>, porque um 404 ou um 409 faz parte da operação normal. Até a 4.x o
-  /// padrão era <see cref="LogLevel.Warning"/>.
-  /// </value>
+  /// <remarks>
+  /// <para>
+  /// O log leva o status e a mensagem, sem a exceção e sem a pilha de chamadas. O nível passa pelos filtros da seção
+  /// <c>Logging</c>: com <c>Information</c> aqui e <c>"Default": "Warning"</c> em produção, os 4xx não são escritos,
+  /// a menos que a categoria do manipulador seja liberada. <see cref="LogLevel.None"/> não registra nenhum 4xx.
+  /// </para>
+  /// <para>
+  /// Um 404 ou um 409 faz parte da operação normal; suba para <see cref="LogLevel.Warning"/> para acompanhar os
+  /// erros do cliente, ou use <see cref="StatusCodeLogLevels"/> para um status só. Até a 4.x o padrão era
+  /// <see cref="LogLevel.Warning"/>.
+  /// </para>
+  /// </remarks>
   public LogLevel ClientErrorLogLevel { get; set; } = LogLevel.Information;
 
   /// <summary>
-  /// Nível do log de uma exceção respondida com status de erro do servidor (5xx).
+  /// Nível do log de uma exceção do Tooark respondida com status de erro do servidor (5xx). Padrão:
+  /// <see cref="LogLevel.Error"/>.
   /// </summary>
-  /// <value>Padrão: <see cref="LogLevel.Error"/>.</value>
+  /// <remarks>
+  /// O log de um 5xx leva a exceção, com a pilha de chamadas, qualquer que seja o nível. O <c>UseExceptionHandler</c>
+  /// não registra a exceção que um <c>IExceptionHandler</c> tratou, então este é o único registro dela:
+  /// <see cref="LogLevel.None"/> deixa os 5xx sem log nenhum.
+  /// </remarks>
   public LogLevel ServerErrorLogLevel { get; set; } = LogLevel.Error;
 
   /// <summary>
-  /// Nível do log por status, que vence o nível da faixa do status.
+  /// Nível do log por status, que vence o nível da faixa do status. Padrão: vazio.
   /// </summary>
   /// <remarks>
-  /// Por exemplo, <c>[401] = LogLevel.Warning</c> para acompanhar falhas de autenticação, ou
-  /// <c>[404] = LogLevel.Debug</c> para tirar os não encontrados do log de produção.
+  /// A propriedade só tem leitura: acrescente as entradas ao dicionário. Por exemplo, <c>[401] = LogLevel.Warning</c>
+  /// para acompanhar as falhas de autenticação, ou <c>[404] = LogLevel.Debug</c> para tirar os não encontrados do
+  /// log de produção. <see cref="LogLevel.None"/> tira o status do log. Um 5xx continua levando a exceção, com a
+  /// pilha de chamadas, no nível que vier daqui.
   /// </remarks>
   public IDictionary<int, LogLevel> StatusCodeLogLevels { get; } = new Dictionary<int, LogLevel>();
 
   /// <summary>
-  /// Converte os problemas de validação do ASP.NET Core para o formato do Tooark.
+  /// Responde as falhas de validação do ASP.NET Core na lista <c>errors</c> do Tooark. Padrão: true.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// O <c>ValidationProblemDetails</c> do ASP.NET Core traz <c>errors</c> como um objeto com as mensagens por
   /// campo (<c>{ "Email": ["..."] }</c>); o Problem Details do Tooark traz <c>errors</c> como uma lista de
-  /// <c>code</c>, <c>key</c> e <c>message</c>. Ligada, a conversão responde as falhas de validação na lista do
-  /// Tooark, uma entrada por mensagem, com o campo em <c>key</c>, o código padrão <c>T.ERR</c> e a mensagem
-  /// traduzida, e o cliente passa a receber um único formato em <c>errors</c>.
+  /// <c>code</c>, <c>key</c> e <c>message</c>. Com true, as falhas de validação saem na lista do Tooark, uma entrada
+  /// por mensagem, com o campo em <c>key</c>, o código padrão <c>T.ERR</c> e a mensagem traduzida, e o cliente da
+  /// API recebe um único formato em <c>errors</c>. O <c>status</c>, o <c>type</c> e as extensões, como o
+  /// <c>traceId</c>, continuam no corpo; o <c>title</c> passa a ser a frase padrão do status. Com false, as falhas de
+  /// validação saem no formato do ASP.NET Core.
+  /// </para>
   /// <para>
   /// Vale para a validação automática dos controllers com <c>[ApiController]</c> (sem o envelope do
   /// <c>AddTooarkModelStateEnvelope</c>, que responde com o <c>ResponseDto</c>), para o
   /// <c>ValidationProblem()</c> dos controllers, para a validação das minimal APIs e para o
-  /// <c>Results.ValidationProblem</c>.
+  /// <c>Results.ValidationProblem</c>. A conversão é registrada pelo <c>AddTooarkProblemDetails</c>: com o
+  /// <see cref="TooarkExceptionHandler"/> registrado sozinho, nada é convertido. Na 4.x, onde a opção surgiu
+  /// (v4.10.0), o padrão era false.
   /// </para>
   /// </remarks>
-  /// <value>
-  /// Padrão: <see langword="true"/>. Na 4.x, onde a opção surgiu (v4.10.0), o padrão era
-  /// <see langword="false"/>.
-  /// </value>
   public bool ConvertValidationProblems { get; set; } = true;
 
   #endregion

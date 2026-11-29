@@ -314,9 +314,32 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 });
 ```
 
-O nível de um status em `StatusCodeLogLevels` vence o nível da faixa dele, e `LogLevel.None` tira o status do
-log. As opções são só por código: não há seção de configuração para elas. Na 4.x, onde surgiram (v4.10.0), o
-padrão dos 4xx era `Warning`.
+**Opções.** As `TooarkProblemDetailsOptions` são só por código, com `services.Configure<TooarkProblemDetailsOptions>`
+antes ou depois do `AddTooarkProblemDetails`: não há seção de configuração para elas. São lidas do container da
+requisição a cada resposta. A tabela traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na
+prática.
+
+| Propriedade                 | Tipo                       | Padrão        | Para que serve                                                     |
+| --------------------------- | -------------------------- | ------------- | ------------------------------------------------------------------ |
+| `ClientErrorLogLevel`       | LogLevel                   | `Information` | Nível do log de uma exceção do Tooark respondida com 4xx           |
+| `ServerErrorLogLevel`       | LogLevel                   | `Error`       | Nível do log de uma exceção do Tooark respondida com 5xx           |
+| `StatusCodeLogLevels`       | IDictionary<int, LogLevel> | `{}`          | Nível do log por status, que vence o nível da faixa                |
+| `ConvertValidationProblems` | bool                       | `true`        | Responde as falhas de validação do ASP.NET Core na lista do Tooark |
+
+- **`ClientErrorLogLevel`**: o log de um 4xx leva o status e a mensagem, sem a exceção. O nível passa pelos filtros
+  da seção `Logging`: com `Information` e `"Default": "Warning"` em produção, os 4xx não são escritos, a menos que a
+  categoria `Tooark.AspNetCore.ExceptionHandling.TooarkExceptionHandler` seja liberada.
+- **`ServerErrorLogLevel`**: o log de um 5xx leva a exceção, com a pilha de chamadas, qualquer que seja o nível.
+  Como este é o único registro da exceção, `LogLevel.None` deixa os 5xx sem log nenhum.
+- **`StatusCodeLogLevels`**: o dicionário só tem leitura; acrescente as entradas a ele, como no exemplo acima.
+  `LogLevel.None` tira o status do log.
+- **`ConvertValidationProblems`**: com `true`, as falhas de validação do ASP.NET Core saem na lista `errors` do
+  Tooark (veja as falhas de validação, abaixo); com `false`, saem no formato do ASP.NET Core, com `errors` por
+  campo. A conversão é registrada pelo `AddTooarkProblemDetails`: com o `TooarkExceptionHandler` registrado sozinho,
+  nada é convertido.
+
+Os níveis valem só para as exceções do Tooark respondidas pelo manipulador: os resultados do `TooarkResults` e as
+demais exceções não passam por eles. Na 4.x, onde as opções surgiram (v4.10.0), o padrão dos 4xx era `Warning`.
 
 O `GetLogLevel(int statusCode)` devolve o nível que um status resolve, pela mesma regra que o manipulador aplica:
 o nível do status quando ele está em `StatusCodeLogLevels`; senão, o `ServerErrorLogLevel` de 500 em diante e o
