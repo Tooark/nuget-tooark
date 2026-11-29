@@ -130,8 +130,8 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
   prefixo), que continuam impedindo a aplicação de subir, nem as leituras do `ISecretService`.
 - **`TimeoutSeconds`**: conta a carga inteira, com todas as listagens e leituras do cofre e o login, quando há. O
   startup fica parado até a carga terminar ou o prazo acabar; passado o prazo, a carga é cancelada e conta como falha
-  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Um valor menor
-  que 1 impede a aplicação de subir, com `Options.Secrets.TimeoutInvalid`.
+  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Aceita de 1 a
+  300 segundos; fora disso, a aplicação não sobe, com `Options.Secrets.TimeoutInvalid;1;300`, mesmo com `Optional`.
 - **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
   um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,
   com a caixa exata, e vale também para o `GetFieldAsync`. Um valor negativo impede a aplicação de subir, com
@@ -244,10 +244,10 @@ builder.Configuration.AddTooarkSecretsVault(options => options.Optional = builde
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                        | Versão   | Descrição                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 4.x      | Exceções (`InternalServerErrorException`) |
-| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x     | Abstrações de configuração e binder       |
+| Pacote                                                                                                                                        | Versão | Descrição                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 4.x    | Exceções (`InternalServerErrorException`) |
+| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x   | Abstrações de configuração e binder       |
 
 O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 
@@ -268,17 +268,17 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Mensagem                              | Exceção                        | Descrição                                          | Solução                                                |
-| ------------------------------------- | ------------------------------ | -------------------------------------------------- | ------------------------------------------------------ |
-| `Secrets.LoadFailed;{cofre}`          | `InternalServerErrorException` | A fonte não carregou: acesso, rede ou tempo limite | Veja a `InnerException`; confira a identidade e a rede |
-| `Secrets.NameRequired`                | `BadRequestException`          | Nome do segredo em branco                          | Informe o nome                                         |
-| `Secrets.FieldRequired`               | `BadRequestException`          | Campo em branco no `GetFieldAsync`                 | Informe o campo                                        |
-| `Secrets.NotJsonObject;{nome}`        | `InternalServerErrorException` | `GetFieldAsync` num segredo que não é objeto JSON  | Use `GetAsync`, ou guarde o segredo como objeto        |
-| `Secrets.AccessDenied`                | `InternalServerErrorException` | A identidade não pode ler o segredo                | Conceda a permissão de leitura                         |
-| `Secrets.OperationFailed`             | `InternalServerErrorException` | Falha do cofre ou da rede                          | Veja a `InnerException`                                |
-| `Options.Secrets.TimeoutInvalid`      | `InternalServerErrorException` | `TimeoutSeconds` menor que 1                       | Use pelo menos 1 segundo                               |
-| `Options.Secrets.CacheMinutesInvalid` | `InternalServerErrorException` | `CacheMinutes` negativo                            | Use zero ou mais                                       |
-| `Options.Secrets.SourceNotConfigured` | `InternalServerErrorException` | Fonte de configuração sem prefixo ou caminho       | Informe o prefixo ou o caminho do cofre                |
+| Mensagem                               | Exceção                        | Descrição                                          | Solução                                                |
+| -------------------------------------- | ------------------------------ | -------------------------------------------------- | ------------------------------------------------------ |
+| `Secrets.LoadFailed;{cofre}`           | `InternalServerErrorException` | A fonte não carregou: acesso, rede ou tempo limite | Veja a `InnerException`; confira a identidade e a rede |
+| `Secrets.NameRequired`                 | `BadRequestException`          | Nome do segredo em branco                          | Informe o nome                                         |
+| `Secrets.FieldRequired`                | `BadRequestException`          | Campo em branco no `GetFieldAsync`                 | Informe o campo                                        |
+| `Secrets.NotJsonObject;{nome}`         | `InternalServerErrorException` | `GetFieldAsync` num segredo que não é objeto JSON  | Use `GetAsync`, ou guarde o segredo como objeto        |
+| `Secrets.AccessDenied`                 | `InternalServerErrorException` | A identidade não pode ler o segredo                | Conceda a permissão de leitura                         |
+| `Secrets.OperationFailed`              | `InternalServerErrorException` | Falha do cofre ou da rede                          | Veja a `InnerException`                                |
+| `Options.Secrets.TimeoutInvalid;1;300` | `InternalServerErrorException` | `TimeoutSeconds` fora de 1 a 300                   | Use um valor de 1 a 300 segundos                       |
+| `Options.Secrets.CacheMinutesInvalid`  | `InternalServerErrorException` | `CacheMinutes` negativo                            | Use zero ou mais                                       |
+| `Options.Secrets.SourceNotConfigured`  | `InternalServerErrorException` | Fonte de configuração sem prefixo ou caminho       | Informe o prefixo ou o caminho do cofre                |
 
 Os erros próprios de cada cofre estão no README dele.
 
