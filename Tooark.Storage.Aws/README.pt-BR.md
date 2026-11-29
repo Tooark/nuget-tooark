@@ -2,7 +2,9 @@
 
 Provedor do [`Tooark.Storage`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Storage) sobre o
 **Amazon S3** e serviços compatíveis com a API do S3, como MinIO, LocalStack e Cloudflare R2. Implementa o
-`IStorageService` com upload, download, exclusão, metadados e **URLs pré-assinadas** de leitura e escrita.
+`IStorageService` com upload (multipart para conteúdos grandes), download em streaming, exclusão, metadados e **URLs
+pré-assinadas** de leitura e escrita, e o `IDirectUploadService` com **upload direto do navegador em partes** e
+**formulários POST pré-assinados** com limite de tamanho e tipo.
 
 O contrato, as opções comuns e os erros compartilhados estão no
 [README do `Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md). Este
@@ -21,6 +23,7 @@ README trata do que é próprio da AWS.
 - [Credenciais](#-credenciais)
 - [Serviços compatíveis](#-serviços-compatíveis)
 - [Comportamento no S3](#-comportamento-no-s3)
+- [Upload direto e CORS](#-upload-direto-e-cors)
 - [Dependências](#-dependências)
 - [Boas Práticas](#-boas-práticas)
 - [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções)
@@ -65,12 +68,13 @@ builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.B
 ```
 
 O registro valida as opções e falha no startup quando elas estão incompletas. O cliente do S3 é registrado como
-`IAmazonS3`, com uma instância para toda a aplicação.
+`IAmazonS3`, com uma instância para toda a aplicação, e atende o `IStorageService` e o `IDirectUploadService`.
 
 ### Propriedades de `AwsStorageOptions`
 
-Além de `Bucket` e `SignedUrlExpirationMinutes`, as
-[opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions):
+Além das
+[opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions)
+(`Bucket`, `SignedUrlExpirationMinutes` e as de upload, como `UploadPartSizeMegabytes`):
 
 | Propriedade      | Tipo    | Padrão  | Para que serve                                                                                |
 | ---------------- | ------- | ------- | --------------------------------------------------------------------------------------------- |
@@ -137,16 +141,20 @@ em cache. Com o token vencido, a primeira chamada falha com `No valid SSO Token 
 Com as chaves nas opções, elas têm prioridade. Uma chave sem a outra falha no registro: cair na cadeia padrão em
 silêncio faria a aplicação usar outra identidade.
 
-A identidade precisa de `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject` nos objetos do bucket, e de
-`s3:ListBucket` no bucket. Sem o `s3:ListBucket`, o S3 responde 403, e não 404, para um objeto que não existe: o
-`ExistsAsync` lança `Storage.AccessDenied` em vez de devolver `false`, e o `DownloadAsync` lança o mesmo erro em vez de
-`Storage.ObjectNotFound`.
+A identidade precisa de `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject` nos objetos do bucket, e de `s3:ListBucket`
+no bucket. O upload grande e o upload direto precisam também de `s3:AbortMultipartUpload` e
+`s3:ListMultipartUploadParts` nos objetos: o primeiro descarta um multipart que falhou ou foi abandonado, o segundo
+deixa a conclusão conferir as partes que o S3 recebeu. Sem o `s3:ListBucket`, o S3 responde 403, e não 404, para um
+objeto que não existe: o `ExistsAsync` lança `Storage.AccessDenied` em vez de devolver `false`, e o `DownloadAsync`
+lança o mesmo erro em vez de `Storage.ObjectNotFound`.
 
 ### Cliente próprio
 
 Se a aplicação registra o próprio `IAmazonS3` antes, por exemplo com o `AddAWSService<IAmazonS3>()` do
 `AWSSDK.Extensions.NETCore.Setup`, o dela é usado. Nesse caso, `Region`, credenciais, `ServiceUrl` e
-`ForcePathStyle` das opções não se aplicam; `Bucket` e `SignedUrlExpirationMinutes` continuam valendo.
+`ForcePathStyle` das opções não se aplicam; `Bucket`, `SignedUrlExpirationMinutes` e as opções de upload continuam
+valendo. O `UploadAsync` usa o envio em partes do AWS SDK, que lê o `Config` do cliente: um `IAmazonS3` simulado nos
+testes da aplicação precisa do `Config` configurado (`new AmazonS3Config()`).
 
 ---
 
@@ -170,6 +178,12 @@ vale só para a assinatura das requisições. O MinIO local, por exemplo:
 Guarde as chaves de desenvolvimento no `appsettings.Development.json` ou no Secret Manager, e nunca no
 `appsettings.json` versionado.
 
+O upload direto em partes funciona nos serviços compatíveis com `ServiceUrl` e `ForcePathStyle`: as URLs das partes e a
+conclusão usam o mesmo endereço. O formulário POST pré-assinado depende do serviço: o MinIO aceita, e o **Cloudflare R2
+não** (a documentação de URLs pré-assinadas dele lista os formulários POST como não suportados); no R2, use o upload
+direto, cuja conferência de tamanho acontece na conclusão. O CORS do MinIO é configurado no servidor, e o do R2 no
+bucket, com o mesmo `ExposeHeaders: ["ETag"]`.
+
 ---
 
 ## 🪣 Comportamento no S3
@@ -183,8 +197,83 @@ Guarde as chaves de desenvolvimento no `appsettings.Development.json` ou no Secr
   bucket inexistente lança `Storage.BucketNotFound`.
 - **URL pré-assinada com Signature V4** — até 7 dias. Com credenciais temporárias (role), a URL deixa de valer quando
   a sessão expira, mesmo antes da validade pedida.
-- **Upload** — o stream de quem chamou não é fechado. Um stream que permite busca é enviado desde o início, e o
-  tamanho volta em `Size`.
+- **Upload em partes** — o `UploadAsync` usa o envio em partes do AWS SDK (`TransferUtility`). Até o
+  `UploadPartSizeMegabytes` (16 MiB por padrão), o objeto sai num `PutObject`; acima dele, e sempre que o stream não
+  permite busca, sai em multipart com partes desse tamanho, e o SDK aborta o multipart quando o envio falha. Um stream
+  que permite busca é enviado desde o início e lido parte a parte, e o tamanho volta em `Size`; um que não permite
+  guarda uma parte em memória, chega no máximo a tamanho da parte × 10.000 e volta com `Size` nulo.
+- **Stream de quem chamou** — nunca é fechado pelo serviço, nem pelo multipart do SDK para um stream sem busca, que
+  fecha o stream que recebe: o serviço entrega a ele um invólucro.
+- **Cache-Control** — o `UploadAsync` grava o `CacheControl` das opções, e o upload direto e o formulário, o da chamada
+  ou o das opções. Sem nenhum, o S3 não guarda `Cache-Control`, e navegadores e CDNs aplicam as próprias regras.
+
+---
+
+## 📤 Upload direto e CORS
+
+### Modo Parts
+
+O `StartUploadAsync` cria um multipart com o tipo e o `Cache-Control` do pedido e assina, localmente, uma URL de
+`UploadPart` por parte (`PUT`, com `uploadId` e `partNumber` na assinatura). A sessão vem no modo `Parts`, com a URL, a
+posição e o tamanho de cada parte.
+
+- **Tamanho da parte** — o `UploadPartSizeMegabytes`, aumentado em MiB inteiros quando o arquivo passaria das 10.000
+  partes do S3. O S3 aceita partes de 5 MiB a 5 GiB, menos a última, que pode ser menor.
+- **Validade das URLs** — o `UploadSessionExpirationMinutes` (60 por padrão) ou o `Expiration` do pedido. O S3 confere
+  a validade quando cada requisição começa: o navegador precisa começar a enviar a última parte antes do `ExpiresAt`.
+- **Conclusão** — o `CompleteUploadAsync` lista as partes que o S3 recebeu (`ListParts`, todas as páginas) e confere
+  que cada parte informada existe com o mesmo ETag e que os tamanhos somam o tamanho registrado. As URLs das partes não
+  limitam o tamanho de cada parte, então é essa conferência que impede um objeto maior: menos bytes lançam
+  `Storage.UploadIncomplete`, mais bytes `Storage.UploadSizeMismatch`, e uma parte não recebida
+  `Storage.UploadPartsInvalid`, sempre sem concluir. Depois, junta as partes, em ordem, e devolve os dados do objeto.
+- **Abort** — o `AbortUploadAsync` descarta o multipart e as partes já enviadas, que o S3 cobra até lá. Um upload já
+  concluído ou abortado devolve `false`. Abrir a sessão também aborta o multipart se a assinatura falhar.
+
+### CORS do bucket
+
+O navegador envia as partes com `PUT` de outra origem e precisa ler o `ETag` de cada resposta, que o S3 só expõe com o
+`ExposeHeaders`. O formulário precisa do `POST`, e a URL de escrita, do `PUT`:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://app.exemplo.com"],
+    "AllowedMethods": ["GET", "PUT", "POST"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+```
+
+```bash
+aws s3api put-bucket-cors --bucket arquivos-da-aplicacao --cors-configuration '{"CORSRules": [ ... ]}'
+```
+
+### Uploads abandonados
+
+Um upload que o navegador nunca termina mantém as partes cobradas até ser abortado. Além de chamar o
+`AbortUploadAsync`, inclua uma regra de ciclo de vida que aborta os multiparts incompletos depois de alguns dias:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abortar-multipart-incompleto",
+      "Status": "Enabled",
+      "Filter": {},
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 2 }
+    }
+  ]
+}
+```
+
+### Formulário POST pré-assinado
+
+O `CreateUploadFormAsync` usa o POST pré-assinado do AWS SDK, assinado localmente com a Signature V4. A política fixa o
+bucket, a chave, o `Content-Type` e o `Cache-Control` (igualdade exata) e o tamanho (`content-length-range` de 1 byte
+ao `MaxSize`). O S3 aceita um POST de até 5 GiB: um `MaxSize` maior é reduzido a 5 GiB, e o `UploadFormDto.MaxSize`
+mostra o valor assinado. No sucesso, o S3 responde `204 No Content`.
 
 ---
 
@@ -207,8 +296,10 @@ Guarde as chaves de desenvolvimento no `appsettings.Development.json` ou no Secr
 1. **Role em vez de chave** — em ECS, EKS ou EC2, deixe `AccessKey` e `SecretKey` vazias e dê a permissão à role.
 2. **Permissão só no bucket da aplicação** — restrinja a política ao ARN do bucket, e não a `s3:*` em `*`.
 3. **Bucket privado** — mantenha o Block Public Access ligado e entregue os arquivos por URL pré-assinada.
-4. **CORS para o upload direto** — a URL de escrita só funciona no navegador com uma regra de CORS que libere `PUT`
-   para a origem da página.
+4. **CORS para o upload direto** — a URL de escrita, o formulário e as partes só funcionam no navegador com uma regra
+   de CORS no bucket para a origem da página; o upload direto precisa também do `ExposeHeaders: ["ETag"]`.
+5. **Regra de ciclo de vida para o multipart** — aborte os multiparts incompletos depois de alguns dias, para um upload
+   abandonado não ser cobrado para sempre.
 
 ---
 

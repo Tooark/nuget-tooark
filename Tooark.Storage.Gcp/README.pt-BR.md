@@ -1,8 +1,9 @@
 # Tooark.Storage.Gcp
 
-Provedor do [`Tooark.Storage`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Storage) sobre o
-**Google Cloud Storage**. Implementa o `IStorageService` com upload, download, exclusão, metadados e **URLs
-assinadas V4** de leitura e escrita.
+Provedor do [`Tooark.Storage`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Storage) sobre o **Google Cloud
+Storage**. Implementa o `IStorageService` com upload em blocos, download em streaming, exclusão, metadados e **URLs
+assinadas V4** de leitura e escrita, e o `IDirectUploadService` com **sessões resumíveis para o upload direto do
+navegador** e **formulários POST V4** com limite de tamanho e tipo.
 
 O contrato, as opções comuns e os erros compartilhados estão no
 [README do `Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md). Este
@@ -20,6 +21,7 @@ README trata do que é próprio do Google Cloud.
 - [Configuração](#️-configuração)
 - [Credenciais e assinatura de URL](#-credenciais-e-assinatura-de-url)
 - [Comportamento no Google Cloud Storage](#-comportamento-no-google-cloud-storage)
+- [Upload direto e CORS](#-upload-direto-e-cors)
 - [Dependências](#-dependências)
 - [Boas Práticas](#-boas-práticas)
 - [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções)
@@ -69,8 +71,9 @@ o cliente é registrado como `StorageClient`, com uma instância para toda a apl
 
 ### Propriedades de `GcpStorageOptions`
 
-Além de `Bucket` e `SignedUrlExpirationMinutes`, as
-[opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions):
+Além das
+[opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#propriedades-de-storageoptions)
+(`Bucket`, `SignedUrlExpirationMinutes` e as de upload, como `UploadPartSizeMegabytes`):
 
 | Propriedade       | Tipo    | Padrão | Para que serve                                                                                    |
 | ----------------- | ------- | ------ | ------------------------------------------------------------------------------------------------- |
@@ -107,30 +110,113 @@ A assinatura da URL depende da credencial:
 | Conta de serviço do Cloud Run, GKE ou Compute Engine | Sim, pela API IAM Credentials (`signBlob`)                                                  |
 | `gcloud auth application-default login` (usuário)    | Não: `GetSignedUrlAsync` lança `Storage.SigningNotSupported`; as demais operações funcionam |
 
+O formulário de upload (`CreateUploadFormAsync`) é assinado como as URLs e precisa da mesma credencial. A sessão do
+upload direto não: o servidor a abre com uma escrita comum.
+
 Para assinar com a conta de serviço do ambiente, ela precisa do papel **Service Account Token Creator**
 (`roles/iam.serviceAccountTokenCreator`) sobre si mesma, e a API IAM Service Account Credentials precisa estar
 ativa no projeto.
 
 A identidade precisa de **Storage Object Admin** (`roles/storage.objectAdmin`) no bucket, ou das permissões
-`storage.objects.create`, `storage.objects.get` e `storage.objects.delete`.
+`storage.objects.create`, `storage.objects.get` e `storage.objects.delete`. Abrir uma sessão de upload direto precisa
+de `storage.objects.create` (e de `storage.objects.delete` para substituir um objeto existente), e a conclusão, de
+`storage.objects.get`.
 
 ### Cliente próprio
 
-Se a aplicação registra o próprio `StorageClient` antes, o dela é usado nas operações, e a credencial das opções vale
-só para assinar URLs.
+Se a aplicação registra o próprio `StorageClient` antes, o dela é usado nas operações e nas sessões de upload direto, e
+a credencial das opções vale só para assinar URLs e formulários.
 
 ---
 
 ## 📁 Comportamento no Google Cloud Storage
 
-- **Download em memória** — o cliente do Google escreve o objeto num stream de destino, então `DownloadAsync`
-  devolve um `MemoryStream` com o arquivo inteiro. Para arquivos grandes, entregue uma URL assinada de leitura.
+- **Download em streaming** — o cliente do Google escreve o objeto num stream de destino; o serviço roda esse download
+  em segundo plano sobre um pipe e devolve o lado de leitura assim que o primeiro bloco (256 KiB) chega, sem guardar o
+  arquivo em memória. O download só avança conforme o stream é lido. Objeto inexistente ou acesso negado saem do
+  `DownloadAsync`; uma falha depois disso, inclusive a verificação de integridade do Google no fim do conteúdo, sai da
+  leitura, como `Storage.DownloadFailed`. Fechar o stream antes do fim cancela o download. O stream não permite busca e
+  não tem `Length`.
 - **Exclusão em uma chamada** — `DeleteAsync` devolve `false` quando o objeto não existia, sem consulta antes.
 - **Bucket e objeto inexistentes** — o Google responde 404 para os dois, e só a mensagem os diferencia. O serviço
   lança `Storage.BucketNotFound` para o bucket e trata o objeto como inexistente.
 - **URL assinada V4** — até 7 dias, com o verbo (`GET` ou `PUT`) dentro da assinatura: a URL de leitura não serve
   para escrever.
-- **Upload** — o stream de quem chamou não é fechado, e o tamanho volta em `Size`, informado pelo Google.
+- **Upload em blocos** — o `UploadAsync` usa o upload resumível do cliente do Google com blocos do
+  `UploadPartSizeMegabytes` (16 MiB por padrão): até esse tamanho, o conteúdo sai num bloco; acima, em vários, e cada
+  bloco fica em memória enquanto é enviado. O stream de quem chamou não é fechado, e o tamanho volta em `Size`,
+  informado pelo Google.
+- **Cache-Control** — o `UploadAsync` grava o `CacheControl` das opções, e o upload direto e o formulário, o da chamada
+  ou o das opções. Sem nenhum, vale a regra do Google: segundo a documentação de metadados dele, um objeto de leitura
+  pública sem `Cache-Control` é servido com `public, max-age=3600`.
+
+---
+
+## 📤 Upload direto e CORS
+
+### Modo Resumable
+
+O `StartUploadAsync` abre uma **sessão de upload resumível pelo servidor**, com a credencial da própria aplicação,
+declarando o tamanho exato (`X-Upload-Content-Length`), o tipo do conteúdo, o `Cache-Control` e a `Origin` da página.
+A sessão vem no modo `Resumable`, com a `SessionUri`, que também é o `UploadId`.
+
+Por que o servidor abre a sessão, em vez de uma URL assinada com o método `RESUMABLE` que o navegador usaria para
+abri-la:
+
+- **Tamanho exato** — o Google recusa um conteúdo de tamanho diferente do declarado, então a sessão não cria um objeto
+  maior que o pedido. Uma URL assinada não carrega o `X-Upload-Content-Length`, que não é um cabeçalho `x-goog-`.
+- **Tipo e `Cache-Control` fixos** — vão nos metadados do objeto da sessão, e não na requisição do navegador.
+- **Sem permissão de assinatura** — abrir a sessão é uma escrita comum; funciona até com a credencial do
+  `gcloud auth application-default login`, que não assina.
+- **CORS pela origem** — a URI da sessão é da API JSON, que responde CORS sozinha, sem consultar a configuração do
+  bucket, mas só à `Origin` enviada na abertura da sessão. Sem `Origin`, o Google não inclui os cabeçalhos de CORS, e só
+  um cliente fora do navegador usa a sessão.
+
+O navegador envia blocos de `PartSize` bytes (um número inteiro de MiB, então sempre múltiplo dos 256 KiB que o Google
+exige), em sequência, com `PUT` e `Content-Range: bytes {primeiro}-{último}/{total}`. Cada bloco intermediário é
+respondido com `308` e um cabeçalho `Range: bytes=0-{último gravado}`: o próximo bloco começa depois do byte gravado, e
+não depois dos bytes enviados. O último bloco responde `200` ou `201` e cria o objeto.
+
+- **Retomada** — depois de uma falha de rede ou de recarregar a página, um `PUT` com corpo vazio e
+  `Content-Range: bytes */{total}` devolve `308` com o `Range` gravado (ou sem ele, quando nada foi gravado), ou
+  `200`/`201` quando o upload já terminou. O Google ignora os bytes reenviados numa posição já gravada.
+- **Validade** — a sessão vale **uma semana**, prazo fixado pelo Google; o `UploadSessionExpirationMinutes` e o
+  `Expiration` do pedido não se aplicam, e o `ExpiresAt` mostra a semana. A URI da sessão dá acesso de escrita à chave
+  sem outra credencial: guarde o `UploadId` como um segredo e entregue-o só por HTTPS.
+- **Conclusão** — o último bloco já criou o objeto. O `CompleteUploadAsync` não recebe partes: confere que o objeto
+  existe (senão, `Storage.UploadIncomplete`) com o tamanho registrado (`Storage.UploadSizeMismatch`).
+- **Abort** — o `AbortUploadAsync` cancela a sessão com um `DELETE` na URI dela (o Google responde `499`); uma sessão
+  já terminada, cancelada ou vencida devolve `false`. O `DELETE` e a conclusão só aceitam um `UploadId` com o mesmo
+  esquema, host e porta do cliente do Google, para que a credencial do cliente nunca vá a um endereço escolhido por
+  terceiros (`Storage.UploadIdInvalid`).
+
+### CORS do bucket
+
+A URI da sessão não precisa do CORS do bucket. O **formulário de upload** e a **URL de escrita** vão para a API XML, que
+só responde CORS segundo a configuração do bucket:
+
+```json
+[
+  {
+    "origin": ["https://app.exemplo.com"],
+    "method": ["GET", "PUT", "POST"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
+
+```bash
+gcloud storage buckets update gs://arquivos-da-aplicacao --cors-file=cors.json
+```
+
+### Formulário POST assinado
+
+O `CreateUploadFormAsync` assina uma política POST V4 (`UrlSigner.PostPolicy`) que fixa o bucket, a chave, o
+`content-type` e o `cache-control` (igualdade exata) e o tamanho (`content-length-range` de 1 byte ao `MaxSize`). A
+assinatura depende da credencial, como nas URLs assinadas: sem uma que assine, o formulário lança
+`Storage.SigningNotSupported`. O Google nomeia os campos em minúsculas (`content-type`); o navegador os envia como vêm,
+e o arquivo vai por último.
 
 ---
 
@@ -152,8 +238,9 @@ só para assinar URLs.
 2. **Chave em cofre, nunca no repositório** — quando precisar de chave, entregue o JSON pelo Secret Manager em
    `CredentialsJson` (`Storage__CredentialsJson`).
 3. **Uniform bucket-level access** — controle o acesso pelo IAM do bucket, e não por ACL de objeto.
-4. **CORS para o upload direto** — a URL de escrita só funciona no navegador com uma configuração de CORS no bucket
-   que libere `PUT` para a origem da página.
+4. **CORS para o upload direto** — a URL de escrita e o formulário só funcionam no navegador com uma configuração de
+   CORS no bucket para a origem da página; a sessão do upload direto precisa da `Origin` da página no
+   `DirectUploadRequest.Origin`.
 
 ---
 
