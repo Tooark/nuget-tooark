@@ -104,38 +104,83 @@ than once does not duplicate the services.
 
 ### HTML options — `Sanitizers:Html`
 
-Each list provided **replaces** HtmlSanitizer's default list. Missing or empty, the default stays, which is already a
-safe allowlist for formatting HTML.
+Each list provided with at least one item is **everything that passes** in that group; missing or empty, the default
+in the table applies. The list in `appsettings.json` is the whole list: it does not add to the default. Items are
+used without the spaces at the ends, and blank ones are discarded. What is not accepted during sanitization is
+removed from the result, with no exception.
 
-Two attributes get special treatment (HtmlSanitizer 11). `contenteditable` is not in the default list: add it to
-`AllowedAttributes` if the content needs it. `name` is always removed from `embed`, `form`, `iframe`, `img` and
-`object`, even when allowed, because browsers expose those names as properties of `document` and `window` and a
-`<img name="getElementById">` would replace the page's function (DOM clobbering). On other elements, such as
-`<a name>` anchors and form fields, `name` follows the attribute list.
+| Property               | Type      | Default              | What it is for                                                            |
+| ---------------------- | --------- | -------------------- | ------------------------------------------------------------------------- |
+| `AllowedTags`          | string[]? | HtmlSanitizer's list | Tags that pass; the others go with their content                          |
+| `AllowedAttributes`    | string[]? | HtmlSanitizer's list | Attributes that pass; the others leave the tag, and the tag stays         |
+| `AllowedSchemes`       | string[]? | `http`, `https`      | Schemes accepted in the URLs of URL attributes (`href`, `src`...)         |
+| `AllowedCssProperties` | string[]? | HtmlSanitizer's list | CSS properties accepted in the `style` attribute                          |
+| `AllowedClasses`       | string[]? | `null`               | Classes accepted in the `class` attribute; without the list, `class` goes |
+| `KeepChildNodes`       | bool      | `false`              | Keeps the content of a removed tag, not only the tag                      |
 
-| Property               | Type       | Default              | Description                                                                                                      |
-| ---------------------- | ---------- | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `AllowedTags`          | `string[]` | HtmlSanitizer's list | Allowed tags. `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` are rejected |
-| `AllowedAttributes`    | `string[]` | HtmlSanitizer's list | Allowed attributes. Event attributes (`on*`) are rejected                                                        |
-| `AllowedSchemes`       | `string[]` | `http`, `https`      | Schemes in URL attributes (`href`, `src`...). `javascript`, `vbscript` and `data` are rejected                   |
-| `AllowedCssProperties` | `string[]` | HtmlSanitizer's list | CSS properties allowed in the `style` attribute                                                                  |
-| `AllowedClasses`       | `string[]` | none                 | Allowed classes. Providing the list allows the `class` attribute with only those                                 |
-| `KeepChildNodes`       | `bool`     | `false`              | Keeps the content of a removed tag. With `false`, the tag goes with its content                                  |
+- **`AllowedTags`**: without the option, text, heading, list, table and image tags pass, and form tags too: `form`,
+  `input`, `button`, `select` and `textarea`. `script`, `iframe`, `style` and `svg` go. To accept formatting
+  only, provide the list: with `["p", "br", "strong", "em", "a"]`, a `<form>` sent by the user leaves the result.
+  `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed and stop
+  the application from starting.
+- **`AllowedAttributes`**: without the option, `href`, `src`, `alt`, `title`, `style` and `target` pass, among others;
+  `class`, `id`, `contenteditable` and `data-*` go. In a list of your own, include `href` and `src` to keep links and
+  images, and `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the
+  tags. `name` is always removed from `embed`, `form`, `iframe`, `img` and `object`, even when allowed, because
+  browsers expose those names as properties of `document` and `window`, and a `<img name="getElementById">` would
+  replace the page's function (DOM clobbering). Event attributes (`on*`) stop the application from starting.
+- **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite`, `srcset` and the other
+  URL attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
+  `<a href="http://example.com">` becomes `<a>`. The list provided replaces `http` and `https`. A URL **without a
+  scheme** is not checked and passes as is: `/a.png`, `uploads/b.png` and also `//other-site.com/c.png`, which the
+  browser fetches from another host. The scheme is accepted with or without the colon and in any case. `javascript`,
+  `vbscript` and `data` stop the application from starting.
+- **`AllowedCssProperties`**: a declaration whose property is not in the list leaves the `style`, and the others
+  stay: with `["color"]`, `style="color: red; font-weight: bold"` keeps only the color. Values with `expression()` or
+  with a `url()` whose scheme is not in `AllowedSchemes` go too. It only has an effect with `style` in
+  `AllowedAttributes`, which already holds without that option.
+- **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
+  `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
+  the attribute. With `class` in `AllowedAttributes` and no list, every class passes.
+- **`KeepChildNodes`**: with `false`, `<p>a<custom><b>bold</b></custom>c</p>` becomes `<p>ac</p>`; with `true`, only
+  the tag goes, and the content stays and goes through the same rules: `<p>a<b>bold</b>c</p>`. The text of a removed
+  `<script>` also stays, as visible, escaped text that does not run: `a<script>alert(1)</script>b` becomes
+  `aalert(1)b`.
 
 ### URL options — `Sanitizers:Url`
 
-| Property           | Type       | Default         | Description                                                                                                              |
-| ------------------ | ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `AllowedSchemes`   | `string[]` | `http`, `https` | Schemes accepted in an absolute URL, such as `mailto` and `tel`. `javascript`, `vbscript` and `data` are rejected        |
-| `AllowRelative`    | `bool`     | `false`         | Accepts a relative URL prefixed with `/`, `#`, `?`, `./` or `../`. A path without a prefix (`uploads/x.png`) is rejected |
-| `AllowCredentials` | `bool`     | `false`         | Accepts a user and password in the URL. `https://bank.com@scam.com` leads to `scam.com` while showing another name       |
+They apply only to `IUrlSanitizerService`: the URL attributes of HTML follow `Sanitizers:Html:AllowedSchemes`, and
+the URLs in wysiwyg content follow the component's fixed rule.
+
+| Property           | Type      | Default         | What it is for                                                        |
+| ------------------ | --------- | --------------- | --------------------------------------------------------------------- |
+| `AllowedSchemes`   | string[]? | `http`, `https` | Schemes accepted in an absolute URL, such as `mailto` and `tel`       |
+| `AllowRelative`    | bool      | `false`         | Accepts a relative URL prefixed with `/`, `#`, `?`, `./` or `../`     |
+| `AllowCredentials` | bool      | `false`         | Accepts a user and password in the URL (`https://user:password@host`) |
+
+- **`AllowedSchemes`**: an absolute URL with another scheme is rejected (`Sanitize` returns empty text and `IsSafe`,
+  `false`); with the default, `mailto:` and `tel:` are rejected. The list provided replaces `http` and `https`: with
+  `["https", "mailto"]`, `http://example.com` becomes rejected. `javascript`, `vbscript` and `data` stop the
+  application from starting.
+- **`AllowRelative`**: with `true`, the relative URL passes as is. A path without a prefix (`uploads/x.png`) is still
+  rejected. A URL starting with `//` or `/\` (`//other-site.com/x`) also counts as relative and passes, even though
+  the browser takes it to another host: do not use the option to make sure a link stays on your own site.
+- **`AllowCredentials`**: with `false`, a URL with anything before the host's `@` is rejected, including
+  `https://bank.com@scam.com`, which leads to `scam.com` while showing another name. In `mailto:`, what comes before
+  the `@` is the address, and the URL passes. With `true`, the URL passes as is, with the credentials.
 
 ### Wysiwyg options — `Sanitizers:Wysiwyg`
 
-| Property      | Type   | Default | Description                                                                 |
-| ------------- | ------ | ------- | --------------------------------------------------------------------------- |
-| `AllowImages` | `bool` | `true`  | Keeps image nodes. Turn it off when the editor toolbar has no `media` group |
-| `AllowVideos` | `bool` | `true`  | Keeps video nodes                                                           |
+| Property      | Type | Default | What it is for                   |
+| ------------- | ---- | ------- | -------------------------------- |
+| `AllowImages` | bool | `true`  | Keeps the document's image nodes |
+| `AllowVideos` | bool | `true`  | Keeps the document's video nodes |
+
+- **`AllowImages`** and **`AllowVideos`**: with `true`, the media stays when its `src` is accepted by the
+  component's rule, and goes entirely when it is not; a `poster` with a rejected URL goes on its own. With `false`,
+  every image (or every video) leaves the document, even with an accepted URL, and the rest of the content stays.
+  Turn them off when the editor toolbar has no `media` group: otherwise, JSON built outside the editor can still
+  bring an image pointing to a tracking server.
 
 The other wysiwyg rules are the component's and are not configurable: the content accepted on the server must be the
 same the editor and the viewer accept.
