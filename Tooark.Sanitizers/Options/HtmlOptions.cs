@@ -7,9 +7,14 @@ namespace Tooark.Sanitizers.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Cada lista informada com pelo menos um item é tudo o que passa naquele grupo; ausente ou vazia, vale o padrão
-/// descrito em cada propriedade. A lista do <c>appsettings.json</c> é a lista inteira: não se soma ao padrão. Os
-/// itens são usados sem os espaços nas pontas, e os em branco são descartados.
+/// Cada lista informada é tudo o que passa naquele grupo; nula, vale o padrão descrito em cada propriedade. A lista do
+/// <c>appsettings.json</c> é a lista inteira: não se soma ao padrão. Os itens são usados sem os espaços nas pontas.
+/// </para>
+/// <para>
+/// Uma lista vazia (<c>[]</c>) não é a lista padrão: nada passa naquele grupo. No <c>appsettings.json</c>,
+/// <c>[]</c>, <c>""</c> e uma variável de ambiente vazia também chegam como lista vazia; para ficar com o padrão,
+/// omita a chave. Um item em branco não tem significado e impede a aplicação de subir, com
+/// <c>Options.Sanitizers.Html.ItemEmpty;{opção}</c>.
 /// </para>
 /// <para>
 /// As listas são validadas no registro (<c>AddTooarkSanitizers</c>): uma que libera algo inseguro impede a aplicação
@@ -27,6 +32,22 @@ public class HtmlOptions
     ["script", "object", "embed", "applet", "base", "meta", "link", "frame", "frameset"],
     StringComparer.OrdinalIgnoreCase
   );
+
+  /// <summary>
+  /// Tags que só podem ser liberadas com <see cref="SafeMode"/> desligado: trazem outro site para dentro da página.
+  /// </summary>
+  internal static readonly IReadOnlySet<string> SafeModeTags = new HashSet<string>(["iframe"], StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>
+  /// Atributos que só podem ser liberados com <see cref="SafeMode"/> desligado: o <c>srcdoc</c> monta um documento
+  /// inteiro dentro do <c>iframe</c>.
+  /// </summary>
+  internal static readonly IReadOnlySet<string> SafeModeAttributes = new HashSet<string>(["srcdoc"], StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>
+  /// Item de <see cref="AllowedClasses"/> que aceita qualquer classe.
+  /// </summary>
+  private const string ClassWildcard = "*";
 
   #endregion
 
@@ -47,9 +68,18 @@ public class HtmlOptions
   /// <c>["p", "br", "strong", "em", "a"]</c>, um <c>&lt;form&gt;</c> enviado pelo usuário sai do resultado.
   /// </para>
   /// <para>
+  /// Com <c>[]</c>, nenhuma tag passa e fica só o texto fora delas: <c>a&lt;p&gt;b&lt;/p&gt;c</c> vira <c>ac</c>, e
+  /// <c>abc</c> com <see cref="KeepChildNodes"/>.
+  /// </para>
+  /// <para>
+  /// <c>iframe</c> só pode ser listada com <see cref="SafeMode"/> desligado: com o modo seguro ligado, o padrão, ela
+  /// impede a aplicação de subir, com <c>Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}</c>. Os riscos estão
+  /// em <see cref="SafeMode"/>.
+  /// </para>
+  /// <para>
   /// <c>script</c>, <c>object</c>, <c>embed</c>, <c>applet</c>, <c>base</c>, <c>meta</c>, <c>link</c>,
-  /// <c>frame</c> e <c>frameset</c> não podem ser liberadas: impedem a aplicação de subir, com
-  /// <c>Options.Sanitizers.Html.TagNotAllowed;{tag}</c>.
+  /// <c>frame</c> e <c>frameset</c> não podem ser liberadas, nem com o modo seguro desligado: impedem a aplicação de
+  /// subir, com <c>Options.Sanitizers.Html.TagNotAllowed;{tag}</c>.
   /// </para>
   /// </remarks>
   public string[]? AllowedTags { get; set; }
@@ -63,7 +93,8 @@ public class HtmlOptions
   /// <c>title</c>, <c>style</c> e <c>target</c>, entre outros; <c>class</c>, <c>id</c>, <c>contenteditable</c> e
   /// os <c>data-*</c> saem. Numa lista própria, inclua <c>href</c> e <c>src</c> para manter links e imagens, e
   /// <c>style</c> para <see cref="AllowedCssProperties"/> ter efeito: com <c>["href"]</c>, o <c>title</c> e o
-  /// <c>style</c> saem das tags. O <c>class</c> também é liberado por <see cref="AllowedClasses"/>.
+  /// <c>style</c> saem das tags. Com <c>[]</c>, nenhum atributo passa: <c>&lt;a href="https://exemplo.com"&gt;</c>
+  /// vira <c>&lt;a&gt;</c>. O <c>class</c> segue <see cref="AllowedClasses"/>.
   /// </para>
   /// <para>
   /// O <c>name</c> sai sempre de <c>embed</c>, <c>form</c>, <c>iframe</c>, <c>img</c> e <c>object</c>, mesmo
@@ -71,8 +102,12 @@ public class HtmlOptions
   /// <c>&lt;img name="getElementById"&gt;</c> substituiria a função da página (DOM clobbering).
   /// </para>
   /// <para>
-  /// Atributos de evento (<c>on*</c>, como <c>onclick</c>) não podem ser liberados: impedem a aplicação de subir,
-  /// com <c>Options.Sanitizers.Html.AttributeNotAllowed;{atributo}</c>.
+  /// <c>srcdoc</c> só pode ser listado com <see cref="SafeMode"/> desligado: com o modo seguro ligado, impede a
+  /// aplicação de subir, com <c>Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{atributo}</c>.
+  /// </para>
+  /// <para>
+  /// Atributos de evento (<c>on*</c>, como <c>onclick</c>) não podem ser liberados, nem com o modo seguro desligado:
+  /// impedem a aplicação de subir, com <c>Options.Sanitizers.Html.AttributeNotAllowed;{atributo}</c>.
   /// </para>
   /// </remarks>
   public string[]? AllowedAttributes { get; set; }
@@ -86,7 +121,8 @@ public class HtmlOptions
   /// Valem para <c>href</c>, <c>src</c>, <c>action</c>, <c>formaction</c>, <c>poster</c>, <c>cite</c> e os
   /// demais atributos de URL. Uma URL com outro esquema perde o atributo, e a tag fica: com
   /// <c>["https", "mailto"]</c>, <c>&lt;a href="http://exemplo.com"&gt;</c> vira <c>&lt;a&gt;</c>. A lista
-  /// informada substitui <c>http</c> e <c>https</c>: inclua os dois se ainda forem aceitos.
+  /// informada substitui <c>http</c> e <c>https</c>: inclua os dois se ainda forem aceitos. Com <c>[]</c>, nenhum
+  /// esquema é aceito, e só as URLs sem esquema ficam.
   /// </para>
   /// <para>
   /// Uma URL sem esquema não é conferida por esta lista e passa como está: <c>/a.png</c>, <c>uploads/b.png</c> e
@@ -107,14 +143,16 @@ public class HtmlOptions
   /// </summary>
   /// <remarks>
   /// Uma declaração com propriedade fora da lista sai do <c>style</c>, e as demais ficam: com <c>["color"]</c>,
-  /// <c>style="color: red; font-weight: bold"</c> fica só com a cor. Valores com <c>expression()</c> ou com
-  /// <c>url()</c> de um esquema fora de <see cref="AllowedSchemes"/> também saem. Só tem efeito com <c>style</c>
-  /// em <see cref="AllowedAttributes"/>, o que já vale sem aquela opção.
+  /// <c>style="color: red; font-weight: bold"</c> fica só com a cor. Com <c>[]</c>, nenhuma declaração passa, e o
+  /// <c>style</c> sai das tags. Valores com <c>expression()</c> ou com <c>url()</c> de um esquema fora de
+  /// <see cref="AllowedSchemes"/> também saem. Só tem efeito com <c>style</c> em <see cref="AllowedAttributes"/>, o
+  /// que já vale sem aquela opção.
   /// </remarks>
   public string[]? AllowedCssProperties { get; set; }
 
   /// <summary>
-  /// Classes CSS aceitas no atributo <c>class</c>. Padrão: nenhuma: o atributo <c>class</c> sai das tags.
+  /// Classes CSS aceitas no atributo <c>class</c>, ou <c>["*"]</c> para aceitar qualquer classe. Padrão: nenhuma: o
+  /// atributo <c>class</c> sai das tags.
   /// </summary>
   /// <remarks>
   /// <para>
@@ -123,7 +161,15 @@ public class HtmlOptions
   /// da lista perde o atributo. Serve para manter as classes do tema e descartar as que um usuário inventar.
   /// </para>
   /// <para>
-  /// Com <c>class</c> em <see cref="AllowedAttributes"/> e sem esta lista, toda classe passa.
+  /// Com <c>["*"]</c>, o <c>class</c> passa com qualquer classe, sem conferência: o conteúdo pode usar qualquer
+  /// classe do CSS da página, inclusive as que escondem, sobrepõem ou imitam elementos dela. O <c>*</c> precisa ser o
+  /// único item: junto de outras classes, impede a aplicação de subir, com
+  /// <c>Options.Sanitizers.Html.ClassWildcardNotAlone</c>.
+  /// </para>
+  /// <para>
+  /// Com <c>[]</c>, nenhuma classe passa e o <c>class</c> sai das tags, mesmo com <c>class</c> em
+  /// <see cref="AllowedAttributes"/>. Sem a lista e com <c>class</c> em <see cref="AllowedAttributes"/>, toda classe
+  /// passa, como com <c>["*"]</c>.
   /// </para>
   /// </remarks>
   public string[]? AllowedClasses { get; set; }
@@ -146,6 +192,46 @@ public class HtmlOptions
   /// </remarks>
   public bool KeepChildNodes { get; set; }
 
+  /// <summary>
+  /// Modo seguro: recusa nas listas as tags e os atributos que trazem outro site ou um documento à parte para dentro
+  /// da página, hoje <c>iframe</c> e <c>srcdoc</c>. Padrão: true.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Com true, <c>iframe</c> em <see cref="AllowedTags"/> impede a aplicação de subir, com
+  /// <c>Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}</c>, e <c>srcdoc</c> em
+  /// <see cref="AllowedAttributes"/> também, com <c>Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{atributo}</c>:
+  /// o item nunca é descartado em silêncio. Sem essas listas nada muda, porque <c>iframe</c> e <c>srcdoc</c> já ficam
+  /// fora do padrão.
+  /// </para>
+  /// <para>
+  /// Com false, os dois podem ser listados, e só passam se listados: desligar o modo seguro não libera nada sozinho, e
+  /// a lista informada substitui a padrão inteira, então inclua também as tags que o conteúdo usa. As tags bloqueadas
+  /// de <see cref="AllowedTags"/> e os atributos de evento continuam recusados.
+  /// </para>
+  /// <para>
+  /// <b>Riscos do <c>iframe</c>.</b> Um <c>&lt;iframe src="https://..."&gt;</c> no HTML enviado por um usuário abre
+  /// outro site dentro da página, com o endereço e a aparência dela:
+  /// </para>
+  /// <list type="bullet">
+  /// <item>phishing: uma tela de login falsa, servida pelo site do atacante, aparece dentro de uma página confiável e
+  /// recebe o que o usuário digitar;</item>
+  /// <item>clickjacking: um quadro transparente ou disfarçado sobre um botão da página captura o clique do usuário
+  /// para o outro site;</item>
+  /// <item>conteúdo externo: o site do quadro muda o que mostra a qualquer momento, sem passar de novo pelo
+  /// sanitizador, e recebe o IP e o navegador de cada visitante;</item>
+  /// <item>documento à parte: o <c>srcdoc</c> desenha um documento inteiro dentro do quadro, com a origem da página e
+  /// fora do layout e do CSS dela, o que facilita forjar uma tela completa. O conteúdo do <c>srcdoc</c> passa pelas
+  /// mesmas regras do sanitizador.</item>
+  /// </list>
+  /// <para>
+  /// Do <c>src</c>, só o esquema é conferido, por <see cref="AllowedSchemes"/>; o host não é. Ao desligar o modo
+  /// seguro, libere o <c>iframe</c> só para conteúdo de autores confiáveis e limite os hosts aceitos com a diretiva
+  /// <c>frame-src</c> da Content-Security-Policy da página que exibe o conteúdo.
+  /// </para>
+  /// </remarks>
+  public bool SafeMode { get; set; } = true;
+
   #endregion
 
   #region Validate
@@ -154,29 +240,91 @@ public class HtmlOptions
   /// Valida as opções do sanitizador de HTML.
   /// </summary>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a configuração libera uma tag bloqueada, um atributo de evento ou um esquema inseguro.
+  /// Quando uma lista tem um item em branco, quando o curinga de classes vem junto de outras classes, ou quando a
+  /// configuração libera uma tag bloqueada, uma tag ou um atributo do modo seguro com ele ligado, um atributo de
+  /// evento ou um esquema inseguro.
   /// </exception>
   public void Validate()
   {
-    // Tags como script e object executam código mesmo sem atributo algum
-    foreach (var tag in AllowedTags ?? [])
+    // Um item em branco não tem significado: é uma vírgula a mais ou uma variável vazia, e não pode mudar a lista
+    RejectEmptyItems(AllowedTags, nameof(AllowedTags));
+    RejectEmptyItems(AllowedAttributes, nameof(AllowedAttributes));
+    RejectEmptyItems(AllowedSchemes, nameof(AllowedSchemes));
+    RejectEmptyItems(AllowedCssProperties, nameof(AllowedCssProperties));
+    RejectEmptyItems(AllowedClasses, nameof(AllowedClasses));
+
+    // Junto de outras classes, o curinga deixa ambíguo se a intenção era liberar todas ou só aquelas
+    if (AllowedClasses is not null && AllowedClasses.Any(IsWildcard) && !AllowedClasses.All(IsWildcard))
     {
-      if (BlockedTags.Contains(tag?.Trim() ?? string.Empty))
+      throw new InternalServerErrorException("Options.Sanitizers.Html.ClassWildcardNotAlone");
+    }
+
+    foreach (var tag in (AllowedTags ?? []).Select(value => value.Trim()))
+    {
+      // Tags como script e object executam código mesmo sem atributo algum
+      if (BlockedTags.Contains(tag))
       {
         throw new InternalServerErrorException($"Options.Sanitizers.Html.TagNotAllowed;{tag}");
       }
+
+      // O iframe traz outro site para dentro da página: só entra com o modo seguro desligado
+      if (SafeMode && SafeModeTags.Contains(tag))
+      {
+        throw new InternalServerErrorException($"Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}");
+      }
     }
 
-    // Atributos de evento (onclick, onerror...) executam código em qualquer tag
-    foreach (var attribute in AllowedAttributes ?? [])
+    foreach (var attribute in (AllowedAttributes ?? []).Select(value => value.Trim()))
     {
-      if (attribute?.Trim().StartsWith("on", StringComparison.OrdinalIgnoreCase) == true)
+      // Atributos de evento (onclick, onerror...) executam código em qualquer tag
+      if (attribute.StartsWith("on", StringComparison.OrdinalIgnoreCase))
       {
         throw new InternalServerErrorException($"Options.Sanitizers.Html.AttributeNotAllowed;{attribute}");
+      }
+
+      if (SafeMode && SafeModeAttributes.Contains(attribute))
+      {
+        throw new InternalServerErrorException($"Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{attribute}");
       }
     }
 
     SchemeRules.Validate(AllowedSchemes);
+  }
+
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Indica se a lista de classes é o curinga, que aceita qualquer classe.
+  /// </summary>
+  /// <param name="classes">A lista de classes, já validada.</param>
+  /// <returns>True quando a lista tem só o curinga.</returns>
+  internal static bool IsClassWildcard(string[] classes) => classes.Length > 0 && classes.All(IsWildcard);
+
+  #endregion
+
+  #region Private Methods
+
+  /// <summary>
+  /// Indica se o item é o curinga de classes.
+  /// </summary>
+  /// <param name="value">O item da lista.</param>
+  /// <returns>True quando o item, sem os espaços nas pontas, é o curinga.</returns>
+  private static bool IsWildcard(string? value) => value?.Trim() == ClassWildcard;
+
+  /// <summary>
+  /// Recusa a lista que tem um item nulo, vazio ou só com espaços.
+  /// </summary>
+  /// <param name="values">A lista informada. Nula é aceita e significa o padrão.</param>
+  /// <param name="option">O nome da opção, para a mensagem.</param>
+  /// <exception cref="InternalServerErrorException">Quando a lista tem um item em branco.</exception>
+  private static void RejectEmptyItems(string?[]? values, string option)
+  {
+    if (values?.Any(string.IsNullOrWhiteSpace) == true)
+    {
+      throw new InternalServerErrorException($"Options.Sanitizers.Html.ItemEmpty;{option}");
+    }
   }
 
   #endregion

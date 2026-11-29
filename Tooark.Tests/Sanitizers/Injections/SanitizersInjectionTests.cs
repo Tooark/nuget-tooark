@@ -87,6 +87,75 @@ public class SanitizersInjectionTests
     Assert.Contains("Options.Sanitizers.Html.TagNotAllowed;script", ex.GetErrorMessages());
   }
 
+  // Testa se um valor vazio na configuração (o que chega de [] no JSON ou de uma variável de ambiente vazia) vira
+  // lista vazia, e nenhuma tag passa
+  [Fact]
+  public void AddTooarkSanitizers_ShouldEmptyAllowedTags_WhenConfigurationValueIsEmpty()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags"] = "" });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("ac", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("a<p>b</p>c"));
+  }
+
+  // Testa se um item em branco na configuração falha no registro, com o nome da opção
+  [Fact]
+  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenListHasEmptyItem()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedClasses:0"] = " " });
+    var services = new ServiceCollection();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.Html.ItemEmpty;AllowedClasses", ex.GetErrorMessages());
+  }
+
+  // Testa se o iframe na configuração falha no registro com o modo seguro ligado, o padrão
+  [Fact]
+  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenIframeIsListedInSafeMode()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags:0"] = "iframe" });
+    var services = new ServiceCollection();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.Html.TagRequiresSafeModeOff;iframe", ex.GetErrorMessages());
+  }
+
+  // Testa se o modo seguro desligado na configuração deixa o iframe listado passar
+  [Fact]
+  public void AddTooarkSanitizers_ShouldKeepListedIframe_WhenSafeModeIsOffInConfiguration()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Sanitizers:Html:SafeMode"] = "false",
+      ["Sanitizers:Html:AllowedTags:0"] = "iframe",
+      ["Sanitizers:Html:AllowedAttributes:0"] = "src"
+    });
+    var services = new ServiceCollection();
+    const string html = "<iframe src=\"https://www.youtube.com/embed/abc\"></iframe>";
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(html, provider.GetRequiredService<IHtmlSanitizerService>().Sanitize(html));
+  }
+
   // Testa se o registro repetido não duplica os serviços
   [Fact]
   public void AddTooarkSanitizers_ShouldNotDuplicateServices_WhenCalledTwice()
