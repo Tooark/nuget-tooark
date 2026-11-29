@@ -19,6 +19,12 @@ namespace Tooark.Storage.Aws.Options;
 /// o caminho recomendado em produção: nenhuma chave fica na configuração, e as credenciais temporárias são renovadas
 /// sem intervenção.
 /// </para>
+/// <para>
+/// O web identity do EKS (IRSA) e um perfil que assume uma role precisam do pacote <c>AWSSDK.SecurityToken</c>, e
+/// um perfil de login único (SSO), de <c>AWSSDK.SSO</c> e <c>AWSSDK.SSOOIDC</c>, na linha 4.0.x do AWS SDK. O
+/// Tooark não os referencia: sem o pacote, a primeira chamada à AWS falha com <c>InvalidOperationException</c>, sem
+/// passar para o passo seguinte da cadeia.
+/// </para>
 /// </remarks>
 public class AwsStorageOptions : StorageOptions
 {

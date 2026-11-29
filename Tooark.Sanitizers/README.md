@@ -127,6 +127,12 @@ removed from the result, with no exception.
   `class`, `id` and `data-*` go. In a list of your own, include `href` and `src` to keep links and images, and
   `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the tags. Event
   attributes (`on*`) stop the application from starting.
+
+  > **Watch out for `name` (DOM clobbering).** In 4.x `name` is in the default list and stays on any allowed tag,
+  > including `img` and `form`, which are also in the default tag list. Browsers expose those names as properties of
+  > `document`: an `<img name="getElementById">` in HTML sent by a user starts answering for `document.getElementById`
+  > and breaks or hijacks the script of the page that shows the content. To close that path, give a list of your own
+  > without `name`. In v5 `name` is always removed from `embed`, `form`, `iframe`, `img` and `object`.
 - **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite` and the other URL
   attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
   `<a href="http://example.com">` becomes `<a>`. The list provided replaces `http` and `https`. A URL **without a
@@ -366,6 +372,8 @@ var wysiwyg = new WysiwygSanitizerService(options);
    `AllowVideos` set to `false` prevent an image pointing to a tracking server.
 5. **Do not use the URL sanitizer to validate redirects** — with `AllowRelative`, `//other.com` passes as relative, as
    in the component, and leads to another host. For a `returnUrl`, use ASP.NET Core's `Url.IsLocalUrl`.
+6. **Remove `name` from the attributes when the HTML comes from users** — in 4.x it passes through the default list and
+   allows DOM clobbering (see `AllowedAttributes`).
 
 ---
 

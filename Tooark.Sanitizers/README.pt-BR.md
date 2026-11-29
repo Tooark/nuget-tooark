@@ -126,6 +126,12 @@ nas pontas, e os em branco são descartados. O que não é aceito na sanitizaç�
   `class`, `id` e os `data-*` saem. Numa lista própria, inclua `href` e `src` para manter links e imagens, e `style`
   para `AllowedCssProperties` ter efeito: com `["href"]`, o `title` e o `style` saem das tags. Atributos de evento
   (`on*`) impedem a aplicação de subir.
+
+  > **Atenção ao `name` (DOM clobbering).** Na 4.x o `name` está na lista padrão e fica em qualquer tag liberada,
+  > inclusive `img` e `form`, que também estão na lista padrão de tags. O navegador expõe esses nomes como
+  > propriedades de `document`: um `<img name="getElementById">` no HTML enviado por um usuário passa a responder por
+  > `document.getElementById` e quebra ou desvia o script da página que exibe o conteúdo. Para fechar o caminho,
+  > informe uma lista própria sem `name`. Na v5 o `name` sai sempre de `embed`, `form`, `iframe`, `img` e `object`.
 - **`AllowedSchemes`**: vale para `href`, `src`, `action`, `formaction`, `poster`, `cite` e os demais atributos de
   URL. Uma URL com outro esquema perde o atributo, e a tag fica: com `["https", "mailto"]`,
   `<a href="http://exemplo.com">` vira `<a>`. A lista informada substitui `http` e `https`. Uma URL **sem esquema**
@@ -362,6 +368,8 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
    `false` evitam uma imagem apontando para um servidor de rastreamento.
 5. **Não use o sanitizador de URL para validar redirecionamento** — com `AllowRelative`, `//outro.com` passa como
    relativa, como no componente, e leva a outro host. Para um `returnUrl`, use o `Url.IsLocalUrl` do ASP.NET Core.
+6. **Tire o `name` dos atributos quando o HTML vem de usuários** — na 4.x ele passa pela lista padrão e permite DOM
+   clobbering (veja `AllowedAttributes`).
 
 ---
 

@@ -109,6 +109,21 @@ Sem `AccessKey` e `SecretKey`, as credenciais vêm da **cadeia de credenciais da
 perfil da instância no EC2. **É o caminho recomendado em produção**: nenhuma chave fica na configuração, e a
 credencial temporária da role é renovada sem intervenção.
 
+**Pacotes que a cadeia carrega em tempo de execução.** Três passos usam um pacote do AWS SDK que o Tooark não
+referencia; a aplicação precisa referenciá-lo, na mesma linha do AWS SDK usada pelo pacote (4.0.x):
+
+- web identity do EKS (IRSA, variáveis `AWS_WEB_IDENTITY_TOKEN_FILE` e `AWS_ROLE_ARN`) e perfil que assume uma role
+  (`role_arn`): `AWSSDK.SecurityToken`;
+- perfil de login único (SSO): `AWSSDK.SSO` e `AWSSDK.SSOOIDC`.
+
+Sem o pacote, o passo é escolhido do mesmo jeito, e a primeira chamada à AWS falha com `InvalidOperationException`
+(`Assembly AWSSDK.SecurityToken could not be found or loaded`), sem passar para o passo seguinte. A role da tarefa no
+ECS e o EKS Pod Identity usam as credenciais do contêiner e não precisam de pacote extra.
+
+```shell
+dotnet add package AWSSDK.SecurityToken --version 4.0.*
+```
+
 Com as chaves nas opções, elas têm prioridade. Uma chave sem a outra falha no registro: cair na cadeia padrão em
 silêncio faria a aplicação usar outra identidade.
 

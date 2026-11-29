@@ -69,6 +69,14 @@ public class HtmlOptions
   /// Atributos de evento (<c>on*</c>, como <c>onclick</c>) não podem ser liberados: impedem a aplicação de subir,
   /// com <c>Options.Sanitizers.Html.AttributeNotAllowed;{atributo}</c>.
   /// </para>
+  /// <para>
+  /// <b>Atenção ao <c>name</c> (DOM clobbering).</b> Na 4.x o <c>name</c> está na lista padrão e fica em qualquer
+  /// tag liberada, inclusive <c>img</c> e <c>form</c>, que também estão na lista padrão de tags. O navegador expõe
+  /// esses nomes como propriedades de <c>document</c>: um <c>&lt;img name="getElementById"&gt;</c> no HTML enviado
+  /// por um usuário passa a responder por <c>document.getElementById</c> e quebra ou desvia o script da página
+  /// que exibe o conteúdo. Para fechar o caminho, informe uma lista própria sem <c>name</c>. Na v5 o <c>name</c> sai
+  /// sempre de <c>embed</c>, <c>form</c>, <c>iframe</c>, <c>img</c> e <c>object</c>.
+  /// </para>
   /// </remarks>
   public string[]? AllowedAttributes { get; set; }
 
