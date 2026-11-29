@@ -249,7 +249,8 @@ public abstract class DirectUploadServiceBase(StorageOptions options) : IDirectU
   /// <exception cref="BadRequestException">Quando a origem não é um endereço http(s) sem caminho.</exception>
   private static string? ValidateOrigin(string? origin)
   {
-    if (origin is null)
+    // Em branco é o cabeçalho Origin ausente: a sessão sai sem origem, como num cliente fora do navegador
+    if (string.IsNullOrWhiteSpace(origin))
     {
       return null;
     }

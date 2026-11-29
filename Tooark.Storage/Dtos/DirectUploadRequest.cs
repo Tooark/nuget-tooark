@@ -42,7 +42,8 @@ public sealed class DirectUploadRequest
   /// <remarks>
   /// No Google Cloud, a sessão só responde com os cabeçalhos de CORS a essa origem: sem ela, o navegador não consegue
   /// enviar os blocos, e só um cliente fora do navegador usa a sessão. Repasse a origem da requisição depois de
-  /// conferi-la com as origens que a aplicação aceita. Na AWS, não se aplica: o CORS é o do bucket.
+  /// conferi-la com as origens que a aplicação aceita; em branco, equivale a não informada. Na AWS, não se aplica: o
+  /// CORS é o do bucket.
   /// </remarks>
   public string? Origin { get; init; }
 

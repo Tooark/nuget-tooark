@@ -252,7 +252,7 @@ public class DirectUploadServiceBaseTests
 
   // Testa se a origem que não veio de um navegador é recusada
   [Theory]
-  [InlineData("")]
+  [InlineData("null")]
   [InlineData("app.exemplo.com")]
   [InlineData("ftp://app.exemplo.com")]
   [InlineData("https://app.exemplo.com/pagina")]
@@ -269,6 +269,23 @@ public class DirectUploadServiceBaseTests
 
     // Assert
     Assert.Contains("Storage.UploadOriginInvalid", ex.GetErrorMessages());
+  }
+
+  // Testa se a origem em branco, como o cabeçalho Origin ausente, equivale a não informada
+  [Theory]
+  [InlineData("")]
+  [InlineData("   ")]
+  public async Task StartUploadAsync_ShouldTreatBlankOrigin_AsNotInformed(string origem)
+  {
+    // Arrange
+    var provedor = Criar();
+
+    // Act
+    await provedor.StartUploadAsync(Pedido(origem: origem), TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.True(provedor.Chamado);
+    Assert.Null(provedor.Origem);
   }
 
   // Testa se a chave e a validade seguem as mesmas regras do IStorageService
