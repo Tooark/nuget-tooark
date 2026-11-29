@@ -52,7 +52,7 @@ public class SanitizerOptions
   /// <summary>
   /// Valida as opções de todos os sanitizadores.
   /// </summary>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando alguma opção libera algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando alguma opção é inválida ou libera algo inseguro.</exception>
   public void Validate()
   {
     Html.Validate();

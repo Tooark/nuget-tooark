@@ -44,6 +44,8 @@ small and tested against the known bypasses.
 - **Safe defaults**: the configuration section is optional, and the three sanitizers work without it.
 - **Guards the configuration cannot turn off**: `javascript:`, `vbscript:` and `data:` are never allowed; in HTML,
   neither are `<script>`, `<object>`, `<embed>` nor event attributes (`onclick`...).
+- **Safe mode, opt-in in 4.x**: with `SafeMode` on, `<iframe>` and `srcdoc`, which bring another site or a separate
+  document into the page, cannot be listed. In v5 it is on by default.
 - **Fails at startup**: a configuration that tries to allow any of those is rejected at registration, not on the
   first request.
 - **No per-call state**: the services are singletons and safe for concurrent use.
@@ -104,29 +106,36 @@ than once does not duplicate the services.
 
 ### HTML options — `Sanitizers:Html`
 
-Each list provided with at least one item is **everything that passes** in that group; missing or empty, the default
-in the table applies. The list in `appsettings.json` is the whole list: it does not add to the default. Items are
-used without the spaces at the ends, and blank ones are discarded. What is not accepted during sanitization is
+Each list provided with at least one non-blank item is **everything that passes** in that group; missing, empty or
+with only blank items, the default in the table applies. The list in `appsettings.json` is the whole list: it does
+not add to the default. Items are used without the spaces at the ends, and blank ones are discarded; in
+`AllowedSchemes`, a blank item stops the application from starting. What is not accepted during sanitization is
 removed from the result, with no exception.
 
-| Property               | Type      | Default              | What it is for                                                            |
-| ---------------------- | --------- | -------------------- | ------------------------------------------------------------------------- |
-| `AllowedTags`          | string[]? | HtmlSanitizer's list | Tags that pass; the others go with their content                          |
-| `AllowedAttributes`    | string[]? | HtmlSanitizer's list | Attributes that pass; the others leave the tag, and the tag stays         |
-| `AllowedSchemes`       | string[]? | `http`, `https`      | Schemes accepted in the URLs of URL attributes (`href`, `src`...)         |
-| `AllowedCssProperties` | string[]? | HtmlSanitizer's list | CSS properties accepted in the `style` attribute                          |
-| `AllowedClasses`       | string[]? | `null`               | Classes accepted in the `class` attribute; without the list, `class` goes |
-| `KeepChildNodes`       | bool      | `false`              | Keeps the content of a removed tag, not only the tag                      |
+In 4.x, `[]` means the default, whether it comes from code or from `appsettings.json`. In v5, an empty list empties
+the group (nothing passes) and a blank item stops the application from starting.
+
+| Property               | Type      | Default              | What it is for                                                                    |
+| ---------------------- | --------- | -------------------- | --------------------------------------------------------------------------------- |
+| `AllowedTags`          | string[]? | HtmlSanitizer's list | Tags that pass; the others go with their content                                  |
+| `AllowedAttributes`    | string[]? | HtmlSanitizer's list | Attributes that pass; the others leave the tag, and the tag stays                 |
+| `AllowedSchemes`       | string[]? | `http`, `https`      | Schemes accepted in the URLs of URL attributes (`href`, `src`...)                 |
+| `AllowedCssProperties` | string[]? | HtmlSanitizer's list | CSS properties accepted in the `style` attribute                                  |
+| `AllowedClasses`       | string[]? | `null`               | Classes accepted in `class`, or `["*"]` for any; without the list, `class` goes   |
+| `KeepChildNodes`       | bool      | `false`              | Keeps the content of a removed tag, not only the tag                              |
+| `SafeMode`             | bool      | `false`              | Refuses `iframe` and `srcdoc` in the lists: they bring another site into the page |
 
 - **`AllowedTags`**: without the option, text, heading, list, table and image tags pass, and form tags too: `form`,
   `input`, `button`, `select` and `textarea`. `script`, `iframe`, `style` and `svg` go. To accept formatting
   only, provide the list: with `["p", "br", "strong", "em", "a"]`, a `<form>` sent by the user leaves the result.
-  `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed and stop
-  the application from starting.
+  `iframe` can be listed with `SafeMode` off, the 4.x default; with `SafeMode` on, it stops the application from
+  starting. `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed,
+  with or without `SafeMode`, and stop the application from starting.
 - **`AllowedAttributes`**: without the option, `href`, `src`, `alt`, `title`, `style` and `target` pass, among others;
   `class`, `id` and `data-*` go. In a list of your own, include `href` and `src` to keep links and images, and
-  `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the tags. Event
-  attributes (`on*`) stop the application from starting.
+  `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the tags. `srcdoc`
+  can be listed with `SafeMode` off, the 4.x default; with `SafeMode` on, it stops the application from starting.
+  Event attributes (`on*`) stop the application from starting, with or without `SafeMode`.
 
   > **Watch out for `name` (DOM clobbering).** In 4.x `name` is in the default list and stays on any allowed tag,
   > including `img` and `form`, which are also in the default tag list. Browsers expose those names as properties of
@@ -145,11 +154,35 @@ removed from the result, with no exception.
   `AllowedAttributes`, which already holds without that option.
 - **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
   `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
-  the attribute. With `class` in `AllowedAttributes` and no list, every class passes.
+  the attribute. With `["*"]`, `class` passes with any class, unchecked: the content can use any class of the page's
+  CSS, including those that hide, overlay or imitate the page's own elements. `*` must be the only item; next to
+  other classes it stops the application from starting. An empty list or one with only blank items keeps the
+  default: `class` goes. With `class` in `AllowedAttributes` and no list, every class passes, as with `["*"]`.
 - **`KeepChildNodes`**: with `false`, `<p>a<custom><b>bold</b></custom>c</p>` becomes `<p>ac</p>`; with `true`, only
   the tag goes, and the content stays and goes through the same rules: `<p>a<b>bold</b>c</p>`. The text of a removed
   `<script>` also stays, as visible, escaped text that does not run: `a<script>alert(1)</script>b` becomes
   `aalert(1)b`.
+- **`SafeMode`**: with `false`, the 4.x default, `iframe` and `srcdoc` can be listed, as before the option existed,
+  and they only pass when listed. With `true`, `iframe` in `AllowedTags` or `srcdoc` in `AllowedAttributes` stops the
+  application from starting: the item is never dropped silently. Turn it on to adopt the v5 rule ahead of time,
+  where safe mode is on by default. Blocked tags and event attributes are refused either way.
+
+  > **The risks of `iframe`.** An `<iframe src="https://...">` in HTML sent by a user opens another site inside your
+  > page, with your page's address and look:
+  >
+  > - **phishing**: a fake login screen, served by the attacker's site, shows up inside a trusted page and receives
+  >   whatever the user types;
+  > - **clickjacking**: a transparent or disguised frame over one of the page's buttons captures the user's click for
+  >   the other site;
+  > - **external content**: the framed site changes what it shows at any time, without going through the sanitizer
+  >   again, and receives the IP and browser of every visitor;
+  > - **separate document**: `srcdoc` draws a whole document inside the frame, with the page's origin and outside its
+  >   layout and CSS, which makes it easier to forge a complete screen. The `srcdoc` content goes through the same
+  >   sanitizer rules.
+  >
+  > Only the scheme of `src` is checked, by `AllowedSchemes`; the host is not. Allow `iframe` only for content from
+  > trusted authors and limit the accepted hosts with the `frame-src` directive of the Content-Security-Policy of the
+  > page that shows the content.
 
 ### URL options — `Sanitizers:Url`
 
@@ -374,6 +407,8 @@ var wysiwyg = new WysiwygSanitizerService(options);
    in the component, and leads to another host. For a `returnUrl`, use ASP.NET Core's `Url.IsLocalUrl`.
 6. **Remove `name` from the attributes when the HTML comes from users** — in 4.x it passes through the default list and
    allows DOM clobbering (see `AllowedAttributes`).
+7. **Turn `SafeMode` on for user content** — it is the v5 default; leave it off only to embed frames from trusted
+   authors, and limit the hosts with the page's CSP `frame-src`.
 
 ---
 
@@ -383,12 +418,15 @@ The errors are configuration errors: `InternalServerErrorException` thrown **at 
 (`AddTooarkSanitizers`) or when creating the service without dependency injection. Sanitization itself does not
 throw: what is not accepted is removed.
 
-| Message                                              | Description                                         | Solution                                                     |
-| ---------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| `Options.Sanitizers.SchemeNotAllowed;{scheme}`       | `javascript`, `vbscript` or `data` in a scheme list | Remove the scheme; it runs code or embeds content            |
-| `Options.Sanitizers.SchemeInvalid;{scheme}`          | Scheme with invalid syntax                          | Use letters, digits, `+`, `-` or `.`, starting with a letter |
-| `Options.Sanitizers.Html.TagNotAllowed;{tag}`        | Blocked tag in `AllowedTags`                        | Remove the tag; it runs code or loads external content       |
-| `Options.Sanitizers.Html.AttributeNotAllowed;{name}` | Event attribute (`on*`) in `AllowedAttributes`      | Remove the attribute; it runs code on any tag                |
+| Message                                                       | Description                                         | Solution                                                                    |
+| ------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------- |
+| `Options.Sanitizers.SchemeNotAllowed;{scheme}`                | `javascript`, `vbscript` or `data` in a scheme list | Remove the scheme; it runs code or embeds content                           |
+| `Options.Sanitizers.SchemeInvalid;{scheme}`                   | Scheme with invalid syntax, or blank                | Use letters, digits, `+`, `-` or `.`, starting with a letter                |
+| `Options.Sanitizers.Html.TagNotAllowed;{tag}`                 | Blocked tag in `AllowedTags`                        | Remove the tag; it runs code or loads external content                      |
+| `Options.Sanitizers.Html.AttributeNotAllowed;{name}`          | Event attribute (`on*`) in `AllowedAttributes`      | Remove the attribute; it runs code on any tag                               |
+| `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` in `AllowedTags` with `SafeMode` on        | Remove the tag, or set `SafeMode` to `false` after weighing the risks       |
+| `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{name}` | `srcdoc` in `AllowedAttributes` with `SafeMode` on  | Remove the attribute, or set `SafeMode` to `false` after weighing the risks |
+| `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` next to other classes in `AllowedClasses`       | Keep only `["*"]` to accept any class, or list only the classes             |
 
 ---
 

@@ -87,6 +87,79 @@ public class SanitizersInjectionTests
     Assert.Contains("Options.Sanitizers.Html.TagNotAllowed;script", ex.GetErrorMessages());
   }
 
+  // Testa se um valor vazio na configuração vale o padrão nos dois alvos: no .NET 8 ele não chega à opção, e no
+  // .NET 10 chega como lista vazia, o mesmo que um [] no JSON
+  [Fact]
+  public void AddTooarkSanitizers_ShouldKeepDefaultTags_WhenConfigurationValueIsEmpty()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags"] = "" });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("<p><strong>a</strong></p>", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("<p><strong>a</strong></p>"));
+  }
+
+  // Testa se a lista de classes só com um item em branco na configuração não deixa toda classe passar
+  [Fact]
+  public void AddTooarkSanitizers_ShouldRemoveClass_WhenConfiguredClassesAreBlank()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedClasses:0"] = " " });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("<p>x</p>", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("<p class=\"qualquer\">x</p>"));
+  }
+
+  // Testa se o modo seguro ligado na configuração recusa o iframe no registro
+  [Fact]
+  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenIframeIsListedInSafeMode()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Sanitizers:Html:SafeMode"] = "true",
+      ["Sanitizers:Html:AllowedTags:0"] = "iframe"
+    });
+    var services = new ServiceCollection();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.Html.TagRequiresSafeModeOff;iframe", ex.GetErrorMessages());
+  }
+
+  // Testa se o iframe listado na configuração continua passando sem o modo seguro, o padrão da 4.x
+  [Fact]
+  public void AddTooarkSanitizers_ShouldKeepListedIframe_WhenSafeModeIsNotConfigured()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Sanitizers:Html:AllowedTags:0"] = "iframe",
+      ["Sanitizers:Html:AllowedAttributes:0"] = "src"
+    });
+    var services = new ServiceCollection();
+    const string html = "<iframe src=\"https://www.youtube.com/embed/abc\"></iframe>";
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(html, provider.GetRequiredService<IHtmlSanitizerService>().Sanitize(html));
+  }
+
   // Testa se o registro repetido não duplica os serviços
   [Fact]
   public void AddTooarkSanitizers_ShouldNotDuplicateServices_WhenCalledTwice()

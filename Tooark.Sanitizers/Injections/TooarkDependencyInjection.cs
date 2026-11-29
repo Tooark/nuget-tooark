@@ -23,7 +23,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com os sanitizadores adicionados.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções liberam algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas ou liberam algo inseguro.</exception>
   public static IServiceCollection AddTooarkSanitizers(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -36,7 +36,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com os sanitizadores adicionados.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções liberam algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas ou liberam algo inseguro.</exception>
   public static IServiceCollection AddTooarkSanitizers(this IServiceCollection services, Action<SanitizerOptions>? configure = null) =>
     AddSanitizers(services, null, configure);
 
