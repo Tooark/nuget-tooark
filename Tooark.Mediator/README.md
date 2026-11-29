@@ -85,20 +85,30 @@ builder.Services.AddTooarkMediator(options =>
 
 ### Options
 
-- `MediatorOptions`
-  - `NotifyPublishStrategy` (default: `ENotifyStrategy.ParallelWhenAll`)
-  - Registered through the Options pattern: multiple `AddTooarkMediator` calls compose the configuration in registration order
-  - `Mediator` receives `IOptions<MediatorOptions>`. To configure outside `AddTooarkMediator`, use
-    `services.Configure<MediatorOptions>(...)` — registering `MediatorOptions` directly in the container has no effect
+`MediatorOptions` is set in code only, through the `Action<MediatorOptions>` of `AddTooarkMediator` or through
+`services.Configure<MediatorOptions>(...)`: there is no configuration section. Multiple `AddTooarkMediator` calls
+compose the configuration in registration order. `Mediator` receives `IOptions<MediatorOptions>`: registering
+`MediatorOptions` directly in the container has no effect.
+
+| Property                | Type            | Default           | What it is for                                           |
+| ----------------------- | --------------- | ----------------- | -------------------------------------------------------- |
+| `NotifyPublishStrategy` | ENotifyStrategy | `ParallelWhenAll` | How the handlers of a notification run in `PublishAsync` |
 
 ### Publishing strategies
 
-- `ENotifyStrategy.ParallelWhenAll` (default): starts every handler and waits for all of them to complete
-  with `Task.WhenAll`. Best latency when the handlers are independent. Every handler is started even if one
-  fails to start, and the first failure is propagated to the caller.
-- `ENotifyStrategy.Sequential`: starts each handler only after the previous one completes, in registration
-  order. If a handler fails, the following ones do not run (fail-fast). Use it when the order of side effects
-  matters or the handlers share resources that are not thread-safe.
+- `ENotifyStrategy.ParallelWhenAll` (default): starts every handler, one after the other, without waiting for the
+  previous one to finish, and waits for all of them with `Task.WhenAll`. Best latency when the handlers are
+  independent. The handlers run together from the first `await` of each one; a handler with no `await` runs to the
+  end before the next one starts. If one fails, even when starting, the others go on, and after all of them finish
+  the caller gets only the exception of the first one that failed; the others' exceptions do not reach it.
+- `ENotifyStrategy.Sequential`: starts each handler only after the previous one finishes, in registration order. The
+  time of `PublishAsync` is the sum of the handlers' times. If a handler fails, the following ones do not run
+  (fail-fast).
+
+The handlers are resolved from the scope the mediator was resolved from (the request's, in an API) and get the same
+scoped instances. With `ParallelWhenAll`, two handlers that use the same `DbContext` at the same time make EF Core
+reject the second operation with `InvalidOperationException`: use `Sequential` when the handlers share a resource
+that does not accept concurrent use or when the order of side effects matters.
 
 ### Behavior pipeline
 
