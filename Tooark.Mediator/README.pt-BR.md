@@ -121,6 +121,10 @@ Os behaviors se aplicam apenas a requisições; notificações não passam pelo 
 resolvido antes da montagem da cadeia, então `Handler.NotFound` continua falhando antes de qualquer
 behavior executar. Sem behaviors registrados, o despacho permanece sendo a invocação direta do handler.
 
+Behaviors prontos: a unidade de trabalho do Entity Framework Core, no
+[`Tooark.Mediator.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.EntityFrameworkCore/README.pt-BR.md), e o cache das consultas com
+a invalidação depois do commit, no [`Tooark.Mediator.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.Caching/README.pt-BR.md).
+
 O `CancellationToken` é parâmetro obrigatório da etapa seguinte — repasse o token recebido para propagar
 o cancelamento, ou informe um token encadeado para aplicar um limite próprio.
 

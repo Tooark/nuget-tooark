@@ -152,6 +152,10 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 
 Do mais externo para o mais interno: log, validação, unidade de trabalho e, por último, o handler.
 
+Com o [`Tooark.Mediator.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.Caching/README.pt-BR.md), o `AddTooarkMediatorCaching()` vai
+entre a validação e a unidade de trabalho: envolvendo a unidade de trabalho, ele remove as chaves do cache dos comandos
+uma vez, depois do commit do comando mais externo, e nunca num rollback.
+
 ---
 
 ## 📋 Dependências

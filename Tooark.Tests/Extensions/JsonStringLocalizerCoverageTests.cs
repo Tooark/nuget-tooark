@@ -233,6 +233,8 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Cache.Distributed.InstanceNameRequired")]
   [InlineData("Options.Cache.Distributed.LockTimeoutInvalid;100;60000")]
   [InlineData("Options.Cache.Distributed.TimeoutInvalid;100;60000")]
+  [InlineData("Cache.NotRegistered;AddTooarkMediatorCaching")]
+  [InlineData("Mediator.Caching.RegisteredAfterUnitOfWork")]
   public void LocalizedString_ShouldBeTranslatedInEveryLanguage(string chave)
   {
     // Act & Assert

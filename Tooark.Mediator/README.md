@@ -121,6 +121,10 @@ Behaviors apply only to requests; notifications do not go through the pipeline. 
 before the chain is built, so `Handler.NotFound` still fails before any behavior runs. With no behaviors
 registered, dispatch remains the direct invocation of the handler.
 
+Ready-made behaviors: the unit of work of Entity Framework Core, in
+[`Tooark.Mediator.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.EntityFrameworkCore/README.md), and the query cache with the
+invalidation after the commit, in [`Tooark.Mediator.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.Caching/README.md).
+
 The `CancellationToken` is a required parameter of the next step — pass along the received token to
 propagate cancellation, or pass a linked token to apply your own limit.
 

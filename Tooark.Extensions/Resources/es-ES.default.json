@@ -84,6 +84,7 @@
   "InvalidParameters": "Parámetros no válidos",
   "Language": "Idioma",
   "Language.RecordExists": "Ya existe un registro de {0} en el idioma {1}",
+  "Mediator.Caching.RegisteredAfterUnitOfWork": "Llame a AddTooarkMediatorCaching antes de AddTooarkMediatorUnitOfWork: la invalidación de la caché debe ejecutarse después del commit del comando más externo.",
   "Mediator.Null.Behavior": "No se proporcionó el tipo del behavior.",
   "Mediator.Null.Configure": "No se proporcionó la configuración del mediador.",
   "Mediator.Null.Service": "No se proporcionó la colección de servicios.",

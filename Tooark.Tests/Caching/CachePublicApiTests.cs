@@ -15,7 +15,8 @@ public class CachePublicApiTests
   public static TheoryData<string> Assemblies() =>
   [
     typeof(ICacheService).Assembly.GetName().Name!,
-    typeof(Tooark.Caching.Distributed.Options.DistributedCacheOptions).Assembly.GetName().Name!
+    typeof(Tooark.Caching.Distributed.Options.DistributedCacheOptions).Assembly.GetName().Name!,
+    typeof(Tooark.Mediator.Caching.ICachedQuery<>).Assembly.GetName().Name!
   ];
 
   // Coleta os tipos citados por um tipo, incluindo os argumentos genéricos, os elementos de vetor e os ponteiros

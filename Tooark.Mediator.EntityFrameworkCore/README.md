@@ -152,6 +152,10 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 
 From outermost to innermost: logging, validation, unit of work and, last, the handler.
 
+With [`Tooark.Mediator.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.Caching/README.md), `AddTooarkMediatorCaching()` goes between
+the validation and the unit of work: wrapping the unit of work, it removes the cache keys of the commands once, after
+the commit of the outermost command, and never on a rollback.
+
 ---
 
 ## 📋 Dependencies
