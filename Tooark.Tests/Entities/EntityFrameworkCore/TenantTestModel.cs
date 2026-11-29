@@ -65,6 +65,16 @@ public class Screen : Asset
   public int Inches { get; set; }
 }
 
+// Entidade com tenant, auditoria completa e uma parte (owned type) que divide a tabela com ela
+public class Contract : AuditableEntity, ITenantEntity
+{
+  public Guid TenantId { get; private set; }
+
+  public string Number { get; set; } = string.Empty;
+
+  public Address? Address { get; set; }
+}
+
 // Tipo com tenant abaixo de uma raiz sem tenant
 public class Boat : Vehicle, ITenantEntity
 {
@@ -86,6 +96,8 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, ITenantP
 
   public DbSet<Screen> Screens => Set<Screen>();
 
+  public DbSet<Contract> Contracts => Set<Contract>();
+
   public DbSet<Category> Categories => Set<Category>();
 
   public DbSet<Setting> Settings => Set<Setting>();
@@ -96,10 +108,50 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, ITenantP
     modelBuilder.Entity<Ticket>();
     modelBuilder.Entity<Laptop>();
     modelBuilder.Entity<Screen>();
+    modelBuilder.Entity<Contract>().OwnsOne(contract => contract.Address);
     modelBuilder.Entity<Category>();
     modelBuilder.Entity<Setting>();
 
     modelBuilder.ApplyTooarkConventions(this);
+  }
+}
+
+// Contexto em pool: o construtor só recebe as opções, e o tenant é informado a cada empréstimo
+public class PooledTenantDbContext(DbContextOptions<PooledTenantDbContext> options) : DbContext(options), ITenantDbContext
+{
+  public Guid? TenantId { get; set; }
+
+  public Guid? CurrentTenantId => TenantId;
+
+  public DbSet<Ticket> Tickets => Set<Ticket>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyTooarkConventions(this);
+
+  // A instância volta ao pool no descarte: o tenant sai junto, para que o próximo empréstimo não o herde
+  public override void Dispose()
+  {
+    TenantId = null;
+    base.Dispose();
+  }
+
+  public override ValueTask DisposeAsync()
+  {
+    TenantId = null;
+
+    return base.DisposeAsync();
+  }
+}
+
+// Fábrica com escopo que empresta o contexto do pool e informa o tenant da requisição
+public sealed class PooledTenantDbContextFactory(IDbContextFactory<PooledTenantDbContext> pool, ITenantProvider tenantProvider)
+{
+  public PooledTenantDbContext CreateDbContext()
+  {
+    var context = pool.CreateDbContext();
+
+    context.TenantId = tenantProvider.TenantId;
+
+    return context;
   }
 }
 

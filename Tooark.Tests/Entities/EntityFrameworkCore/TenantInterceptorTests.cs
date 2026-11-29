@@ -300,6 +300,69 @@ public class TenantInterceptorTests : TenantTestBase
 
   #endregion
 
+  #region Tipos owned
+
+  // Testa a parte que divide a tabela com a entidade com tenant: o token de concorrência do tenant vale também para ela
+  [Fact]
+  public async Task OwnedType_ShouldBeSavedAndSoftDeleted_InTheSameContextAsTheInsert()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    var context = NewTenantContext(provider, TenantA);
+    var contract = new Contract { Number = "C-1", Address = new Address { Street = "Rua A", City = "Recife" } };
+
+    context.Contracts.Add(contract);
+    await context.SaveChangesAsync(Token);
+
+    // Act - só a parte muda, e depois a entidade é removida, no mesmo contexto da inclusão
+    contract.Address.City = "Olinda";
+    await context.SaveChangesAsync(Token);
+
+    context.Contracts.Remove(contract);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var stored = await NewTenantContext(provider, null).Contracts.IgnoreQueryFilters().SingleAsync(Token);
+
+    Assert.Equal(TenantA, stored.TenantId);
+    Assert.Equal("Olinda", stored.Address!.City);
+    Assert.True(stored.Deleted);
+  }
+
+  // Testa a parte de uma entidade carregada do banco, alterada e removida em outro contexto
+  [Fact]
+  public async Task OwnedType_ShouldBeSavedAndSoftDeleted_WhenLoadedFromDatabase()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    var seed = NewTenantContext(provider, TenantA);
+
+    seed.Contracts.Add(new Contract { Number = "C-1", Address = new Address { Street = "Rua A", City = "Recife" } });
+    await seed.SaveChangesAsync(Token);
+
+    var context = NewTenantContext(provider, TenantA);
+    var contract = await context.Contracts.SingleAsync(Token);
+
+    // Act
+    contract.Address!.City = "Olinda";
+    await context.SaveChangesAsync(Token);
+
+    context.Contracts.Remove(contract);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var stored = await NewTenantContext(provider, null).Contracts.IgnoreQueryFilters().SingleAsync(Token);
+
+    Assert.Equal(TenantA, stored.TenantId);
+    Assert.Equal("Olinda", stored.Address!.City);
+    Assert.True(stored.Deleted);
+
+    // A alteração só na parte não marca o dono como modificado (limitação da fase 1): a versão sobe só na exclusão
+    Assert.Equal(2, stored.Version);
+  }
+
+  #endregion
+
   #region Opções e resolução do tenant
 
   // Testa se as regras de tenant valem com a auditoria e a exclusão lógica desligadas
@@ -390,6 +453,66 @@ public class TenantInterceptorTests : TenantTestBase
     // Assert
     Assert.Contains("Entities.Tenant.NotResolved;Ticket", exception.Message);
     Assert.Equal(TenantA, (await context.Tickets.SingleAsync(Token)).TenantId);
+  }
+
+  // Testa o contexto em pool que recebe o tenant a cada empréstimo: a mesma instância atende tenants diferentes sem misturá-los
+  [Fact]
+  public async Task PooledContext_ShouldIsolateTenants_WhenFactorySetsTenantOnEachLease()
+  {
+    // Arrange - as opções do pool nascem no provedor raiz: o interceptor lê o tenant do contexto, e não do container
+    var services = new ServiceCollection();
+
+    services.AddSingleton<ICurrentUser>(new TestCurrentUser(UserId));
+    services.AddScoped<ITenantProvider>(_ => new TestTenantProvider(null));
+    services.AddTooarkEntityFrameworkCore();
+    services.AddPooledDbContextFactory<PooledTenantDbContext>((sp, options) => options.UseSqlite(Connection).AddTooarkInterceptors(sp));
+    services.AddScoped<PooledTenantDbContextFactory>();
+    services.AddScoped(sp => sp.GetRequiredService<PooledTenantDbContextFactory>().CreateDbContext());
+
+    var provider = Track(services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true }));
+    var instances = new List<PooledTenantDbContext>();
+
+    async Task<T> Request<T>(Guid? tenant, Func<PooledTenantDbContext, Task<T>> action)
+    {
+      await using var scope = provider.CreateAsyncScope();
+
+      ((TestTenantProvider)scope.ServiceProvider.GetRequiredService<ITenantProvider>()).TenantId = tenant;
+
+      var context = scope.ServiceProvider.GetRequiredService<PooledTenantDbContext>();
+      instances.Add(context);
+
+      return await action(context);
+    }
+
+    await Request(null, async context => await context.Database.EnsureCreatedAsync(Token));
+
+    // Act
+    await Request(TenantA, async context =>
+    {
+      context.Tickets.Add(new Ticket { Title = "A" });
+      return await context.SaveChangesAsync(Token);
+    });
+
+    await Request(TenantB, async context =>
+    {
+      context.Tickets.Add(new Ticket { Title = "B" });
+      return await context.SaveChangesAsync(Token);
+    });
+
+    var seenByA = await Request(TenantA, context => context.Tickets.Select(ticket => ticket.Title).ToListAsync(Token));
+    var seenByB = await Request(TenantB, context => context.Tickets.Select(ticket => ticket.Title).ToListAsync(Token));
+
+    // O empréstimo direto do pool, sem a fábrica, não herda o tenant do anterior
+    await using var direct = await provider.GetRequiredService<IDbContextFactory<PooledTenantDbContext>>().CreateDbContextAsync(Token);
+    var seenWithoutTenant = await direct.Tickets.ToListAsync(Token);
+
+    // Assert
+    Assert.Equal(["A"], seenByA);
+    Assert.Equal(["B"], seenByB);
+    Assert.Empty(seenWithoutTenant);
+    Assert.Null(direct.TenantId);
+    Assert.All(instances, instance => Assert.Same(instances[0], instance));
+    Assert.Same(instances[0], direct);
   }
 
   // Testa o tenant com escopo atrás de um pool: o provedor raiz não o resolve, e a falha tem chave própria
