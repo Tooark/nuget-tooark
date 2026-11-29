@@ -106,11 +106,13 @@ os serviços.
 
 ### Opções de HTML — `Sanitizers:Html`
 
-Cada lista informada com pelo menos um item que não está em branco é **tudo o que passa** naquele grupo; ausente,
-vazia ou só com itens em branco, vale o padrão da tabela. A lista do `appsettings.json` é a lista inteira: não se
-soma ao padrão. Os itens são usados sem os espaços nas pontas, e os em branco são descartados; em `AllowedSchemes`,
-um item em branco impede a aplicação de subir. O que não é aceito na sanitização é removido do resultado, sem
-exceção.
+Cada lista informada com pelo menos um item é **tudo o que passa** naquele grupo; ausente ou vazia, vale o padrão da
+tabela. A lista do `appsettings.json` é a lista inteira: não se soma ao padrão. Os itens são usados sem os espaços
+nas pontas, e os em branco são descartados. O que não é aceito na sanitização é removido do resultado, sem exceção.
+
+Uma lista só com itens em branco fica vazia depois do descarte: em `AllowedTags`, `AllowedAttributes` e
+`AllowedCssProperties`, nada passa naquele grupo; em `AllowedClasses`, vale o padrão e o `class` sai. Em
+`AllowedSchemes`, um item em branco impede a aplicação de subir.
 
 Na 4.x, `[]` vale o padrão, venha do código ou do `appsettings.json`. Na v5, uma lista vazia passa a esvaziar o grupo
 (nada passa), e um item em branco passa a impedir a aplicação de subir.
@@ -155,9 +157,11 @@ Na 4.x, `[]` vale o padrão, venha do código ou do `appsettings.json`. Na v5, u
 - **`AllowedClasses`**: informar as classes libera o atributo `class` só com elas, diferenciando maiúsculas de
   minúsculas: com `["destaque"]`, `class="destaque outra"` vira `class="destaque"`, e uma tag sem nenhuma classe da
   lista perde o atributo. Com `["*"]`, o `class` passa com qualquer classe, sem conferência: o conteúdo pode usar
-  qualquer classe do CSS da página, inclusive as que escondem, sobrepõem ou imitam elementos dela. O `*` precisa ser
-  o único item; junto de outras classes, impede a aplicação de subir. Uma lista vazia ou só com itens em branco vale
-  o padrão: o `class` sai. Com `class` em `AllowedAttributes` e sem esta lista, toda classe passa, como com `["*"]`.
+  qualquer classe do CSS da página, inclusive as que escondem, sobrepõem ou imitam elementos dela. O `*` só é o
+  curinga sozinho; junto de outras classes, vale como o nome de uma classe, como antes da 4.12.0 (na prática, nenhuma
+  classe real se chama `*`), e as demais classes valem normalmente: `["*", "destaque"]` deixa passar só `destaque`.
+  Na v5, o `*` junto de outras classes impede a aplicação de subir. Uma lista vazia ou só com itens em branco vale o
+  padrão: o `class` sai. Com `class` em `AllowedAttributes` e sem esta lista, toda classe passa, como com `["*"]`.
 - **`KeepChildNodes`**: com `false`, `<p>a<custom><b>negrito</b></custom>c</p>` vira `<p>ac</p>`; com `true`, só a
   tag sai, e o conteúdo fica e passa pelas mesmas regras: `<p>a<b>negrito</b>c</p>`. O texto de um `<script>`
   removido também fica, como texto visível e escapado, sem executar: `a<script>alert(1)</script>b` vira `aalert(1)b`.
@@ -422,7 +426,6 @@ na criação do serviço sem injeção de dependência. A sanitização em si n�
 | `Options.Sanitizers.Html.AttributeNotAllowed;{nome}`          | Atributo de evento (`on*`) em `AllowedAttributes`       | Remova o atributo; ele executa código em qualquer tag                       |
 | `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` em `AllowedTags` com o `SafeMode` ligado       | Remova a tag, ou ponha `SafeMode` em `false` depois de pesar os riscos      |
 | `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{nome}` | `srcdoc` em `AllowedAttributes` com o `SafeMode` ligado | Remova o atributo, ou ponha `SafeMode` em `false` depois de pesar os riscos |
-| `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` junto de outras classes em `AllowedClasses`         | Deixe só `["*"]` para aceitar qualquer classe, ou liste só as classes       |
 
 ---
 

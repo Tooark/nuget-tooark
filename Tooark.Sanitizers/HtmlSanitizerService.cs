@@ -41,26 +41,26 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
       KeepChildNodes = html.KeepChildNodes
     };
 
-    // Cada lista com pelo menos um item que não está em branco substitui a padrão da biblioteca; ausente, vazia ou
-    // só com itens em branco, a padrão fica
-    if (HtmlOptions.Informed(html.AllowedTags) is { } tags)
+    // Cada lista informada substitui a padrão da biblioteca; ausente ou vazia, a padrão fica. Uma lista só com itens
+    // em branco fica vazia depois do descarte, e nada passa naquele grupo, como antes da 4.12.0
+    if (html.AllowedTags is { Length: > 0 })
     {
-      Replace(_sanitizer.AllowedTags, tags);
+      Replace(_sanitizer.AllowedTags, html.AllowedTags);
     }
 
-    if (HtmlOptions.Informed(html.AllowedAttributes) is { } attributes)
+    if (html.AllowedAttributes is { Length: > 0 })
     {
-      Replace(_sanitizer.AllowedAttributes, attributes);
+      Replace(_sanitizer.AllowedAttributes, html.AllowedAttributes);
     }
 
-    if (HtmlOptions.Informed(html.AllowedSchemes) is { } schemes)
+    if (html.AllowedSchemes is { Length: > 0 })
     {
-      Replace(_sanitizer.AllowedSchemes, SchemeRules.Normalize(schemes));
+      Replace(_sanitizer.AllowedSchemes, SchemeRules.Normalize(html.AllowedSchemes));
     }
 
-    if (HtmlOptions.Informed(html.AllowedCssProperties) is { } cssProperties)
+    if (html.AllowedCssProperties is { Length: > 0 })
     {
-      Replace(_sanitizer.AllowedCssProperties, cssProperties);
+      Replace(_sanitizer.AllowedCssProperties, html.AllowedCssProperties);
     }
 
     // As listas informadas já foram validadas; o modo seguro também tira os seus itens da lista padrão
@@ -71,7 +71,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
     }
 
     // O atributo class não está na lista padrão da biblioteca: informar as classes é o que o libera. Com a lista de
-    // classes da biblioteca vazia, o class liberado aceita qualquer classe, que é o que o curinga pede
+    // classes da biblioteca vazia, o class liberado aceita qualquer classe: é o que o curinga pede, e por isso uma
+    // lista só com itens em branco não pode liberar o atributo
     if (HtmlOptions.Informed(html.AllowedClasses) is { } classes)
     {
       if (!HtmlOptions.IsClassWildcard(classes))
@@ -95,14 +96,15 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   #region Private Methods
 
   /// <summary>
-  /// Substitui o conteúdo de uma lista da biblioteca pelos valores informados.
+  /// Substitui o conteúdo de uma lista da biblioteca pelos valores informados, sem espaços nas pontas e sem itens
+  /// vazios.
   /// </summary>
   /// <param name="target">A lista da biblioteca.</param>
-  /// <param name="values">Os valores informados, sem os espaços nas pontas e sem os em branco.</param>
+  /// <param name="values">Os valores informados.</param>
   private static void Replace(ISet<string> target, IEnumerable<string> values)
   {
     target.Clear();
-    target.UnionWith(values);
+    target.UnionWith(values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()));
   }
 
   #endregion

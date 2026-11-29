@@ -151,7 +151,6 @@
   "Options.PasswordHash.SaltSizeTooSmall": "The password hash salt must have at least {0} bytes.",
   "Options.Sanitizers.Html.AttributeNotAllowed": "The {0} event attribute cannot be allowed in the HTML sanitizer.",
   "Options.Sanitizers.Html.AttributeRequiresSafeModeOff": "The {0} attribute can only be allowed in the HTML sanitizer with SafeMode turned off.",
-  "Options.Sanitizers.Html.ClassWildcardNotAlone": "The * wildcard in AllowedClasses must be the only item in the list.",
   "Options.Sanitizers.Html.TagNotAllowed": "The {0} tag cannot be allowed in the HTML sanitizer.",
   "Options.Sanitizers.Html.TagRequiresSafeModeOff": "The {0} tag can only be allowed in the HTML sanitizer with SafeMode turned off.",
   "Options.Sanitizers.SchemeInvalid": "The scheme {0} is not a valid URL scheme.",

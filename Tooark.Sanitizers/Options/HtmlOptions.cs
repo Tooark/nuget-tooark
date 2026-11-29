@@ -7,11 +7,15 @@ namespace Tooark.Sanitizers.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Cada lista informada com pelo menos um item que não está em branco é tudo o que passa naquele grupo; ausente,
-/// vazia ou só com itens em branco, vale o padrão descrito em cada propriedade. A lista do <c>appsettings.json</c> é a
-/// lista inteira: não se soma ao padrão. Os itens são usados sem os espaços nas pontas, e os em branco são
-/// descartados; em <see cref="AllowedSchemes"/>, um item em branco impede a aplicação de subir, com
-/// <c>Options.Sanitizers.SchemeInvalid</c>.
+/// Cada lista informada com pelo menos um item é tudo o que passa naquele grupo; ausente ou vazia, vale o padrão
+/// descrito em cada propriedade. A lista do <c>appsettings.json</c> é a lista inteira: não se soma ao padrão. Os itens
+/// são usados sem os espaços nas pontas, e os em branco são descartados.
+/// </para>
+/// <para>
+/// Uma lista só com itens em branco fica vazia depois do descarte: em <see cref="AllowedTags"/>,
+/// <see cref="AllowedAttributes"/> e <see cref="AllowedCssProperties"/>, nada passa naquele grupo; em
+/// <see cref="AllowedClasses"/>, vale o padrão e o <c>class</c> sai. Em <see cref="AllowedSchemes"/>, um item em
+/// branco impede a aplicação de subir, com <c>Options.Sanitizers.SchemeInvalid</c>.
 /// </para>
 /// <para>
 /// Na 4.x, <c>[]</c> vale o padrão, venha do código ou do <c>appsettings.json</c>. Na v5, uma lista vazia passa a
@@ -159,9 +163,10 @@ public class HtmlOptions
   /// </para>
   /// <para>
   /// Com <c>["*"]</c>, o <c>class</c> passa com qualquer classe, sem conferência: o conteúdo pode usar qualquer
-  /// classe do CSS da página, inclusive as que escondem, sobrepõem ou imitam elementos dela. O <c>*</c> precisa ser o
-  /// único item: junto de outras classes, impede a aplicação de subir, com
-  /// <c>Options.Sanitizers.Html.ClassWildcardNotAlone</c>.
+  /// classe do CSS da página, inclusive as que escondem, sobrepõem ou imitam elementos dela. O <c>*</c> só é o
+  /// curinga sozinho: junto de outras classes, vale como o nome de uma classe, como antes da 4.12.0 (na prática,
+  /// nenhuma classe real se chama <c>*</c>), e as demais classes valem normalmente: <c>["*", "destaque"]</c> deixa
+  /// passar só <c>destaque</c>. Na v5, o <c>*</c> junto de outras classes impede a aplicação de subir.
   /// </para>
   /// <para>
   /// Uma lista vazia ou só com itens em branco vale o padrão: o <c>class</c> sai das tags. Com <c>class</c> em
@@ -235,17 +240,11 @@ public class HtmlOptions
   /// Valida as opções do sanitizador de HTML.
   /// </summary>
   /// <exception cref="InternalServerErrorException">
-  /// Quando o curinga de classes vem junto de outras classes, ou quando a configuração libera uma tag bloqueada, uma
-  /// tag ou um atributo do modo seguro com ele ligado, um atributo de evento ou um esquema inseguro.
+  /// Quando a configuração libera uma tag bloqueada, uma tag ou um atributo do modo seguro com ele ligado, um atributo
+  /// de evento ou um esquema inseguro.
   /// </exception>
   public void Validate()
   {
-    // Junto de outras classes, o curinga deixa ambíguo se a intenção era liberar todas ou só aquelas
-    if (Informed(AllowedClasses) is { } classes && classes.Contains(ClassWildcard) && !IsClassWildcard(classes))
-    {
-      throw new InternalServerErrorException("Options.Sanitizers.Html.ClassWildcardNotAlone");
-    }
-
     foreach (var tag in AllowedTags ?? [])
     {
       var name = tag?.Trim() ?? string.Empty;
@@ -289,8 +288,12 @@ public class HtmlOptions
   /// <summary>
   /// Devolve os itens de uma lista sem os espaços nas pontas e sem os em branco, ou nulo quando não sobra nenhum.
   /// </summary>
+  /// <remarks>
+  /// Só <see cref="AllowedClasses"/> trata a lista só com itens em branco como não informada; nas outras listas ela
+  /// continua esvaziando o grupo, como antes da 4.12.0.
+  /// </remarks>
   /// <param name="values">A lista informada.</param>
-  /// <returns>Os itens que contam, ou nulo quando a lista vale o padrão.</returns>
+  /// <returns>Os itens que contam, ou nulo quando não sobra nenhum.</returns>
   internal static string[]? Informed(string?[]? values)
   {
     var items = values?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!.Trim()).ToArray();

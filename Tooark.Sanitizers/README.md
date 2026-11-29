@@ -106,11 +106,14 @@ than once does not duplicate the services.
 
 ### HTML options — `Sanitizers:Html`
 
-Each list provided with at least one non-blank item is **everything that passes** in that group; missing, empty or
-with only blank items, the default in the table applies. The list in `appsettings.json` is the whole list: it does
-not add to the default. Items are used without the spaces at the ends, and blank ones are discarded; in
-`AllowedSchemes`, a blank item stops the application from starting. What is not accepted during sanitization is
+Each list provided with at least one item is **everything that passes** in that group; missing or empty, the default
+in the table applies. The list in `appsettings.json` is the whole list: it does not add to the default. Items are
+used without the spaces at the ends, and blank ones are discarded. What is not accepted during sanitization is
 removed from the result, with no exception.
+
+A list with only blank items is empty once they are discarded: in `AllowedTags`, `AllowedAttributes` and
+`AllowedCssProperties` nothing passes in that group; in `AllowedClasses` the default applies and `class` goes. In
+`AllowedSchemes`, a blank item stops the application from starting.
 
 In 4.x, `[]` means the default, whether it comes from code or from `appsettings.json`. In v5, an empty list empties
 the group (nothing passes) and a blank item stops the application from starting.
@@ -155,9 +158,11 @@ the group (nothing passes) and a blank item stops the application from starting.
 - **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
   `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
   the attribute. With `["*"]`, `class` passes with any class, unchecked: the content can use any class of the page's
-  CSS, including those that hide, overlay or imitate the page's own elements. `*` must be the only item; next to
-  other classes it stops the application from starting. An empty list or one with only blank items keeps the
-  default: `class` goes. With `class` in `AllowedAttributes` and no list, every class passes, as with `["*"]`.
+  CSS, including those that hide, overlay or imitate the page's own elements. `*` is the wildcard only on its own;
+  next to other classes it counts as a class name, as before 4.12.0 (in practice no real class is called `*`), and
+  the other classes apply as usual: `["*", "destaque"]` lets only `destaque` through. In v5, `*` next to other
+  classes stops the application from starting. An empty list or one with only blank items keeps the default: `class`
+  goes. With `class` in `AllowedAttributes` and no list, every class passes, as with `["*"]`.
 - **`KeepChildNodes`**: with `false`, `<p>a<custom><b>bold</b></custom>c</p>` becomes `<p>ac</p>`; with `true`, only
   the tag goes, and the content stays and goes through the same rules: `<p>a<b>bold</b>c</p>`. The text of a removed
   `<script>` also stays, as visible, escaped text that does not run: `a<script>alert(1)</script>b` becomes
@@ -426,7 +431,6 @@ throw: what is not accepted is removed.
 | `Options.Sanitizers.Html.AttributeNotAllowed;{name}`          | Event attribute (`on*`) in `AllowedAttributes`      | Remove the attribute; it runs code on any tag                               |
 | `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` in `AllowedTags` with `SafeMode` on        | Remove the tag, or set `SafeMode` to `false` after weighing the risks       |
 | `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{name}` | `srcdoc` in `AllowedAttributes` with `SafeMode` on  | Remove the attribute, or set `SafeMode` to `false` after weighing the risks |
-| `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` next to other classes in `AllowedClasses`       | Keep only `["*"]` to accept any class, or list only the classes             |
 
 ---
 

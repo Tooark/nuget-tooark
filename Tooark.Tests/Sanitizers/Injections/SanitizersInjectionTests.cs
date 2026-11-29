@@ -120,6 +120,22 @@ public class SanitizersInjectionTests
     Assert.Equal("<p>x</p>", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("<p class=\"qualquer\">x</p>"));
   }
 
+  // Testa se a lista de tags só com um item em branco na configuração continua deixando nenhuma tag passar
+  [Fact]
+  public void AddTooarkSanitizers_ShouldLetNoTagThrough_WhenConfiguredTagsAreBlank()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags:0"] = " " });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("ac", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("a<p>b</p>c"));
+  }
+
   // Testa se o modo seguro ligado na configuração recusa o iframe no registro
   [Fact]
   public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenIframeIsListedInSafeMode()

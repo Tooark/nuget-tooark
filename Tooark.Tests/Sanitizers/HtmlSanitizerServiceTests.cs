@@ -237,20 +237,21 @@ public class HtmlSanitizerServiceTests
     Assert.Equal(html, resultado);
   }
 
-  // Testa se o curinga junto de outras classes é recusado
+  // Testa se o curinga junto de outras classes continua valendo como nome de classe, como antes da 4.12.0: só as
+  // demais classes passam
   [Theory]
   [InlineData("*", "destaque")]
   [InlineData("destaque", " * ")]
-  public void Constructor_ShouldThrow_WhenClassWildcardIsNotAlone(string primeira, string segunda)
+  public void Sanitize_ShouldTreatWildcardAsClassName_WhenItIsNotAlone(string primeira, string segunda)
   {
     // Arrange
-    var html = new HtmlOptions { AllowedClasses = [primeira, segunda] };
+    var sanitizador = Criar(new HtmlOptions { AllowedClasses = [primeira, segunda] });
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => Criar(html));
+    var resultado = sanitizador.Sanitize("<p class=\"destaque outra\">x</p>");
 
     // Assert
-    Assert.Contains("Options.Sanitizers.Html.ClassWildcardNotAlone", ex.GetErrorMessages());
+    Assert.Equal("<p class=\"destaque\">x</p>", resultado);
   }
 
   // Testa se a lista de classes só com itens em branco vale o padrão: o class sai, e não deixa toda classe passar
@@ -270,18 +271,15 @@ public class HtmlSanitizerServiceTests
     Assert.Equal("<p>x</p>", resultado);
   }
 
-  // Testa se a lista vazia ou só com itens em branco vale o padrão da biblioteca, em cada lista
+  // Testa se a lista vazia vale o padrão da biblioteca, em cada lista, e a de classes também só com itens em branco
   [Theory]
   [InlineData(nameof(HtmlOptions.AllowedTags), false)]
-  [InlineData(nameof(HtmlOptions.AllowedTags), true)]
   [InlineData(nameof(HtmlOptions.AllowedAttributes), false)]
-  [InlineData(nameof(HtmlOptions.AllowedAttributes), true)]
   [InlineData(nameof(HtmlOptions.AllowedSchemes), false)]
   [InlineData(nameof(HtmlOptions.AllowedCssProperties), false)]
-  [InlineData(nameof(HtmlOptions.AllowedCssProperties), true)]
   [InlineData(nameof(HtmlOptions.AllowedClasses), false)]
   [InlineData(nameof(HtmlOptions.AllowedClasses), true)]
-  public void Sanitize_ShouldKeepDefaults_WhenListIsEmptyOrHasOnlyEmptyItems(string opcao, bool comBrancos)
+  public void Sanitize_ShouldKeepDefaults_WhenListIsEmpty(string opcao, bool comBrancos)
   {
     // Arrange
     var sanitizador = Criar(ComLista(opcao, comBrancos ? [" ", ""] : []));
@@ -295,6 +293,24 @@ public class HtmlSanitizerServiceTests
     Assert.Equal(padrao, resultado);
     Assert.Contains("<strong>a</strong>", resultado, StringComparison.Ordinal);
     Assert.Contains("title=\"t\" style=\"color:", resultado, StringComparison.Ordinal);
+  }
+
+  // Testa se a lista de tags, atributos ou CSS só com itens em branco continua deixando nada passar naquele grupo,
+  // como antes da 4.12.0 (a sanitização não fica mais permissiva)
+  [Theory]
+  [InlineData(nameof(HtmlOptions.AllowedTags), "a<p>b<strong>c</strong></p>d", "ad")]
+  [InlineData(nameof(HtmlOptions.AllowedAttributes), "<a href=\"https://tooark.com\" title=\"t\">x</a>", "<a>x</a>")]
+  [InlineData(nameof(HtmlOptions.AllowedCssProperties), "<p style=\"color: red\">x</p>", "<p>x</p>")]
+  public void Sanitize_ShouldLetNothingThrough_WhenListHasOnlyEmptyItems(string opcao, string html, string esperado)
+  {
+    // Arrange
+    var sanitizador = Criar(ComLista(opcao, [" ", ""]));
+
+    // Act
+    var resultado = sanitizador.Sanitize(html);
+
+    // Assert
+    Assert.Equal(esperado, resultado);
   }
 
   // Testa se os itens em branco ao lado de outros são descartados

@@ -138,7 +138,6 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Sanitizers.Html.AttributeNotAllowed;onclick")]
   [InlineData("Options.Sanitizers.Html.TagRequiresSafeModeOff;iframe")]
   [InlineData("Options.Sanitizers.Html.AttributeRequiresSafeModeOff;srcdoc")]
-  [InlineData("Options.Sanitizers.Html.ClassWildcardNotAlone")]
   [InlineData("Storage.KeyRequired")]
   [InlineData("Storage.KeyTooLong;1024")]
   [InlineData("Storage.BucketNotConfigured")]
