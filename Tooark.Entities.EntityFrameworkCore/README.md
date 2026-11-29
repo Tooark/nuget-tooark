@@ -116,11 +116,15 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
 
 ### Options
 
-| Option         | Type    | Default | Description                                                                                               |
-| -------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------- |
-| `SystemUserId` | `Guid?` | `null`  | Author used when `ICurrentUser.Id` is null or empty, or when no `ICurrentUser` is registered              |
-| `StampAudit`   | `bool`  | `true`  | Fills the creation and update fields. Off, the application calls `SetCreatedBy` and `SetUpdatedBy` itself |
-| `SoftDelete`   | `bool`  | `true`  | Turns `Remove()` into a soft delete. Off, `Remove()` deletes the row, also on the soft-deletable entities |
+The options are set in code only, through the `Action<EntityAuditOptions>` of `AddTooarkEntityFrameworkCore`: there
+is no configuration section. They apply only to the context that receives the interceptor with
+`AddTooarkInterceptors`.
+
+| Property       | Type  | Default | What it is for                                                             |
+| -------------- | ----- | ------- | -------------------------------------------------------------------------- |
+| `SystemUserId` | Guid? | `null`  | Author of the saves when there is no current user (jobs, seeders, workers) |
+| `StampAudit`   | bool  | `true`  | Fills the creation and update fields of the audited entities               |
+| `SoftDelete`   | bool  | `true`  | Turns `Remove()` into a soft delete on the entities that support it        |
 
 ```csharp
 builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
@@ -129,7 +133,23 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
 });
 ```
 
-The two switches are independent: with `StampAudit = false` and `SoftDelete = true`, `Remove()` still records who deleted, because the soft delete is what calls `SetDeleted`.
+- **`SystemUserId`**: applies when `ICurrentUser.Id` is null or `Guid.Empty`, or when no `ICurrentUser` is
+  registered; the current user wins when it has an identifier. Without both, a save that needs an author throws
+  `Entities.Audit.CurrentUserRequired` and nothing is saved (see [Who the author is](#who-the-author-is)).
+  `Guid.Empty` here counts as missing.
+- **`StampAudit`**: with `true`, the interceptor stamps only what the application has not stamped yet (see
+  [No double stamping](#no-double-stamping)). With `false`, the application calls `SetCreatedBy` and `SetUpdatedBy`:
+  without the call, the fields stay empty and `Version` does not go up, so the concurrency check stops detecting the
+  conflict.
+- **`SoftDelete`**: with `true`, `Remove()` on a `SoftDeletableEntity` or an `AuditableEntity` becomes an update with
+  `Deleted = true`; a row that was already soft-deleted in the database and the dependents without soft delete are
+  deleted for real (see [Soft Delete](#-soft-delete)). With `false`, `Remove()` deletes the row on those entities
+  too. The query filter of `ApplyTooarkConventions` does not depend on the option: rows already soft-deleted stay out
+  of the queries.
+
+The two switches are independent: with `StampAudit = false` and `SoftDelete = true`, `Remove()` still records who
+deleted, because the soft delete is what calls `SetDeleted`. With both off, the interceptor does nothing and does not
+resolve the user.
 
 ---
 

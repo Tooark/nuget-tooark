@@ -116,11 +116,14 @@ O `Id` devolve `null` quando não há usuário autenticado. O handler de JWT bea
 
 ### Opções
 
-| Opção          | Tipo    | Padrão | Descrição                                                                                                                 |
-| -------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `SystemUserId` | `Guid?` | `null` | Autor usado quando o `ICurrentUser.Id` é nulo ou vazio, ou quando nenhum `ICurrentUser` está registrado                   |
-| `StampAudit`   | `bool`  | `true` | Preenche os campos de criação e de atualização. Desligado, a aplicação chama `SetCreatedBy` e `SetUpdatedBy`              |
-| `SoftDelete`   | `bool`  | `true` | Converte o `Remove()` em exclusão lógica. Desligado, o `Remove()` apaga a linha, também nas entidades com exclusão lógica |
+As opções só são definidas por código, pela `Action<EntityAuditOptions>` do `AddTooarkEntityFrameworkCore`: não há
+seção de configuração. Valem só para o contexto que recebe o interceptor com `AddTooarkInterceptors`.
+
+| Propriedade    | Tipo  | Padrão | Para que serve                                                             |
+| -------------- | ----- | ------ | -------------------------------------------------------------------------- |
+| `SystemUserId` | Guid? | `null` | Autor das gravações quando não há usuário atual (jobs, seeders, workers)   |
+| `StampAudit`   | bool  | `true` | Preenche os campos de criação e de atualização das entidades com auditoria |
+| `SoftDelete`   | bool  | `true` | Converte o `Remove()` em exclusão lógica nas entidades que a suportam      |
 
 ```csharp
 builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
@@ -129,7 +132,22 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
 });
 ```
 
-As duas chaves são independentes: com `StampAudit = false` e `SoftDelete = true`, o `Remove()` continua registrando quem excluiu, porque é a exclusão lógica que chama o `SetDeleted`.
+- **`SystemUserId`**: vale quando o `ICurrentUser.Id` é nulo ou `Guid.Empty`, ou quando nenhum `ICurrentUser` está
+  registrado; o usuário atual prevalece quando tem identificador. Sem os dois, a gravação que precisa de autor lança
+  `Entities.Audit.CurrentUserRequired` e nada é gravado (veja [Quem é o autor](#quem-é-o-autor)). `Guid.Empty` aqui
+  conta como ausente.
+- **`StampAudit`**: com `true`, o interceptor carimba só o que a aplicação ainda não carimbou (veja
+  [Sem carimbo duplo](#sem-carimbo-duplo)). Com `false`, a aplicação chama `SetCreatedBy` e `SetUpdatedBy`: sem a
+  chamada, os campos ficam vazios e a `Version` não sobe, e o controle de concorrência deixa de detectar o conflito.
+- **`SoftDelete`**: com `true`, o `Remove()` de uma `SoftDeletableEntity` ou de uma `AuditableEntity` vira uma
+  atualização com `Deleted = true`; a linha que já estava excluída no banco e os dependentes sem exclusão lógica
+  são apagados de verdade (veja [Exclusão Lógica](#-exclusão-lógica)). Com `false`, o `Remove()` apaga a linha
+  também nessas entidades. O filtro de consulta do `ApplyTooarkConventions` não depende da opção: as linhas já
+  excluídas logicamente continuam fora das consultas.
+
+As duas chaves são independentes: com `StampAudit = false` e `SoftDelete = true`, o `Remove()` continua registrando
+quem excluiu, porque é a exclusão lógica que chama o `SetDeleted`. Com as duas desligadas, o interceptor não faz nada
+e não resolve o usuário.
 
 ---
 
