@@ -72,19 +72,23 @@ The registration validates the options and fails at startup when they are incomp
 Besides `Bucket` and `SignedUrlExpirationMinutes`, the
 [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#storageoptions-properties):
 
-| Property         | Type    | Default | What it is for                                                                       |
-| ---------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
-| `Region`         | string? | `null`  | Bucket region, such as `sa-east-1`; without it, the one from the environment applies |
-| `AccessKey`      | string? | `null`  | Access key; without it and `SecretKey`, the credentials come from the AWS chain      |
-| `SecretKey`      | string? | `null`  | Secret key paired with `AccessKey`                                                   |
-| `SessionToken`   | string? | `null`  | Session token of a temporary credential, together with both keys                     |
-| `ServiceUrl`     | string? | `null`  | Address of an S3-compatible service (MinIO, LocalStack, Cloudflare R2)               |
-| `ForcePathStyle` | bool    | `false` | Bucket in the URL path (`host/bucket/key`) instead of the subdomain                  |
+| Property         | Type    | Default | What it is for                                                                         |
+| ---------------- | ------- | ------- | -------------------------------------------------------------------------------------- |
+| `Region`         | string? | `null`  | Bucket region, such as `sa-east-1`; without it, the one from the environment applies   |
+| `AccessKey`      | string? | `null`  | Access key; without it and `SecretKey`, the credentials come from the AWS chain        |
+| `SecretKey`      | string? | `null`  | Secret key paired with `AccessKey`                                                     |
+| `SessionToken`   | string? | `null`  | Session token of a temporary credential, together with both keys                       |
+| `Profile`        | string? | `null`  | AWS profile the credentials come from, such as `dev-sso`; for SSO login in development |
+| `ServiceUrl`     | string? | `null`  | Address of an S3-compatible service (MinIO, LocalStack, Cloudflare R2)                 |
+| `ForcePathStyle` | bool    | `false` | Bucket in the URL path (`host/bucket/key`) instead of the subdomain                    |
 
 - **`Region`**: without `ServiceUrl`, sets the AWS region the requests go to and the region that requests and signed
   URLs are signed with. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
-  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to the signature: set the region
-  the compatible service checks.
+  profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to the signature: set the region the
+  compatible service checks. With `Profile` and no `Region`, the profile's region applies. A value outside the AWS
+  format (`us-east-1`, `sa-east-1`) stops the application from starting, with
+  `Options.Storage.Aws.RegionInvalid;{value}`; with `ServiceUrl`, the service's own values, such as `auto` on
+  Cloudflare R2, are accepted.
 - **`AccessKey`** and **`SecretKey`**: with both, the client uses only them, and the environment's credential chain is
   not consulted (see [Credentials](#-credentials)). Only one of them stops the application from starting, with
   `Options.Storage.Aws.CredentialsIncomplete`. A long-term key does not expire and AWS does not rotate it: keep it in a
@@ -92,6 +96,12 @@ Besides `Bucket` and `SignedUrlExpirationMinutes`, the
 - **`SessionToken`**: makes both keys count as a temporary credential (the ones from an `AssumeRole`, for example).
   Without both keys, it stops the application from starting. It is not renewed: when the session expires, operations
   start failing and the URLs signed with it stop working, even before the requested expiration.
+- **`Profile`**: the credentials come only from this profile of the AWS files (`~/.aws/config` and
+  `~/.aws/credentials`), and the chain is not consulted. It is the way to use single sign-on (SSO) in development,
+  which the AWS SDK chain refuses (see [Credentials](#-credentials)); it also works for profiles with keys or a role,
+  but not for those that ask for an MFA code. A profile that does not exist or does not form a credential stops the
+  application from starting (`Options.Storage.Aws.ProfileNotFound`, `Options.Storage.Aws.ProfileInvalid`), and so does
+  combining it with the keys (`Options.Storage.Aws.ProfileWithKeys`).
 - **`ServiceUrl`**: requests and signed URLs use this address, usually with `ForcePathStyle` set to `true`. It must be
   an absolute `http` or `https` URL; any other value stops the application from starting, with
   `Options.Storage.Aws.ServiceUrlInvalid;{value}`. See [Compatible services](#-compatible-services).
@@ -109,19 +119,21 @@ Without `AccessKey` and `SecretKey`, the credentials come from the **AWS credent
 instance profile. **It is the recommended path in production**: no key stays in the configuration, and the role's
 temporary credential is renewed without intervention.
 
-**Packages the chain loads at runtime.** Three steps use an AWS SDK package that Tooark does not reference; the
-application has to reference it, on the same AWS SDK line the package uses (4.0.x):
+The package already brings `AWSSDK.SecurityToken`, `AWSSDK.SSO` and `AWSSDK.SSOOIDC`, which the AWS SDK loads at
+runtime: EKS web identity (IRSA) and profiles that assume a role (`role_arn`) work with no extra package in the
+application.
 
-- EKS web identity (IRSA, variables `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`) and a profile that assumes a
-  role (`role_arn`): `AWSSDK.SecurityToken`;
-- a single sign-on (SSO) profile: `AWSSDK.SSO` and `AWSSDK.SSOOIDC`.
+**Single sign-on (SSO) in development.** The AWS SDK credential chain refuses SSO profiles (`The profile [...] is an
+SSO profile. This type of profile is not allowed here`), with or without the packages, including through
+`AWS_PROFILE`. To use an SSO profile, set `Profile`: the credentials then come only from it, with the token that
+`aws sso login` caches. With the token expired, the first call fails with `No valid SSO Token could be found` until a
+new login.
 
-Without the package, the step is still chosen, and the first AWS call fails with `InvalidOperationException`
-(`Assembly AWSSDK.SecurityToken could not be found or loaded`), without moving on to the next step. The ECS task role
-and EKS Pod Identity use the container credentials and need no extra package.
-
-```shell
-dotnet add package AWSSDK.SecurityToken --version 4.0.*
+```json
+// appsettings.Development.json
+{
+  "Storage": { "Bucket": "my-bucket", "Profile": "dev-sso" }
+}
 ```
 
 With the keys in the options, they take precedence. One key without the other fails at registration: silently falling
@@ -180,12 +192,15 @@ Keep development keys in `appsettings.Development.json` or in the Secret Manager
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Description                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------- |
-| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 4.x      | Contract and common validations        |
-| [`AWSSDK.S3`](https://www.nuget.org/packages/AWSSDK.S3)                                                                                         | 4.x      | Amazon S3 client                       |
-| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 8.x/10.x | Reading the options from configuration |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 8.x/10.x | Container registration                 |
+| Package                                                                                                                                         | Version | Description                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------- |
+| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 4.x     | Contract and common validations          |
+| [`AWSSDK.S3`](https://www.nuget.org/packages/AWSSDK.S3)                                                                                         | 4.x     | Amazon S3 client                         |
+| [`AWSSDK.SecurityToken`](https://www.nuget.org/packages/AWSSDK.SecurityToken)                                                                   | 4.x     | STS credentials (IRSA and role profiles) |
+| [`AWSSDK.SSO`](https://www.nuget.org/packages/AWSSDK.SSO)                                                                                       | 4.x     | Single sign-on (SSO) credentials         |
+| [`AWSSDK.SSOOIDC`](https://www.nuget.org/packages/AWSSDK.SSOOIDC)                                                                               | 4.x     | Single sign-on (SSO) token               |
+| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x    | Reading the options from configuration   |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                   |
 
 ---
 
@@ -206,10 +221,14 @@ The configuration errors are `InternalServerErrorException` thrown **at registra
 operation errors are in the
 [`Tooark.Storage` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#️-error-codes-and-solutions).
 
-| Message                                         | Description                                               | Solution                                               |
-| ----------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------ |
-| `Options.Storage.Aws.CredentialsIncomplete`     | Only one of the keys, or a session token without the keys | Provide both keys, or neither to use the default chain |
-| `Options.Storage.Aws.ServiceUrlInvalid;{value}` | `ServiceUrl` is not an absolute `http` or `https` URL     | Use the full address, such as `http://localhost:9000`  |
+| Message                                         | Description                                                                                | Solution                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `Options.Storage.Aws.CredentialsIncomplete`     | Only one of the keys, or a session token without the keys                                  | Provide both keys, or neither to use the default chain                           |
+| `Options.Storage.Aws.ServiceUrlInvalid;{value}` | `ServiceUrl` is not an absolute `http` or `https` URL                                      | Use the full address, such as `http://localhost:9000`                            |
+| `Options.Storage.Aws.RegionInvalid;{value}`     | Region outside the AWS format, or, with `ServiceUrl`, one that does not fit in a host name | Use the `us-east-1` format, or a value of the compatible service, such as `auto` |
+| `Options.Storage.Aws.ProfileNotFound;{profile}` | `Profile` does not exist in the AWS files                                                  | Check the name in `~/.aws/config` and `AWS_CONFIG_FILE`                          |
+| `Options.Storage.Aws.ProfileInvalid;{profile}`  | The profile does not form a credential (a role without a source profile, for example)      | Fix the profile; the SDK message is in the inner exception                       |
+| `Options.Storage.Aws.ProfileWithKeys`           | `Profile` together with `AccessKey`/`SecretKey`                                            | Use one of them                                                                  |
 
 ---
 

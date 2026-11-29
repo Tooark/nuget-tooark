@@ -45,10 +45,13 @@ public static partial class TooarkDependencyInjection
     Apply(options);
     options.Validate();
 
+    // O perfil é lido no startup: um nome errado falha aqui, e não na primeira leitura
+    var profile = AwsSdkSupport.ResolveProfile(options.Profile, "Options.Secrets.Aws");
+
     services.AddOptions<AwsSecretsOptions>().Configure(Apply);
 
     // O cliente é thread-safe e caro de criar: uma instância atende a aplicação
-    services.TryAddSingleton<IAmazonSecretsManager>(_ => AwsClients.CreateSecretsManager(options));
+    services.TryAddSingleton<IAmazonSecretsManager>(_ => AwsClients.CreateSecretsManager(options, profile));
     services.TryAddSingleton<ISecretService, AwsSecretService>();
 
     return services;

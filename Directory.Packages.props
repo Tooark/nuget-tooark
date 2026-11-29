@@ -9,6 +9,9 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.100.26" />
     <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.0.105.1" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.0.101.11" />
+    <PackageVersion Include="AWSSDK.SSO" Version="4.0.100.27" />
+    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.0.100.26" />
     <PackageVersion Include="Google.Cloud.ParameterManager.V1" Version="1.1.0" />
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.0.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.0.0" />

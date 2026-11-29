@@ -147,6 +147,49 @@ public class VaultSecretsTests
     Assert.Contains(chave, ex.GetErrorMessages());
   }
 
+  // Testa a validação do caminho de montagem do KV e da autenticação
+  [Theory]
+  [InlineData("", null, "Options.Secrets.Vault.MountInvalid;")]
+  [InlineData("/", null, "Options.Secrets.Vault.MountInvalid;/")]
+  [InlineData("   ", null, "Options.Secrets.Vault.MountInvalid;")]
+  [InlineData("kv/../sys", null, "Options.Secrets.Vault.MountInvalid;kv/../sys")]
+  [InlineData(".", null, "Options.Secrets.Vault.MountInvalid;.")]
+  [InlineData("kv/ /x", null, "Options.Secrets.Vault.MountInvalid;kv/ /x")]
+  [InlineData("secret", "", "Options.Secrets.Vault.AuthMountInvalid;")]
+  [InlineData("secret", "auth/..", "Options.Secrets.Vault.AuthMountInvalid;auth/..")]
+  public void AddTooarkSecretsVault_ShouldThrow_WhenMountIsInvalid(string mount, string? authMount, string chave)
+  {
+    // Arrange
+    void Configurar(VaultSecretsOptions opcoes)
+    {
+      opcoes.Address = Endereco;
+      opcoes.AuthMethod = "Token";
+      opcoes.Token = "t";
+      opcoes.Path = "arkuest/prod";
+      opcoes.Mount = mount;
+      opcoes.AuthMount = authMount;
+    }
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => Montar(Cofre(), Configurar));
+
+    // Assert
+    Assert.Contains(chave, ex.GetErrorMessages());
+  }
+
+  // Testa se barras nas pontas do caminho de montagem são aceitas
+  [Theory]
+  [InlineData("/kv/")]
+  [InlineData("apps/kv")]
+  public void VaultSecretsOptions_Validate_ShouldAccept_MountWithSlashes(string mount)
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = Endereco, AuthMethod = "Token", Token = "t", Mount = mount, AuthMount = "/k8s-cluster-a/" };
+
+    // Act & Assert
+    opcoes.Validate();
+  }
+
   // Testa se endereço, token e namespace ausentes vêm das variáveis do Vault ou do OpenBao, sem passar por cima do informado
   [Fact]
   public void ApplyEnvironment_ShouldFillMissingValues()

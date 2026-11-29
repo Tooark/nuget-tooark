@@ -27,6 +27,12 @@ public class SecretsOptions
   /// </summary>
   public const string Section = "Secrets";
 
+  /// <summary>
+  /// Maior valor aceito em <see cref="TimeoutSeconds"/>: 4294967 segundos (cerca de 49 dias), o maior prazo que o
+  /// temporizador do .NET aceita. Acima dele a carga nunca funcionou. Na v5 o máximo passa a ser 300.
+  /// </summary>
+  internal const int MaximumTimeoutSeconds = 4_294_967;
+
   #endregion
 
   #region Properties
@@ -84,7 +90,9 @@ public class SecretsOptions
   /// </para>
   /// <para>
   /// Não vale para as leituras do <see cref="Interfaces.ISecretService"/>, que seguem o <c>CancellationToken</c> de
-  /// quem chama. Valores menores que 1 impedem a aplicação de subir, com <c>Options.Secrets.TimeoutInvalid</c>.
+  /// quem chama. Aceita de 1 a 4294967 segundos (cerca de 49 dias, o maior prazo que o temporizador do .NET aceita);
+  /// fora disso a aplicação não sobe, com <c>Options.Secrets.TimeoutInvalid</c>, mesmo com <see cref="Optional"/>. Na
+  /// v5 o máximo passa a ser 300 segundos.
   /// </para>
   /// </remarks>
   public int TimeoutSeconds { get; set; } = 30;
@@ -118,9 +126,11 @@ public class SecretsOptions
   /// <exception cref="InternalServerErrorException">Quando o tempo limite ou o cache estão fora do intervalo aceito.</exception>
   public virtual void Validate()
   {
-    if (TimeoutSeconds < 1)
+    // Acima do máximo a carga estouraria o temporizador e, com a fonte opcional, a aplicação subiria sem os valores
+    // do cofre
+    if (TimeoutSeconds is < 1 or > MaximumTimeoutSeconds)
     {
-      throw new InternalServerErrorException("Options.Secrets.TimeoutInvalid");
+      throw new InternalServerErrorException($"Options.Secrets.TimeoutInvalid;1;{MaximumTimeoutSeconds}");
     }
 
     if (CacheMinutes < 0)
