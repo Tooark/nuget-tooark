@@ -41,7 +41,10 @@ public class HtmlOptions
   /// <summary>
   /// Tags que só podem ser liberadas com <see cref="SafeMode"/> desligado: trazem outro site para dentro da página.
   /// </summary>
-  internal static readonly IReadOnlySet<string> SafeModeTags = new HashSet<string>(["iframe"], StringComparer.OrdinalIgnoreCase);
+  internal static readonly IReadOnlySet<string> SafeModeTags = new HashSet<string>(
+  ["iframe", "form", "input", "button", "select", "textarea", "option", "optgroup"],
+  StringComparer.OrdinalIgnoreCase
+);
 
   /// <summary>
   /// Atributos que só podem ser liberados com <see cref="SafeMode"/> desligado: o <c>srcdoc</c> monta um documento
@@ -194,8 +197,10 @@ public class HtmlOptions
   public bool KeepChildNodes { get; set; }
 
   /// <summary>
-  /// Modo seguro: recusa nas listas as tags e os atributos que trazem outro site ou um documento à parte para dentro
-  /// da página, hoje <c>iframe</c> e <c>srcdoc</c>. Padrão: false (na v5, true).
+  /// Modo seguro: recusa nas listas, e tira da lista padrão, as tags e os atributos que trazem outro site, um documento
+  /// à parte ou um formulário para dentro da página: <c>iframe</c>, <c>srcdoc</c> e as tags de formulário
+  /// (<c>form</c>, <c>input</c>, <c>button</c>, <c>select</c>, <c>textarea</c>, <c>option</c> e <c>optgroup</c>).
+  /// Padrão: false (na v5, true).
   /// </summary>
   /// <remarks>
   /// <para>
@@ -204,10 +209,12 @@ public class HtmlOptions
   /// <see cref="AllowedTags"/> e os atributos de evento continuam recusados.
   /// </para>
   /// <para>
-  /// Com true, <c>iframe</c> em <see cref="AllowedTags"/> impede a aplicação de subir, com
+  /// Com true, uma dessas tags em <see cref="AllowedTags"/> impede a aplicação de subir, com
   /// <c>Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}</c>, e <c>srcdoc</c> em
   /// <see cref="AllowedAttributes"/> também, com <c>Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{atributo}</c>:
-  /// o item nunca é descartado em silêncio. Ligue para adiantar a regra da v5, onde o modo seguro vem ligado.
+  /// o item nunca é descartado em silêncio. Sem essas listas, as tags de formulário saem da lista padrão: um
+  /// <c>&lt;form&gt;</c> enviado pelo usuário sai do resultado com o conteúdo, ou só a tag com
+  /// <see cref="KeepChildNodes"/>. Ligue para adiantar a regra da v5, onde o modo seguro vem ligado.
   /// </para>
   /// <para>
   /// <b>Riscos do <c>iframe</c>.</b> Um <c>&lt;iframe src="https://..."&gt;</c> no HTML enviado por um usuário abre
@@ -228,6 +235,13 @@ public class HtmlOptions
   /// Do <c>src</c>, só o esquema é conferido, por <see cref="AllowedSchemes"/>; o host não é. Libere o <c>iframe</c>
   /// só para conteúdo de autores confiáveis e limite os hosts aceitos com a diretiva <c>frame-src</c> da
   /// Content-Security-Policy da página que exibe o conteúdo.
+  /// </para>
+  /// <para>
+  /// <b>Riscos dos formulários.</b> Um <c>&lt;form action="https://..."&gt;</c> com um campo de senha e um botão
+  /// imita a tela de login da página e envia o que o usuário digitar para o site do atacante: do <c>action</c>, só o
+  /// esquema é conferido. Com o modo seguro desligado, o padrão da 4.x, os formulários passam pela lista padrão; para
+  /// conteúdo de usuários, ligue o modo seguro ou informe uma lista sem eles, e limite os destinos com a diretiva
+  /// <c>form-action</c> da Content-Security-Policy.
   /// </para>
   /// </remarks>
   public bool SafeMode { get; set; }
@@ -255,7 +269,7 @@ public class HtmlOptions
         throw new InternalServerErrorException($"Options.Sanitizers.Html.TagNotAllowed;{tag}");
       }
 
-      // O iframe traz outro site para dentro da página: com o modo seguro ligado, não entra
+      // O iframe traz outro site e as tags de formulário enviam dados para fora: com o modo seguro ligado, não entram
       if (SafeMode && SafeModeTags.Contains(name))
       {
         throw new InternalServerErrorException($"Options.Sanitizers.Html.TagRequiresSafeModeOff;{name}");

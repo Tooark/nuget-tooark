@@ -371,10 +371,35 @@ public class HtmlSanitizerServiceTests
     Assert.Equal("<iframe></iframe>", resultadoScript);
   }
 
+  // Testa se o formulário de phishing passa no padrão da 4.x e sai com o modo seguro ligado
+  [Fact]
+  public void Sanitize_ShouldRemovePhishingForm_OnlyWithSafeMode()
+  {
+    // Arrange
+    const string html = "<p>Entre:</p><form action=\"https://site-malicioso.example/login\" method=\"post\"><input type=\"password\" name=\"senha\"><button>Entrar</button></form>";
+
+    // Act
+    var padrao = Criar().Sanitize(html);
+    var seguro = Criar(new HtmlOptions { SafeMode = true }).Sanitize(html);
+    var seguroMantendoConteudo = Criar(new HtmlOptions { SafeMode = true, KeepChildNodes = true }).Sanitize(html);
+
+    // Assert
+    Assert.Contains("<form action=\"https://site-malicioso.example/login\"", padrao);
+    Assert.Equal("<p>Entre:</p>", seguro);
+    Assert.Equal("<p>Entre:</p>Entrar", seguroMantendoConteudo);
+  }
+
   // Testa se o iframe na lista é recusado com o modo seguro ligado
   [Theory]
   [InlineData("iframe", "iframe")]
   [InlineData(" IFrame ", "IFrame")]
+  [InlineData("form", "form")]
+  [InlineData("input", "input")]
+  [InlineData("button", "button")]
+  [InlineData("select", "select")]
+  [InlineData("textarea", "textarea")]
+  [InlineData("option", "option")]
+  [InlineData("optgroup", "optgroup")]
   public void Constructor_ShouldThrow_WhenSafeModeTagIsListed(string tag, string reported)
   {
     // Arrange

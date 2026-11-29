@@ -44,8 +44,9 @@ pequenas e testadas contra os bypasses conhecidos.
 - **Padrão seguro**: a seção de configuração é opcional, e sem ela os três sanitizadores funcionam.
 - **Guardas que a configuração não desliga**: `javascript:`, `vbscript:` e `data:` nunca são liberados; no HTML,
   também não `<script>`, `<object>`, `<embed>` e atributos de evento (`onclick`...).
-- **Modo seguro, opcional na 4.x**: com o `SafeMode` ligado, `<iframe>` e `srcdoc`, que trazem outro site ou um
-  documento à parte para dentro da página, não podem ser listados. Na v5 ele vem ligado.
+- **Modo seguro, opcional na 4.x**: com o `SafeMode` ligado, `<iframe>`, `srcdoc` e as tags de formulário, que trazem
+  outro site, um documento à parte ou um formulário que envia dados para fora, não podem ser listados, e as de
+  formulário saem da lista padrão. Na v5 ele vem ligado.
 - **Falha no startup**: uma configuração que tenta liberar algo desses é recusada no registro, e não na primeira
   requisição.
 - **Sem estado por chamada**: os serviços são singletons e seguros para uso concorrente.
@@ -117,22 +118,23 @@ Uma lista só com itens em branco fica vazia depois do descarte: em `AllowedTags
 Na 4.x, `[]` vale o padrão, venha do código ou do `appsettings.json`. Na v5, uma lista vazia passa a esvaziar o grupo
 (nada passa), e um item em branco passa a impedir a aplicação de subir.
 
-| Propriedade            | Tipo      | Padrão                 | Para que serve                                                                    |
-| ---------------------- | --------- | ---------------------- | --------------------------------------------------------------------------------- |
-| `AllowedTags`          | string[]? | lista do HtmlSanitizer | Tags que passam; as demais saem com o conteúdo                                    |
-| `AllowedAttributes`    | string[]? | lista do HtmlSanitizer | Atributos que passam; os demais saem da tag, e a tag fica                         |
-| `AllowedSchemes`       | string[]? | `http`, `https`        | Esquemas aceitos nas URLs dos atributos de URL (`href`, `src`...)                 |
-| `AllowedCssProperties` | string[]? | lista do HtmlSanitizer | Propriedades CSS aceitas no atributo `style`                                      |
-| `AllowedClasses`       | string[]? | `null`                 | Classes aceitas no `class`, ou `["*"]` para qualquer; sem a lista, o `class` sai  |
-| `KeepChildNodes`       | bool      | `false`                | Mantém o conteúdo de uma tag removida, e não só a tag                             |
-| `SafeMode`             | bool      | `false`                | Recusa `iframe` e `srcdoc` nas listas: trazem outro site para dentro da página    |
+| Propriedade            | Tipo      | Padrão                 | Para que serve                                                                       |
+| ---------------------- | --------- | ---------------------- | ------------------------------------------------------------------------------------ |
+| `AllowedTags`          | string[]? | lista do HtmlSanitizer | Tags que passam; as demais saem com o conteúdo                                       |
+| `AllowedAttributes`    | string[]? | lista do HtmlSanitizer | Atributos que passam; os demais saem da tag, e a tag fica                            |
+| `AllowedSchemes`       | string[]? | `http`, `https`        | Esquemas aceitos nas URLs dos atributos de URL (`href`, `src`...)                    |
+| `AllowedCssProperties` | string[]? | lista do HtmlSanitizer | Propriedades CSS aceitas no atributo `style`                                         |
+| `AllowedClasses`       | string[]? | `null`                 | Classes aceitas no `class`, ou `["*"]` para qualquer; sem a lista, o `class` sai     |
+| `KeepChildNodes`       | bool      | `false`                | Mantém o conteúdo de uma tag removida, e não só a tag                                |
+| `SafeMode`             | bool      | `false`                | Recusa `iframe`, `srcdoc` e formulários: trazem outro site ou enviam dados para fora |
 
 - **`AllowedTags`**: sem a opção, passam as tags de texto, títulos, listas, tabelas e imagens, e também as de
-  formulário: `form`, `input`, `button`, `select` e `textarea`. `script`, `iframe`, `style` e `svg` saem. Para
-  aceitar só formatação, informe a lista: com `["p", "br", "strong", "em", "a"]`, um `<form>` enviado pelo usuário
-  sai do resultado. `iframe` pode ser listada com o `SafeMode` desligado, o padrão da 4.x; com o `SafeMode` ligado,
-  impede a aplicação de subir. `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` e `frameset`
-  não podem ser liberadas, com ou sem o `SafeMode`, e impedem a aplicação de subir.
+  formulário: `form`, `input`, `button`, `select` e `textarea` (com o `SafeMode` ligado, elas saem). `script`,
+  `iframe`, `style` e `svg` saem. Para aceitar só formatação, informe a lista: com `["p", "br", "strong", "em", "a"]`,
+  um `<form>` enviado pelo usuário sai do resultado. `iframe` e as tags de formulário podem ser listadas com o
+  `SafeMode` desligado, o padrão da 4.x; com o `SafeMode` ligado, impedem a aplicação de subir. `script`, `object`,
+  `embed`, `applet`, `base`, `meta`, `link`, `frame` e `frameset` não podem ser liberadas, com ou sem o `SafeMode`, e
+  impedem a aplicação de subir.
 - **`AllowedAttributes`**: sem a opção, passam `href`, `src`, `alt`, `title`, `style` e `target`, entre outros;
   `class`, `id` e os `data-*` saem. Numa lista própria, inclua `href` e `src` para manter links e imagens, e `style`
   para `AllowedCssProperties` ter efeito: com `["href"]`, o `title` e o `style` saem das tags. `srcdoc` pode ser
@@ -165,9 +167,11 @@ Na 4.x, `[]` vale o padrão, venha do código ou do `appsettings.json`. Na v5, u
 - **`KeepChildNodes`**: com `false`, `<p>a<custom><b>negrito</b></custom>c</p>` vira `<p>ac</p>`; com `true`, só a
   tag sai, e o conteúdo fica e passa pelas mesmas regras: `<p>a<b>negrito</b>c</p>`. O texto de um `<script>`
   removido também fica, como texto visível e escapado, sem executar: `a<script>alert(1)</script>b` vira `aalert(1)b`.
-- **`SafeMode`**: com `false`, o padrão da 4.x, `iframe` e `srcdoc` podem ser listados, como antes da opção existir,
-  e só passam se listados. Com `true`, `iframe` em `AllowedTags` ou `srcdoc` em `AllowedAttributes` impede a
-  aplicação de subir: o item nunca é descartado em silêncio. Ligue para adiantar a regra da v5, onde o modo seguro
+- **`SafeMode`**: com `false`, o padrão da 4.x, `iframe` e `srcdoc` podem ser listados, como antes da opção existir, e
+  só passam se listados. Com `true`, `iframe`, `form`, `input`, `button`, `select`, `textarea`, `option` ou `optgroup`
+  em `AllowedTags`, ou `srcdoc` em `AllowedAttributes`, impede a aplicação de subir: o item nunca é descartado em
+  silêncio. Sem essas listas, as tags de formulário saem da lista padrão: um `<form>` enviado pelo usuário sai do
+  resultado com o conteúdo, ou só a tag com `KeepChildNodes`. Ligue para adiantar a regra da v5, onde o modo seguro
   vem ligado. As tags bloqueadas e os atributos de evento são recusados nos dois casos.
 
   > **Riscos do `iframe`.** Um `<iframe src="https://...">` no HTML enviado por um usuário abre outro site dentro da
@@ -184,8 +188,15 @@ Na 4.x, `[]` vale o padrão, venha do código ou do `appsettings.json`. Na v5, u
   >   regras do sanitizador.
   >
   > Do `src`, só o esquema é conferido, por `AllowedSchemes`; o host não é. Libere o `iframe` só para conteúdo de
-  > autores confiáveis e limite os hosts aceitos com a diretiva `frame-src` da Content-Security-Policy da página que
+    > autores confiáveis e limite os hosts aceitos com a diretiva `frame-src` da Content-Security-Policy da página que
   > exibe o conteúdo.
+
+  > **Riscos dos formulários.** Um `<form action="https://...">` com um campo de senha e um botão imita a tela de
+  > login da página e envia o que o usuário digitar para o site do atacante: do `action`, só o esquema é conferido.
+  > Com o `SafeMode` desligado, o padrão da 4.x, os formulários passam pela lista padrão; para conteúdo de usuários,
+  > ligue o `SafeMode` ou informe uma lista sem eles, e limite os destinos com a diretiva `form-action` da
+  > Content-Security-Policy.
+
 
 ### Opções de URL — `Sanitizers:Url`
 
@@ -408,8 +419,8 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
    relativa, como no componente, e leva a outro host. Para um `returnUrl`, use o `Url.IsLocalUrl` do ASP.NET Core.
 6. **Tire o `name` dos atributos quando o HTML vem de usuários** — na 4.x ele passa pela lista padrão e permite DOM
    clobbering (veja `AllowedAttributes`).
-7. **Ligue o `SafeMode` para conteúdo de usuários** — é o padrão da v5; deixe desligado só para embutir quadros de
-   autores confiáveis, e limite os hosts com o `frame-src` da CSP da página.
+7. **Ligue o `SafeMode` para conteúdo de usuários** — é o padrão da v5; deixe desligado só para conteúdo de autores
+   confiáveis que precisa de quadros ou formulários, e limite os destinos com o `frame-src` e o `form-action` da CSP.
 
 ---
 
@@ -418,14 +429,14 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
 Os erros são de configuração: `InternalServerErrorException` lançada **no registro** (`AddTooarkSanitizers`) ou
 na criação do serviço sem injeção de dependência. A sanitização em si não lança: o que não é aceito é removido.
 
-| Mensagem                                                      | Descrição                                               | Solução                                                                     |
-| ------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `Options.Sanitizers.SchemeNotAllowed;{esquema}`               | `javascript`, `vbscript` ou `data` na lista de esquemas | Remova o esquema; ele executa código ou embute conteúdo                     |
-| `Options.Sanitizers.SchemeInvalid;{esquema}`                  | Esquema com sintaxe inválida, ou em branco              | Use letras, dígitos, `+`, `-` ou `.`, começando por letra                   |
-| `Options.Sanitizers.Html.TagNotAllowed;{tag}`                 | Tag bloqueada em `AllowedTags`                          | Remova a tag; ela executa código ou carrega conteúdo externo                |
-| `Options.Sanitizers.Html.AttributeNotAllowed;{nome}`          | Atributo de evento (`on*`) em `AllowedAttributes`       | Remova o atributo; ele executa código em qualquer tag                       |
-| `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` em `AllowedTags` com o `SafeMode` ligado       | Remova a tag, ou ponha `SafeMode` em `false` depois de pesar os riscos      |
-| `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{nome}` | `srcdoc` em `AllowedAttributes` com o `SafeMode` ligado | Remova o atributo, ou ponha `SafeMode` em `false` depois de pesar os riscos |
+| Mensagem                                                      | Descrição                                                              | Solução                                                                     |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `Options.Sanitizers.SchemeNotAllowed;{esquema}`               | `javascript`, `vbscript` ou `data` na lista de esquemas                | Remova o esquema; ele executa código ou embute conteúdo                     |
+| `Options.Sanitizers.SchemeInvalid;{esquema}`                  | Esquema com sintaxe inválida, ou em branco                             | Use letras, dígitos, `+`, `-` ou `.`, começando por letra                   |
+| `Options.Sanitizers.Html.TagNotAllowed;{tag}`                 | Tag bloqueada em `AllowedTags`                                         | Remova a tag; ela executa código ou carrega conteúdo externo                |
+| `Options.Sanitizers.Html.AttributeNotAllowed;{nome}`          | Atributo de evento (`on*`) em `AllowedAttributes`                      | Remova o atributo; ele executa código em qualquer tag                       |
+| `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` ou tag de formulário em `AllowedTags` com o `SafeMode` ligado | Remova a tag, ou ponha `SafeMode` em `false` depois de pesar os riscos      |
+| `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{nome}` | `srcdoc` em `AllowedAttributes` com o `SafeMode` ligado                | Remova o atributo, ou ponha `SafeMode` em `false` depois de pesar os riscos |
 
 ---
 
