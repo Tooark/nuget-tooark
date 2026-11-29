@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 
 namespace Tooark.Securities.OpenId.Options;
@@ -307,6 +308,17 @@ public class OpenIdOptions
   public virtual string[] ResolveValidAudiences() => ValidAudiences is { Length: > 0 } ? ValidAudiences : [ClientId!];
 
   /// <summary>
+  /// Obtém o validador de emissor aplicado aos dois handlers, para provedores cujo emissor não cabe numa lista fixa.
+  /// </summary>
+  /// <returns>Validador, ou nulo para validar pela lista de emissores (<see cref="ResolveValidIssuers"/>).</returns>
+  /// <remarks>
+  /// Quando há validador, ele decide sozinho se o emissor do token é aceito, e a lista de emissores deixa de ser
+  /// consultada. É aplicado antes de <see cref="ConfigureOpenIdConnect"/> e <see cref="ConfigureJwtBearer"/>, que
+  /// podem substituí-lo em <c>TokenValidationParameters.IssuerValidator</c>. No provedor genérico não há validador.
+  /// </remarks>
+  public virtual IssuerValidator? ResolveIssuerValidator() => null;
+
+  /// <summary>
   /// Obtém o caminho efetivo em que o provedor devolve o código de autorização: o configurado ou
   /// <c>/signin-{nome}</c>.
   /// </summary>
@@ -506,6 +518,14 @@ public class OpenIdOptions
       target.TokenValidationParameters.ValidAudiences = ValidAudiences;
     }
 
+    // Emissor que não cabe numa lista fixa: o validador do preset decide, antes do callback do consumidor
+    var issuerValidator = ResolveIssuerValidator();
+
+    if (issuerValidator is not null)
+    {
+      target.TokenValidationParameters.IssuerValidator = issuerValidator;
+    }
+
     // O consumidor fala por último
     ConfigureOpenIdConnect?.Invoke(target);
   }
@@ -544,6 +564,14 @@ public class OpenIdOptions
     if (issuers is not null)
     {
       target.TokenValidationParameters.ValidIssuers = issuers;
+    }
+
+    // Emissor que não cabe numa lista fixa: o validador do preset decide, antes do callback do consumidor
+    var issuerValidator = ResolveIssuerValidator();
+
+    if (issuerValidator is not null)
+    {
+      target.TokenValidationParameters.IssuerValidator = issuerValidator;
     }
 
     // O consumidor fala por último

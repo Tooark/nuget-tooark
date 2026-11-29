@@ -56,8 +56,8 @@ The Tooark defaults applied to the handlers:
 - **Callback paths per provider** — `/signin-{name}`, `/signout-callback-{name}` and `/signout-{name}`,
   derived from the scheme name, so several providers can live in the same application.
 - **Fail at startup**: missing `ClientId`, `Authority`/tenant and secret, invalid addresses, a multi-tenant
-  tenant without issuers and callback paths repeated across providers are reported on registration, not on the
-  first login.
+  tenant without issuers or `AllowAnyTenant` and callback paths repeated across providers are reported on
+  registration, not on the first login.
 
 ---
 
@@ -214,10 +214,11 @@ explicitly in `AddAuthentication(options => ...)` — whatever the application s
 
 ### Microsoft Entra ID — `EntraOptions`
 
-| Property   | Type    | Default                              | Description                                                      |
-| ---------- | ------- | ------------------------------------ | ---------------------------------------------------------------- |
-| `TenantId` | string? | `null`                               | Tenant GUID or domain. **Required**                              |
-| `Instance` | string  | `https://login.microsoftonline.com/` | Change only for sovereign clouds (`login.microsoftonline.us`...) |
+| Property         | Type    | Default                              | Description                                                                                      |
+| ---------------- | ------- | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `TenantId`       | string? | `null`                               | Tenant GUID or domain. **Required**                                                              |
+| `Instance`       | string  | `https://login.microsoftonline.com/` | Change only for sovereign clouds (`login.microsoftonline.us`...)                                 |
+| `AllowAnyTenant` | bool    | `false`                              | With `common`, `organizations` or `consumers`, accepts any tenant without listing `ValidIssuers` |
 
 Preset derivations:
 
@@ -229,14 +230,42 @@ Preset derivations:
 - `ValidAudiences` (Bearer) = `{ClientId}` **and** `api://{ClientId}`, the default Application ID URI. A custom
   URI must be provided in `ValidAudiences`.
 - **Multi-tenant** (`TenantId` = `common`, `organizations` or `consumers`): the discovery document publishes an
-  issuer with the `{tenantid}` placeholder, which never matches; the preset **requires** `ValidIssuers` with the
-  issuers of the accepted tenants and fails at startup without them.
+  issuer with the `{tenantid}` placeholder, which never matches. The preset fails at startup without one of
+  these ways out: `ValidIssuers` with the issuers of the accepted tenants, for a closed list of organizations,
+  or `AllowAnyTenant`, for a SaaS open to any organization (below).
 - `ClientSecret` is required for SSO: Entra does not exchange the code of a web application without the secret
   (`AADSTS7000218`).
 
 Out of scope: Graph API, distributed token cache and the on-behalf-of flow require `Microsoft.Identity.Web`.
 The criterion for a package of its own is "requires the provider SDK" — in that case, a `Tooark.Securities.Entra`
 satellite.
+
+#### Any tenant — `AllowAnyTenant`
+
+With `AllowAnyTenant = true` and a multi-tenant alias, the package checks the issuer of each token against the
+tenant the token itself declares (`tid` claim), in both the interactive and the API handler. It accepts, by
+exact match, `{Instance}{tid}/v2.0` and, in the public cloud, the v1 issuer `https://sts.windows.net/{tid}/`.
+The alias restricts the kind of account:
+
+| `TenantId`      | Accepts                                                                        |
+| --------------- | ------------------------------------------------------------------------------ |
+| `common`        | Any tenant, including Microsoft personal accounts                              |
+| `organizations` | Any organization; rejects personal accounts (`EntraOptions.ConsumersTenantId`) |
+| `consumers`     | Personal accounts only                                                         |
+
+- A token without a GUID `tid`, from a kind of account the alias rejects or with an issuer that does not match
+  its `tid` fails validation (401 in the API, remote failure on login), with `OpenId.Entra.Tenant.Invalid` or
+  `OpenId.Entra.Issuer.Invalid`.
+- It does not combine with `ValidIssuers` nor with a specific tenant (GUID or domain): both combinations fail at
+  startup.
+- The validator goes into `TokenValidationParameters.IssuerValidator` before `ConfigureOpenIdConnect` and
+  `ConfigureJwtBearer`, which can replace it.
+- The app registration in Entra must accept accounts from other directories.
+
+> **"Any tenant" is authentication only.** It proves the token is legitimate and came from Entra, not that the
+> organization is a customer. Which tenants have an account in the SaaS stays an authorization decision of the
+> application, by the `tid` claim (`EntraOptions.TenantIdClaimType`) — see
+> [Multi-tenant SaaS with Entra](#multi-tenant-saas-with-entra).
 
 ### Google — `GoogleOptions`
 
@@ -307,7 +336,9 @@ builder.Services.AddTooarkOpenIdSso<KeycloakOptions>(builder.Configuration, "Key
 ```
 
 Available virtual members: `Authority`, `ResolveValidIssuers()`, `ResolveValidAudiences()`,
-`Validate(bool interactive)`, `ConfigureHandler(OpenIdConnectOptions)` and `ConfigureHandler(JwtBearerOptions)`.
+`ResolveIssuerValidator()`, `Validate(bool interactive)`, `ConfigureHandler(OpenIdConnectOptions)` and
+`ConfigureHandler(JwtBearerOptions)`. The validator from `ResolveIssuerValidator()` is applied to both handlers
+before the consumer callbacks and, when there is one, alone decides which issuer is accepted.
 
 ---
 
@@ -331,11 +362,11 @@ presets, `name` has a default value. All of them return `IServiceCollection`.
 
 ### Options
 
-| Class           | Description                                                                  |
-| --------------- | ---------------------------------------------------------------------------- |
-| `OpenIdOptions` | Options of a generic OpenID Connect provider; base of the presets            |
-| `EntraOptions`  | Microsoft Entra ID preset: `TenantId`, `Instance` and the tenant derivations |
-| `GoogleOptions` | Google preset: `HostedDomain` and Google's conventions                       |
+| Class           | Description                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `OpenIdOptions` | Options of a generic OpenID Connect provider; base of the presets                              |
+| `EntraOptions`  | Microsoft Entra ID preset: `TenantId`, `Instance`, `AllowAnyTenant` and the tenant derivations |
+| `GoogleOptions` | Google preset: `HostedDomain` and Google's conventions                                         |
 
 ---
 
@@ -392,6 +423,41 @@ builder.Services.AddAuthorization();
 
 app.MapGet("/api/orders", () => Results.Ok()).RequireAuthorization();
 ```
+
+### Multi-tenant SaaS with Entra
+
+```json
+{
+  "OpenId": {
+    "Entra": {
+      "TenantId": "organizations",
+      "AllowAnyTenant": true,
+      "ClientId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "ClientSecret": "secret-from-the-entra-registration"
+    }
+  }
+}
+```
+
+The login accepts any organization; the policy decides which ones have an account, by `tid`:
+
+```csharp
+builder.Services.AddTooarkEntraSso(builder.Configuration);
+
+// Tenants with an account in the SaaS; an empty list lets nobody in
+var customers = new HashSet<string>(
+  builder.Configuration.GetSection("Customers:Tenants").Get<string[]>() ?? [],
+  StringComparer.OrdinalIgnoreCase);
+
+builder.Services.AddAuthorization(options =>
+  options.AddPolicy("Customer", policy => policy.RequireAssertion(context =>
+    context.User.FindFirst(EntraOptions.TenantIdClaimType)?.Value is { } tid && customers.Contains(tid))));
+
+app.MapGet("/dashboard", () => Results.Ok()).RequireAuthorization("Customer");
+```
+
+For a customer registry that changes while the application is running, query it in `OnTokenValidated` (through
+`ConfigureOpenIdConnect` or `ConfigureJwtBearer`) and call `context.Fail(...)` for a `tid` without an account.
 
 ### Site and API in the same application (BFF)
 
@@ -519,8 +585,9 @@ authentication handlers and has no use outside an ASP.NET Core application.
    above uses two.
 2. **Secrets out of the repository** — Secret Manager in development, a vault or environment variables in
    production (`OpenId__Entra__ClientSecret`).
-3. **A specific tenant in Entra** — prefer the tenant GUID over `common`/`organizations`; multi-tenant requires
-   listing the accepted issuers and widens the surface of who can authenticate.
+3. **A specific tenant in Entra** — prefer the tenant GUID over `common`/`organizations`; multi-tenant widens the
+   surface of who can authenticate. With a closed list, list the accepted issuers; with `AllowAnyTenant`,
+   authorize by `tid` in the application.
 4. **Check `hd` in Google** — `HostedDomain` does that; without it, any Google account gets in.
 5. **Do not turn on `SaveTokens` without need** — the tokens go into the cookie; turn it on only when the
    application calls other APIs on behalf of the user.
@@ -536,26 +603,31 @@ authentication handlers and has no use outside an ASP.NET Core application.
 ## ⚠️ Error Codes and Solutions
 
 Configuration errors are `InternalServerErrorException`s thrown **on registration** (`Program.cs`). The domain
-rejection happens during token validation and results in an authentication failure (401), with no exception.
+and tenant rejections happen during token validation and result in an authentication failure (401), with no
+exception for the application.
 
-| Message                                                         | Description                                           | Solution                                                                       |
-| --------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Options.OpenId.NameNotConfigured`                              | Empty provider name                                   | Provide the name (subsection and scheme) on registration                       |
-| `Options.OpenId.ClientIdNotConfigured`                          | Missing `ClientId`                                    | Configure `ClientId` in the provider subsection                                |
-| `Options.OpenId.ClientSecretNotConfigured`                      | Missing `ClientSecret` in a preset's SSO              | Configure `ClientSecret`; Entra and Google do not exchange the code without it |
-| `Options.OpenId.AuthorityNotConfigured`                         | Neither `Authority` nor `MetadataAddress`             | Configure the provider's `Authority`                                           |
-| `Options.OpenId.Authority.Invalid;{value}`                      | `Authority` is not an absolute URL or uses HTTP       | Use `https://`; in development, `RequireHttpsMetadata = false`                 |
-| `Options.OpenId.MetadataAddress.Invalid;{value}`                | `MetadataAddress` is not an absolute URL or uses HTTP | Same as above                                                                  |
-| `Options.OpenId.CallbackPath.Invalid;{value}`                   | `CallbackPath` does not start with `/`                | Use a root-relative path, e.g. `/signin-entra`                                 |
-| `Options.OpenId.SignedOutCallbackPath.Invalid;{value}`          | `SignedOutCallbackPath` does not start with `/`       | Same as above                                                                  |
-| `Options.OpenId.RemoteSignOutPath.Invalid;{value}`              | `RemoteSignOutPath` does not start with `/`           | Same as above                                                                  |
-| `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`         | Two providers of the package on the same path         | Set a path of its own for one of them, or keep the one derived from the name   |
-| `Options.OpenId.Name.Invalid;{name}`                            | Name with a character not valid in a derived path     | Use letters, digits, `-`, `.`, `_` and `~`, or set the three paths             |
-| `Options.OpenId.ClockSkew.Invalid;{value}`                      | Negative `ClockSkewSeconds`                           | Use zero or a positive value                                                   |
-| `Options.OpenId.Entra.TenantIdNotConfigured`                    | Missing `TenantId`                                    | Configure the tenant GUID or domain                                            |
-| `Options.OpenId.Entra.Instance.Invalid;{value}`                 | `Instance` is not an absolute HTTPS URL               | Use the cloud instance, e.g. `https://login.microsoftonline.com/`              |
-| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}` | Multi-tenant tenant without `ValidIssuers`            | List the issuers of the accepted tenants, or use a tenant GUID                 |
-| `OpenId.HostedDomain.Invalid`                                   | Token from an account outside `HostedDomain`          | Sign in with an account of the configured domain                               |
+| Message                                                           | Description                                                                         | Solution                                                                                |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `Options.OpenId.NameNotConfigured`                                | Empty provider name                                                                 | Provide the name (subsection and scheme) on registration                                |
+| `Options.OpenId.ClientIdNotConfigured`                            | Missing `ClientId`                                                                  | Configure `ClientId` in the provider subsection                                         |
+| `Options.OpenId.ClientSecretNotConfigured`                        | Missing `ClientSecret` in a preset's SSO                                            | Configure `ClientSecret`; Entra and Google do not exchange the code without it          |
+| `Options.OpenId.AuthorityNotConfigured`                           | Neither `Authority` nor `MetadataAddress`                                           | Configure the provider's `Authority`                                                    |
+| `Options.OpenId.Authority.Invalid;{value}`                        | `Authority` is not an absolute URL or uses HTTP                                     | Use `https://`; in development, `RequireHttpsMetadata = false`                          |
+| `Options.OpenId.MetadataAddress.Invalid;{value}`                  | `MetadataAddress` is not an absolute URL or uses HTTP                               | Same as above                                                                           |
+| `Options.OpenId.CallbackPath.Invalid;{value}`                     | `CallbackPath` does not start with `/`                                              | Use a root-relative path, e.g. `/signin-entra`                                          |
+| `Options.OpenId.SignedOutCallbackPath.Invalid;{value}`            | `SignedOutCallbackPath` does not start with `/`                                     | Same as above                                                                           |
+| `Options.OpenId.RemoteSignOutPath.Invalid;{value}`                | `RemoteSignOutPath` does not start with `/`                                         | Same as above                                                                           |
+| `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`           | Two providers of the package on the same path                                       | Set a path of its own for one of them, or keep the one derived from the name            |
+| `Options.OpenId.Name.Invalid;{name}`                              | Name with a character not valid in a derived path                                   | Use letters, digits, `-`, `.`, `_` and `~`, or set the three paths                      |
+| `Options.OpenId.ClockSkew.Invalid;{value}`                        | Negative `ClockSkewSeconds`                                                         | Use zero or a positive value                                                            |
+| `Options.OpenId.Entra.TenantIdNotConfigured`                      | Missing `TenantId`                                                                  | Configure the tenant GUID or domain                                                     |
+| `Options.OpenId.Entra.Instance.Invalid;{value}`                   | `Instance` is not an absolute HTTPS URL                                             | Use the cloud instance, e.g. `https://login.microsoftonline.com/`                       |
+| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}`   | Multi-tenant tenant without `ValidIssuers` or `AllowAnyTenant`                      | List the issuers of the accepted tenants, turn on `AllowAnyTenant` or use a tenant GUID |
+| `Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{tenant}` | `AllowAnyTenant` with a specific tenant                                             | Use `common`, `organizations` or `consumers`, or turn `AllowAnyTenant` off              |
+| `Options.OpenId.Entra.AllowAnyTenantWithValidIssuers`             | `AllowAnyTenant` together with `ValidIssuers`                                       | Pick one: the closed list of issuers or any tenant                                      |
+| `OpenId.HostedDomain.Invalid`                                     | Token from an account outside `HostedDomain`                                        | Sign in with an account of the configured domain                                        |
+| `OpenId.Entra.Tenant.Invalid`                                     | Token without a GUID `tid`, or from an account the alias rejects (`AllowAnyTenant`) | Sign in with an account accepted by the configured `TenantId`                           |
+| `OpenId.Entra.Issuer.Invalid`                                     | Token issuer does not match its `tid` (`AllowAnyTenant`)                            | Check `Instance`; the token is from another cloud or was tampered with                  |
 
 ---
 
