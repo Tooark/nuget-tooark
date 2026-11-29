@@ -1,3 +1,4 @@
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 
 namespace Tooark.Securities.OpenId.Options;
@@ -37,11 +38,27 @@ public class EntraOptions : OpenIdOptions
   public const string PreferredUsernameClaimType = "preferred_username";
 
   /// <summary>
+  /// Claim com o identificador (GUID) do tenant que emitiu o token.
+  /// </summary>
+  /// <remarks>
+  /// É a chave para decidir, na aplicação, quais organizações têm conta quando <see cref="AllowAnyTenant"/> está
+  /// ligado.
+  /// </remarks>
+  public const string TenantIdClaimType = "tid";
+
+  /// <summary>
+  /// Tenant das contas pessoais da Microsoft (Outlook.com, Xbox, Skype): o único aceito com <c>consumers</c> e
+  /// recusado com <c>organizations</c> quando <see cref="AllowAnyTenant"/> está ligado.
+  /// </summary>
+  public const string ConsumersTenantId = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+  /// <summary>
   /// Apelidos de tenant que aceitam contas de vários tenants (<c>common</c>, <c>organizations</c> e <c>consumers</c>).
   /// </summary>
   /// <remarks>
   /// Com esses apelidos o documento de descoberta publica um emissor com o marcador <c>{tenantid}</c>, que nunca
-  /// confere com o emissor real do token — por isso exigem <see cref="OpenIdOptions.ValidIssuers"/> explícitos.
+  /// confere com o emissor real do token — por isso exigem <see cref="OpenIdOptions.ValidIssuers"/> explícitos ou
+  /// <see cref="AllowAnyTenant"/>.
   /// </remarks>
   public static readonly string[] MultiTenantAliases = ["common", "organizations", "consumers"];
 
@@ -96,13 +113,49 @@ public class EntraOptions : OpenIdOptions
   /// </summary>
   /// <remarks>
   /// Os apelidos <c>common</c>, <c>organizations</c> e <c>consumers</c> são aceitos, mas exigem
-  /// <see cref="OpenIdOptions.ValidIssuers"/> com os emissores dos tenants permitidos.
+  /// <see cref="OpenIdOptions.ValidIssuers"/> com os emissores dos tenants permitidos ou
+  /// <see cref="AllowAnyTenant"/>.
   /// </remarks>
   public string? TenantId
   {
     get => _tenantId;
     set => _tenantId = value?.Trim();
   }
+
+  /// <summary>
+  /// Aceita tokens de qualquer tenant com um apelido multi-tenant, sem listar
+  /// <see cref="OpenIdOptions.ValidIssuers"/>. Padrão: false.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Para uma aplicação SaaS aberta a qualquer organização. Ligado, com <see cref="TenantId"/> igual a
+  /// <c>common</c>, <c>organizations</c> ou <c>consumers</c>, o pacote confere o emissor de cada token contra o
+  /// tenant que o próprio token declara (claim <c>tid</c>, que precisa ser um GUID), nos handlers interativo e de
+  /// API. São aceitos, por igualdade exata:
+  /// </para>
+  /// <list type="bullet">
+  /// <item><description><c>{Instance}{tid}/v2.0</c>, o emissor dos tokens v2;</description></item>
+  /// <item><description><c>https://sts.windows.net/{tid}/</c>, o emissor dos tokens v1, apenas na nuvem pública.</description></item>
+  /// </list>
+  /// <para>O apelido restringe o tipo de conta:</para>
+  /// <list type="bullet">
+  /// <item><description><c>common</c> aceita qualquer tenant;</description></item>
+  /// <item><description><c>organizations</c> recusa as contas pessoais (<see cref="ConsumersTenantId"/>);</description></item>
+  /// <item><description><c>consumers</c> aceita só as contas pessoais.</description></item>
+  /// </list>
+  /// <para>
+  /// "Qualquer tenant" é só autenticação: prova que o token é legítimo e veio do Entra ID. Quais tenants têm conta
+  /// na aplicação continua sendo autorização, pela claim <see cref="TenantIdClaimType"/> — numa política de
+  /// autorização que confira o <c>tid</c> contra o cadastro de clientes, ou no <c>OnTokenValidated</c>.
+  /// </para>
+  /// <para>
+  /// Não combina com <see cref="OpenIdOptions.ValidIssuers"/> nem com um tenant específico (GUID ou domínio): as duas
+  /// combinações falham no startup. O validador vai para <c>TokenValidationParameters.IssuerValidator</c> antes de
+  /// <see cref="OpenIdOptions.ConfigureOpenIdConnect"/> e <see cref="OpenIdOptions.ConfigureJwtBearer"/>, que podem
+  /// substituí-lo.
+  /// </para>
+  /// </remarks>
+  public bool AllowAnyTenant { get; set; } = false;
 
   /// <summary>
   /// Endereço do emissor. Quando não informado, é derivado como <c>{Instance}{TenantId}/v2.0</c>.
@@ -170,6 +223,15 @@ public class EntraOptions : OpenIdOptions
     ? ValidAudiences
     : [ClientId!, $"api://{ClientId}"];
 
+  /// <summary>
+  /// Obtém o validador de emissor: com <see cref="AllowAnyTenant"/> e um apelido multi-tenant, o que confere o
+  /// emissor contra o tenant do próprio token.
+  /// </summary>
+  /// <returns>Validador de qualquer tenant, ou nulo para validar pela lista de emissores.</returns>
+  public override IssuerValidator? ResolveIssuerValidator() => AllowAnyTenant && IsMultiTenant
+    ? EntraIssuerValidator.Create(Instance, TenantId!)
+    : base.ResolveIssuerValidator();
+
   #endregion
 
   #region Validate
@@ -180,7 +242,9 @@ public class EntraOptions : OpenIdOptions
   /// <param name="interactive">Indica se as opções alimentam o handler interativo (true) ou o de API (false).</param>
   /// <exception cref="InternalServerErrorException">Quando <see cref="TenantId"/> não está configurado.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="Instance"/> não é uma URL HTTPS absoluta.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o tenant é multi-tenant e <see cref="OpenIdOptions.ValidIssuers"/> não foi informado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando <see cref="AllowAnyTenant"/> está ligado com um tenant específico.</exception>
+  /// <exception cref="InternalServerErrorException">Quando <see cref="AllowAnyTenant"/> está ligado junto com <see cref="OpenIdOptions.ValidIssuers"/>.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o tenant é multi-tenant sem <see cref="OpenIdOptions.ValidIssuers"/> nem <see cref="AllowAnyTenant"/>.</exception>
   /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="OpenIdOptions.ClientSecret"/> não está configurado.</exception>
   public override void Validate(bool interactive)
   {
@@ -196,8 +260,20 @@ public class EntraOptions : OpenIdOptions
       throw new InternalServerErrorException($"Options.OpenId.Entra.Instance.Invalid;{Instance}");
     }
 
+    // Qualquer tenant só faz sentido com um apelido multi-tenant: um tenant específico já tem os emissores dele
+    if (AllowAnyTenant && !IsMultiTenant)
+    {
+      throw new InternalServerErrorException($"Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{TenantId}");
+    }
+
+    // Com o validador, a lista de emissores deixaria de ser consultada sem aviso: a combinação é contraditória
+    if (AllowAnyTenant && ValidIssuers is { Length: > 0 })
+    {
+      throw new InternalServerErrorException("Options.OpenId.Entra.AllowAnyTenantWithValidIssuers");
+    }
+
     // Multi-tenant sem emissores explícitos aceitaria... nada: o emissor do documento é um marcador
-    if (IsMultiTenant && ValidIssuers is not { Length: > 0 })
+    if (IsMultiTenant && !AllowAnyTenant && ValidIssuers is not { Length: > 0 })
     {
       throw new InternalServerErrorException($"Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{TenantId}");
     }

@@ -227,5 +227,57 @@ public class TooarkDependencyInjectionEntraTests
     Assert.Equal([$"https://login.microsoftonline.com/{TenantId}/v2.0"], jwt.TokenValidationParameters.ValidIssuers);
   }
 
+  // Teste para verificar que AllowAnyTenant, lido da configuração, leva o validador aos dois handlers
+  [Fact]
+  public void AddTooarkEntraSsoAndBearer_WithAllowAnyTenant_ShouldSetIssuerValidator()
+  {
+    // Arrange - site e API com nomes diferentes, como no BFF
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var settings = new Dictionary<string, string?>
+    {
+      ["OpenId:Entra:TenantId"] = "organizations",
+      ["OpenId:Entra:AllowAnyTenant"] = "true",
+      ["OpenId:Entra:ClientId"] = "client-id",
+      ["OpenId:Entra:ClientSecret"] = "client-secret",
+      ["OpenId:EntraApi:TenantId"] = "organizations",
+      ["OpenId:EntraApi:AllowAnyTenant"] = "true",
+      ["OpenId:EntraApi:ClientId"] = "api-client-id"
+    };
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+    // Act
+    services.AddTooarkEntraSso(configuration);
+    services.AddTooarkEntraBearer(configuration, "EntraApi");
+    using var provider = services.BuildServiceProvider();
+    var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Entra");
+    var jwt = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("EntraApi");
+
+    // Assert
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerValidator);
+    Assert.Null(jwt.TokenValidationParameters.ValidIssuers);
+  }
+
+  // Teste para verificar que AllowAnyTenant com ValidIssuers falha no registro
+  [Fact]
+  public void AddTooarkEntraBearer_WithAllowAnyTenantAndValidIssuers_ShouldThrow()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var configuration = TooarkDependencyInjectionOpenIdTests.BuildConfiguration("Entra", new()
+    {
+      ["TenantId"] = "common",
+      ["AllowAnyTenant"] = "true",
+      ["ClientId"] = "client-id",
+      ["ValidIssuers:0"] = $"https://login.microsoftonline.com/{TenantId}/v2.0"
+    });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkEntraBearer(configuration));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowAnyTenantWithValidIssuers");
+  }
+
   #endregion
 }
