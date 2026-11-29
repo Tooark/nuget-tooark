@@ -136,20 +136,55 @@ que muda a cada chamada não entra aqui: use os [métodos com ajuste da requisi�
 
 ### Opções do cliente — `HttpClient`
 
-| Propriedade                       | Tipo     | Padrão  | Descrição                                                                                           |
-| --------------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `BaseAddress`                     | `string` | nenhum  | URL absoluta `http` ou `https`, sem credenciais, consulta ou fragmento. Exigida para URIs relativas |
-| `TotalTimeoutSeconds`             | `int`    | `30`    | Tempo limite da chamada: as tentativas e o corpo (no streaming, só até os cabeçalhos). De 1 a 3600  |
-| `AttemptTimeoutSeconds`           | `int`    | `10`    | Tempo limite de cada tentativa, até os cabeçalhos da resposta. De 1 a `TotalTimeoutSeconds`         |
-| `RetryCount`                      | `int`    | `3`     | Novas tentativas depois da primeira. De 0 a 10; `0` desliga as novas tentativas                     |
-| `RetryNonIdempotentMethods`       | `bool`   | `false` | Tenta de novo também POST e PATCH; com `false`, só os demais verbos. Na 4.x o padrão era `true`     |
-| `RetryDelayMilliseconds`          | `int`    | `2000`  | Espera base entre tentativas; cresce de forma exponencial, com variação aleatória. De 0 a 60000     |
-| `CircuitBreakerFailureRatio`      | `double` | `0.1`   | Taxa de falhas, de 0 a 1, que abre o circuito dentro da janela de amostragem                        |
-| `CircuitBreakerMinimumThroughput` | `int`    | `100`   | Volume mínimo de requisições na janela para a taxa ser avaliada. No mínimo 2                        |
-| `CircuitBreakerSamplingSeconds`   | `int`    | `30`    | Janela de amostragem. Do dobro de `AttemptTimeoutSeconds` a 86400                                   |
-| `CircuitBreakerBreakSeconds`      | `int`    | `5`     | Tempo em que o circuito fica aberto antes de o serviço ser testado de novo. De 1 a 86400            |
-| `Resilience`                      | `bool`   | `true`  | Registra o handler de resiliência. Com `false`, só o `TotalTimeoutSeconds` continua valendo         |
-| `OutboundGuard`                   | objeto   | —       | Opções da [guarda de saída](#-guarda-de-saída), abaixo                                              |
+Cada tabela traz o padrão do Tooark e para que serve a opção; logo abaixo, o efeito na prática das opções que
+pedem mais explicação. As opções são validadas no registro, também com `Resilience` desligado: um valor fora da
+faixa falha no startup com `Options.HttpClient.*` (veja [Códigos de Erro](#️-códigos-de-erro-e-soluções)).
+
+| Propriedade                       | Tipo                 | Padrão    | Para que serve                                                                              |
+| --------------------------------- | -------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| `BaseAddress`                     | string?              | `null`    | Endereço base das chamadas com URI relativa: URL absoluta `http` ou `https`                 |
+| `TotalTimeoutSeconds`             | int                  | `30`      | Tempo limite da chamada inteira: tentativas, esperas e corpo. De 1 a 3600                   |
+| `AttemptTimeoutSeconds`           | int                  | `10`      | Tempo limite de cada tentativa, até os cabeçalhos da resposta. De 1 a `TotalTimeoutSeconds` |
+| `RetryCount`                      | int                  | `3`       | Novas tentativas depois da primeira. De 0 a 10; `0` desliga as novas tentativas             |
+| `RetryNonIdempotentMethods`       | bool                 | `false`   | Tenta de novo também POST e PATCH                                                           |
+| `RetryDelayMilliseconds`          | int                  | `2000`    | Espera base entre tentativas, que cresce de forma exponencial. De 0 a 60000                 |
+| `CircuitBreakerFailureRatio`      | double               | `0.1`     | Fração das tentativas com falha, de 0 a 1, que abre o circuito                              |
+| `CircuitBreakerMinimumThroughput` | int                  | `100`     | Tentativas que a janela precisa juntar para a fração ser avaliada. No mínimo 2              |
+| `CircuitBreakerSamplingSeconds`   | int                  | `30`      | Janela em que as tentativas são contadas. Do dobro de `AttemptTimeoutSeconds` a 86400       |
+| `CircuitBreakerBreakSeconds`      | int                  | `5`       | Tempo de circuito aberto, com as chamadas recusadas na hora. De 1 a 86400                   |
+| `Resilience`                      | bool                 | `true`    | Liga novas tentativas, circuito, tempo limite por tentativa e limite de concorrência        |
+| `OutboundGuard`                   | OutboundGuardOptions | (padrões) | [Guarda de saída](#-guarda-de-saída) contra SSRF, desligada; opções abaixo                  |
+
+- **`BaseAddress`**: sem usuário e senha, consulta ou fragmento; outro valor falha no registro com
+  `Options.HttpClient.BaseAddressInvalid`. Um endereço com caminho ganha a barra final que faltar, e uma URI
+  relativa que começa com barra substitui o caminho inteiro (veja
+  [URI da requisição](#uri-da-requisição-e-endereço-base)). Sem endereço base, uma URI relativa falha na chamada com
+  `Http.BaseAddressNotConfigured`; uma URI absoluta funciona com ou sem ele.
+- **`TotalTimeoutSeconds`**: cobre as tentativas e as esperas entre elas. Quando acaba, a chamada falha com
+  `Http.RequestTimeout` (504), mesmo que ainda restem novas tentativas. Nos métodos por verbo e no `SendAsync`,
+  inclui a leitura do corpo; no `SendStreamingAsync`, termina nos cabeçalhos. Vale também com `Resilience: false`.
+- **`AttemptTimeoutSeconds`**: a tentativa que passa do tempo é cancelada, tentada de novo e contada como falha no
+  circuito. Igual ao `TotalTimeoutSeconds`, uma tentativa lenta consome a chamada inteira e não sobra tempo para
+  outra. A janela do circuito precisa ser pelo menos o dobro: acima de 15 s por tentativa, suba também
+  `CircuitBreakerSamplingSeconds`.
+- **`RetryCount`**: são tentadas de novo a falha de conexão, o tempo limite da tentativa e as respostas `408`, `429`
+  e `5xx`; os demais `4xx`, a recusa da guarda e o circuito aberto não. Com `3`, uma chamada faz até 4 envios, todos
+  dentro do `TotalTimeoutSeconds`.
+- **`RetryNonIdempotentMethods`**: com `false`, a falha de um POST ou de um PATCH é devolvida na primeira tentativa,
+  e os demais verbos continuam sendo tentados de novo. Ligue só no cliente que chama um serviço idempotente. Sem
+  efeito com `RetryCount: 0` ou `Resilience: false`.
+- **`RetryDelayMilliseconds`**: com `2000`, as esperas ficam em torno de 2, 4 e 8 s, com variação aleatória para que
+  muitos clientes não tentem de novo no mesmo instante. Uma resposta com `Retry-After` define a espera daquela
+  tentativa. `0` tenta de novo sem esperar.
+- **`CircuitBreaker*`**: o circuito conta as tentativas do cliente, de todos os hosts. A cada falha, ele abre quando
+  os últimos `CircuitBreakerSamplingSeconds` somam pelo menos `CircuitBreakerMinimumThroughput` tentativas e a
+  fração de falhas chega a `CircuitBreakerFailureRatio`: com os padrões, 10 falhas em 100 tentativas nos últimos
+  30 s. Abaixo do volume mínimo, o circuito nunca abre, mesmo com todas as tentativas falhando. Aberto, as chamadas
+  falham na hora com `Http.CircuitOpen` (503) por `CircuitBreakerBreakSeconds`; depois, uma chamada vai como teste,
+  e o circuito fecha se ela der certo ou abre de novo se falhar.
+- **`Resilience`**: com `false`, nada é tentado de novo, e o cliente fica sem circuito, sem tempo limite por
+  tentativa e sem limite de concorrência. O `TotalTimeoutSeconds` continua valendo, pelo `HttpClient.Timeout` e pelo
+  serviço. Desligue quando outra camada já faz as novas tentativas.
 
 A `RetryNonIdempotentMethods` existe desde a v4.11.0, e **na v5 o padrão dela passou a ser `false`**: uma falha de
 um POST ou de um PATCH é devolvida na primeira tentativa, e os demais verbos continuam sendo tentados de novo. Para
@@ -160,14 +195,28 @@ Um [cliente com nome](#clientes-com-nome) tem as mesmas opções, na seção `Ht
 
 ### Opções da guarda — `HttpClient:OutboundGuard`
 
-| Propriedade                       | Tipo       | Padrão  | Descrição                                                                                                                  |
-| --------------------------------- | ---------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `Enabled`                         | `bool`     | `false` | Liga a guarda no cliente. Vem desligada porque o cliente padrão em geral chama serviços internos                           |
-| `AllowedHosts`                    | `string[]` | nenhum  | Nomes de host liberados da conferência de endereço: um nome exato ou um sufixo iniciado por ponto (`.interna.exemplo.com`) |
-| `AllowedNetworks`                 | `string[]` | nenhuma | Blocos CIDR, IPv4 ou IPv6, liberados da lista de bloqueio (`10.20.0.0/16`, `fd00:1::/64`)                                  |
-| `AllowUnresolvedHostsBehindProxy` | `bool`     | `false` | Com um [proxy de saída](#com-um-proxy-de-saída), deixa passar o nome que a aplicação não consegue resolver                 |
+| Propriedade                       | Tipo     | Padrão  | Para que serve                                                                            |
+| --------------------------------- | -------- | ------- | ----------------------------------------------------------------------------------------- |
+| `Enabled`                         | bool     | `false` | Liga a guarda contra SSRF no cliente                                                      |
+| `AllowedHosts`                    | string[] | `[]`    | Nomes de host liberados da conferência: um nome exato ou um sufixo iniciado por ponto     |
+| `AllowedNetworks`                 | string[] | `[]`    | Blocos CIDR, IPv4 ou IPv6, liberados da lista de bloqueio (`10.20.0.0/16`, `fd00:1::/64`) |
+| `AllowUnresolvedHostsBehindProxy` | bool     | `false` | Com um proxy de saída, deixa passar o nome que a aplicação não consegue resolver          |
 
-Em um cliente com nome, a seção da guarda é `HttpClients:{nome}:OutboundGuard`.
+- **`Enabled`**: ligada, uma URL que leva a um endereço interno falha com `Http.OutboundBlocked;{host}` (400) sem
+  que a conexão com o destino seja aberta, e a recusa não é tentada de novo nem conta no circuito. Vem desligada no
+  `AddTooarkHttpClient` e no `AddTooarkNamedHttpClient`; no `AddTooarkOutboundGuard`, já vem ligada.
+- **`AllowedHosts`**: o nome liberado é de confiança, resolva para onde resolver. `.interna.exemplo.com` libera os
+  subdomínios, e não o próprio domínio. Uma entrada com esquema, porta, caminho, `*` ou endereço IP falha no
+  registro. Uma URL com IP literal não é liberada por esta lista.
+- **`AllowedNetworks`**: um endereço da rede passa pela guarda, venha de um nome ou de um IP literal informado pelo
+  usuário. Um endereço único leva `/32` ou `/128`, e o endereço base precisa ser o da rede (`10.20.0.1/16` falha no
+  registro).
+- **`AllowUnresolvedHostsBehindProxy`**: com `false`, um nome que a aplicação não resolve falha como falha de
+  conexão (`Http.ConnectionFailed`), sem chegar ao proxy; com `true`, segue para o proxy sem conferência. Sem proxy,
+  não tem efeito. Veja [Com um proxy de saída](#com-um-proxy-de-saída).
+
+As listas são detalhadas em [Listas de liberação](#listas-de-liberação). Uma entrada inválida falha no registro
+mesmo com a guarda desligada. Em um cliente com nome, a seção da guarda é `HttpClients:{nome}:OutboundGuard`.
 
 ### Clientes com nome
 
@@ -244,8 +293,9 @@ var pagamentos = provider.GetRequiredKeyedService<IHttpClientService>("pagamento
 - **As opções são validadas no registro**, com as mesmas mensagens `Options.HttpClient.*` do cliente padrão, sem o
   nome do cliente.
 - **Configuração estrita**: a seção `HttpClients:{nome}` de cada cliente registrado é conferida, como a seção
-  `HttpClient`. Com `"Tooark": { "StrictConfiguration": true }`, uma chave desconhecida falha no registro com
-  uma mensagem como `Options.Configuration.UnknownKey;HttpClients:modelos;TotalTimeout`. Veja a
+  `HttpClient`. Uma chave desconhecida falha no registro com uma mensagem como
+  `Options.Configuration.UnknownKey;HttpClients:modelos;TotalTimeout`; `"Tooark": { "StrictConfiguration": false }`
+  desliga a conferência. Veja a
   [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita).
 
 ---
@@ -459,8 +509,8 @@ O que é preciso saber para ajustar:
   idempotente, por exemplo o que aceita uma chave de idempotência enviada
   [por chamada](#cabeçalhos-por-chamada). Com `RetryCount: 0` ou `Resilience: false` nada é tentado de novo, e a
   opção não tem efeito.
-- **Mudou na v5**: na linha 4.x todo verbo era tentado de novo, como no handler padrão, e a
-  `RetryNonIdempotentMethods`, que surgiu na v4.11.0, vinha ligada. Para manter aquele comportamento, informe
+- **Mudou na v5**: na linha 4.x todo verbo era tentado de novo, e a `RetryNonIdempotentMethods`, que surgiu na
+  v4.11.0, vinha ligada. Para manter aquele comportamento, informe
   `"RetryNonIdempotentMethods": true`.
 - **Tempos limite**: o tempo limite por tentativa e o total do handler terminam nos cabeçalhos da resposta. O
   serviço aplica o `TotalTimeoutSeconds` de novo à chamada inteira, então um corpo que para de chegar também é
@@ -772,7 +822,9 @@ DNS da própria aplicação e aplica a mesma regra.
 - **URI que o proxy dispensa** (`NO_PROXY`, `BypassList`): vai direto ao destino e é conferida na conexão, como
   sem proxy.
 - **O próprio proxy**: um proxy interno é um endereço bloqueado. Libere-o pelo nome em `AllowedHosts`; liberar a
-  rede dele em `AllowedNetworks` liberaria também os IPs literais dessa rede.
+  rede dele em `AllowedNetworks` liberaria também os IPs literais dessa rede. Um proxy configurado pelo IP
+  (`http://10.0.0.5:3128`) não é liberado pelo `AllowedHosts`: libere só o endereço dele, com `/32`, em
+  `AllowedNetworks`.
 
 > ⚠️ **Com um proxy, a guarda é um filtro, e não uma garantia.** O proxy resolve o nome de novo, e um DNS
 > controlado por quem ataca pode responder um endereço público para a aplicação e um interno para o proxy. Os
