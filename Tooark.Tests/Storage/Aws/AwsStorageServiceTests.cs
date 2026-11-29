@@ -244,7 +244,9 @@ public class AwsStorageServiceTests
     // Assert
     Assert.Equal(Uri.UriSchemeHttps, url.Scheme);
     Assert.Contains(Bucket, url.Host + url.AbsolutePath);
-    Assert.Contains("X-Amz-Expires=300", url.Query);
+    // O SDK conta os segundos restantes no momento da assinatura: com a máquina carregada, um segundo já passou
+    var validade = int.Parse(System.Web.HttpUtility.ParseQueryString(url.Query)["X-Amz-Expires"]!, System.Globalization.CultureInfo.InvariantCulture);
+    Assert.InRange(validade, 298, 300);
     Assert.Contains("X-Amz-Signature=", url.Query);
     Assert.Contains("AKIAEXEMPLO", url.Query);
   }
