@@ -600,12 +600,68 @@ Um `ICurrentUser` com escopo com as opções criadas no provedor raiz é um erro
 - com a validação de escopos ligada (o padrão do host do ASP.NET Core em Development), a gravação lança `Entities.Audit.CurrentUserNotResolved`;
 - com a validação de escopos desligada, o container resolve o serviço com escopo no provedor raiz como uma instância única para a aplicação inteira, que não enxerga o estado da requisição. O pacote não consegue detectar esse caso: mantenha a validação de escopos ligada em desenvolvimento e registre o usuário como singleton.
 
-O tenant segue a mesma regra. Com o `AddDbContext`, o contexto recebe o `ITenantProvider` com escopo no construtor. Um
-contexto em pool não recebe serviços com escopo, então o `CurrentTenantId` precisa vir de um singleton: por exemplo, um
-`ITenantProvider` que lê o `TenantContext` da requisição em curso pelo `IHttpContextAccessor`
-(`accessor.HttpContext?.RequestServices.GetService<TenantContext>()?.TenantId`). O interceptor lê o tenant do contexto
-quando ele implementa o `ITenantDbContext`; senão, resolve o `ITenantProvider` no provedor que recebeu, e um com escopo
-atrás de um pool lança `Entities.Tenant.ProviderNotResolved`.
+O tenant segue outro caminho. Com o `AddDbContext`, o contexto recebe o `ITenantProvider` com escopo no construtor. Um
+contexto em pool só recebe as opções, então o tenant é informado a cada empréstimo: uma fábrica com escopo pega o
+contexto do pool e copia para ele o tenant da requisição, e o contexto o limpa quando volta ao pool. O interceptor lê o
+tenant do contexto (`ITenantDbContext`), então não precisa de nada com escopo do container:
+
+```csharp
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), ITenantDbContext
+{
+  public Guid? TenantId { get; set; }
+
+  public Guid? CurrentTenantId => TenantId;
+
+  public DbSet<Projeto> Projetos => Set<Projeto>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyTooarkConventions(this);
+
+  // A instância volta ao pool no descarte: o tenant sai junto, para que o próximo empréstimo não o herde
+  public override void Dispose()
+  {
+    TenantId = null;
+    base.Dispose();
+  }
+
+  public override ValueTask DisposeAsync()
+  {
+    TenantId = null;
+
+    return base.DisposeAsync();
+  }
+}
+
+public sealed class TenantDbContextFactory(IDbContextFactory<AppDbContext> pool, ITenantProvider tenantProvider)
+{
+  public AppDbContext CreateDbContext()
+  {
+    var context = pool.CreateDbContext();
+
+    context.TenantId = tenantProvider.TenantId;
+
+    return context;
+  }
+}
+```
+
+```csharp
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ICurrentUser, HttpContextCurrentUser>();
+builder.Services.AddTooarkTenant();
+builder.Services.AddTooarkEntityFrameworkCore();
+
+builder.Services.AddPooledDbContextFactory<AppDbContext>((sp, options) => options
+  .UseNpgsql(connectionString)
+  .AddTooarkInterceptors(sp));
+
+builder.Services.AddScoped<TenantDbContextFactory>();
+builder.Services.AddScoped(sp => sp.GetRequiredService<TenantDbContextFactory>().CreateDbContext());
+```
+
+A fábrica lê o tenant quando o contexto é emprestado, o que numa API acontece no endpoint, depois do
+`UseTooarkTenant`. Empreste o contexto só pela fábrica: um contexto pego direto do `IDbContextFactory` não tem tenant e
+não vê nenhuma linha com tenant. Num contexto que não implementa o `ITenantDbContext`, o interceptor resolve o
+`ITenantProvider` no provedor que recebeu, e um com escopo atrás de um pool lança `Entities.Tenant.ProviderNotResolved`.
 
 ---
 

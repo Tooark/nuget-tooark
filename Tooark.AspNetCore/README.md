@@ -664,8 +664,10 @@ await using var scope = scopeFactory.CreateAsyncScope();
 scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenantId(tenantId);
 ```
 
-`TenantContext` is scoped, so a pooled `DbContext` cannot receive it; the README of
-[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#-lifetimes-and-adddbcontextpool) shows the alternative.
+`TenantContext` is scoped, so a pooled `DbContext` cannot receive it in its constructor: a scoped factory passes the
+tenant to the context on each lease, as the README of
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#-lifetimes-and-adddbcontextpool)
+shows.
 
 ### Filters and middlewares
 

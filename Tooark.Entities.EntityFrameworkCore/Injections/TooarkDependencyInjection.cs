@@ -82,8 +82,9 @@ public static partial class TooarkDependencyInjection
   /// </para>
   /// <para>
   /// Numa API com o <c>Tooark.AspNetCore</c>, o <c>AddTooarkTenant</c> já registra o tenant resolvido por requisição,
-  /// e basta o <see cref="AddTooarkEntityFrameworkCore{TCurrentUser}"/>. Com <c>AddDbContextPool</c>, registre o
-  /// tenant como singleton antes de chamar este método, como o usuário atual.
+  /// e basta o <see cref="AddTooarkEntityFrameworkCore{TCurrentUser}"/>. Um contexto em pool só recebe as opções no
+  /// construtor: a fábrica com escopo que o empresta informa o tenant ao contexto a cada empréstimo, e o interceptor o
+  /// lê do contexto.
   /// </para>
   /// </remarks>
   /// <typeparam name="TCurrentUser">O tipo que informa o usuário atual.</typeparam>

@@ -665,8 +665,9 @@ await using var scope = scopeFactory.CreateAsyncScope();
 scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenantId(tenantId);
 ```
 
-O `TenantContext` tem escopo, então um `DbContext` em pool não o recebe; o README do
-[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-tempos-de-vida-e-adddbcontextpool) mostra a alternativa.
+O `TenantContext` tem escopo, então um `DbContext` em pool não o recebe no construtor: uma fábrica com escopo informa o
+tenant ao contexto a cada empréstimo, como mostra o README do
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-tempos-de-vida-e-adddbcontextpool).
 
 ### Filtros e middlewares
 

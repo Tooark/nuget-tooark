@@ -9,7 +9,8 @@ namespace Tooark.Entities.EntityFrameworkCore.Options;
 /// Só podem ser definidas por código, pela <c>Action&lt;EntityAuditOptions&gt;</c> do
 /// <c>AddTooarkEntityFrameworkCore</c>: não há seção de configuração. Valem só para o contexto que recebe o
 /// interceptor com <c>AddTooarkInterceptors</c>. Com <see cref="StampAudit"/> e <see cref="SoftDelete"/> desligados,
-/// o interceptor não faz nada e não resolve o usuário.
+/// o interceptor não carimba nada e não resolve o usuário. As regras de tenant das entidades que implementam
+/// <c>ITenantEntity</c> não dependem destas opções e valem com qualquer combinação delas.
 /// </remarks>
 public class EntityAuditOptions
 {
