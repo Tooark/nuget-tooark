@@ -154,9 +154,9 @@ public class HtmlSanitizerServiceTests
   [InlineData("<form name=\"f\"><input name=\"q\"></form>", "<form><input name=\"q\"></form>")]
   public void Sanitize_ShouldRemoveNameFromNamedPropertyTags_EvenWhenAllowed(string html, string esperado)
   {
-    // Arrange
-    var padrao = Criar();
-    var liberado = Criar(new HtmlOptions { AllowedTags = ["img", "form", "input"], AllowedAttributes = ["src", "name"] });
+    // Arrange: formulários só passam com o modo seguro desligado
+    var padrao = Criar(new HtmlOptions { SafeMode = false });
+    var liberado = Criar(new HtmlOptions { SafeMode = false, AllowedTags = ["img", "form", "input"], AllowedAttributes = ["src", "name"] });
 
     // Act
     var resultadoPadrao = padrao.Sanitize(html);
@@ -165,6 +165,59 @@ public class HtmlSanitizerServiceTests
     // Assert
     Assert.Equal(esperado, resultadoPadrao);
     Assert.Equal(esperado, resultadoLiberado);
+  }
+
+  // Testa se o modo seguro, ligado por padrão, tira da lista padrão um formulário que imitaria o login da página
+  [Fact]
+  public void Sanitize_ShouldRemovePhishingForm_ByDefault()
+  {
+    // Arrange
+    const string html = "<p>Entre:</p><form action=\"https://site-malicioso.example/login\" method=\"post\"><input type=\"password\" name=\"senha\"><button>Entrar</button></form>";
+
+    // Act
+    var padrao = Criar().Sanitize(html);
+    var mantendoConteudo = Criar(new HtmlOptions { KeepChildNodes = true }).Sanitize(html);
+
+    // Assert
+    Assert.Equal("<p>Entre:</p>", padrao);
+    Assert.Equal("<p>Entre:</p>Entrar", mantendoConteudo);
+  }
+
+  // Testa se, com o modo seguro desligado, as tags de formulário voltam à lista padrão
+  [Fact]
+  public void Sanitize_ShouldKeepForms_WhenSafeModeIsOff()
+  {
+    // Arrange
+    const string html = "<form action=\"https://tooark.com/busca\"><input name=\"q\"><select><option>a</option></select><textarea>t</textarea><button>Ir</button></form>";
+
+    // Act
+    var resultado = Criar(new HtmlOptions { SafeMode = false }).Sanitize(html);
+
+    // Assert
+    Assert.Contains("<form action=\"https://tooark.com/busca\">", resultado);
+    Assert.Contains("<input name=\"q\">", resultado);
+    Assert.Contains("<option>a</option>", resultado);
+    Assert.Contains("<textarea>t</textarea>", resultado);
+    Assert.Contains("<button>Ir</button>", resultado);
+  }
+
+  // Testa se listar uma tag de formulário com o modo seguro ligado impede o serviço de ser criado
+  [Theory]
+  [InlineData("form")]
+  [InlineData("input")]
+  [InlineData("button")]
+  [InlineData("select")]
+  [InlineData("textarea")]
+  [InlineData("option")]
+  [InlineData("optgroup")]
+  [InlineData(" FORM ")]
+  public void Constructor_ShouldThrow_WhenFormTagIsListedWithSafeMode(string tag)
+  {
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => Criar(new HtmlOptions { AllowedTags = ["p", tag] }));
+
+    // Assert
+    Assert.Contains($"Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag.Trim()}", ex.GetErrorMessages());
   }
 
   // Testa se o name continua nas âncoras, que ficam fora da lista de elementos expostos no document
