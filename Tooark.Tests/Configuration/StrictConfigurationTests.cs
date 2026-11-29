@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Tooark.Caching.Distributed.Injections;
 using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Http.Injections;
@@ -109,6 +110,19 @@ public class StrictConfigurationTests
       },
       "Cache:DefaultDuration", "DefaultDuration",
       (services, configuration) => services.AddTooarkCache(configuration)),
+
+    new Site(
+      "Cache.Distributed", "Cache:Distributed",
+      new()
+      {
+        ["Cache:DefaultDurationSeconds"] = "300",
+        ["Cache:Distributed:ConnectionString"] = "localhost:6379,abortConnect=false",
+        ["Cache:Distributed:InstanceName"] = "pedidos-tests",
+        ["Cache:Distributed:Backplane"] = "false",
+        ["Cache:Distributed:CircuitBreakerSeconds"] = "10"
+      },
+      "Cache:Distributed:ConnectionStrng", "ConnectionStrng",
+      (services, configuration) => services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration)),
 
     new Site(
       "JwtToken", "Jwt",

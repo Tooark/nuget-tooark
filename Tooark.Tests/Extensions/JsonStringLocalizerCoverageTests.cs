@@ -225,6 +225,14 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Cache.FailSafe.ThrottleInvalid;1;3600")]
   [InlineData("Options.Cache.JitterRatioInvalid")]
   [InlineData("Options.Cache.NegativeDurationInvalid;1;86400")]
+  [InlineData("Cache.NotRegistered;AddTooarkCacheDistributed")]
+  [InlineData("Options.Cache.Distributed.CircuitBreakerInvalid;0;3600")]
+  [InlineData("Options.Cache.Distributed.ConnectionStringInvalid")]
+  [InlineData("Options.Cache.Distributed.ConnectionStringRequired")]
+  [InlineData("Options.Cache.Distributed.InstanceNameInvalid;pedidos prod")]
+  [InlineData("Options.Cache.Distributed.InstanceNameRequired")]
+  [InlineData("Options.Cache.Distributed.LockTimeoutInvalid;100;60000")]
+  [InlineData("Options.Cache.Distributed.TimeoutInvalid;100;60000")]
   public void LocalizedString_ShouldBeTranslatedInEveryLanguage(string chave)
   {
     // Act & Assert

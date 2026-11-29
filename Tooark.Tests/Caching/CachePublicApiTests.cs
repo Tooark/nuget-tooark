@@ -12,7 +12,11 @@ public class CachePublicApiTests
   private static readonly string[] Proibidos = ["ZiggyCreatures", "StackExchange", "Medallion", "RESPite"];
 
   // Assemblies dos pacotes de cache
-  public static TheoryData<string> Assemblies() => [typeof(ICacheService).Assembly.GetName().Name!];
+  public static TheoryData<string> Assemblies() =>
+  [
+    typeof(ICacheService).Assembly.GetName().Name!,
+    typeof(Tooark.Caching.Distributed.Options.DistributedCacheOptions).Assembly.GetName().Name!
+  ];
 
   // Coleta os tipos citados por um tipo, incluindo os argumentos genéricos, os elementos de vetor e os ponteiros
   private static IEnumerable<Type> Expandir(Type tipo)
