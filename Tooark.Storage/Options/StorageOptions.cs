@@ -132,8 +132,8 @@ public class StorageOptions
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Na AWS, é a validade das URLs de cada parte: o navegador precisa começar a enviar a última parte antes do prazo,
-  /// ou a aplicação aborta o upload e abre outro. Um prazo maior dá tempo a um arquivo grande numa conexão lenta, e
+  /// Na AWS, é a validade das URLs de cada parte: o navegador precisa enviar todas as partes antes do prazo, ou a
+  /// aplicação aborta o upload e abre outro. Um prazo maior dá tempo a um arquivo grande numa conexão lenta, e
   /// deixa as URLs utilizáveis por mais tempo se vazarem.
   /// </para>
   /// <para>

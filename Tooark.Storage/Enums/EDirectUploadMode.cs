@@ -6,9 +6,10 @@ namespace Tooark.Storage.Enums;
 /// Enumeração para definir como o navegador envia o arquivo de uma sessão de upload direto.
 /// </summary>
 /// <remarks>
-/// O backend é o mesmo nos dois provedores; o front-end lê o modo da sessão e segue o fluxo correspondente. Em JSON,
-/// o modo sai pelo nome (<c>"Parts"</c> ou <c>"Resumable"</c>), qualquer que seja a configuração de serialização da
-/// aplicação, para o front-end não depender de números.
+/// O backend é o mesmo nos dois provedores; o front-end lê o modo da sessão e segue o fluxo correspondente. Com o
+/// <c>System.Text.Json</c>, o modo sai pelo nome (<c>"Parts"</c> ou <c>"Resumable"</c>), com ou sem política de nomes,
+/// para o front-end não depender de números. Um conversor de enum registrado nas opções do serializador vale no lugar
+/// deste, e outro serializador segue a própria regra.
 /// </remarks>
 [JsonConverter(typeof(JsonStringEnumConverter<EDirectUploadMode>))]
 public enum EDirectUploadMode

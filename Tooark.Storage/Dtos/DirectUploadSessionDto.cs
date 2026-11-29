@@ -77,8 +77,8 @@ public sealed class DirectUploadSessionDto
   /// Momento em que as URLs deixam de valer.
   /// </summary>
   /// <remarks>
-  /// No modo <c>Parts</c>, é a validade das URLs das partes: uma parte precisa começar a ser enviada antes dele. No
-  /// modo <c>Resumable</c>, é uma semana depois da abertura, o prazo da sessão no Google Cloud.
+  /// No modo <c>Parts</c>, é a validade das URLs das partes: as partes precisam ser enviadas antes dele. No modo
+  /// <c>Resumable</c>, é uma semana depois da abertura, o prazo da sessão no Google Cloud.
   /// </remarks>
   public required DateTimeOffset ExpiresAt { get; init; }
 

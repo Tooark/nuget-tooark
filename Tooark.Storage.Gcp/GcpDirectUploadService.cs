@@ -124,7 +124,8 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
   /// <inheritdoc/>
   /// <remarks>
   /// O último bloco já criou o objeto: as partes são ignoradas, e a conclusão confere que o objeto existe com o
-  /// tamanho registrado.
+  /// tamanho registrado. A conferência é pela chave e pelo tamanho, e não pela sessão: com uma chave nova a cada upload,
+  /// um objeto antigo na mesma chave não passa pelo novo upload.
   /// </remarks>
   protected override Task<StorageObjectDto> CompleteUploadCoreAsync(
     string bucket,

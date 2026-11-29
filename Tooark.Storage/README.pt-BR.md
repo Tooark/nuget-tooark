@@ -124,8 +124,8 @@ As opções comuns ficam na seção `Storage`, junto com as do provedor
   formulário com máximo acima dele, é recusado com `Storage.UploadSizeInvalid;{limite}`; cada chamada declara o
   tamanho do arquivo (sessão) ou um máximo menor (formulário). Não vale para o `UploadAsync`, em que o conteúdo vem do
   próprio servidor. Fora de 1 a 5242880, a aplicação não sobe, com `Options.Storage.MaxUploadSizeInvalid;5242880`.
-- **`UploadSessionExpirationMinutes`**: na AWS, a validade da URL de cada parte: o navegador precisa começar a enviar a
-  última parte antes do prazo, ou a aplicação aborta o upload e abre outro. Um prazo maior dá tempo a um arquivo grande
+- **`UploadSessionExpirationMinutes`**: na AWS, a validade da URL de cada parte: o navegador precisa enviar todas as
+  partes antes do prazo, ou a aplicação aborta o upload e abre outro. Um prazo maior dá tempo a um arquivo grande
   numa conexão lenta, e deixa as URLs utilizáveis por mais tempo se vazarem. No Google Cloud, não se aplica: a sessão
   resumível vale uma semana, prazo fixado pelo Google. Fora de 1 a 10080, a aplicação não sobe, com
   `Options.Storage.UploadSessionExpirationInvalid;10080`.
@@ -178,8 +178,8 @@ as mesmas opções. É uma interface separada, para não quebrar quem já implem
 | `Parts`     | AWS e compatíveis com S3 | Envia cada parte com `PUT` na URL dela (em paralelo, em qualquer ordem), guarda o `ETag` de cada resposta e devolve os números e os ETags    |
 | `Resumable` | Google Cloud             | Envia blocos de `PartSize` bytes em sequência com `PUT` na `SessionUri`, com `Content-Range`; o último bloco cria o objeto                   |
 
-Em JSON, o modo sai pelo nome (`"Parts"`, `"Resumable"`), qualquer que seja a configuração de serialização da
-aplicação.
+Com o `System.Text.Json`, o modo sai pelo nome (`"Parts"`, `"Resumable"`), com ou sem política de nomes. Um conversor de
+enum registrado nas opções do serializador vale no lugar deste, e outro serializador segue a própria regra.
 
 ### DTOs do upload direto
 
@@ -423,8 +423,12 @@ if (sessao.mode === "Parts") {
       headers: { "Content-Range": `bytes ${posicao}-${fim - 1}/${arquivo.size}` },
       body: arquivo.slice(posicao, fim),
     });
-    if (resposta.status === 308) posicao = proximaPosicao(resposta); // bloco recebido: segue do que foi gravado
-    else if (resposta.ok) posicao = arquivo.size;                     // 200/201: o último bloco criou o objeto
+    if (resposta.status === 308) {
+      // Bloco recebido: segue do que foi gravado, que pode ser menos que o enviado
+      const proxima = proximaPosicao(resposta);
+      if (proxima <= posicao) throw new Error("o Google não gravou nada novo; confira se o cabeçalho Range é legível");
+      posicao = proxima;
+    } else if (resposta.ok) posicao = arquivo.size; // 200/201: o último bloco criou o objeto
     else throw new Error(`bloco em ${posicao}: ${resposta.status}`);
   }
 }

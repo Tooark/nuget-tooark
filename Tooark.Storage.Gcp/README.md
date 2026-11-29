@@ -145,8 +145,8 @@ upload sessions, and the options' credential applies only to signing URLs and fo
   write.
 - **Upload in chunks** — `UploadAsync` uses the Google client's resumable upload with chunks of
   `UploadPartSizeMegabytes` (16 MiB by default): up to that size, the content goes in one chunk; above it, in several,
-  and each chunk stays in memory while it is sent. The caller's stream is not closed, and the size comes back in
-  `Size`, as reported by Google.
+  and each chunk stays in memory while it is sent. The caller's stream is not closed, a seekable one is sent from the
+  start, and the size comes back in `Size`, as reported by Google.
 - **Cache-Control** — `UploadAsync` writes the options' `CacheControl`, and the direct upload and the form, the one of
   the call or of the options. Without one, Google applies its own rule: according to its metadata docs, a publicly
   readable object without `Cache-Control` is served with `public, max-age=3600`.
@@ -185,7 +185,9 @@ after the bytes sent. The last chunk answers `200` or `201` and creates the obje
   request's `Expiration` do not apply, and `ExpiresAt` shows the week. The session URI grants write access to the key
   without another credential: keep the `UploadId` as a secret and deliver it only over HTTPS.
 - **Completion** — the last chunk has already created the object. `CompleteUploadAsync` takes no parts: it checks that
-  the object exists (`Storage.UploadIncomplete` otherwise) with the recorded size (`Storage.UploadSizeMismatch`).
+  the object exists (`Storage.UploadIncomplete` otherwise) with the recorded size (`Storage.UploadSizeMismatch`). The
+  check is by key and size, not by session: use a fresh key per upload, as the key generated on the server already is,
+  so an older object at the same key is not taken for the new upload.
 - **Abort** — `AbortUploadAsync` cancels the session with a `DELETE` to its URI (Google answers `499`); a session
   already finished, cancelled or expired returns `false`. The `DELETE` and the completion only accept an `UploadId` on
   the same scheme, host and port as the Google client, so the client's credential never goes to an address chosen by

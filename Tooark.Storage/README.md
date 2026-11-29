@@ -125,8 +125,8 @@ The common options live in the `Storage` section, together with the provider's
   form with a maximum above it, is refused with `Storage.UploadSizeInvalid;{limit}`; each call declares the file size
   (session) or a smaller maximum (form). It does not apply to `UploadAsync`, where the content comes from the server
   itself. Outside 1 to 5242880, the application does not start, with `Options.Storage.MaxUploadSizeInvalid;5242880`.
-- **`UploadSessionExpirationMinutes`**: on AWS, the expiration of each part URL: the browser must start sending the
-  last part before it, or the application aborts the upload and opens another. A longer time gives a large file on a
+- **`UploadSessionExpirationMinutes`**: on AWS, the expiration of each part URL: the browser must send every part
+  before it, or the application aborts the upload and opens another. A longer time gives a large file on a
   slow connection room to finish, and keeps the URLs usable for longer if they leak. On Google Cloud it does not
   apply: the resumable session lasts one week, a deadline set by Google. Outside 1 to 10080, the application does not
   start, with `Options.Storage.UploadSessionExpirationInvalid;10080`.
@@ -180,7 +180,8 @@ options. It is a separate interface, so whoever already implements `IStorageServ
 | `Parts`     | AWS and S3-compatible        | Sends each part with `PUT` to its own URL (in parallel, in any order), keeps the `ETag` of each response and returns numbers and ETags   |
 | `Resumable` | Google Cloud                 | Sends chunks of `PartSize` bytes in sequence with `PUT` to `SessionUri`, with `Content-Range`; the last chunk creates the object        |
 
-In JSON, the mode is written by name (`"Parts"`, `"Resumable"`), whatever the application's serializer settings.
+With `System.Text.Json`, the mode is written by name (`"Parts"`, `"Resumable"`), with or without a naming policy. An
+enum converter registered in the serializer options applies instead, and another serializer follows its own rule.
 
 ### Direct upload DTOs
 
@@ -423,8 +424,12 @@ if (session.mode === "Parts") {
       headers: { "Content-Range": `bytes ${offset}-${end - 1}/${file.size}` },
       body: file.slice(offset, end),
     });
-    if (response.status === 308) offset = nextOffset(response); // chunk received: continue from what was persisted
-    else if (response.ok) offset = file.size;                   // 200/201: the last chunk created the object
+    if (response.status === 308) {
+      // Chunk received: continue from what was persisted, which can be less than what was sent
+      const next = nextOffset(response);
+      if (next <= offset) throw new Error("Google persisted nothing new; check that the Range header is readable");
+      offset = next;
+    } else if (response.ok) offset = file.size; // 200/201: the last chunk created the object
     else throw new Error(`chunk at ${offset}: ${response.status}`);
   }
 }

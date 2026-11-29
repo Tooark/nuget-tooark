@@ -144,8 +144,8 @@ a credencial das opções vale só para assinar URLs e formulários.
   para escrever.
 - **Upload em blocos** — o `UploadAsync` usa o upload resumível do cliente do Google com blocos do
   `UploadPartSizeMegabytes` (16 MiB por padrão): até esse tamanho, o conteúdo sai num bloco; acima, em vários, e cada
-  bloco fica em memória enquanto é enviado. O stream de quem chamou não é fechado, e o tamanho volta em `Size`,
-  informado pelo Google.
+  bloco fica em memória enquanto é enviado. O stream de quem chamou não é fechado, um que permite busca é enviado desde
+  o início, e o tamanho volta em `Size`, informado pelo Google.
 - **Cache-Control** — o `UploadAsync` grava o `CacheControl` das opções, e o upload direto e o formulário, o da chamada
   ou o das opções. Sem nenhum, vale a regra do Google: segundo a documentação de metadados dele, um objeto de leitura
   pública sem `Cache-Control` é servido com `public, max-age=3600`.
@@ -184,7 +184,9 @@ não depois dos bytes enviados. O último bloco responde `200` ou `201` e cria o
   `Expiration` do pedido não se aplicam, e o `ExpiresAt` mostra a semana. A URI da sessão dá acesso de escrita à chave
   sem outra credencial: guarde o `UploadId` como um segredo e entregue-o só por HTTPS.
 - **Conclusão** — o último bloco já criou o objeto. O `CompleteUploadAsync` não recebe partes: confere que o objeto
-  existe (senão, `Storage.UploadIncomplete`) com o tamanho registrado (`Storage.UploadSizeMismatch`).
+  existe (senão, `Storage.UploadIncomplete`) com o tamanho registrado (`Storage.UploadSizeMismatch`). A conferência é
+  pela chave e pelo tamanho, e não pela sessão: use uma chave nova a cada upload, como já é a chave gerada no servidor,
+  para um objeto antigo na mesma chave não passar pelo novo upload.
 - **Abort** — o `AbortUploadAsync` cancela a sessão com um `DELETE` na URI dela (o Google responde `499`); uma sessão
   já terminada, cancelada ou vencida devolve `false`. O `DELETE` e a conclusão só aceitam um `UploadId` com o mesmo
   esquema, host e porta do cliente do Google, para que a credencial do cliente nunca vá a um endereço escolhido por

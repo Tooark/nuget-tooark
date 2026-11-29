@@ -179,10 +179,10 @@ Guarde as chaves de desenvolvimento no `appsettings.Development.json` ou no Secr
 `appsettings.json` versionado.
 
 O upload direto em partes funciona nos serviços compatíveis com `ServiceUrl` e `ForcePathStyle`: as URLs das partes e a
-conclusão usam o mesmo endereço. O formulário POST pré-assinado depende do serviço: o MinIO aceita, e o **Cloudflare R2
-não** (a documentação de URLs pré-assinadas dele lista os formulários POST como não suportados); no R2, use o upload
-direto, cuja conferência de tamanho acontece na conclusão. O CORS do MinIO é configurado no servidor, e o do R2 no
-bucket, com o mesmo `ExposeHeaders: ["ETag"]`.
+conclusão usam o mesmo endereço. O formulário POST pré-assinado depende do serviço: o **Cloudflare R2 não o aceita** (a
+documentação de URLs pré-assinadas dele lista os formulários POST como não suportados), então no R2 use o upload direto,
+cuja conferência de tamanho acontece na conclusão; confira o suporte dos demais serviços antes de contar com o
+formulário. O serviço compatível também precisa de CORS para a origem da página, expondo o cabeçalho `ETag`.
 
 ---
 
@@ -219,8 +219,9 @@ posição e o tamanho de cada parte.
 
 - **Tamanho da parte** — o `UploadPartSizeMegabytes`, aumentado em MiB inteiros quando o arquivo passaria das 10.000
   partes do S3. O S3 aceita partes de 5 MiB a 5 GiB, menos a última, que pode ser menor.
-- **Validade das URLs** — o `UploadSessionExpirationMinutes` (60 por padrão) ou o `Expiration` do pedido. O S3 confere
-  a validade quando cada requisição começa: o navegador precisa começar a enviar a última parte antes do `ExpiresAt`.
+- **Validade das URLs** — o `UploadSessionExpirationMinutes` (60 por padrão) ou o `Expiration` do pedido: o navegador
+  precisa enviar todas as partes antes do `ExpiresAt`. Com credenciais temporárias (role), as URLs deixam de valer
+  quando a sessão da credencial expira, mesmo antes disso.
 - **Conclusão** — o `CompleteUploadAsync` lista as partes que o S3 recebeu (`ListParts`, todas as páginas) e confere
   que cada parte informada existe com o mesmo ETag e que os tamanhos somam o tamanho registrado. As URLs das partes não
   limitam o tamanho de cada parte, então é essa conferência que impede um objeto maior: menos bytes lançam

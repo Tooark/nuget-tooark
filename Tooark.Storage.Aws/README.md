@@ -182,10 +182,10 @@ Keep development keys in `appsettings.Development.json` or in the Secret Manager
 `appsettings.json`.
 
 The direct upload in parts works on compatible services through `ServiceUrl` and `ForcePathStyle`: the part URLs and
-the completion use the same address. The presigned POST form depends on the service: MinIO accepts it, and
-**Cloudflare R2 does not** (it lists POST forms as unsupported in its presigned URL docs); on R2, use the direct
-upload, whose size check happens at completion. CORS on MinIO is configured on the server, and on R2 on the bucket,
-with the same `ExposeHeaders: ["ETag"]`.
+the completion use the same address. The presigned POST form depends on the service: **Cloudflare R2 does not
+support it** (it lists POST forms as unsupported in its presigned URL docs), so on R2 use the direct upload, whose size
+check happens at completion; check the support of other services before relying on the form. The compatible service
+also needs CORS for the page's origin, exposing the `ETag` header.
 
 ---
 
@@ -222,8 +222,9 @@ in `Parts` mode, with the URL, the offset and the size of each part.
 
 - **Part size** — `UploadPartSizeMegabytes`, grown in whole MiB when the file would go past S3's 10,000 parts. S3
   accepts parts from 5 MiB to 5 GiB, except the last, which can be smaller.
-- **URL expiration** — `UploadSessionExpirationMinutes` (60 by default) or the request's `Expiration`. S3 checks it
-  when each request starts: the browser must start sending the last part before `ExpiresAt`.
+- **URL expiration** — `UploadSessionExpirationMinutes` (60 by default) or the request's `Expiration`: the browser
+  must send every part before `ExpiresAt`. With temporary credentials (a role), the URLs stop working when the session
+  of the credential expires, even before that.
 - **Completion** — `CompleteUploadAsync` lists the parts S3 received (`ListParts`, all pages) and checks that each part
   informed exists with the same ETag and that the sizes add up to the recorded size. The part URLs do not bound the
   size of each part, so this check is what stops a larger object: fewer bytes throw `Storage.UploadIncomplete`, more
