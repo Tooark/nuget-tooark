@@ -147,9 +147,11 @@ public static partial class TooarkDependencyInjection
       prefix = "/" + prefix.TrimStart('/').TrimEnd('/');
     }
 
-    // Pré-computa os paths completos a serem ignorados (uma única vez, não a cada requisição)
+    // Pré-computa os paths completos a serem ignorados (uma única vez, não a cada requisição). Entradas em branco
+    // são descartadas: virariam "/" e não representam caminho nenhum
     var ignorePaths = options.Tracing.IgnorePaths
-      .Select(p => prefix + "/" + p.TrimStart('/').TrimEnd('/'))
+      .Where(p => !string.IsNullOrWhiteSpace(p) && !string.IsNullOrWhiteSpace(p.Trim().Trim('/')))
+      .Select(p => prefix + "/" + p.Trim().Trim('/'))
       .ToArray();
 
     // Sem paths a ignorar, rastreia todas as requisições
@@ -163,8 +165,29 @@ public static partial class TooarkDependencyInjection
       var path = httpContext.Request.Path.Value ?? string.Empty;
 
       // Retorna true se o path NÃO estiver na lista de ignorados
-      return !ignorePaths.Any(ignored => path.StartsWith(ignored, StringComparison.OrdinalIgnoreCase));
+      return !ignorePaths.Any(ignored => IsSameOrChildPath(path, ignored));
     };
+  }
+
+  /// <summary>
+  /// Indica se o caminho da requisição é o caminho ignorado ou fica abaixo dele, comparando segmentos inteiros.
+  /// </summary>
+  /// <param name="path">Caminho da requisição.</param>
+  /// <param name="ignored">Caminho ignorado, já normalizado (com '/' no início e sem '/' no fim).</param>
+  /// <returns>
+  /// Verdadeiro para <c>/health</c>, <c>/health/</c> e <c>/health/live</c> quando o ignorado é <c>/health</c>;
+  /// falso para <c>/healthcare</c>.
+  /// </returns>
+  internal static bool IsSameOrChildPath(string path, string ignored)
+  {
+    // O começo precisa conferir, sem diferenciar maiúsculas de minúsculas
+    if (!path.StartsWith(ignored, StringComparison.OrdinalIgnoreCase))
+    {
+      return false;
+    }
+
+    // Termina no mesmo ponto ou continua em um novo segmento: "/healthcare" não é "/health"
+    return path.Length == ignored.Length || path[ignored.Length] == '/';
   }
 
   /// <summary>

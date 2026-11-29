@@ -22,8 +22,13 @@ public class ObservabilityOptions
   #region Properties
 
   /// <summary>
-  /// Indica se a observabilidade está habilitada. Padrão: true.
+  /// Liga o OpenTelemetry na aplicação. Padrão: true.
   /// </summary>
+  /// <remarks>
+  /// Com false, nenhum provedor de traces, métricas ou logs é registrado, qualquer que seja o valor das demais
+  /// opções. O <c>TooarkInstrumentation</c> continua registrado, para que o código que cria spans e métricas por
+  /// ele funcione sem nada ser coletado.
+  /// </remarks>
   public bool Enabled { get; set; } = true;
 
   /// <summary>
@@ -60,10 +65,11 @@ public class ObservabilityOptions
   public string? ServiceVersion { get; set; }
 
   /// <summary>
-  /// Identificador único da instância do serviço.
+  /// Identificador da instância do serviço (<c>service.instance.id</c>).
   /// </summary>
   /// <remarks>
-  /// Se não informado, será inferido da variável OTEL_SERVICE_INSTANCE_ID ou um novo GUID.
+  /// Separa, no backend, os dados de cada réplica do mesmo serviço. Ordem de resolução: este valor, a variável de
+  /// ambiente <c>OTEL_SERVICE_INSTANCE_ID</c> e, por fim, um GUID novo a cada inicialização.
   /// </remarks>
   public string? ServiceInstanceId { get; set; }
 
@@ -89,20 +95,29 @@ public class ObservabilityOptions
   public Dictionary<string, string> ResourceAttributes { get; set; } = [];
 
   /// <summary>
-  /// Indica se dados sensíveis podem ser coletados e exibidos sem sanitização. Padrão: false (sanitiza).
+  /// Desliga a sanitização dos spans feita pelo Tooark. Padrão: false.
   /// </summary>
   /// <remarks>
-  /// Quando true, desliga globalmente o mascaramento e a remoção de dados sensíveis, ignorando as
-  /// opções granulares de <see cref="TracingOptions.DataSensitive"/>.
+  /// <para>
+  /// Com true, as opções de <see cref="TracingOptions.DataSensitive"/> deixam de ser aplicadas: a query string fica
+  /// nos spans e os cabeçalhos sensíveis não são marcados. Com false, elas valem.
+  /// </para>
+  /// <para>
+  /// Mesmo com true, os valores da query continuam mascarados pela própria instrumentação do OpenTelemetry, a menos
+  /// que a aplicação desligue esse mascaramento pelas variáveis de ambiente descritas em
+  /// <see cref="DataSensitiveOptions.HideQueryParameters"/>. A opção não afeta os logs, que o Tooark nunca sanitiza.
+  /// </para>
   /// </remarks>
   public bool AllowSensitiveData { get; set; } = false;
 
   /// <summary>
-  /// Indica se deve usar o Console exporter em ambiente de desenvolvimento. Padrão: true.
+  /// Em desenvolvimento, escreve no console os sinais que não vão para o OTLP. Padrão: true.
   /// </summary>
   /// <remarks>
-  /// Quando true, em ambiente de desenvolvimento o Console exporter será adicionado.
-  /// O 'Otlp.Enabled' deve estar false para que o Console exporter seja usado exclusivamente.
+  /// Vale quando o ambiente (<c>ASPNETCORE_ENVIRONMENT</c> ou <c>DOTNET_ENVIRONMENT</c>) é <c>Development</c> ou
+  /// <c>Dev</c>, para
+  /// cada sinal separadamente: um sinal com o OTLP desligado é escrito no console, e um com o OTLP ligado não é.
+  /// Serve para ver spans, métricas e logs sem um coletor. Em outros ambientes, nada é escrito no console.
   /// </remarks>
   public bool UseConsoleExporterInDevelopment { get; set; } = true;
 
@@ -111,7 +126,7 @@ public class ObservabilityOptions
   #region Sub-Options
 
   /// <summary>
-  /// Opções de configuração para exportador OTLP.
+  /// Exportador OTLP compartilhado pelos três sinais. Veja <see cref="OtlpOptions"/>.
   /// </summary>
   public OtlpOptions Otlp { get; set; } = new();
 
@@ -135,17 +150,20 @@ public class ObservabilityOptions
   #region Callbacks
 
   /// <summary>
-  /// Callback para configuração adicional do TracerProviderBuilder.
+  /// Configuração adicional do tracing, executada depois da do Tooark: instrumentações, processadores e
+  /// exportadores extras. Só pode ser definida por código.
   /// </summary>
   public Action<TracerProviderBuilder>? ConfigureTracing { get; set; }
 
   /// <summary>
-  /// Callback para configuração adicional do MeterProviderBuilder.
+  /// Configuração adicional das métricas, executada depois da do Tooark: instrumentações, views e leitores
+  /// extras. Só pode ser definida por código.
   /// </summary>
   public Action<MeterProviderBuilder>? ConfigureMetrics { get; set; }
 
   /// <summary>
-  /// Callback para configuração adicional do OpenTelemetryLoggerOptions.
+  /// Configuração adicional dos logs, executada depois da do Tooark: processadores e exportadores extras ou outro
+  /// valor para as opções de <see cref="LoggingOptions"/>. Só pode ser definida por código.
   /// </summary>
   public Action<OpenTelemetryLoggerOptions>? ConfigureLogging { get; set; }
 

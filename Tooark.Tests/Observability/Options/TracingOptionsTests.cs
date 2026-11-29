@@ -35,11 +35,16 @@ public class TracingOptionsTests
     {
       "/health",
       "/healthz",
+      "/livez",
       "/ready",
-      "/traces",
+      "/readyz",
+      "/alive",
+      "/ping",
       "/metrics",
+      "/traces",
       "/logs",
-      "/favicon.ico"
+      "/favicon.ico",
+      "/robots.txt"
     };
 
     // Assert

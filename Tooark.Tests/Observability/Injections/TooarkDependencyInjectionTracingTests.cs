@@ -124,6 +124,96 @@ public class TooarkDependencyInjectionTracingTests
     Assert.True(filter(ctx));
   }
 
+  // Teste para garantir que a comparação é por segmento inteiro, e não pelo começo do texto
+  [Theory]
+  [InlineData("/health", false)]
+  [InlineData("/health/", false)]
+  [InlineData("/health/live", false)]
+  [InlineData("/HEALTH/ready", false)]
+  [InlineData("/healthcare", true)]
+  [InlineData("/healthcare/pacientes", true)]
+  [InlineData("/metrics", false)]
+  [InlineData("/metrics-de-vendas", true)]
+  [InlineData("/api/health", true)]
+  [InlineData("/", true)]
+  public void BuildAspNetCoreFilter_MatchesWholeSegments(string path, bool traced)
+  {
+    // Arrange
+    var options = CreateOptions(ignorePaths: ["/health", "metrics/"]);
+
+    // Act
+    var filter = TooarkDependencyInjection.BuildAspNetCoreFilter(options);
+    var ctx = new DefaultHttpContext();
+    ctx.Request.Path = path;
+
+    // Assert
+    Assert.Equal(traced, filter(ctx));
+  }
+
+  // Teste para garantir que, com prefixo, só o caminho com o prefixo é ignorado
+  [Theory]
+  [InlineData("/api/health", false)]
+  [InlineData("/api/health/live", false)]
+  [InlineData("/api/healthcare", true)]
+  [InlineData("/health", true)]
+  public void BuildAspNetCoreFilter_WithPrefix_MatchesWholeSegments(string path, bool traced)
+  {
+    // Arrange
+    var options = CreateOptions(ignorePrefix: "/api", ignorePaths: ["/health"]);
+
+    // Act
+    var filter = TooarkDependencyInjection.BuildAspNetCoreFilter(options);
+    var ctx = new DefaultHttpContext();
+    ctx.Request.Path = path;
+
+    // Assert
+    Assert.Equal(traced, filter(ctx));
+  }
+
+  // Teste para garantir que entradas em branco são descartadas, e não viram "/" ignorando a raiz ou tudo
+  [Fact]
+  public void BuildAspNetCoreFilter_IgnoresBlankEntries()
+  {
+    // Arrange
+    var options = CreateOptions(ignorePaths: ["", "   ", "/", "//"]);
+
+    // Act
+    var filter = TooarkDependencyInjection.BuildAspNetCoreFilter(options);
+    var root = new DefaultHttpContext();
+    root.Request.Path = "/";
+    var orders = new DefaultHttpContext();
+    orders.Request.Path = "/orders";
+
+    // Assert
+    Assert.True(filter(root));
+    Assert.True(filter(orders));
+  }
+
+  // Teste para garantir que a lista padrão ignora as sondas e não as rotas parecidas
+  [Theory]
+  [InlineData("/livez", false)]
+  [InlineData("/readyz", false)]
+  [InlineData("/alive", false)]
+  [InlineData("/ping", false)]
+  [InlineData("/robots.txt", false)]
+  [InlineData("/health/startup", false)]
+  [InlineData("/livestream", true)]
+  [InlineData("/pingback", true)]
+  [InlineData("/logs-de-auditoria", true)]
+  public void BuildAspNetCoreFilter_WithDefaultIgnorePaths(string path, bool traced)
+  {
+    // Arrange
+    var options = new ObservabilityOptions();
+
+    // Act
+    var filter = TooarkDependencyInjection.BuildAspNetCoreFilter(options);
+    var ctx = new DefaultHttpContext();
+    ctx.Request.Path = path;
+
+    // Assert
+    Assert.Equal(traced, filter(ctx));
+  }
+
   // Teste para garantir que, sem paths a ignorar, todas as requisições são rastreadas
   [Fact]
   public void BuildAspNetCoreFilter_WhenIgnorePathsEmpty_TracesEverything()
