@@ -112,6 +112,11 @@ spaces at the ends. What is not accepted during sanitization is removed from the
 
 - **An empty list is not the default**: with `[]`, nothing passes in that group. In `appsettings.json`, `[]`, `""`
   and an empty environment variable also arrive as an empty list; to keep the default, leave the key out.
+- **Layered sources merge by position**: a source on top of another (`appsettings.Production.json` over
+  `appsettings.json`, an environment variable over both) does not remove the lower source's items with `[]` or an
+  empty value, and a shorter list replaces only the first positions: `["strong"]` over `["p", "a"]` becomes
+  `["strong", "a"]`. To empty or shorten a list in that case, change the lower source or use the
+  `Action<SanitizerOptions>` of `AddTooarkSanitizers`.
 - **A blank item has no meaning**: a list with an empty or whitespace-only item stops the application from starting,
   with `Options.Sanitizers.Html.ItemEmpty`.
 

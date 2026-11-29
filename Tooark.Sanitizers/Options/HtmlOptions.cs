@@ -17,6 +17,13 @@ namespace Tooark.Sanitizers.Options;
 /// <c>Options.Sanitizers.Html.ItemEmpty;{opção}</c>.
 /// </para>
 /// <para>
+/// Uma fonte que sobrepõe outra (o <c>appsettings.Production.json</c> sobre o <c>appsettings.json</c>, uma variável
+/// de ambiente sobre os dois) não apaga os itens da fonte de baixo com <c>[]</c> ou valor vazio, e uma lista mais
+/// curta troca só as primeiras posições: <c>["strong"]</c> sobre <c>["p", "a"]</c> vira <c>["strong", "a"]</c>. Para
+/// esvaziar ou encurtar uma lista nesse caso, mude a fonte de baixo ou use a <c>Action&lt;SanitizerOptions&gt;</c> do
+/// <c>AddTooarkSanitizers</c>.
+/// </para>
+/// <para>
 /// As listas são validadas no registro (<c>AddTooarkSanitizers</c>): uma que libera algo inseguro impede a aplicação
 /// de subir. O que não é aceito na sanitização é removido do resultado, sem exceção.
 /// </para>

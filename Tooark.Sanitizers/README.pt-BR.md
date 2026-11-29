@@ -112,6 +112,11 @@ Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale
 
 - **Lista vazia não é o padrão**: com `[]`, nada passa naquele grupo. No `appsettings.json`, `[]`, `""` e uma
   variável de ambiente vazia também chegam como lista vazia; para ficar com o padrão, omita a chave.
+- **Fontes sobrepostas se juntam por posição**: uma fonte que sobrepõe outra (o `appsettings.Production.json` sobre
+  o `appsettings.json`, uma variável de ambiente sobre os dois) não apaga os itens da fonte de baixo com `[]` ou valor
+  vazio, e uma lista mais curta troca só as primeiras posições: `["strong"]` sobre `["p", "a"]` vira
+  `["strong", "a"]`. Para esvaziar ou encurtar uma lista nesse caso, mude a fonte de baixo ou use a
+  `Action<SanitizerOptions>` do `AddTooarkSanitizers`.
 - **Item em branco não tem significado**: uma lista com um item vazio ou só com espaços impede a aplicação de subir,
   com `Options.Sanitizers.Html.ItemEmpty`.
 

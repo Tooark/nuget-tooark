@@ -104,6 +104,29 @@ public class SanitizersInjectionTests
     Assert.Equal("ac", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("a<p>b</p>c"));
   }
 
+  // Testa se o valor vazio numa fonte de cima não apaga os itens da fonte de baixo, como o README avisa
+  [Fact]
+  public void AddTooarkSanitizers_ShouldKeepLowerSourceItems_WhenUpperSourceValueIsEmpty()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        ["Sanitizers:Html:AllowedTags:0"] = "p",
+        ["Sanitizers:Html:AllowedTags:1"] = "a"
+      })
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Sanitizers:Html:AllowedTags"] = "" })
+      .Build();
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("<p>x</p>", provider.GetRequiredService<IHtmlSanitizerService>().Sanitize("<p>x</p><strong>y</strong>"));
+  }
+
   // Testa se um item em branco na configuração falha no registro, com o nome da opção
   [Fact]
   public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenListHasEmptyItem()
