@@ -69,9 +69,9 @@ public class JwtTokenServiceTests
   // Opções de configuração do JWT para testes assimétricos ES256
   private static JwtOptions GetAsymmetricESOptions()
   {
-    // Gera um par de chaves RSA temporárias para uso nos testes e exporta
-    // para PKCS#8 (private) e SubjectPublicKeyInfo (public), codificando em Base64.
-    using var ecdsa = ECDsa.Create();
+    // Gera um par de chaves ECDSA na curva do ES256 (P-256) e exporta para PKCS#8 (private) e
+    // SubjectPublicKeyInfo (public), codificando em Base64. Sem a curva, o .NET gera P-521.
+    using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
     var privateKeyBytes = ecdsa.ExportPkcs8PrivateKey();
     var publicKeyBytes = ecdsa.ExportSubjectPublicKeyInfo();
@@ -458,7 +458,52 @@ public class JwtTokenServiceTests
 
     // Act & Assert
     var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
-    Assert.Contains("Options.Jwt.PrivateKey.InvalidCurve", ex.GetErrorMessages());
+    Assert.Contains("Options.Jwt.PrivateKey.InvalidCurve;P-256;ES384;P-384", ex.GetErrorMessages());
+  }
+
+  // Teste de curva maior que a do algoritmo: o ES256 só aceita P-256 (RFC 7518), e validadores estritos recusariam
+  [Theory]
+  [InlineData("ES256", "nistP384", "P-384", "P-256")]
+  [InlineData("ES256", "nistP521", "P-521", "P-256")]
+  [InlineData("ES384", "nistP521", "P-521", "P-384")]
+  [InlineData("ES512", "nistP384", "P-384", "P-521")]
+  public void Constructor_AsymmetricES_WithLargerOrOtherCurve_ShouldThrowWithExpectedCurve(string algorithm, string curveName, string keyCurve, string expected)
+  {
+    // Arrange
+    using var ecdsa = ECDsa.Create(ECCurve.CreateFromFriendlyName(curveName));
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = algorithm,
+      PrivateKey = Convert.ToBase64String(ecdsa.ExportPkcs8PrivateKey()),
+      PublicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo())
+    });
+
+    // Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
+    Assert.Contains($"Options.Jwt.PrivateKey.InvalidCurve;{keyCurve};{algorithm};{expected}", ex.GetErrorMessages());
+  }
+
+  // Teste de cada algoritmo ECDSA com a sua curva: emite e valida
+  [Theory]
+  [InlineData("ES256", "nistP256")]
+  [InlineData("ES384", "nistP384")]
+  [InlineData("ES512", "nistP521")]
+  public void Constructor_AsymmetricES_WithMatchingCurve_ShouldCreateAndValidate(string algorithm, string curveName)
+  {
+    // Arrange
+    using var ecdsa = ECDsa.Create(ECCurve.CreateFromFriendlyName(curveName));
+    var options = MEOptions.Options.Create(new JwtOptions
+    {
+      Algorithm = algorithm,
+      PrivateKey = Convert.ToBase64String(ecdsa.ExportPkcs8PrivateKey()),
+      PublicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo())
+    });
+
+    // Act
+    var exception = Record.Exception(() => new JwtTokenService(options, GetMockLogger()));
+
+    // Assert
+    Assert.Null(exception);
   }
 
   // Teste de construtor RSA com chaves inválidas
@@ -587,7 +632,7 @@ public class JwtTokenServiceTests
 
     // Act & Assert
     var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
-    Assert.Contains("Options.Jwt.PublicKey.InvalidCurve", ex.GetErrorMessages());
+    Assert.Contains("Options.Jwt.PublicKey.InvalidCurve;P-256;ES384;P-384", ex.GetErrorMessages());
   }
 
   // Teste de construtor ECDsa com chaves inválidas
@@ -680,7 +725,8 @@ public class JwtTokenServiceTests
 
     // Act & Assert
     var ex = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options, GetMockLogger()));
-    Assert.Equal(withPrivateKey ? "Options.Jwt.PrivateKey.InvalidCurve" : "Options.Jwt.PublicKey.InvalidCurve", ex.Message);
+    Assert.StartsWith(withPrivateKey ? "Options.Jwt.PrivateKey.InvalidCurve;" : "Options.Jwt.PublicKey.InvalidCurve;", ex.Message);
+    Assert.EndsWith(";ES256;P-256", ex.Message);
   }
 
   // Teste de validade zero ou negativa com chave que assina: todo token nasceria expirado, então falha no startup

@@ -124,9 +124,9 @@ public class JwtOptions
   /// Sem ela, o serviço só valida: o <c>Create</c> lança <c>Options.Jwt.KeyNotConfigured;PrivateKey</c>. Um texto
   /// fora do Base64, como um PEM em outro formato (as linhas <c>BEGIN</c> dele não são removidas), lança
   /// <c>Options.Jwt.PrivateKey.InvalidFormat</c>; uma chave RSA com menos de 2048 bits,
-  /// <c>Options.Jwt.PrivateKey.InvalidSize</c>; uma curva fora de P-256, P-384 e P-521 (como a secp256k1) ou
-  /// menor que a do algoritmo, <c>Options.Jwt.PrivateKey.InvalidCurve</c>; uma chave que não abre no tipo do
-  /// algoritmo, <c>Options.Jwt.InvalidKey</c>. Com os algoritmos HMAC, não é usada.
+  /// <c>Options.Jwt.PrivateKey.InvalidSize</c>; uma curva diferente da do algoritmo (P-256 no ES256, P-384 no ES384 e
+  /// P-521 no ES512), mesmo maior, <c>Options.Jwt.PrivateKey.InvalidCurve</c>, com a curva exigida na mensagem; uma
+  /// chave que não abre no tipo do algoritmo, <c>Options.Jwt.InvalidKey</c>. Com os algoritmos HMAC, não é usada.
   /// </para>
   /// </remarks>
   public string? PrivateKey

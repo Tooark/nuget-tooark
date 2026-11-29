@@ -19,14 +19,14 @@ internal sealed class JwtSigningKeys
   #region Private Static Properties
 
   /// <summary>
-  /// Curvas do JWT (RFC 7518): P-256, P-384 e P-521.
+  /// Curva de cada algoritmo ECDSA do JWT (RFC 7518, seção 3.4): ES256 com P-256, ES384 com P-384 e ES512 com P-521.
   /// </summary>
-  private static readonly ECCurve[] SupportedCurves =
-  [
-    ECCurve.NamedCurves.nistP256,
-    ECCurve.NamedCurves.nistP384,
-    ECCurve.NamedCurves.nistP521
-  ];
+  private static readonly Dictionary<string, (ECCurve Curve, string Name)> CurveByAlgorithm = new(StringComparer.Ordinal)
+  {
+    ["ES256"] = (ECCurve.NamedCurves.nistP256, "P-256"),
+    ["ES384"] = (ECCurve.NamedCurves.nistP384, "P-384"),
+    ["ES512"] = (ECCurve.NamedCurves.nistP521, "P-521")
+  };
 
   #endregion
 
@@ -189,8 +189,8 @@ internal sealed class JwtSigningKeys
     {
       try
       {
-        // Resolve o tamanho da chave ECDsa conforme o algoritmo (ES256/ES384/ES512)
-        var keySize = int.TryParse(algorithm.Split("ES")[1], out int ks) ? ks : 0;
+        // Cada algoritmo ECDSA tem uma curva só: validadores estritos recusam um ES256 assinado com P-384
+        var expected = CurveByAlgorithm[algorithm];
 
         // Verifica se deve criar a chave de criação
         if (privateKeyBytes != null)
@@ -199,10 +199,10 @@ internal sealed class JwtSigningKeys
           var privateEcdsa = ECDsa.Create();
           privateEcdsa.ImportPkcs8PrivateKey(privateKeyBytes, out _);
 
-          // Valida a curva da chave ECDsa: uma das curvas do JWT, de ao menos o tamanho do algoritmo
-          if (!IsSupportedCurve(privateEcdsa) || privateEcdsa.KeySize < keySize)
+          // Valida a curva da chave ECDsa: a do algoritmo, e nenhuma outra
+          if (!HasCurve(privateEcdsa, expected.Curve))
           {
-            throw new InternalServerErrorException("Options.Jwt.PrivateKey.InvalidCurve");
+            throw new InternalServerErrorException($"Options.Jwt.PrivateKey.InvalidCurve;{CurveName(privateEcdsa)};{algorithm};{expected.Name}");
           }
 
           // Configura chave de criação
@@ -216,10 +216,10 @@ internal sealed class JwtSigningKeys
           var publicEcdsa = ECDsa.Create();
           publicEcdsa.ImportSubjectPublicKeyInfo(publicKeyBytes, out _);
 
-          // Valida a curva da chave ECDsa: uma das curvas do JWT, de ao menos o tamanho do algoritmo
-          if (!IsSupportedCurve(publicEcdsa) || publicEcdsa.KeySize < keySize)
+          // Valida a curva da chave ECDsa: a do algoritmo, e nenhuma outra
+          if (!HasCurve(publicEcdsa, expected.Curve))
           {
-            throw new InternalServerErrorException("Options.Jwt.PublicKey.InvalidCurve");
+            throw new InternalServerErrorException($"Options.Jwt.PublicKey.InvalidCurve;{CurveName(publicEcdsa)};{algorithm};{expected.Name}");
           }
 
           // Configura chave de validação
@@ -266,23 +266,42 @@ internal sealed class JwtSigningKeys
   }
 
   /// <summary>
-  /// Verifica se a chave ECDsa usa uma das curvas do JWT: P-256, P-384 ou P-521 (RFC 7518).
+  /// Indica se a chave ECDsa usa a curva informada.
   /// </summary>
   /// <remarks>
-  /// São as únicas que o Microsoft.IdentityModel assina e confere. Com outra curva do mesmo tamanho, como a
-  /// secp256k1, a chave abre e passa no tamanho mínimo, mas a emissão lança <see cref="ArgumentException"/> e a
-  /// validação recusa todo token.
+  /// A comparação é a mesma do Microsoft.IdentityModel: pelo valor do OID ou pelo nome amigável. Uma curva fora das do
+  /// JWT, como a secp256k1, nunca confere: o Microsoft.IdentityModel não assina nem confere com ela.
   /// </remarks>
   /// <param name="ecdsa">Chave ECDsa carregada.</param>
-  /// <returns>True quando a curva é P-256, P-384 ou P-521.</returns>
-  private static bool IsSupportedCurve(ECDsa ecdsa)
+  /// <param name="curve">Curva exigida pelo algoritmo.</param>
+  /// <returns>True quando a chave usa a curva.</returns>
+  private static bool HasCurve(ECDsa ecdsa, ECCurve curve)
   {
     var oid = ecdsa.ExportParameters(false).Curve.Oid;
 
-    // A mesma comparação do Microsoft.IdentityModel: pelo valor do OID ou pelo nome amigável
-    return oid is not null && SupportedCurves.Any(curve =>
-      string.Equals(oid.Value, curve.Oid.Value, StringComparison.Ordinal)
-      || string.Equals(oid.FriendlyName, curve.Oid.FriendlyName, StringComparison.Ordinal));
+    return oid is not null
+      && (string.Equals(oid.Value, curve.Oid.Value, StringComparison.Ordinal)
+        || string.Equals(oid.FriendlyName, curve.Oid.FriendlyName, StringComparison.Ordinal));
+  }
+
+  /// <summary>
+  /// Obtém o nome da curva da chave para a mensagem de erro: P-256, P-384 ou P-521, ou o nome do .NET para outra.
+  /// </summary>
+  /// <param name="ecdsa">Chave ECDsa carregada.</param>
+  /// <returns>Nome da curva.</returns>
+  private static string CurveName(ECDsa ecdsa)
+  {
+    var oid = ecdsa.ExportParameters(false).Curve.Oid;
+
+    foreach (var (curve, name) in CurveByAlgorithm.Values)
+    {
+      if (string.Equals(oid?.Value, curve.Oid.Value, StringComparison.Ordinal))
+      {
+        return name;
+      }
+    }
+
+    return oid?.FriendlyName ?? oid?.Value ?? "desconhecida";
   }
 
   #endregion
