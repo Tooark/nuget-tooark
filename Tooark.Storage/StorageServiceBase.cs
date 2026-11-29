@@ -1,4 +1,3 @@
-using System.Text;
 using Tooark.Exceptions;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
@@ -150,14 +149,7 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   /// <param name="bucket">O bucket informado na chamada.</param>
   /// <returns>O bucket informado, ou o das opções.</returns>
   /// <exception cref="InternalServerErrorException">Quando nenhum bucket foi informado nem configurado.</exception>
-  private string ResolveBucket(string? bucket)
-  {
-    var resolved = string.IsNullOrWhiteSpace(bucket) ? options.Bucket : bucket;
-
-    return string.IsNullOrWhiteSpace(resolved)
-      ? throw new InternalServerErrorException("Storage.BucketNotConfigured")
-      : resolved.Trim();
-  }
+  private string ResolveBucket(string? bucket) => StorageGuard.ResolveBucket(bucket, options);
 
   /// <summary>
   /// Valida a chave do objeto.
@@ -165,20 +157,7 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   /// <param name="key">A chave informada.</param>
   /// <returns>A mesma chave.</returns>
   /// <exception cref="BadRequestException">Quando a chave está em branco ou passa do tamanho máximo.</exception>
-  private static string ValidateKey(string key)
-  {
-    if (string.IsNullOrWhiteSpace(key))
-    {
-      throw new BadRequestException("Storage.KeyRequired");
-    }
-
-    if (Encoding.UTF8.GetByteCount(key) > MaxKeyBytes)
-    {
-      throw new BadRequestException($"Storage.KeyTooLong;{MaxKeyBytes}");
-    }
-
-    return key;
-  }
+  private static string ValidateKey(string key) => StorageGuard.ValidateKey(key);
 
   /// <summary>
   /// Resolve a validade da URL assinada.
@@ -186,17 +165,8 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   /// <param name="expiration">A validade informada na chamada.</param>
   /// <returns>A validade informada, ou a das opções.</returns>
   /// <exception cref="BadRequestException">Quando a validade não é positiva ou passa de 7 dias.</exception>
-  private TimeSpan ResolveExpiration(TimeSpan? expiration)
-  {
-    var resolved = expiration ?? TimeSpan.FromMinutes(options.SignedUrlExpirationMinutes);
-
-    if (resolved <= TimeSpan.Zero || resolved > TimeSpan.FromMinutes(StorageOptions.MaxSignedUrlExpirationMinutes))
-    {
-      throw new BadRequestException($"Storage.SignedUrlExpirationInvalid;{StorageOptions.MaxSignedUrlExpirationMinutes}");
-    }
-
-    return resolved;
-  }
+  private TimeSpan ResolveExpiration(TimeSpan? expiration) =>
+    StorageGuard.ResolveExpiration(expiration, options.SignedUrlExpirationMinutes);
 
   #endregion
 }
