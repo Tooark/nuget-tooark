@@ -116,40 +116,41 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, ITenantP
   }
 }
 
-// Contexto em pool: o construtor só recebe as opções, e o tenant é informado a cada empréstimo
+// Contexto em pool: o construtor só recebe as opções, e o provedor do tenant é informado a cada empréstimo
 public class PooledTenantDbContext(DbContextOptions<PooledTenantDbContext> options) : DbContext(options), ITenantDbContext
 {
-  public Guid? TenantId { get; set; }
+  public ITenantProvider? TenantProvider { get; set; }
 
-  public Guid? CurrentTenantId => TenantId;
+  // Lido a cada consulta, como no contexto fora do pool: vale o tenant resolvido depois do empréstimo
+  public Guid? CurrentTenantId => TenantProvider?.TenantId;
 
   public DbSet<Ticket> Tickets => Set<Ticket>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyTooarkConventions(this);
 
-  // A instância volta ao pool no descarte: o tenant sai junto, para que o próximo empréstimo não o herde
+  // A instância volta ao pool no descarte: o provedor sai junto, para que o próximo empréstimo não o herde
   public override void Dispose()
   {
-    TenantId = null;
+    TenantProvider = null;
     base.Dispose();
   }
 
   public override ValueTask DisposeAsync()
   {
-    TenantId = null;
+    TenantProvider = null;
 
     return base.DisposeAsync();
   }
 }
 
-// Fábrica com escopo que empresta o contexto do pool e informa o tenant da requisição
+// Fábrica com escopo que empresta o contexto do pool e entrega a ele o tenant da requisição
 public sealed class PooledTenantDbContextFactory(IDbContextFactory<PooledTenantDbContext> pool, ITenantProvider tenantProvider)
 {
   public PooledTenantDbContext CreateDbContext()
   {
     var context = pool.CreateDbContext();
 
-    context.TenantId = tenantProvider.TenantId;
+    context.TenantProvider = tenantProvider;
 
     return context;
   }

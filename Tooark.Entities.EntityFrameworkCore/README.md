@@ -604,32 +604,33 @@ A scoped `ICurrentUser` with options built from the root provider is a configura
 - with scope validation off, the container resolves the scoped service from the root provider as a single instance for the whole application, which does not see the state of the request. The package cannot detect this case: keep scope validation on in development and register the user as a singleton.
 
 The tenant takes another path. With `AddDbContext`, the context receives the scoped `ITenantProvider` in its
-constructor. A pooled context only receives the options, so the tenant is set on each lease: a scoped factory takes the
-context from the pool and copies the tenant of the request to it, and the context clears it when it goes back to the
-pool. The interceptor reads the tenant from the context (`ITenantDbContext`), so it needs nothing scoped from the
-container:
+constructor. A pooled context only receives the options, so the tenant is handed over on each lease: a scoped factory
+takes the context from the pool and gives it the `ITenantProvider` of the request, and the context lets go of it when
+it goes back to the pool. The interceptor reads the tenant from the context (`ITenantDbContext`), so it needs nothing
+scoped from the container:
 
 ```csharp
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), ITenantDbContext
 {
-  public Guid? TenantId { get; set; }
+  public ITenantProvider? TenantProvider { get; set; }
 
-  public Guid? CurrentTenantId => TenantId;
+  // Read at each query, like the context outside the pool
+  public Guid? CurrentTenantId => TenantProvider?.TenantId;
 
   public DbSet<Project> Projects => Set<Project>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyTooarkConventions(this);
 
-  // The instance goes back to the pool when disposed: the tenant goes with it, so the next lease does not inherit it
+  // The instance goes back to the pool when disposed: the provider goes with it, so the next lease does not inherit it
   public override void Dispose()
   {
-    TenantId = null;
+    TenantProvider = null;
     base.Dispose();
   }
 
   public override ValueTask DisposeAsync()
   {
-    TenantId = null;
+    TenantProvider = null;
 
     return base.DisposeAsync();
   }
@@ -641,7 +642,7 @@ public sealed class TenantDbContextFactory(IDbContextFactory<AppDbContext> pool,
   {
     var context = pool.CreateDbContext();
 
-    context.TenantId = tenantProvider.TenantId;
+    context.TenantProvider = tenantProvider;
 
     return context;
   }
@@ -662,9 +663,10 @@ builder.Services.AddScoped<TenantDbContextFactory>();
 builder.Services.AddScoped(sp => sp.GetRequiredService<TenantDbContextFactory>().CreateDbContext());
 ```
 
-The factory reads the tenant when the context is leased, which in an API happens in the endpoint, after
-`UseTooarkTenant`. Lease the context only through the factory: a context taken straight from `IDbContextFactory` has no
-tenant and sees no tenant row. In a context that does not implement `ITenantDbContext`, the interceptor resolves
+The context reads the tenant at each query, so a context leased before the tenant is resolved — by a resolver that
+injects it, for instance — still sees the tenant of the request. The recipe depends on the `Dispose` and
+`DisposeAsync` overrides. Lease the context only through the factory: a context taken straight from
+`IDbContextFactory` has no tenant and sees no tenant row. In a context that does not implement `ITenantDbContext`, the interceptor resolves
 `ITenantProvider` from the provider it received, and a scoped one behind a pool throws
 `Entities.Tenant.ProviderNotResolved`.
 

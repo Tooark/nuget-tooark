@@ -502,6 +502,18 @@ public class TenantInterceptorTests : TenantTestBase
     var seenByA = await Request(TenantA, context => context.Tickets.Select(ticket => ticket.Title).ToListAsync(Token));
     var seenByB = await Request(TenantB, context => context.Tickets.Select(ticket => ticket.Title).ToListAsync(Token));
 
+    // O contexto emprestado antes de o tenant ser resolvido, como pelo resolvedor que o middleware cria, vê o tenant
+    List<string> leasedBeforeTenant;
+
+    await using (var scope = provider.CreateAsyncScope())
+    {
+      var context = scope.ServiceProvider.GetRequiredService<PooledTenantDbContext>();
+      instances.Add(context);
+
+      ((TestTenantProvider)scope.ServiceProvider.GetRequiredService<ITenantProvider>()).TenantId = TenantB;
+      leasedBeforeTenant = await context.Tickets.Select(ticket => ticket.Title).ToListAsync(Token);
+    }
+
     // O empréstimo direto do pool, sem a fábrica, não herda o tenant do anterior
     await using var direct = await provider.GetRequiredService<IDbContextFactory<PooledTenantDbContext>>().CreateDbContextAsync(Token);
     var seenWithoutTenant = await direct.Tickets.ToListAsync(Token);
@@ -509,8 +521,9 @@ public class TenantInterceptorTests : TenantTestBase
     // Assert
     Assert.Equal(["A"], seenByA);
     Assert.Equal(["B"], seenByB);
+    Assert.Equal(["B"], leasedBeforeTenant);
     Assert.Empty(seenWithoutTenant);
-    Assert.Null(direct.TenantId);
+    Assert.Null(direct.TenantProvider);
     Assert.All(instances, instance => Assert.Same(instances[0], instance));
     Assert.Same(instances[0], direct);
   }
