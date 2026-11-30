@@ -257,8 +257,9 @@ browser and on the server:
    `java\tscript:` becomes `javascript:`;
 2. relative is a URL that starts with `/`, `#`, `?`, `./` or `../`, and it only passes with `AllowRelative`;
 3. absolute needs a scheme from the list;
-4. a user and password in the URL are rejected unless `AllowCredentials`. In `mailto`, what comes before the `@` is
-   the address, not a credential.
+4. a user and password in the URL are rejected unless `AllowCredentials`, also in a URL relative to the scheme
+   (`//bank.com@scam.com`, in any spelling the browser reads as `//`, such as `/\` or `///`). In `mailto`, what comes
+   before the `@` is the address, not a credential.
 
 The returned URL is the cleaned one, **not normalized**: what the browser will interpret is exactly what was
 validated.

@@ -9,6 +9,9 @@ public class LinkVideoValidationTests
   [InlineData("https://www.y0utube.com/watch?v=b6-JNeXxN3s&list=RDMMb6-JNeXxN3s&start_radio=1")]
   [InlineData("https://vime0.com/24812648")]
   [InlineData("https://www.dailym0tion.com/video/x9fbqre")]
+  [InlineData("texto https://vimeo.com/24812648")]
+  [InlineData("texto https://youtu.be/b6-JNeXxN3s")]
+  [InlineData("texto https://dai.ly/x9fbqre")]
   [InlineData("")]
   [InlineData(null)]
   public void IsLinkVideo_ShouldAddNotification_WhenValueNotIsLinkVideo(string? valueParam)
