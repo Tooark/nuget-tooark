@@ -30,7 +30,10 @@ public interface IJwtTokenService
   /// </remarks>
   /// <param name="token">Token JWT a ser validado.</param>
   /// <param name="audience">Destinatário do token. Parâmetro opcional que sobrescreve o destinatário padrão do Options.</param>
-  /// <returns>Resultado da validação do token.</returns>
+  /// <returns>
+  /// Os dados do usuário, ou o erro em <see cref="UserTokenDto.ErrorToken"/>: <c>Token.Expired</c>,
+  /// <c>Token.InvalidSignature</c>, <c>Token.Invalid</c> ou <c>InternalServerError</c>.
+  /// </returns>
   /// <exception cref="InternalServerErrorException">Quando a validação do token não está configurada.</exception>
   Task<UserTokenDto> ValidateAsync(string token, string? audience = null);
 
@@ -44,7 +47,10 @@ public interface IJwtTokenService
   /// </remarks>
   /// <param name="token">Token JWT a ser validado.</param>
   /// <param name="audience">Destinatário do token. Parâmetro opcional que sobrescreve o destinatário padrão do Options.</param>
-  /// <returns>Resultado da validação do token.</returns>
+  /// <returns>
+  /// Os dados do usuário, ou o erro em <see cref="UserTokenDto.ErrorToken"/>: <c>Token.Expired</c>,
+  /// <c>Token.InvalidSignature</c>, <c>Token.Invalid</c> ou <c>InternalServerError</c>.
+  /// </returns>
   /// <exception cref="InternalServerErrorException">Quando a validação do token não está configurada.</exception>
   UserTokenDto Validate(string token, string? audience = null);
 }

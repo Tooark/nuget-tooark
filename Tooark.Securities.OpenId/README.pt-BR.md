@@ -156,8 +156,8 @@ propriedade tem efeito.
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
 | `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome na lista de provedores externos de login. Presets: `Microsoft Entra ID`, `Google` |
-| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback final sobre `OpenIdConnectOptions` — o consumidor fala por último             |
-| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback final sobre `JwtBearerOptions` — o consumidor fala por último                 |
+| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback sobre `OpenIdConnectOptions`, executado depois dos padrões Tooark             |
+| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback sobre `JwtBearerOptions`, executado depois dos padrões Tooark                 |
 
 > Os emissores em `ValidIssuers` **somam-se** ao emissor do documento de descoberta, que o handler sempre
 > aceita. Já `ValidAudiences` no handler interativo apenas complementa o `ClientId`, que é o destinatário do
@@ -259,8 +259,9 @@ tipo de conta:
   o marcador `{tenantid}` nas chaves compartilhadas); o token é recusado com `OpenId.Entra.SigningKey.Invalid`
   quando esse emissor, com o marcador trocado pelo `tid` do token, não é o emissor do token. Uma chave exclusiva
   de um tenant, como as das contas pessoais, não assina por outro. A chave sem `issuer` no JWKS passa sem essa
-  conferência, e o token v1 é comparado com o emissor do documento de descoberta. A conferência roda mesmo com
-  `ValidateIssuerSigningKey` desligado.
+  conferência. O emissor da chave também é aceito quando é igual ao emissor do documento de descoberta, com o
+  marcador trocado: isso cobre o token v1 (`https://sts.windows.net/{tid}/`), cujo emissor nenhuma chave do JWKS v2
+  publica. A conferência roda mesmo com `ValidateIssuerSigningKey` desligado.
 - Não combina com `ValidIssuers` nem com um tenant específico (GUID ou domínio): as duas combinações falham no
   startup.
 - O validador de emissor vai para `TokenValidationParameters.IssuerValidator` antes de `ConfigureOpenIdConnect` e
@@ -510,7 +511,8 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, configure: options => 
 
 ### Ajuste fino do handler
 
-O callback é o último a rodar, então pode sobrescrever qualquer padrão:
+O callback roda depois dos padrões Tooark, então pode sobrescrever qualquer um deles. Só as conferências do preset
+que compõem com ele rodam depois: a do `hd` no Google e a da chave de assinatura do Entra com `AllowAnyTenant`.
 
 ```csharp
 builder.Services.AddTooarkOpenIdSso(builder.Configuration, "Keycloak", options =>
@@ -608,8 +610,8 @@ de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET
 ## ⚠️ Códigos de Erro e Soluções
 
 Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). As
-rejeições de domínio e de tenant ocorrem na validação do token e resultam em falha de autenticação (401), sem
-exceção para a aplicação.
+rejeições de domínio, de tenant e de chave de assinatura ocorrem na validação do token e resultam em falha de
+autenticação: 401 na API (`*Bearer`) e falha remota do login no handler interativo (`*Sso`).
 
 | Mensagem                                                          | Descrição                                                                 | Solução                                                                                   |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |

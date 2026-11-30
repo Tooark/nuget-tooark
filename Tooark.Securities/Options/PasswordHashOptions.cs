@@ -9,8 +9,9 @@ namespace Tooark.Securities.Options;
 /// <remarks>
 /// <para>
 /// A seção é opcional: sem ela valem os padrões abaixo. O <c>AddTooarkPasswordHash</c> (chamado também pelo
-/// <c>AddTooarkSecurities</c>) aplica a seção e a sobrecarga com <c>Action&lt;PasswordHashOptions&gt;</c> e
-/// confere os mínimos no registro: abaixo de um deles, a aplicação não sobe.
+/// <c>AddTooarkSecurities</c>) aplica a seção e, por cima dela, o parâmetro <c>configure</c>
+/// (<c>Action&lt;PasswordHashOptions&gt;</c>), e confere os mínimos no registro: abaixo de um deles, a aplicação
+/// não sobe.
 /// </para>
 /// <para>
 /// Cada hash guarda no próprio texto as iterações, o salt e o hash com que foi gerado

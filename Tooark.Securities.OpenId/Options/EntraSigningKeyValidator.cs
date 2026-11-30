@@ -23,9 +23,9 @@ namespace Tooark.Securities.OpenId.Options;
 /// Os casos seguem a implementação de referência: passam sem conferência a chave sem <c>issuer</c> (ou com ele em
 /// branco), a chave que não está no JWKS, a configuração ausente ou que não é OpenID Connect e a validação sem
 /// chave de assinatura; o token sem <c>tid</c>, com mais de um <c>tid</c> (sem diferenciar maiúsculas) ou de um
-/// tipo desconhecido é recusado, assim como o emissor que não contém o <c>tid</c>. O token v1
-/// (<c>https://sts.windows.net/{tid}/</c>) é comparado também com o emissor da configuração, com o
-/// <c>{tenantid}</c> trocado: as chaves do JWKS v2 não trazem o emissor v1.
+/// tipo desconhecido é recusado, assim como o emissor que não contém o <c>tid</c>. O emissor da chave também é
+/// aceito quando é igual ao emissor da configuração, com o <c>{tenantid}</c> trocado: isso cobre o token v1
+/// (<c>https://sts.windows.net/{tid}/</c>), porque as chaves do JWKS v2 não trazem o emissor v1.
 /// </para>
 /// <para>
 /// A recusa é uma <see cref="SecurityTokenInvalidIssuerException"/>, que os handlers tratam como qualquer falha de

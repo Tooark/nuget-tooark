@@ -211,9 +211,11 @@ need more explanation.
   created, the first time it is injected. The messages are in
   [Error Codes and Solutions](#️-error-codes-and-solutions).
 - **`Algorithm`**: case-insensitive, and the spaces at the ends are ignored (`" rs256 "` means `RS256`). Validation
-  accepts only the configured key: changing the algorithm or the key invalidates the tokens already issued. Absent
-  from the configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
-  `Options.Jwt.AlgorithmNotSupported;{value}` when the configuration is read.
+  accepts only the configured key: changing the key invalidates the tokens already issued. Absent from the
+  configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
+  `Options.Jwt.AlgorithmNotSupported;{value}` when the configuration is read: at registration with
+  `AddTooarkJwtBearer`, or with `AddTooarkJwtToken` under strict configuration (on by default); otherwise, when the
+  `JwtTokenService` is created.
 - **`Secret`**: used as its UTF-8 bytes, without decoding Base64; a non-ASCII character takes more than one byte.
   The same key signs and checks: whoever validates can also issue. Use random text, such as the output of
   `openssl rand -base64 64`.
@@ -223,9 +225,10 @@ need more explanation.
   fail with `Options.Jwt.PrivateKey.InvalidFormat` or `Options.Jwt.PublicKey.InvalidFormat`: convert with `openssl
   pkcs8 -topk8 -nocrypt` (see [Generating Keys](#-generating-keys)). RSA requires at least 2048 bits; ECDSA, the
   algorithm's curve: P-256 for `ES256`, P-384 for `ES384` and P-521 for `ES512` (any other curve, a larger one too,
-  fails with `InvalidCurve`, which names the required curve). With only the `PublicKey`, the service validates and
-  does not issue; with only the `PrivateKey`, it issues and does not validate. Tooark does not check that the two form
-  a pair: a mismatched pair only shows up on validation, as an invalid signature.
+  fails with `InvalidCurve;{curve};{algorithm};{required}`, which names the key's curve, the algorithm and the
+  required curve). With only the `PublicKey`, the service validates and does not issue; with only the `PrivateKey`,
+  it issues and does not validate. Tooark does not check that the two form a pair: a mismatched pair only shows up
+  on validation, as an invalid signature.
 - **`Issuer`/`Issuers`** and **`Audience`/`Audiences`**: providing either of the two turns on the check of the
   field, and the token must carry a value equal to one of the configured ones; a token without the field is
   rejected. With neither, the field is not checked: a token signed with the configured key passes with any issuer
@@ -521,7 +524,7 @@ app.UseAuthorization();
 
 `AddTooarkJwtBearer` registers the ASP.NET Core `Bearer` authentication scheme for the tokens that
 `JwtTokenService` issues. It reads the same `Jwt` section and builds the handler's `TokenValidationParameters`
-with the same rules as `Validate`: same algorithm and key (HMAC secret or public key), issuer(s), audience(s),
+with the same rules as `Validate`: same key (HMAC secret or public key), issuer(s), audience(s),
 required expiration and signature, zero clock skew. A token accepted by one is accepted by the other, and
 nobody repeats the key, issuer and audience in a hand-written `AddJwtBearer`.
 
@@ -914,9 +917,9 @@ protected at rest, unreadable data.
 
 `RequirePersistentKeyStorage` turns that warning into a startup failure. With `true`, the application does not
 start without a key storage (`Options.DataProtection.KeyStorageNotConfigured`): `KeysPath`, the `ReadKeys` and
-`WriteKey` callbacks, a `PersistKeysTo*` in `ConfigureDataProtection` or one chained to `services.AddDataProtection()`, before or after
-`AddTooarkDataProtection`. The check runs when the host starts and, without a host, on the first use of Data
-Protection.
+`WriteKey` callbacks, a `PersistKeysTo*` in `ConfigureDataProtection` or one chained to
+`services.AddDataProtection()`, before or after `AddTooarkDataProtection`. The check runs when the host starts
+and, without a host, on the first use of Data Protection.
 
 With no value set, the default depends on where the application runs:
 
@@ -990,8 +993,9 @@ app.Run();
 
 > ⚠️ **This configuration loses data.** With no `KeysPath` and no external storage, each container creates its
 > own key in `~/.aspnet/DataProtection-Keys`, inside itself. With the lock off (`false`, or a container that is
-> not detected), nothing fails on registration or at startup: the log only warns `Storing keys in a directory '…' that may not be persisted outside of the container. Protected data
-will be unavailable when container is destroyed.`
+> not detected), nothing fails on registration or at startup: the log only warns
+> `Storing keys in a directory '…' that may not be persisted outside of the container. Protected data will be
+> unavailable when container is destroyed.`
 
 | When                                               | What happens                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1403,7 +1407,7 @@ public IActionResult ValidateToken([FromHeader] string authorization)
 #### Reading extra claims
 
 The extra claims passed to `Create` come back in `UserTokenDto`. The `Claims` property holds every claim
-in the token — the user's, the extra ones and the ones registered by the issuer (`exp`, `iat`, `iss`,
+in the token — the user's, the extra ones and the ones registered by the issuer (`exp`, `iat`, `nbf`, `iss`,
 `aud`) — and the methods below read a claim by type. Like `Id`, `Login` and `Security`, a missing claim
 does not throw:
 
@@ -1736,7 +1740,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | No key configured                                                                    | Configure `SecretBase64` (or `Keys`) in `CryptographyOptions`    | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` is not valid Base64                                                   | Provide a valid Base64 value in `SecretBase64`                   | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64InvalidSize`        | `SecretBase64` is not 32 bytes                                                       | Use a key of exactly 32 bytes (AES-256)                          | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly`           | `CBCUnsafe` used to encrypt                                                          | Use `CBCUnsafe` only to decrypt legacy data                      | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe` | `CBCUnsafe` used to encrypt                                                          | Use `CBCUnsafe` only to decrypt legacy data                      | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.AlgorithmNotSupported;{value}`  | `Algorithm` other than `GCM`, `CBC` and `CBCUnsafe`                                  | Fix the value; missing or empty means `GCM`                      | `InternalServerError` |
 | `CryptographyService`      | `Cryptography.PlainTextNotProvided`                   | `PlainText` not provided                                                             | Provide the plain text to encrypt                                | `BadRequest`          |
 | `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` not provided                                                            | Provide the encrypted text to decrypt                            | `BadRequest`          |
@@ -1770,7 +1774,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` together with `ReadKeys` and `WriteKey`                                   | Provide a single key storage                                     | `InternalServerError` |
 | `JwtTokenService`          | `Options.NotConfigured`                               | `Options` not configured                                                             | Configure `JwtOptions`                                           | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` not configured                                                              | Configure `Secret` in `JwtOptions` for a symmetric token         | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.SecretTooShort`                          | `Secret` below the algorithm minimum                                                 | Use at least 32/48/64 bytes for HS256/HS384/HS512                | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.SecretTooShort;{minimum}`                | `Secret` below the algorithm minimum                                                 | Use at least 32/48/64 bytes for HS256/HS384/HS512                | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.KeysNotConfigured`                       | `Private` and `Public` not configured                                                | Configure the keys in `JwtOptions` for an asymmetric token       | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidFormat`                | `PrivateKey` is not Base64 (another PEM format)                                      | Use the PKCS#8 format (`BEGIN PRIVATE KEY`)                      | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidFormat`                 | `PublicKey` is not Base64 (another PEM format)                                       | Use the SPKI format (`BEGIN PUBLIC KEY`)                         | `InternalServerError` |

@@ -157,8 +157,8 @@ property takes effect.
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Clock skew tolerance in lifetime validation                                            |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | `prompt` parameter of the login screen (`login`, `select_account`...)                  |
 | `DisplayName`                   | string?   | scheme name                |  ✔  |        | Name in the external login provider lists. Presets: `Microsoft Entra ID`, `Google`     |
-| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Final callback over `OpenIdConnectOptions` — the consumer has the last word            |
-| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Final callback over `JwtBearerOptions` — the consumer has the last word                |
+| `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback over `OpenIdConnectOptions`, run after the Tooark defaults                    |
+| `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback over `JwtBearerOptions`, run after the Tooark defaults                        |
 
 > The issuers in `ValidIssuers` **add to** the issuer of the discovery document, which the handler always
 > accepts. `ValidAudiences` in the interactive handler only complements the `ClientId`, which is the audience of
@@ -261,8 +261,10 @@ The alias restricts the kind of account:
   property, with the `{tenantid}` placeholder in the shared keys); the token is rejected with
   `OpenId.Entra.SigningKey.Invalid` when that issuer, with the placeholder replaced by the token's `tid`, is not the
   token issuer. A key exclusive to one tenant, such as the personal accounts' keys, does not sign for another. A
-  key without `issuer` in the JWKS passes without this check, and a v1 token is compared with the issuer of the
-  discovery document. The check runs even with `ValidateIssuerSigningKey` off.
+  key without `issuer` in the JWKS passes without this check. The key issuer is also accepted when it equals the
+  issuer of the discovery document, with the placeholder replaced: that covers the v1 token
+  (`https://sts.windows.net/{tid}/`), whose issuer no key of the v2 JWKS publishes. The check runs even with
+  `ValidateIssuerSigningKey` off.
 - It does not combine with `ValidIssuers` nor with a specific tenant (GUID or domain): both combinations fail at
   startup.
 - The issuer validator goes into `TokenValidationParameters.IssuerValidator` before `ConfigureOpenIdConnect` and
@@ -513,7 +515,8 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, configure: options => 
 
 ### Fine-tuning the handler
 
-The callback is the last to run, so it can override any default:
+The callback runs after the Tooark defaults, so it can override any of them. Only the preset checks that compose
+with it run afterwards: the Google `hd` check and the Entra signing key check with `AllowAnyTenant`.
 
 ```csharp
 builder.Services.AddTooarkOpenIdSso(builder.Configuration, "Keycloak", options =>
@@ -611,9 +614,9 @@ authentication handlers and has no use outside an ASP.NET Core application.
 
 ## ⚠️ Error Codes and Solutions
 
-Configuration errors are `InternalServerErrorException`s thrown **on registration** (`Program.cs`). The domain
-and tenant rejections happen during token validation and result in an authentication failure (401), with no
-exception for the application.
+Configuration errors are `InternalServerErrorException`s thrown **on registration** (`Program.cs`). The domain,
+tenant and signing key rejections happen during token validation and result in an authentication failure: 401
+in the API (`*Bearer`) and a remote login failure in the interactive handler (`*Sso`).
 
 | Message                                                           | Description                                                                         | Solution                                                                                |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |

@@ -5,7 +5,7 @@ using Tooark.Securities.Options;
 namespace Tooark.Securities.Injections;
 
 /// <summary>
-/// Classe para adicionar o serviços de injeção de dependência de Securities.
+/// Classe para adicionar os serviços de injeção de dependência de Securities.
 /// </summary>
 public static partial class TooarkDependencyInjection
 {

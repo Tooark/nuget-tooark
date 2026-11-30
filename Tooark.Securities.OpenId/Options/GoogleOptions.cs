@@ -76,7 +76,8 @@ public class GoogleOptions : OpenIdOptions
   #region Properties
 
   /// <summary>
-  /// Domínio do Google Workspace ao qual o login fica restrito (ex.: <c>tooark.com</c>).
+  /// Domínio do Google Workspace ao qual o login fica restrito (ex.: <c>tooark.com</c>). Padrão: nenhum (sem
+  /// restrição de domínio).
   /// </summary>
   /// <remarks>
   /// Quando informado, é enviado como parâmetro <c>hd</c> na tela de login e conferido na claim <c>hd</c> do

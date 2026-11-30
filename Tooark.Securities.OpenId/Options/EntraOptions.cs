@@ -109,7 +109,7 @@ public class EntraOptions : OpenIdOptions
   }
 
   /// <summary>
-  /// Tenant do Entra ID: GUID ou domínio (ex.: <c>contoso.onmicrosoft.com</c>). Obrigatório.
+  /// Tenant do Entra ID: GUID ou domínio (ex.: <c>contoso.onmicrosoft.com</c>). Padrão: nenhum (obrigatório).
   /// </summary>
   /// <remarks>
   /// Os apelidos <c>common</c>, <c>organizations</c> e <c>consumers</c> são aceitos, mas exigem
@@ -149,8 +149,10 @@ public class EntraOptions : OpenIdOptions
   /// <c>issuer</c>, com o marcador <c>{tenantid}</c> nas chaves compartilhadas); o token é recusado
   /// (<c>OpenId.Entra.SigningKey.Invalid</c>) quando esse emissor, com o marcador trocado pelo <c>tid</c> do token,
   /// não é o emissor do token. Assim, uma chave exclusiva de um tenant, como as das contas pessoais, não assina por
-  /// outro. A chave sem <c>issuer</c> no JWKS passa sem essa conferência, e o token v1 é comparado com o emissor do
-  /// documento de descoberta. A conferência roda mesmo com <c>ValidateIssuerSigningKey</c> desligado.
+  /// outro. A chave sem <c>issuer</c> no JWKS passa sem essa conferência. O emissor da chave também é aceito
+  /// quando é igual ao emissor do documento de descoberta, com o marcador trocado: isso cobre o token v1
+  /// (<c>https://sts.windows.net/{tid}/</c>), cujo emissor nenhuma chave do JWKS v2 publica. A conferência roda
+  /// mesmo com <c>ValidateIssuerSigningKey</c> desligado.
   /// </para>
   /// <para>
   /// "Qualquer tenant" é só autenticação: prova que o token é legítimo e veio do Entra ID. Quais tenants têm conta

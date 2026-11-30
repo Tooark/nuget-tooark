@@ -211,9 +211,11 @@ pedem mais explicação.
   `JwtTokenService`, na primeira vez em que ele é injetado. As mensagens estão em
   [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
-  A validação aceita só a chave configurada: trocar o algoritmo ou a chave invalida os tokens já emitidos. Ausente
-  da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
-  `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração.
+  A validação aceita só a chave configurada: trocar a chave invalida os tokens já emitidos. Ausente da
+  configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
+  `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração: no registro, com o `AddTooarkJwtBearer` ou com
+  o `AddTooarkJwtToken` sob a configuração estrita (ligada por padrão); fora disso, na criação do
+  `JwtTokenService`.
 - **`Secret`**: usado pelos bytes em UTF-8, sem decodificar Base64; um caractere fora do ASCII ocupa mais de um
   byte. A mesma chave assina e confere: quem valida também consegue emitir. Use um texto aleatório, como a saída de
   `openssl rand -base64 64`.
@@ -223,9 +225,9 @@ pedem mais explicação.
   falham com `Options.Jwt.PrivateKey.InvalidFormat` ou `Options.Jwt.PublicKey.InvalidFormat`: converta com `openssl
   pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao menos 2048 bits; ECDSA, a curva do
   algoritmo: P-256 no `ES256`, P-384 no `ES384` e P-521 no `ES512` (outra curva, inclusive uma maior, falha com
-  `InvalidCurve`, que informa a curva exigida). Só com a `PublicKey`, o serviço valida e não emite; só com a
-  `PrivateKey`, emite e não valida. O Tooark não confere se as duas formam um par: um par trocado só aparece na
-  validação, como assinatura inválida.
+  `InvalidCurve;{curva};{algoritmo};{exigida}`, que informa a curva da chave, o algoritmo e a curva exigida). Só
+  com a `PublicKey`, o serviço valida e não emite; só com a `PrivateKey`, emite e não valida. O Tooark não confere
+  se as duas formam um par: um par trocado só aparece na validação, como assinatura inválida.
 - **`Issuer`/`Issuers`** e **`Audience`/`Audiences`**: informar qualquer um dos dois liga a conferência do campo,
   e o token precisa trazer um valor igual a um dos configurados; um token sem o campo é recusado. Sem nenhum dos
   dois, o campo não é conferido: um token assinado com a chave configurada passa com qualquer emissor ou
@@ -519,7 +521,7 @@ app.UseAuthorization();
 
 O `AddTooarkJwtBearer` registra o esquema de autenticação `Bearer` do ASP.NET Core para os tokens que o
 `JwtTokenService` emite. Ele lê a mesma seção `Jwt` e monta os `TokenValidationParameters` do handler com as
-mesmas regras do `Validate`: mesmo algoritmo e chave (segredo HMAC ou chave pública), emissor(es),
+mesmas regras do `Validate`: mesma chave (segredo HMAC ou chave pública), emissor(es),
 destinatário(s), expiração e assinatura obrigatórias, tolerância de relógio zero. Um token aceito por um é
 aceito pelo outro, e ninguém repete chave, emissor e destinatário em um `AddJwtBearer` escrito à mão.
 
@@ -609,7 +611,7 @@ serviço usa o `TimeProvider.System`, com a validação de vida útil do própri
 
 | Algoritmo   | Modo        | Descrição                                          |
 | ----------- | ----------- | -------------------------------------------------- |
-| `GCM`       | AES-256-GCM | **Recomendado** - Authenticated encryption         |
+| `GCM`       | AES-256-GCM | **Recomendado** - Criptografia autenticada         |
 | `CBC`       | AES-256-CBC | Modo tradicional com IV aleatório                  |
 | `CBCUnsafe` | AES-256-CBC | ⚠️ Legado - IV zerado, **somente descriptografia** |
 
@@ -912,8 +914,9 @@ o que foi protegido em repouso, dados ilegíveis.
 
 `RequirePersistentKeyStorage` transforma esse aviso em falha no startup. Com `true`, a aplicação não sobe sem um
 armazenamento de chaves (`Options.DataProtection.KeyStorageNotConfigured`): `KeysPath`, os callbacks `ReadKeys`
-e `WriteKey`, um `PersistKeysTo*` em `ConfigureDataProtection` ou um encadeado a `services.AddDataProtection()`, antes ou depois do
-`AddTooarkDataProtection`. A conferência roda no startup do host e, sem host, no primeiro uso do Data Protection.
+e `WriteKey`, um `PersistKeysTo*` em `ConfigureDataProtection` ou um encadeado a `services.AddDataProtection()`,
+antes ou depois do `AddTooarkDataProtection`. A conferência roda no startup do host e, sem host, no primeiro uso do
+Data Protection.
 
 Sem valor informado, o padrão depende de onde a aplicação roda:
 
@@ -989,7 +992,7 @@ app.Run();
 > chave em `~/.aspnet/DataProtection-Keys`, dentro dele. Com a trava desligada (`false`, ou um contêiner que
 > não é detectado), nada falha no registro nem no startup: o log só avisa
 > `Storing keys in a directory '…' that may not be persisted outside of the container. Protected data will be
-unavailable when container is destroyed.`
+> unavailable when container is destroyed.`
 
 | Quando                                               | O que acontece                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1400,7 +1403,7 @@ public IActionResult ValidateToken([FromHeader] string authorization)
 #### Lendo claims extras
 
 As claims extras informadas no `Create` voltam no `UserTokenDto`. A propriedade `Claims` traz todas as
-claims do token — as do usuário, as extras e as registradas pelo emissor (`exp`, `iat`, `iss`, `aud`) — e
+claims do token — as do usuário, as extras e as registradas pelo emissor (`exp`, `iat`, `nbf`, `iss`, `aud`) — e
 os métodos abaixo leem uma claim pelo tipo. Como `Id`, `Login` e `Security`, uma claim ausente não lança
 exceção:
 
@@ -1733,7 +1736,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | Nenhuma chave configurada                                                        | Configure `SecretBase64` (ou `Keys`) em `CryptographyOptions`         | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` não é Base64 válido                                               | Forneça um valor Base64 válido em `SecretBase64`                      | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64InvalidSize`        | `SecretBase64` não tem 32 bytes                                                  | Use uma chave de exatamente 32 bytes (AES-256)                        | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly`           | `CBCUnsafe` usado para criptografar                                              | Use `CBCUnsafe` apenas para descriptografar dados legados             | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe` | `CBCUnsafe` usado para criptografar                                              | Use `CBCUnsafe` apenas para descriptografar dados legados             | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.AlgorithmNotSupported;{valor}`  | `Algorithm` fora de `GCM`, `CBC` e `CBCUnsafe`                                   | Corrija o valor; ausente ou vazio vale `GCM`                          | `InternalServerError` |
 | `CryptographyService`      | `Cryptography.PlainTextNotProvided`                   | `PlainText` não fornecido                                                        | Forneça o texto plano para criptografar                               | `BadRequest`          |
 | `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` não fornecido                                                       | Forneça o texto criptografado para descriptografar                    | `BadRequest`          |
@@ -1767,7 +1770,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` junto com `ReadKeys` e `WriteKey`                                     | Informe apenas um armazenamento                                       | `InternalServerError` |
 | `JwtTokenService`          | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `JwtOptions`                                                | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` não configurado                                                         | Configure `Secret` dentro de `JwtOptions` para token simétrico        | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.SecretTooShort`                          | `Secret` abaixo do mínimo do algoritmo                                           | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.SecretTooShort;{mínimo}`                 | `Secret` abaixo do mínimo do algoritmo                                           | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.KeysNotConfigured`                       | `Private` e `Public` não configurado                                             | Configure as chaves dentro de `JwtOptions` para token assimétrico     | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidFormat`                | `PrivateKey` fora do Base64 (outro formato PEM)                                  | Use o formato PKCS#8 (`BEGIN PRIVATE KEY`)                            | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidFormat`                 | `PublicKey` fora do Base64 (outro formato PEM)                                   | Use o formato SPKI (`BEGIN PUBLIC KEY`)                               | `InternalServerError` |

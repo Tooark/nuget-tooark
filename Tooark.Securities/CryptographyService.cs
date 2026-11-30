@@ -101,6 +101,7 @@ public class CryptographyService : ICryptographyService
   /// Suporta os algoritmos:
   /// - AES-256-CBC (Opção "CBC")
   /// - AES-256-GCM (Opção "GCM", padrão)
+  /// O "CBCUnsafe" só decifra.
   /// </remarks>
   /// <param name="plainText">Texto plano para criptografar.</param>
   /// <returns>Texto criptografado em Base64.</returns>
@@ -132,6 +133,7 @@ public class CryptographyService : ICryptographyService
   /// Suporta os algoritmos:
   /// - AES-256-CBC (Opção "CBC")
   /// - AES-256-GCM (Opção "GCM", padrão)
+  /// - AES-256-CBC com IV zerado (Opção "CBCUnsafe", só para dados legados)
   /// </remarks>
   /// <param name="cipherText">Texto criptografado em Base64.</param>
   /// <returns>Texto plano descriptografado.</returns>

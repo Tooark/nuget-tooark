@@ -64,8 +64,8 @@ public class JwtOptions
   ///   <item><description><c>ES256</c>, <c>ES384</c> e <c>ES512</c>: ECDSA com <see cref="PrivateKey"/> e <see cref="PublicKey"/> nas curvas P-256, P-384 e P-521.</description></item>
   /// </list>
   /// <para>
-  /// A validação aceita só a chave configurada: trocar o algoritmo ou a chave invalida os tokens já emitidos. Sem o
-  /// valor na configuração, vale <c>ES256</c>. Um valor fora da lista, ou em branco (vazio ou só com espaços, como
+  /// A validação aceita só a chave configurada: trocar a chave invalida os tokens já emitidos. Sem o valor na
+  /// configuração, vale <c>ES256</c>. Um valor fora da lista, ou em branco (vazio ou só com espaços, como
   /// <c>"Algorithm": ""</c>), lança <see cref="InternalServerErrorException"/>
   /// (<c>Options.Jwt.AlgorithmNotSupported;{valor}</c>) ao ler a configuração.
   /// </para>
@@ -103,7 +103,8 @@ public class JwtOptions
   /// Use um texto aleatório, como a saída de <c>openssl rand -base64 64</c>.
   /// </para>
   /// <para>
-  /// Ausente, lança <c>Options.Jwt.SecretNotConfigured</c>; curta demais, <c>Options.Jwt.SecretTooShort;{bytes}</c>.
+  /// Ausente, lança <c>Options.Jwt.SecretNotConfigured</c>; curta demais,
+  /// <c>Options.Jwt.SecretTooShort;{mínimo}</c>.
   /// Trocar o valor invalida os tokens já emitidos. Com os algoritmos RSA e ECDSA, não é usada.
   /// </para>
   /// </remarks>
@@ -125,7 +126,7 @@ public class JwtOptions
   /// fora do Base64, como um PEM em outro formato (as linhas <c>BEGIN</c> dele não são removidas), lança
   /// <c>Options.Jwt.PrivateKey.InvalidFormat</c>; uma chave RSA com menos de 2048 bits,
   /// <c>Options.Jwt.PrivateKey.InvalidSize</c>; uma curva diferente da do algoritmo (P-256 no ES256, P-384 no ES384 e
-  /// P-521 no ES512), mesmo maior, <c>Options.Jwt.PrivateKey.InvalidCurve</c>, com a curva exigida na mensagem; uma
+  /// P-521 no ES512), mesmo maior, <c>Options.Jwt.PrivateKey.InvalidCurve;{curva};{algoritmo};{exigida}</c>; uma
   /// chave que não abre no tipo do algoritmo, <c>Options.Jwt.InvalidKey</c>. Com os algoritmos HMAC, não é usada.
   /// </para>
   /// </remarks>

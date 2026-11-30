@@ -13,10 +13,15 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Adiciona o serviço de token JWT ao container de injeção de dependência, permitindo configuração de options.
   /// </summary>
+  /// <remarks>
+  /// As chaves são carregadas e conferidas na criação do <see cref="JwtTokenService"/>, na primeira vez em que
+  /// ele é injetado. Com a configuração estrita ligada, a seção é lida aqui, no registro: uma chave desconhecida
+  /// ou um <see cref="JwtOptions.Algorithm"/> fora da lista já falham no startup.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>A coleção de serviços com o serviço de token JWT adicionado.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a configuração estrita está ligada e a seção traz uma chave desconhecida.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a configuração estrita está ligada e a seção traz uma chave desconhecida ou um algoritmo não suportado.</exception>
   public static IServiceCollection AddTooarkJwtToken(this IServiceCollection services, IConfiguration configuration)
   {
     // Com a configuração estrita ligada, uma chave desconhecida na seção falha aqui, no registro: as opções

@@ -12,8 +12,8 @@ namespace Tooark.Securities;
 /// <remarks>
 /// Reutiliza o <see cref="CryptographyService"/>, um por chave, para o AES em si. Cada valor cifrado sai no
 /// formato <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>: o ponto não existe no alfabeto Base64, então um valor legado,
-/// sem prefixo, nunca se confunde com um valor identificado. O algoritmo (<c>GCM</c> ou <c>CBC</c>) vale para todas
-/// as chaves.
+/// sem prefixo, nunca se confunde com um valor identificado. O algoritmo (<c>GCM</c>, <c>CBC</c> ou
+/// <c>CBCUnsafe</c>, que só decifra) vale para todas as chaves, inclusive a legada.
 /// </remarks>
 public partial class KeyedCryptographyService : IKeyedCryptographyService
 {

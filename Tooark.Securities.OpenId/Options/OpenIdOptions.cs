@@ -84,7 +84,7 @@ public class OpenIdOptions
 
   /// <summary>
   /// Endereço do emissor (issuer) do provedor. O documento de descoberta é lido de
-  /// <c>{Authority}/.well-known/openid-configuration</c>.
+  /// <c>{Authority}/.well-known/openid-configuration</c>. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// Obrigatório no provedor genérico, salvo quando <see cref="MetadataAddress"/> é informado.
@@ -94,16 +94,26 @@ public class OpenIdOptions
 
   /// <summary>
   /// Endereço explícito do documento de descoberta, para provedores que não o publicam no caminho padrão.
+  /// Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// Informado, é dele que os handlers leem o documento. Com <see cref="RequireHttpsMetadata"/> ligado, um endereço
+  /// com <c>http://</c> é rejeitado no startup.
+  /// </remarks>
   public string? MetadataAddress { get; set; }
 
   /// <summary>
-  /// Identificador da aplicação registrado no provedor. Obrigatório.
+  /// Identificador da aplicação registrado no provedor. Padrão: nenhum (obrigatório).
   /// </summary>
+  /// <remarks>
+  /// Ausente, o registro falha com <c>Options.OpenId.ClientIdNotConfigured</c>. É o destinatário do <c>id_token</c>
+  /// no handler interativo e, sem <see cref="ValidAudiences"/>, o destinatário aceito no handler de API (o preset
+  /// do Entra soma <c>api://{ClientId}</c>).
+  /// </remarks>
   public string? ClientId { get; set; }
 
   /// <summary>
-  /// Segredo da aplicação registrado no provedor.
+  /// Segredo da aplicação registrado no provedor. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// Usado apenas pelo handler interativo, na troca do código de autorização. No provedor genérico é opcional,
@@ -163,7 +173,8 @@ public class OpenIdOptions
   public string? RemoteSignOutPath { get; set; }
 
   /// <summary>
-  /// Esquema em que a sessão é persistida após o login interativo.
+  /// Esquema em que a sessão é persistida após o login interativo. Padrão: nenhum (cookie <c>Cookies</c> do
+  /// pacote).
   /// </summary>
   /// <remarks>
   /// Quando não informado, o pacote registra o esquema de cookie padrão do ASP.NET Core (<c>Cookies</c>) uma única
@@ -216,7 +227,8 @@ public class OpenIdOptions
   public string RoleClaimType { get; set; } = DefaultRoleClaimType;
 
   /// <summary>
-  /// Emissores aceitos na validação do token, além do emissor publicado no documento de descoberta.
+  /// Emissores aceitos na validação do token, além do emissor publicado no documento de descoberta. Padrão:
+  /// nenhum.
   /// </summary>
   /// <remarks>
   /// Quando não informado, apenas o emissor do documento de descoberta é aceito. Os presets podem derivar
@@ -225,7 +237,7 @@ public class OpenIdOptions
   public string[]? ValidIssuers { get; set; }
 
   /// <summary>
-  /// Destinatários (audiences) aceitos na validação do token.
+  /// Destinatários (audiences) aceitos na validação do token. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// No handler interativo o destinatário é sempre o <see cref="ClientId"/>; esta lista apenas o complementa.
@@ -237,10 +249,16 @@ public class OpenIdOptions
   /// <summary>
   /// Tolerância de relógio, em segundos, na validação de expiração do token. Padrão: <see cref="DefaultClockSkewSeconds"/>.
   /// </summary>
+  /// <remarks>
+  /// O token é aceito até este tempo depois do <c>exp</c> e a partir deste tempo antes do <c>nbf</c>, nos dois
+  /// handlers. Zero desliga a tolerância; um valor negativo falha no registro
+  /// (<c>Options.OpenId.ClockSkew.Invalid;{valor}</c>).
+  /// </remarks>
   public int ClockSkewSeconds { get; set; } = DefaultClockSkewSeconds;
 
   /// <summary>
   /// Valor do parâmetro <c>prompt</c> enviado ao provedor no login interativo (ex.: <c>login</c>, <c>select_account</c>).
+  /// Padrão: nenhum (o parâmetro não é enviado).
   /// </summary>
   public string? Prompt { get; set; }
 
@@ -249,20 +267,25 @@ public class OpenIdOptions
   #region Callbacks
 
   /// <summary>
-  /// Callback para configuração adicional do handler interativo, executado após os padrões Tooark.
+  /// Callback para configuração adicional do handler interativo, executado após os padrões Tooark. Padrão:
+  /// nenhum.
   /// </summary>
   /// <remarks>
-  /// Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo, componha com os handlers já
-  /// registrados — os presets podem depender deles.
+  /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
+  /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo,
+  /// componha com os handlers já registrados.
   /// </remarks>
   public Action<OpenIdConnectOptions>? ConfigureOpenIdConnect { get; set; }
 
   /// <summary>
-  /// Callback para configuração adicional do handler de API, executado após os padrões Tooark.
+  /// Callback para configuração adicional do handler de API, executado após os padrões Tooark. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// Ao substituir <see cref="JwtBearerOptions.Events"/> por completo, componha com os handlers já
-  /// registrados — os presets podem depender deles.
+  /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
+  /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="JwtBearerOptions.Events"/> por completo,
+  /// componha com os handlers já registrados.
   /// </remarks>
   public Action<JwtBearerOptions>? ConfigureJwtBearer { get; set; }
 

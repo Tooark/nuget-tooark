@@ -22,9 +22,10 @@ namespace Tooark.Securities.Options;
 /// obrigatória: o que não for informado não é alterado pelo Tooark.
 /// </para>
 /// <para>
-/// O <c>AddTooarkDataProtection</c> (e o <c>AddTooarkSecurities</c>, quando a seção existe) aplica a seção e a
-/// sobrecarga com <c>Action&lt;KeyRingOptions&gt;</c> e confere as opções no registro, com <see cref="Validate"/>
-/// e ao carregar o certificado: uma configuração inconsistente impede a aplicação de subir.
+/// O <c>AddTooarkDataProtection</c> (e o <c>AddTooarkSecurities</c>, quando a seção existe) aplica a seção e, por
+/// cima dela, o parâmetro <c>configure</c> (<c>Action&lt;KeyRingOptions&gt;</c>), e confere as opções no registro,
+/// com <see cref="Validate"/> e ao carregar o certificado: uma configuração inconsistente impede a aplicação de
+/// subir.
 /// </para>
 /// <para>
 /// Para dados que ficam gravados por tempo indeterminado (colunas criptografadas no banco), use
