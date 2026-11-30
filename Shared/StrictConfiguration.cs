@@ -7,7 +7,7 @@ using Tooark.Exceptions;
 namespace Tooark.Shared;
 
 /// <summary>
-/// Leitura das seções de configuração dos pacotes Tooark, com a configuração estrita opcional.
+/// Leitura das seções de configuração dos pacotes Tooark, com a configuração estrita (ligada por padrão).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,7 +43,7 @@ internal static partial class StrictConfiguration
 
   /// <summary>
   /// Trecho da mensagem com que o binder do .NET acusa as chaves desconhecidas. As mensagens do runtime não são
-  /// traduzidas, e os testes fixam este texto nos dois alvos.
+  /// traduzidas, e os testes fixam este texto.
   /// </summary>
   private const string BinderMarker = "ErrorOnUnknownConfiguration";
 

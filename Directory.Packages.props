@@ -4,7 +4,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
-  <!-- Pacotes independentes da versão do runtime (mesma versão em todos os TFMs). Atualizados pelo Dependabot. -->
+  <!-- Pacotes independentes da versão do runtime. Atualizados pelo Dependabot. -->
   <ItemGroup>
     <PackageVersion Include="AWSSDK.S3" Version="4.1.2.1" />
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.2" />
@@ -52,8 +52,9 @@
   </ItemGroup>
 
   <!--
-    Pacotes ATRELADOS à versão do runtime — linha 10.0.x (LTS), a do único alvo (net10.0).
-    Manutenção: suba os pacotes deste grupo juntos, a cada servicing do .NET, sempre dentro da linha 10.0.x. O
+    Pacotes ATRELADOS à versão do runtime — linha 10.0.x (LTS), a do único alvo (net10.0). O coverlet.MTP e o
+    Microsoft.Extensions.Http.Resilience acompanham a mesma major com numeração própria (10.x).
+    Manutenção: suba os pacotes deste grupo juntos, a cada servicing do .NET, sempre dentro da major 10. O
     Dependabot propõe os patches; a troca de major (11.x) só acompanha a troca do alvo, em uma versão major do
     Tooark, e por isso fica ignorada no .github/dependabot.yml.
   -->
