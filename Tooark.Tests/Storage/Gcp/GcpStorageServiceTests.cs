@@ -267,8 +267,9 @@ public class GcpStorageServiceTests
     var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
     await resultado.DisposeAsync();
 
-    // Assert
-    await cancelado.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    // Assert: o prazo só protege contra um download que nunca para; com a CI ocupada (o FFmpeg roda junto), 10 segundos
+    // já passaram sem o cancelamento chegar
+    await cancelado.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     Assert.False(resultado.CanRead);
   }
 
