@@ -168,13 +168,15 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>Nome do ambiente de execução.</returns>
+  /// <remarks>Um valor vazio ou só com espaços passa para a próxima fonte, como nos atributos de identidade.</remarks>
   internal static string GetEnvironment(IConfiguration configuration)
   {
-    return configuration["ASPNETCORE_ENVIRONMENT"]
-        ?? configuration["DOTNET_ENVIRONMENT"]
-        ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-        ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-        ?? "unknown_environment";
+    return FirstNonBlank(
+        configuration["ASPNETCORE_ENVIRONMENT"],
+        configuration["DOTNET_ENVIRONMENT"],
+        Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+        Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"))
+      ?? "unknown_environment";
   }
 
   /// <summary>
@@ -380,8 +382,7 @@ public static partial class TooarkDependencyInjection
   internal static ResourceBuilder ConfigureResource(IConfiguration configuration, ObservabilityOptions options, ServiceIdentity identity)
   {
     // Obtém a instância e o ambiente do serviço
-    var serviceInstanceId = options.ServiceInstanceId
-      ?? Environment.GetEnvironmentVariable("OTEL_SERVICE_INSTANCE_ID")
+    var serviceInstanceId = FirstNonBlank(options.ServiceInstanceId, Environment.GetEnvironmentVariable("OTEL_SERVICE_INSTANCE_ID"))
       ?? Guid.NewGuid().ToString("N");
     var serviceEnvironment = GetEnvironment(configuration);
 

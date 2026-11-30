@@ -228,6 +228,43 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(envValue, env);
   }
 
+  // Teste para GetEnvironment: um valor em branco passa para a próxima fonte, e o valor vem sem espaços nas pontas
+  [Fact]
+  public void GetEnvironment_ShouldSkipBlankValues()
+  {
+    // Arrange
+    var config = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        ["ASPNETCORE_ENVIRONMENT"] = "   ",
+        ["DOTNET_ENVIRONMENT"] = " Staging "
+      })
+      .Build();
+
+    // Act
+    var env = TooarkDependencyInjection.GetEnvironment(config);
+
+    // Assert
+    Assert.Equal("Staging", env);
+  }
+
+  // Teste para ConfigureResource: um ServiceInstanceId em branco não vira um service.instance.id vazio
+  [Fact]
+  public void ConfigureResource_ShouldSkipBlankServiceInstanceId()
+  {
+    // Arrange
+    var config = new ConfigurationBuilder().Build();
+    var options = new ObservabilityOptions { ServiceName = "svc", ServiceInstanceId = "  " };
+
+    // Act
+    var attrs = TooarkDependencyInjection.ConfigureResource(config, options).Build().Attributes
+      .ToDictionary(k => k.Key, v => v.Value);
+
+    // Assert
+    var instanceId = Assert.IsType<string>(attrs["service.instance.id"]);
+    Assert.False(string.IsNullOrWhiteSpace(instanceId));
+  }
+
   // Teste para GetEnvironment utilizando DOTNET_ENVIRONMENT nas configurações.
   [Theory]
   [InlineData("Production")]
