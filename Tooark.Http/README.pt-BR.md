@@ -214,7 +214,8 @@ Um [cliente com nome](#clientes-com-nome) tem as mesmas opções, na seção `Ht
   registro).
 - **`AllowUnresolvedHostsBehindProxy`**: com `false`, um nome que a aplicação não resolve falha como falha de
   conexão (`Http.ConnectionFailed`), sem chegar ao proxy; com `true`, segue para o proxy sem conferência. Sem proxy,
-  não tem efeito. Veja [Com um proxy de saída](#com-um-proxy-de-saída).
+  o nome é conferido na conexão e a opção não tem efeito, a menos que o handler primário não seja o da guarda. Veja
+  [Com um proxy de saída](#com-um-proxy-de-saída).
 
 As listas são detalhadas em [Listas de liberação](#listas-de-liberação). Uma entrada inválida falha no registro
 mesmo com a guarda desligada. Em um cliente com nome, a seção da guarda é `HttpClients:{nome}:OutboundGuard`.
@@ -289,7 +290,8 @@ var pagamentos = provider.GetRequiredKeyedService<IHttpClientService>("pagamento
 - **O nome é também o do cliente no `IHttpClientFactory`.** Um cabeçalho fixo ou um handler de autenticação entra
   por `AddHttpClient("modelos")`, depois do registro, como no cliente padrão. Por isso, não use o nome de um cliente
   que a aplicação já registra com outra finalidade.
-- **Nomes recusados**: o nome não pode ser vazio, ter `:` nem ser `Tooark`. O registro lança `ArgumentException`.
+- **Nomes recusados**: o nome não pode ser vazio nem só espaços, ter `:` nem ser `Tooark`. O registro lança
+  `ArgumentException`.
 - **Só o primeiro registro de cada nome vale**, como no cliente padrão.
 - **As opções são validadas no registro**, com as mesmas mensagens `Options.HttpClient.*` do cliente padrão, sem o
   nome do cliente.
@@ -490,7 +492,7 @@ Com `Resilience` ligado (o padrão), o cliente recebe o **handler padrão de res
 
 | Estratégia                 | Padrão                                                              | Opção                                                               |
 | -------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Limite de concorrência     | 1000 requisições simultâneas, sem fila                              | não configurável aqui                                               |
+| Limite de concorrência     | o do próprio handler padrão, sem ajuste do Tooark                   | não configurável aqui                                               |
 | Tempo limite total         | 30 s                                                                | `TotalTimeoutSeconds`                                               |
 | Novas tentativas           | 3, com espera exponencial a partir de 2 s e variação aleatória      | `RetryCount`, `RetryDelayMilliseconds`, `RetryNonIdempotentMethods` |
 | Circuito                   | 10% de falhas em pelo menos 100 requisições em 30 s; aberto por 5 s | `CircuitBreaker*`                                                   |
@@ -503,9 +505,10 @@ O que é preciso saber para ajustar:
 - **POST e PATCH não são tentados de novo, por padrão.** Os dois verbos não são idempotentes: a nova tentativa
   pode repetir o efeito de uma chamada que o serviço chamado já tinha processado (um pedido criado duas vezes, uma
   cobrança feita duas vezes). Por isso a falha de um POST ou de um PATCH é devolvida na primeira tentativa, tanto em
-  uma resposta `5xx` quanto em uma falha de conexão. GET, PUT e DELETE continuam sendo tentados de novo, e a falha
-  do POST ou do PATCH segue contando para o circuito. A regra olha o verbo da requisição, então vale também para o
-  `SendAsync`, o `SendStreamingAsync` e os métodos com ajuste da requisição.
+  uma resposta `408`, `429` ou `5xx` quanto em uma falha de conexão ou no tempo limite da tentativa. GET, PUT e
+  DELETE continuam sendo tentados de novo, e a falha do POST ou do PATCH segue contando para o circuito. A regra
+  olha o verbo da requisição, então vale também para o `SendAsync`, o `SendStreamingAsync` e os métodos com ajuste
+  da requisição.
 - **Para tentar POST e PATCH de novo**, informe `RetryNonIdempotentMethods: true` no cliente que chama um serviço
   idempotente, por exemplo o que aceita uma chave de idempotência enviada
   [por chamada](#cabeçalhos-por-chamada). Com `RetryCount: 0` ou `Resilience: false` nada é tentado de novo, e a
@@ -834,10 +837,10 @@ DNS da própria aplicação e aplica a mesma regra.
 
 A mesma conferência antes do envio vale quando o handler primário do cliente não é o da guarda, por exemplo um
 `ConfigurePrimaryHttpMessageHandler` chamado depois do `AddTooarkOutboundGuard`: sem a conferência na conexão, o
-nome é resolvido e conferido na requisição.
+nome é resolvido e conferido na requisição, e a `AllowUnresolvedHostsBehindProxy` vale como com um proxy.
 
-> ⚠️ **Mudou na v5:** na v4.9.0, com um proxy, só o IP literal da URL era conferido, e um nome que resolvia para
-> um endereço interno seguia para o proxy.
+> ⚠️ **Mudou na v5:** na linha 4.x, com um proxy, só o IP literal da URL era conferido, e um nome que resolvia
+> para um endereço interno seguia para o proxy.
 
 ### Do que a guarda não protege
 
@@ -993,8 +996,8 @@ O `Tooark.Observability` **não** é uma dependência: veja [Observabilidade](#-
 
 Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`AddTooarkHttpClient`,
 `AddTooarkNamedHttpClient`, `AddTooarkOutboundGuard`) ou ao criar o serviço sem injeção de dependência. Um cliente
-com nome usa as mesmas mensagens, sem o nome do cliente. Um nome de cliente inválido (vazio, com `:` ou `Tooark`)
-não entra na tabela: é uma `ArgumentException`.
+com nome usa as mesmas mensagens, sem o nome do cliente. Um nome de cliente inválido (vazio ou só espaços, com `:`
+ou `Tooark`) não entra na tabela: é uma `ArgumentException`.
 
 | Mensagem                                                          | Descrição                                                                                      | Solução                                                                |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -1018,7 +1021,7 @@ Os erros de chamada são lançados pelo serviço:
 | `Http.RequestFailed;{status}`   | `HttpRequestFailedException`   | O serviço chamado respondeu com um status de erro                 | Confira o `UpstreamStatusCode`, o `UpstreamBody` e o log do serviço chamado |
 | `Http.RequestTimeout`           | `GatewayTimeoutException`      | Sem resposta dentro do tempo limite da tentativa ou do total      | Confira o serviço chamado; ajuste os tempos se ele é lento por desenho      |
 | `Http.CircuitOpen`              | `ServiceUnavailableException`  | Falhas demais: o circuito está aberto e as chamadas são recusadas | Aguarde o `CircuitBreakerBreakSeconds`; investigue o serviço chamado        |
-| `Http.ConcurrencyLimitReached`  | `ServiceUnavailableException`  | Mais de 1000 requisições simultâneas no cliente                   | Reduza a concorrência das chamadas                                          |
+| `Http.ConcurrencyLimitReached`  | `ServiceUnavailableException`  | Requisições simultâneas no cliente acima do limite do handler     | Reduza a concorrência das chamadas                                          |
 | `Http.ConnectionFailed`         | `BadGatewayException`          | Conexão recusada, nome não resolvido, falha de TLS, conexão caída | Confira o endereço, o DNS e a rede                                          |
 | `Http.InvalidResponse`          | `BadGatewayException`          | O corpo de sucesso não é um JSON válido para o tipo da resposta   | Confira o contrato e o DTO                                                  |
 | `Http.OutboundBlocked;{host}`   | `OutboundBlockedException`     | A guarda recusou o destino                                        | Corrija a URL; para um destino interno legítimo, use as listas de liberação |

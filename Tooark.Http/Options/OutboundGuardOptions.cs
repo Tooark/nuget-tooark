@@ -96,7 +96,9 @@ public class OutboundGuardOptions
   /// Com true, os nomes que a aplicação não resolve seguem para o proxy sem conferência, e o bloqueio das faixas
   /// internas fica por conta das regras do proxy. Ligue só em redes em que a aplicação não tem DNS para nomes
   /// externos e depende do proxy para resolvê-los. Sem proxy, o nome é resolvido e conferido na própria conexão, e a
-  /// opção não tem efeito; os nomes de <see cref="AllowedHosts"/> nunca são consultados.
+  /// opção não tem efeito, a menos que o handler primário do cliente não seja o da guarda: aí o nome é conferido
+  /// antes do envio, como com um proxy, e a opção vale. Os nomes de <see cref="AllowedHosts"/> não passam por essa
+  /// consulta antes do envio.
   /// </para>
   /// </remarks>
   public bool AllowUnresolvedHostsBehindProxy { get; set; }

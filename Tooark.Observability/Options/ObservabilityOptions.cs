@@ -69,7 +69,8 @@ public class ObservabilityOptions
   /// </summary>
   /// <remarks>
   /// Separa, no backend, os dados de cada réplica do mesmo serviço. Ordem de resolução: este valor, a variável de
-  /// ambiente <c>OTEL_SERVICE_INSTANCE_ID</c> e, por fim, um GUID novo a cada inicialização.
+  /// ambiente <c>OTEL_SERVICE_INSTANCE_ID</c> e, por fim, um GUID novo a cada inicialização. Valores vazios ou só com
+  /// espaços passam para a próxima fonte.
   /// </remarks>
   public string? ServiceInstanceId { get; set; }
 
@@ -86,6 +87,10 @@ public class ObservabilityOptions
   ///   "k8s.cluster.name": "cluster-a",
   ///   "tenant.id": "tenant-123"
   /// }
+  /// </para>
+  /// <para>
+  /// As chaves são normalizadas: ficam em minúsculas, espaços viram <c>.</c> e os caracteres fora de letras, números,
+  /// <c>.</c>, <c>_</c> e <c>-</c> viram <c>_</c>; chaves em branco são descartadas.
   /// </para>
   /// <para>
   /// A variável de ambiente <c>OTEL_RESOURCE_ATTRIBUTES</c> (<c>chave=valor,chave=valor</c>) também entra no
@@ -115,8 +120,8 @@ public class ObservabilityOptions
   /// </summary>
   /// <remarks>
   /// Vale quando o ambiente (<c>ASPNETCORE_ENVIRONMENT</c> ou <c>DOTNET_ENVIRONMENT</c>) é <c>Development</c> ou
-  /// <c>Dev</c>, para
-  /// cada sinal separadamente: um sinal com o OTLP desligado é escrito no console, e um com o OTLP ligado não é.
+  /// <c>Dev</c>, para cada sinal separadamente: um sinal com o OTLP desligado é escrito no console, e um com o OTLP
+  /// ligado não é.
   /// Serve para ver spans, métricas e logs sem um coletor. Em outros ambientes, nada é escrito no console.
   /// </remarks>
   public bool UseConsoleExporterInDevelopment { get; set; } = true;

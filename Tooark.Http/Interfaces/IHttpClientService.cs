@@ -15,9 +15,11 @@ namespace Tooark.Http.Interfaces;
 /// <list type="bullet">
 /// <item><see cref="HttpRequestFailedException"/> (502) quando o serviço chamado responde com um status de erro;</item>
 /// <item><see cref="GatewayTimeoutException"/> (504) no tempo limite;</item>
-/// <item><see cref="ServiceUnavailableException"/> (503) com o circuito aberto;</item>
+/// <item><see cref="ServiceUnavailableException"/> (503) com o circuito aberto ou no limite de requisições simultâneas;</item>
 /// <item><see cref="BadGatewayException"/> (502) na falha de conexão ou no corpo que não é o JSON esperado;</item>
-/// <item><see cref="OutboundBlockedException"/> (400) quando a guarda de saída recusa o destino.</item>
+/// <item><see cref="OutboundBlockedException"/> (400) quando a guarda de saída recusa o destino;</item>
+/// <item><see cref="BadRequestException"/> (400) quando a URI é inválida ou, absoluta, não é <c>http</c> nem <c>https</c>;</item>
+/// <item><see cref="InternalServerErrorException"/> (500) quando a URI é relativa e o cliente não tem endereço base.</item>
 /// </list>
 /// O cancelamento pelo token de quem chamou segue como <see cref="OperationCanceledException"/>.
 /// </remarks>

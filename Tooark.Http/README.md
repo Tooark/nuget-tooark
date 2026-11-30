@@ -214,7 +214,8 @@ A [named client](#named-clients) has the same options, in the section `HttpClien
   (`10.20.0.1/16` fails at registration).
 - **`AllowUnresolvedHostsBehindProxy`**: with `false`, a name the application cannot resolve fails as a connection
   failure (`Http.ConnectionFailed`), without reaching the proxy; with `true`, it goes on to the proxy unchecked.
-  Without a proxy, it has no effect. See [With an outbound proxy](#with-an-outbound-proxy).
+  Without a proxy, the name is checked on the connection and the option has no effect, unless the primary handler
+  is not the guard's. See [With an outbound proxy](#with-an-outbound-proxy).
 
 The lists are detailed in [Allow lists](#allow-lists). An invalid entry fails at registration even with the guard
 off. For a named client, the guard section is `HttpClients:{name}:OutboundGuard`.
@@ -289,7 +290,7 @@ var payments = provider.GetRequiredKeyedService<IHttpClientService>("payments");
 - **The name is also the client name in `IHttpClientFactory`.** A fixed header or an authentication handler goes
   through `AddHttpClient("models")`, after the registration, as with the default client. For that reason, do not
   use the name of a client the application already registers for another purpose.
-- **Rejected names**: the name cannot be empty, contain `:` or be `Tooark`. The registration throws
+- **Rejected names**: the name cannot be empty or whitespace, contain `:` or be `Tooark`. The registration throws
   `ArgumentException`.
 - **Only the first registration of each name counts**, as with the default client.
 - **The options are validated at registration**, with the same `Options.HttpClient.*` messages as the default
@@ -491,7 +492,7 @@ With `Resilience` on (the default), the client gets the **standard resilience ha
 
 | Strategy            | Default                                                     | Option                                                              |
 | ------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
-| Concurrency limiter | 1000 simultaneous requests, no queue                        | not configurable here                                               |
+| Concurrency limiter | the standard handler's own, not changed by Tooark           | not configurable here                                               |
 | Total timeout       | 30 s                                                        | `TotalTimeoutSeconds`                                               |
 | Retry               | 3 retries, exponential from 2 s, jitter                     | `RetryCount`, `RetryDelayMilliseconds`, `RetryNonIdempotentMethods` |
 | Circuit breaker     | 10% failures of at least 100 requests in 30 s; open for 5 s | `CircuitBreaker*`                                                   |
@@ -503,10 +504,10 @@ What you need to know to tune it:
   `Retry-After` header of the response is honored. The other `4xx` are not retried.
 - **POST and PATCH are not retried, by default.** The two verbs are not idempotent: a retry can repeat the effect
   of a call the called service had already processed (an order created twice, a charge made twice). So the failure
-  of a POST or of a PATCH is returned on the first attempt, both on a `5xx` response and on a connection failure.
-  GET, PUT and DELETE are still retried, and the failure of the POST or of the PATCH still counts in the circuit.
-  The rule looks at the verb of the request, so it also applies to `SendAsync`, to `SendStreamingAsync` and to the
-  methods with a request adjustment.
+  of a POST or of a PATCH is returned on the first attempt, both on a `408`, `429` or `5xx` response and on a
+  connection failure or an attempt timeout. GET, PUT and DELETE are still retried, and the failure of the POST or of
+  the PATCH still counts in the circuit. The rule looks at the verb of the request, so it also applies to
+  `SendAsync`, to `SendStreamingAsync` and to the methods with a request adjustment.
 - **To retry POST and PATCH**, set `RetryNonIdempotentMethods: true` on the client that calls an idempotent
   service, for example one that accepts an idempotency key sent [per call](#per-call-headers). With
   `RetryCount: 0` or `Resilience: false` nothing is retried, and the option has no effect.
@@ -834,9 +835,9 @@ resolves the name with the application's own DNS and applies the same rule.
 
 The same check before sending applies when the client's primary handler is not the guard's, for example a
 `ConfigurePrimaryHttpMessageHandler` called after `AddTooarkOutboundGuard`: with no check on the connection, the
-name is resolved and checked on the request.
+name is resolved and checked on the request, and `AllowUnresolvedHostsBehindProxy` applies as it does with a proxy.
 
-> ⚠️ **Changed in v5:** in v4.9.0, with a proxy, only the IP literal in the URL was checked, and a name that
+> ⚠️ **Changed in v5:** on the 4.x line, with a proxy, only the IP literal in the URL was checked, and a name that
 > resolved to an internal address went on to the proxy.
 
 ### What the guard does not protect against
@@ -993,8 +994,8 @@ When faking `IHttpClientService`:
 
 Configuration errors are `InternalServerErrorException` thrown **at registration** (`AddTooarkHttpClient`,
 `AddTooarkNamedHttpClient`, `AddTooarkOutboundGuard`) or when creating the service without dependency injection. A
-named client uses the same messages, without the client name. An invalid client name (empty, with `:` or `Tooark`)
-is not in the table: it is an `ArgumentException`.
+named client uses the same messages, without the client name. An invalid client name (empty or whitespace, with `:` or
+`Tooark`) is not in the table: it is an `ArgumentException`.
 
 | Message                                                           | Description                                                                                       | Solution                                                              |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -1018,7 +1019,7 @@ Call errors are thrown by the service:
 | `Http.RequestFailed;{status}`   | `HttpRequestFailedException`   | The called service answered with an error status                       | Check `UpstreamStatusCode`, `UpstreamBody` and the called service's log |
 | `Http.RequestTimeout`           | `GatewayTimeoutException`      | No response within the attempt or the total timeout                    | Check the called service; adjust the timeouts if it is slow by design   |
 | `Http.CircuitOpen`              | `ServiceUnavailableException`  | Too many failures: the circuit is open and calls are refused           | Wait for `CircuitBreakerBreakSeconds`; investigate the called service   |
-| `Http.ConcurrencyLimitReached`  | `ServiceUnavailableException`  | More than 1000 simultaneous requests on the client                     | Reduce the concurrency of the calls                                     |
+| `Http.ConcurrencyLimitReached`  | `ServiceUnavailableException`  | Simultaneous requests on the client above the handler's limit          | Reduce the concurrency of the calls                                     |
 | `Http.ConnectionFailed`         | `BadGatewayException`          | Connection refused, name not resolved, TLS failure, connection dropped | Check the address, the DNS and the network                              |
 | `Http.InvalidResponse`          | `BadGatewayException`          | The success body is not valid JSON for the response type               | Check the contract and the DTO                                          |
 | `Http.OutboundBlocked;{host}`   | `OutboundBlockedException`     | The guard refused the destination                                      | Fix the URL; for a legitimate internal destination, use the allow lists |

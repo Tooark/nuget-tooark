@@ -79,6 +79,10 @@ injecting it never fails. It also exposes the resolved `ServiceName` and `Servic
 dotnet add package Tooark.Observability
 ```
 
+The package also comes with the `Tooark` aggregator: `AddTooarkService(configuration)` calls
+`AddTooarkObservability(configuration)` when the configuration has an `Observability` section, so there is no need
+to call it again.
+
 ---
 
 ## ⚙️ Configuration
@@ -97,9 +101,9 @@ Example with **every option available** in the package:
     "UseConsoleExporterInDevelopment": true,
     "AllowSensitiveData": false,
     "ResourceAttributes": {
-      "provider.name": "aws",
-      "provider.region": "us-east-1",
-      "provider.cluster": "cluster-a",
+      "cloud.provider": "aws",
+      "cloud.region": "us-east-1",
+      "k8s.cluster.name": "cluster-a",
       "tenant.id": "tenant-123"
     },
     "Tracing": {
@@ -127,7 +131,7 @@ Example with **every option available** in the package:
       "MeterName": "Tooark",
       "AdditionalMeters": ["MyMeter", "OtherMeter"],
       "Otlp": {
-        "Headers": "tenant-id=metrics-tenant"
+        "Headers": "api-key=your-api-key,tenant-id=metrics-tenant"
       }
     },
     "Logging": {
@@ -158,8 +162,9 @@ Example with **every option available** in the package:
 ```
 
 The `IgnorePaths` and `SensitiveRequestHeaders` lists of the example **add to** the default lists: `"/status"` is
-ignored along with `/health`, `/metrics` and the others, and `x-tenant-secret` is marked along with `authorization`,
-`cookie` and the others. See [Configuration Options](#-configuration-options).
+ignored along with `/health`, `/metrics` and the others, all under the `/api` prefix of `IgnorePathPrefix`
+(`/api/status`, `/api/health`), and `x-tenant-secret` is marked along with `authorization`, `cookie` and the others.
+See [Configuration Options](#-configuration-options).
 
 ### Per-signal OTLP override
 
@@ -168,6 +173,8 @@ The settings in `Observability:Otlp` work as the base for `Tracing`, `Metrics` a
 If you define `Tracing:Otlp`, `Metrics:Otlp` or `Logging:Otlp`, only the fields provided for that signal override the global OTLP. The others keep being inherited from the main block.
 
 Since the overrides use nullable fields (`OtlpOverrideOptions`), any provided value is applied — including values equal to the defaults. For instance, `"Tracing": { "Otlp": { "Enabled": false } }` disables OTLP for tracing only, even with the global OTLP enabled.
+
+`Headers` is a single field: a signal that provides it replaces the whole global list, without merging. That is why, in the full example above, the metrics `Headers` repeat the `api-key` of the global list.
 
 Example: here `Tracing` reuses `Enabled`, `Headers`, `Batch` and the other fields of the global OTLP, changing only `Endpoint` and `Protocol`.
 
@@ -338,7 +345,7 @@ registration and even with `Enabled: false`: a key the package does not know, su
 | `Enabled`                         | bool                      | `true`  | Turns OpenTelemetry on in the application; with `false`, no signal is collected         |
 | `ServiceName`                     | string?                   | `null`  | Service name (`service.name`); resolution order in the Resource section                 |
 | `ServiceVersion`                  | string?                   | `null`  | Service version (`service.version`); resolution order in the Resource section           |
-| `ServiceInstanceId`               | string?                   | `null`  | Replica identifier (`service.instance.id`); without a value, a GUID per startup         |
+| `ServiceInstanceId`               | string?                   | `null`  | Replica identifier (`service.instance.id`); resolution order in the Resource section    |
 | `ResourceAttributes`              | Dictionary<string,string> | `{}`    | Extra Resource attributes (cloud, region, cluster), added to `OTEL_RESOURCE_ATTRIBUTES` |
 | `AllowSensitiveData`              | bool                      | `false` | Turns off the span sanitization done by Tooark                                          |
 | `UseConsoleExporterInDevelopment` | bool                      | `true`  | In development, writes to the console the signals that do not go to OTLP                |
@@ -551,7 +558,7 @@ source in the row that is filled in; empty or whitespace-only values fall throug
 | `service.name`                | `ServiceName` → `OTEL_SERVICE_NAME` → entry assembly name → `"unknown_service"`                                                                                 |
 | `service.version`             | `ServiceVersion` → `service.version` in `OTEL_RESOURCE_ATTRIBUTES` → `AssemblyInformationalVersion` without `+commit` → `AssemblyVersion` → `"unknown_version"` |
 | `service.instance.id`         | `ServiceInstanceId` → `OTEL_SERVICE_INSTANCE_ID` → `Guid.NewGuid()`                                                                                             |
-| `deployment.environment.name` | `ASPNETCORE_ENVIRONMENT` → `DOTNET_ENVIRONMENT` → `"unknown_environment"`                                                                                       |
+| `deployment.environment.name` | `ASPNETCORE_ENVIRONMENT` → `DOTNET_ENVIRONMENT` (from `IConfiguration`, then from the process environment) → `"unknown_environment"`                            |
 | `deployment.environment`      | Same value as above (legacy key, kept for compatibility)                                                                                                        |
 | `host.name`                   | `Environment.MachineName`                                                                                                                                       |
 | `process.pid`                 | `Environment.ProcessId`, as a number                                                                                                                            |
@@ -567,8 +574,9 @@ the SDK appends is dropped. Without a `<Version>`, the SDK default yields `1.0.0
 
 #### Attributes from the environment (`OTEL_*`)
 
-The standard OpenTelemetry variables are honored without any code. `OTEL_RESOURCE_ATTRIBUTES` takes a
-comma-separated `key=value` list and puts every pair into the Resource of traces, metrics and logs:
+The Resource variables `OTEL_SERVICE_NAME`, `OTEL_SERVICE_INSTANCE_ID` and `OTEL_RESOURCE_ATTRIBUTES` are honored
+without any code. `OTEL_RESOURCE_ATTRIBUTES` takes a comma-separated
+`key=value` list and puts every pair into the Resource of traces, metrics and logs:
 
 ```bash
 OTEL_SERVICE_NAME=orders-api
@@ -652,10 +660,10 @@ When enabled (`Logging.Enabled = true`):
 
 ### Exporters
 
-| Exporter    | Activation                                                                    | Type |
-| ----------- | ----------------------------------------------------------------------------- | ---- |
-| **OTLP**    | `Otlp.Enabled = true` + `Otlp.Endpoint` configured                            | Push |
-| **Console** | `Development` environment + `UseConsoleExporterInDevelopment` + OTLP disabled | Push |
+| Exporter    | Activation                                                                                       | Type |
+| ----------- | ------------------------------------------------------------------------------------------------ | ---- |
+| **OTLP**    | `Otlp.Enabled = true` + `Otlp.Endpoint` configured, global or per signal                         | Push |
+| **Console** | `Development` or `Dev` environment + `UseConsoleExporterInDevelopment` + OTLP of that signal off | Push |
 
 > **Note**: This package **does not expose HTTP endpoints** for metrics collection (such as Prometheus' `/metrics`). It uses the **push** model through OTLP only.
 
@@ -929,18 +937,18 @@ constructor, as above, instead of on every call. A static `new Meter("Tooark")` 
 
 ## 📋 Dependencies
 
-| Package                                                                 | Description                            |
-| ----------------------------------------------------------------------- | -------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | Custom exceptions                      |
-| `Microsoft.AspNetCore.App` (framework reference)                        | ASP.NET Core shared framework          |
-| `OpenTelemetry`                                                         | OpenTelemetry base SDK                 |
-| `OpenTelemetry.Exporter.Console`                                        | Console exporter (development)         |
-| `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | OTLP exporter (gRPC/HTTP)              |
-| `OpenTelemetry.Extensions.Hosting`                                      | Integration with the .NET Host         |
-| `OpenTelemetry.Instrumentation.AspNetCore`                              | Automatic ASP.NET Core instrumentation |
-| `OpenTelemetry.Instrumentation.Http`                                    | Automatic HttpClient instrumentation   |
-| `OpenTelemetry.Instrumentation.Process`                                 | Automatic Process instrumentation      |
-| `OpenTelemetry.Instrumentation.Runtime`                                 | .NET runtime metrics                   |
+| Package                                                                 | Version     | Description                            |
+| ----------------------------------------------------------------------- | ----------- | -------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 5.x         | Custom exceptions                      |
+| `Microsoft.AspNetCore.App` (framework reference)                        | 10.x        | ASP.NET Core shared framework          |
+| `OpenTelemetry`                                                         | 1.21.x      | OpenTelemetry base SDK                 |
+| `OpenTelemetry.Exporter.Console`                                        | 1.21.x      | Console exporter (development)         |
+| `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | 1.21.x      | OTLP exporter (gRPC/HTTP)              |
+| `OpenTelemetry.Extensions.Hosting`                                      | 1.21.x      | Integration with the .NET Host         |
+| `OpenTelemetry.Instrumentation.AspNetCore`                              | 1.21.x      | Automatic ASP.NET Core instrumentation |
+| `OpenTelemetry.Instrumentation.Http`                                    | 1.21.x      | Automatic HttpClient instrumentation   |
+| `OpenTelemetry.Instrumentation.Process`                                 | 1.21.0-rc.1 | Automatic Process instrumentation      |
+| `OpenTelemetry.Instrumentation.Runtime`                                 | 1.21.x      | .NET runtime metrics                   |
 
 > `OpenTelemetry.Instrumentation.Process` is only published as a pre-release (`rc`) by the OpenTelemetry
 > project. This package pins it to the `rc` that matches the OpenTelemetry line in use, which is why NuGet
@@ -955,7 +963,7 @@ constructor, as above, instead of on every call. A static `new Meter("Tooark")` 
 
 2. **No silent break**: If no exporter is configured, the application keeps working normally, just without exporting telemetry.
 
-3. **Console Exporter in Development**: Enabled automatically when `UseConsoleExporterInDevelopment = true` and OTLP is not configured.
+3. **Console Exporter in Development**: in the `Development` or `Dev` environment, with `UseConsoleExporterInDevelopment = true`, each signal whose OTLP is off is written to the console.
 
 4. **No /metrics endpoint**: This package uses the **push** model (OTLP). It does not expose HTTP endpoints for Prometheus-style scraping.
 

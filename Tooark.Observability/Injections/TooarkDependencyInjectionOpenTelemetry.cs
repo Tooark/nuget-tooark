@@ -61,11 +61,21 @@ public static partial class TooarkDependencyInjection
   /// Registra o <see cref="TooarkInstrumentation"/> como singleton, com a fonte e o medidor já registrados no
   /// OpenTelemetry, mesmo quando a observabilidade está desabilitada, para a injeção nunca falhar.
   /// </para>
+  /// <para>
+  /// Um endpoint OTLP ausente ou inválido (<c>Options.Otlp.Endpoint.Invalid</c>) e cabeçalhos OTLP inválidos
+  /// (<c>Options.Otlp.Headers.*</c>), num sinal com o OTLP ligado, também impedem a aplicação de subir: no registro ou
+  /// quando o OpenTelemetry monta os provedores.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções de Observability.</param>
   /// <returns>A coleção de serviços com OpenTelemetry configurado.</returns>
+  /// <exception cref="InternalServerErrorException">
+  /// No registro, mesmo com <c>Enabled</c> em false, quando a seção traz uma chave desconhecida com a configuração
+  /// estrita ligada (<c>Options.Configuration.UnknownKey</c>) ou um <c>Protocol</c> ou <c>ExportProcessorType</c> que
+  /// não existe (<c>Invalid.Parameter</c>).
+  /// </exception>
   public static IServiceCollection AddTooarkOpenTelemetry(
     this IServiceCollection services,
     IConfiguration configuration,

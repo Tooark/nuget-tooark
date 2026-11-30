@@ -21,7 +21,7 @@ public static partial class TooarkDependencyInjection
   /// </remarks>
   /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
   /// <param name="options">Opções de Observability.</param>
-  /// /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
+  /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
   internal static void ConfigureTracing(
     TracerProviderBuilder builder,
@@ -90,9 +90,9 @@ public static partial class TooarkDependencyInjection
   #region Configure OTLP Exporter
 
   /// <summary>
-  /// /// Configura os exportadores de tracing.
+  /// Configura os exportadores de tracing.
   /// </summary>
-  /// /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
+  /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
   /// <param name="options">Opções de Observability.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
   internal static void ConfigureTracingExporters(
