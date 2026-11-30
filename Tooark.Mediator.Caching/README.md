@@ -82,8 +82,8 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 > 1. **Validation and authorization first.** A cache hit returns the response without calling the next steps: a
 >    behavior registered after the cache does not run on a hit.
 > 2. **The cache before the unit of work.** The invalidation must wrap the unit of work to run after its commit.
->    Calling `AddTooarkMediatorCaching` after `AddTooarkMediatorUnitOfWork` fails at startup with
->    `Mediator.Caching.RegisteredAfterUnitOfWork`.
+>    Called after `AddTooarkMediatorUnitOfWork`, `AddTooarkMediatorCaching` throws
+>    `Mediator.Caching.RegisteredAfterUnitOfWork` at registration.
 
 | Registration                  | What it registers                                                                                     |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -100,8 +100,10 @@ behavior.
 ## 💾 Cached Queries
 
 ```csharp
+using Microsoft.EntityFrameworkCore;
 using Tooark.Caching;
 using Tooark.Mediator.Caching;
+using Tooark.Mediator.Handlers;
 
 public sealed record GetProduct(Guid Id) : ICachedQuery<ProductDto?>
 {
@@ -122,9 +124,9 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
 }
 ```
 
-| Member         | Default                                         | Description                                                                                       |
-| -------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `CacheKey`     | (required)                                      | The key of the response, without the tenant. Put in it everything that changes the response      |
+| Member         | Default                                         | Description                                                                                        |
+| -------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `CacheKey`     | (required)                                      | The key of the response, without the tenant. Put in it everything that changes the response        |
 | `CacheOptions` | the cache options, without the eager refresh    | Duration, negative duration, tags and scope of the entry (`CacheEntryOptions` of `Tooark.Caching`) |
 
 - **Key:** two queries with the same key get the same response. Include every parameter that changes it
@@ -167,17 +169,17 @@ public sealed class RenameProductHandler(AppDbContext context) : ICommandHandler
 }
 ```
 
-| Member                  | Default              | Description                                                         |
-| ----------------------- | -------------------- | ------------------------------------------------------------------- |
-| `InvalidatedCacheKeys`  | none                 | Keys to remove, the same `CacheKey` of the queries                  |
-| `InvalidatedCacheTags`  | none                 | Tags to remove: every response with the tag leaves the cache        |
+| Member                  | Default              | Description                                                            |
+| ----------------------- | -------------------- | ---------------------------------------------------------------------- |
+| `InvalidatedCacheKeys`  | none                 | Keys to remove, the same `CacheKey` of the queries                     |
+| `InvalidatedCacheTags`  | none                 | Tags to remove: every response with the tag leaves the cache           |
 | `InvalidationScope`     | `ECacheScope.Tenant` | `Tenant`: the entries of the current tenant. `Shared`: the shared ones |
 
 How it runs:
 
 1. When the command starts, the keys and tags are read and checked. A blank key or tag (`Cache.KeyRequired`,
-   `Cache.TagRequired`), or the `Tenant` scope without a current tenant (`Cache.Tenant.NotResolved`), fails **before
-   the handler**, and not after the commit.
+   `Cache.TagRequired`), or the `Tenant` scope with tenant isolation and no current tenant
+   (`Cache.Tenant.NotResolved`), fails **before the handler**, and not after the commit.
 2. A command dispatched from inside another one adds its keys to the pending list; a key repeated by two commands, or
    by a new attempt of the transaction, is kept once.
 3. When the outermost command returns without an exception, the unit of work has already committed (it runs inside

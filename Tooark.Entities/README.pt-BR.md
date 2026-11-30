@@ -575,9 +575,9 @@ Códigos emitidos pelas entidades:
 
 O código acompanha a notificação, esteja ela registrada na entidade ou transportada pela exceção. As
 mensagens que vêm dos objetos de valor — `Field.Invalid;CreatedBy` e as demais — são emitidas pelo
-`Tooark.ValueObjects` e carregam o código dele, não um `T.ENT.*`. Repare que o link reprovado do
-`FileEntity` reporta `ProtocolHttp`, que é o objeto de valor interno do `FileStorage`, e não
-`FileStorage`.
+`Tooark.ValueObjects` com as regras do `Tooark.Validations` e carregam um código `T.VLD.*`, não um `T.ENT.*`.
+Repare que o link reprovado do `FileEntity` reporta `ProtocolHttp`, que é o objeto de valor interno do
+`FileStorage`, e não `FileStorage`.
 
 Tabela de erros/notificações:
 
@@ -596,15 +596,17 @@ Tabela de erros/notificações:
 | `SoftDeletableEntity` | `Field.ChangeBlocked;CreatedBy` | Criador já registrado               | A autoria da criação é definida uma única vez; não a redefina            | Exception    |
 | `SoftDeletableEntity` | `Field.Invalid;CreatedBy`       | Campo do Criador inválido           | Informe um criador válido                                                | Exception    |
 | `SoftDeletableEntity` | `Field.Invalid;UpdatedBy`       | Campo do Atualizador inválido       | Informe um atualizador válido                                            | Exception    |
-| `SoftDeletableEntity` | `Record.Deleted`                | Registro deletado                   | Análise se é necessário restaurar o registro antes de realizar operações | Notification |
+| `SoftDeletableEntity` | `Record.Deleted`                | Registro deletado                   | Analise se é necessário restaurar o registro antes de realizar operações | Notification |
 | `SoftDeletableEntity` | `Record.Deleted`                | Registro deletado                   | Restaure o registro se necessário antes de realizar operações            | Exception    |
 | `AuditableEntity`     | `Field.ChangeBlocked;CreatedBy` | Criador já registrado               | A autoria da criação é definida uma única vez; não a redefina            | Exception    |
 | `AuditableEntity`     | `Field.Invalid;CreatedBy`       | Campo do Criador inválido           | Informe um criador válido                                                | Exception    |
 | `AuditableEntity`     | `Field.Invalid;UpdatedBy`       | Campo do Atualizador inválido       | Informe um atualizador válido                                            | Exception    |
 | `AuditableEntity`     | `Field.Invalid;DeletedBy`       | Campo do Deletador inválido         | Informe um deletador válido                                              | Exception    |
 | `AuditableEntity`     | `Field.Invalid;RestoredBy`      | Campo do Restaurador inválido       | Informe um restaurador válido                                            | Exception    |
-| `AuditableEntity`     | `Record.Deleted`                | Registro deletado                   | Análise se é necessário restaurar o registro antes de realizar operações | Notification |
+| `AuditableEntity`     | `Record.Deleted`                | Registro deletado                   | Analise se é necessário restaurar o registro antes de realizar operações | Notification |
 | `AuditableEntity`     | `Record.Deleted`                | Registro deletado                   | Restaure o registro se necessário antes de realizar operações            | Exception    |
+| `FileEntity`          | `Field.ChangeBlocked;CreatedBy` | Criador já registrado               | A autoria da criação é definida uma única vez; não a redefina            | Exception    |
+| `FileEntity`          | `Field.Invalid;CreatedBy`       | Campo do Criador inválido           | Informe um criador válido                                                | Exception    |
 | `FileEntity`          | `Field.Invalid;ProtocolHttp`    | Link do arquivo inválido            | Informe um link HTTP ou HTTPS válido                                     | Exception    |
 | `FileEntity`          | `Field.Invalid;Title`           | Título do arquivo inválido          | Informe um título válido                                                 | Exception    |
 | `FileEntity`          | `Field.Required;FileStorage`    | Arquivo não informado               | Informe o `FileStorage` do arquivo                                       | Exception    |

@@ -99,7 +99,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// A data e hora da exclusão é do tipo <see cref="DateTime"/> em UTC.
   /// </value>
   /// <remarks>
-  /// A coluna correspondente no banco de dados é 'deleted_at' é do tipo 'timestamp with time zone' e é obrigatória.
+  /// A coluna correspondente no banco de dados é 'deleted_at', é do tipo 'timestamp with time zone' e aceita nulo.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("deleted_at", TypeName = "timestamp with time zone")]
@@ -126,7 +126,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// A data e hora da restauração é do tipo <see cref="DateTime"/> em UTC.
   /// </value>
   /// <remarks>
-  /// A coluna correspondente no banco de dados é 'restored_at' é do tipo 'timestamp with time zone' e é obrigatória.
+  /// A coluna correspondente no banco de dados é 'restored_at', é do tipo 'timestamp with time zone' e aceita nulo.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("restored_at", TypeName = "timestamp with time zone")]

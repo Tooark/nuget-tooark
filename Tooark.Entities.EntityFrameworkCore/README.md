@@ -483,8 +483,8 @@ provider given to `AddTooarkInterceptors`.
 
 ### Write rules
 
-The interceptor checks every entry of the save before changing anything: a failing save stamps nothing and writes
-nothing.
+The interceptor checks the tenant rules on every entry of the save before changing anything: a save that breaks one
+stamps nothing and writes nothing.
 
 | Situation                         | With a current tenant                                                                             | Without a current tenant      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -737,7 +737,7 @@ A handler that already calls `SetUpdatedBy` keeps working: the interceptor recog
 - **Bulk operations.** `ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`: no stamping, no soft delete (`ExecuteDelete` deletes the rows), no change of `Version` and no tenant rule. They do follow the query filters: on a tenant entity they only reach the rows of the current tenant, and nothing without a tenant.
 - **Raw SQL.** The query filter applies to the queries Entity Framework Core builds for the entity. SQL sent directly to the database sees every row and must filter `deleted` and the tenant itself.
 - **Owned types and children.** A change made only in an owned type or in a child entity does not mark the owner as modified, so the owner is not stamped. Call `SetUpdatedBy` on the owner when the change must count as a change of the owner.
-- **Disconnected entities.** The detection compares current and original values. An entity attached with `Update()` has no original values, so the interceptor stamps it. Do not call `SetUpdatedBy` before attaching: on a `DetailedEntity` the author is replaced by the current user, and on an entity with `Version` the save fails with `DbUpdateConcurrencyException`, because the version taken as original is no longer the one in the database.
+- **Disconnected entities.** The detection compares current and original values. An entity attached with `Update()` takes its current values as the original ones, so the interceptor stamps it. Do not call `SetUpdatedBy` before attaching: on a `DetailedEntity` the author is replaced by the current user, and on an entity with `Version` the save fails with `DbUpdateConcurrencyException`, because the version taken as original is no longer the one in the database.
 - **Dependents that were not loaded.** A soft delete does not reach the dependents that are not tracked (see [Cascade](#cascade)).
 - **Unique indexes.** A soft-deleted row still occupies its values in a unique index. Use a filtered index when the value must be reusable.
 - **`FileEntity.Type`.** `EFileType` is a class, and Entity Framework Core does not map it by convention. The package does not configure it: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.

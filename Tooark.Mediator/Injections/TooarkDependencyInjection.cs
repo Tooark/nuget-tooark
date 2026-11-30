@@ -27,6 +27,10 @@ public static partial class TooarkDependencyInjection
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="assemblies">Assemblies a serem escaneados para registrar os handlers do Mediator. Se nenhum for fornecido, o assembly chamador será usado.</param>
   /// <returns>A coleção de serviços com os serviços do Mediator adicionados.</returns>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a coleção de serviços é nula, ou quando uma requisição tem mais de um manipulador registrado até esta
+  /// chamada (<c>Handler.Duplicated</c>).
+  /// </exception>
   [MethodImpl(MethodImplOptions.NoInlining)] // NoInlining garante que GetCallingAssembly retorne o assembly do usuário
   public static IServiceCollection AddTooarkMediator(
     this IServiceCollection services,
@@ -49,6 +53,10 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação para configurar as opções do Mediator.</param>
   /// <param name="assemblies">Assemblies a serem escaneados para registrar os handlers do Mediator. Se nenhum for fornecido, o assembly chamador será usado.</param>
   /// <returns>A coleção de serviços com os serviços do Mediator adicionados.</returns>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a coleção de serviços ou a ação de configuração é nula, ou quando uma requisição tem mais de um
+  /// manipulador registrado até esta chamada (<c>Handler.Duplicated</c>).
+  /// </exception>
   [MethodImpl(MethodImplOptions.NoInlining)] // NoInlining garante que GetCallingAssembly retorne o assembly do usuário
   public static IServiceCollection AddTooarkMediator(
     this IServiceCollection services,

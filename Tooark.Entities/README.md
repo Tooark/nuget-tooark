@@ -574,8 +574,9 @@ Codes emitted by the entities:
 
 The code travels with the notification, whether it is recorded on the entity or carried by the exception.
 Messages coming from the value objects — `Field.Invalid;CreatedBy` and the others — are emitted by
-`Tooark.ValueObjects` and carry its code, not a `T.ENT.*` one. Note that a rejected `FileEntity` link
-reports `ProtocolHttp`, which is the internal value object of `FileStorage`, not `FileStorage`.
+`Tooark.ValueObjects` with the rules of `Tooark.Validations` and carry a `T.VLD.*` code, not a `T.ENT.*` one. Note
+that a rejected `FileEntity` link reports `ProtocolHttp`, which is the internal value object of `FileStorage`, not
+`FileStorage`.
 
 Error/notification table:
 
@@ -603,6 +604,8 @@ Error/notification table:
 | `AuditableEntity`     | `Field.Invalid;RestoredBy`      | Invalid Restorer field       | Provide a valid restorer                                               | Exception    |
 | `AuditableEntity`     | `Record.Deleted`                | Record deleted               | Consider whether the record must be restored before operating on it    | Notification |
 | `AuditableEntity`     | `Record.Deleted`                | Record deleted               | Restore the record if needed before operating on it                    | Exception    |
+| `FileEntity`          | `Field.ChangeBlocked;CreatedBy` | Creator already recorded     | Creation authorship is set once; do not redefine it                    | Exception    |
+| `FileEntity`          | `Field.Invalid;CreatedBy`       | Invalid Creator field        | Provide a valid creator                                                | Exception    |
 | `FileEntity`          | `Field.Invalid;ProtocolHttp`    | Invalid file link            | Provide a valid HTTP or HTTPS link                                     | Exception    |
 | `FileEntity`          | `Field.Invalid;Title`           | Invalid file title           | Provide a valid title                                                  | Exception    |
 | `FileEntity`          | `Field.Required;FileStorage`    | File not provided            | Provide the file's `FileStorage`                                       | Exception    |

@@ -32,8 +32,8 @@ public static class TooarkDependencyInjection
   /// Os dois behaviors entram na posição em que este método é chamado, e os behaviors executam na ordem de registro.
   /// Chame depois da validação e da autorização (um acerto do cache não chama as etapas seguintes) e
   /// <b>antes</b> do <c>AddTooarkMediatorUnitOfWork</c>: a invalidação precisa ficar por fora da unidade de trabalho
-  /// para rodar depois do commit. Registrado depois dela, falha no startup com
-  /// <c>Mediator.Caching.RegisteredAfterUnitOfWork</c>.
+  /// para rodar depois do commit. Chamado depois dela, este método lança
+  /// <c>Mediator.Caching.RegisteredAfterUnitOfWork</c> no registro.
   /// </para>
   /// <para>
   /// Exige o <c>AddTooarkCache</c> antes. Chamar de novo não empilha outro behavior.

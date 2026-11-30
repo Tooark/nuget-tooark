@@ -16,8 +16,9 @@ namespace Tooark.Mediator.Caching;
 /// externo ainda grava o que ele alterou.
 /// </para>
 /// <para>
-/// No escopo do tenant, sem tenant corrente, o comando falha com <c>Cache.Tenant.NotResolved</c> antes de o handler
-/// rodar, e não depois do commit: informe o tenant do escopo, como para gravar as entidades do tenant.
+/// No escopo do tenant, com o isolamento por tenant do cache ligado e sem tenant corrente, o comando falha com
+/// <c>Cache.Tenant.NotResolved</c> antes de o handler rodar, e não depois do commit: informe o tenant do escopo, como
+/// para gravar as entidades do tenant.
 /// </para>
 /// </remarks>
 /// <typeparam name="TResponse">O tipo de resposta do comando.</typeparam>

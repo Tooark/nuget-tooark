@@ -203,10 +203,10 @@ public abstract class FileEntity : InitialEntity
   /// Tipo do arquivo.
   /// </summary>
   /// <value>
-  /// O tipo do arquivo é do tipo <see cref="int"/>.
+  /// O tipo do arquivo é do tipo <see cref="EFileType"/>.
   /// </value>
   /// <remarks>
-  /// A coluna correspondente no banco de dados é 'type' é do tipo 'int'.
+  /// A coluna correspondente no banco de dados é 'type', é do tipo 'int' e é obrigatória.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("type", TypeName = "int")]

@@ -47,7 +47,7 @@ public readonly struct Unit : IEquatable<Unit>
   /// Determina se o objeto especificado é igual à instância atual de Unit.
   /// </summary>
   /// <param name="obj">O objeto a ser comparado com a instância atual.</param>
-  /// <returns>>true se o objeto especificado for igual à instância atual; caso contrário, false.</returns>
+  /// <returns>true se o objeto especificado for igual à instância atual; caso contrário, false.</returns>
   public override bool Equals(object? obj)
   {
     return obj is Unit;
@@ -77,7 +77,7 @@ public readonly struct Unit : IEquatable<Unit>
   /// </summary>
   /// <param name="left">A primeira instância de Unit a ser comparada.</param>
   /// <param name="right">A segunda instância de Unit a ser comparada.</param>
-  /// <returns>>true se as instâncias forem iguais; caso contrário, false.</returns>
+  /// <returns>true se as instâncias forem iguais; caso contrário, false.</returns>
   public static bool operator ==(Unit left, Unit right)
   {
     return left.Equals(right);

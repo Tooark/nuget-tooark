@@ -481,8 +481,8 @@ contexto que não implementa o `ITenantDbContext`, o interceptor lê o `ITenantP
 
 ### Regras de gravação
 
-O interceptor confere todas as entradas da gravação antes de alterar qualquer coisa: a gravação que falha não
-carimba nem grava nada.
+O interceptor confere as regras de tenant em todas as entradas da gravação antes de alterar qualquer coisa: a
+gravação que viola uma delas não carimba nem grava nada.
 
 | Situação                                | Com tenant corrente                                                                    | Sem tenant corrente           |
 | --------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------- |
@@ -732,7 +732,7 @@ O handler que já chama o `SetUpdatedBy` continua funcionando: o interceptor rec
 - **Operações em lote.** O `ExecuteUpdate` e o `ExecuteDelete` não passam pelo `SaveChanges`: não há carimbo, não há exclusão lógica (o `ExecuteDelete` apaga as linhas), a `Version` não muda e nenhuma regra de tenant é conferida. Eles seguem os filtros de consulta: numa entidade com tenant alcançam só as linhas do tenant corrente, e nada sem tenant.
 - **SQL direto.** O filtro de consulta vale para as consultas que o Entity Framework Core monta para a entidade. O SQL enviado direto ao banco enxerga todas as linhas e precisa filtrar a coluna `deleted` e o tenant por conta própria.
 - **Tipos owned e filhos.** A alteração feita só em um tipo owned ou em uma entidade filha não marca o dono como modificado, então o dono não é carimbado. Chame o `SetUpdatedBy` no dono quando a alteração precisa contar como alteração do dono.
-- **Entidades desconectadas.** A detecção compara os valores atuais com os originais. A entidade anexada com `Update()` não tem valores originais, então o interceptor a carimba. Não chame o `SetUpdatedBy` antes de anexar: em uma `DetailedEntity` o autor é substituído pelo usuário atual, e em uma entidade com `Version` a gravação falha com `DbUpdateConcurrencyException`, porque a versão tomada como original já não é a que está no banco.
+- **Entidades desconectadas.** A detecção compara os valores atuais com os originais. A entidade anexada com `Update()` toma os valores atuais como originais, então o interceptor a carimba. Não chame o `SetUpdatedBy` antes de anexar: em uma `DetailedEntity` o autor é substituído pelo usuário atual, e em uma entidade com `Version` a gravação falha com `DbUpdateConcurrencyException`, porque a versão tomada como original já não é a que está no banco.
 - **Dependentes que não foram carregados.** A exclusão lógica não alcança os dependentes que não estão rastreados (veja [Cascata](#cascata)).
 - **Índices únicos.** A linha excluída logicamente continua ocupando os valores dela em um índice único. Use um índice filtrado quando o valor precisa ficar disponível de novo.
 - **`FileEntity.Type`.** O `EFileType` é uma classe, e o Entity Framework Core não a mapeia por convenção. O pacote não a configura: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.

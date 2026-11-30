@@ -100,7 +100,8 @@ compose the configuration in registration order. `Mediator` receives `IOptions<M
   previous one to finish, and waits for all of them with `Task.WhenAll`. Best latency when the handlers are
   independent. The handlers run together from the first `await` of each one; a handler with no `await` runs to the
   end before the next one starts. If one fails, even when starting, the others go on, and after all of them finish
-  the caller gets only the exception of the first one that failed; the others' exceptions do not reach it.
+  the caller gets only the exception of the first one that failed in registration order (not in time order); the
+  others' exceptions do not reach it.
 - `ENotifyStrategy.Sequential`: starts each handler only after the previous one finishes, in registration order. The
   time of `PublishAsync` is the sum of the handlers' times. If a handler fails, the following ones do not run
   (fail-fast).
@@ -137,8 +138,8 @@ application's own interfaces.
 
 A request is processed by a single handler. If the scan or manual registration results in more than one
 handler for the same request, `AddTooarkMediator` throws `InternalServerErrorException` with the
-`Handler.Duplicated` code, identifying the request and the conflicting handlers. Notifications keep accepting
-as many handlers as are registered.
+`Handler.Duplicated` code, identifying the request and the conflicting handlers. The check covers the handlers
+registered up to that call. Notifications keep accepting as many handlers as are registered.
 
 ### Dispatch performance
 

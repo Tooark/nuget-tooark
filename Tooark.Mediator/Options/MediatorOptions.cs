@@ -18,7 +18,7 @@ public sealed class MediatorOptions
   /// </summary>
   /// <remarks>
   /// <list type="bullet">
-  ///   <item><description><see cref="ENotifyStrategy.ParallelWhenAll"/>: inicia todos os handlers, um depois do outro, sem esperar o anterior terminar, e aguarda todos com <c>Task.WhenAll</c>. Os handlers correm juntos a partir do primeiro <c>await</c> de cada um; um handler sem <c>await</c> roda inteiro antes de o próximo começar. Se algum falha, os demais continuam, e o chamador recebe, depois que todos terminam, só a exceção do primeiro que falhou; as dos demais não chegam a ele.</description></item>
+  ///   <item><description><see cref="ENotifyStrategy.ParallelWhenAll"/>: inicia todos os handlers, um depois do outro, sem esperar o anterior terminar, e aguarda todos com <c>Task.WhenAll</c>. Os handlers correm juntos a partir do primeiro <c>await</c> de cada um; um handler sem <c>await</c> roda inteiro antes de o próximo começar. Se algum falha, os demais continuam, e o chamador recebe, depois que todos terminam, só a exceção do primeiro que falhou na ordem de registro (não na ordem do tempo); as dos demais não chegam a ele.</description></item>
   ///   <item><description><see cref="ENotifyStrategy.Sequential"/>: inicia cada handler só depois que o anterior termina, na ordem de registro. O tempo do <c>PublishAsync</c> é a soma dos tempos dos handlers. Se um handler falha, os seguintes não são executados e a exceção vai para o chamador.</description></item>
   /// </list>
   /// <para>

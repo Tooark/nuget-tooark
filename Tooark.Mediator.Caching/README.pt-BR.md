@@ -82,8 +82,8 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 > 1. **Validação e autorização primeiro.** Um acerto do cache devolve a resposta sem chamar as etapas seguintes: um
 >    behavior registrado depois do cache não roda num acerto.
 > 2. **O cache antes da unidade de trabalho.** A invalidação precisa envolver a unidade de trabalho para rodar depois
->    do commit. Chamar o `AddTooarkMediatorCaching` depois do `AddTooarkMediatorUnitOfWork` falha no startup com
->    `Mediator.Caching.RegisteredAfterUnitOfWork`.
+>    do commit. Chamado depois do `AddTooarkMediatorUnitOfWork`, o `AddTooarkMediatorCaching` lança
+>    `Mediator.Caching.RegisteredAfterUnitOfWork` no registro.
 
 | Registro                     | O que registra                                                                                       |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -100,8 +100,10 @@ behavior.
 ## 💾 Consultas em Cache
 
 ```csharp
+using Microsoft.EntityFrameworkCore;
 using Tooark.Caching;
 using Tooark.Mediator.Caching;
+using Tooark.Mediator.Handlers;
 
 public sealed record GetProduct(Guid Id) : ICachedQuery<ProductDto?>
 {
@@ -176,8 +178,8 @@ public sealed class RenameProductHandler(AppDbContext context) : ICommandHandler
 Como roda:
 
 1. Quando o comando começa, as chaves e as tags são lidas e conferidas. Uma chave ou tag em branco
-   (`Cache.KeyRequired`, `Cache.TagRequired`), ou o escopo `Tenant` sem tenant corrente (`Cache.Tenant.NotResolved`),
-   falha **antes do handler**, e não depois do commit.
+   (`Cache.KeyRequired`, `Cache.TagRequired`), ou o escopo `Tenant` com isolamento por tenant e sem tenant corrente
+   (`Cache.Tenant.NotResolved`), falha **antes do handler**, e não depois do commit.
 2. Um comando despachado de dentro de outro soma as chaves dele à lista pendente; uma chave repetida por dois comandos,
    ou por uma nova tentativa da transação, fica uma vez só.
 3. Quando o comando mais externo volta sem exceção, a unidade de trabalho já confirmou (ela roda por dentro deste
@@ -271,13 +273,13 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                          | Versão | Descrição                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------- |
-| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                               | 5.x    | O cache                                       |
-| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x    | Pipeline de behaviors e registro              |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x    | Contratos das mensagens (`IQuery`, `ICommand`)|
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Erros de configuração e de uso                |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container                         |
+| Pacote                                                                                                                                          | Versão | Descrição                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------- |
+| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                               | 5.x    | O cache                                        |
+| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x    | Pipeline de behaviors e registro               |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x    | Contratos das mensagens (`IQuery`, `ICommand`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Erros de configuração e de uso                 |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container                          |
 
 O `Tooark.Mediator.EntityFrameworkCore` **não** é dependência: a invalidação funciona sem ele (depois de o comando mais
 externo terminar) e, com ele, depois do commit dele.
