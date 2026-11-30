@@ -163,9 +163,9 @@ clustercfg.meu-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=toke
 - **Gravação:** a memória e o servidor, antes de a chamada retornar, e uma mensagem no canal do backplane, que faz as
   demais instâncias descartarem a cópia na memória e lerem o servidor.
 - **Remoção:** a memória, o servidor e o backplane. A remoção por tag vale na hora em todas as instâncias.
-- **Chaves:** toda chave no servidor começa com `{InstanceName}:`, seguida do escopo do `Tooark.Caching` (`g:`
-  compartilhada, `t:{tenant}:` de um tenant) e da chave da aplicação. As chaves das tags e da trava seguem o mesmo
-  prefixo.
+- **Chaves:** toda chave no servidor tem `{InstanceName}:` na frente do escopo do `Tooark.Caching` (`g:`
+  compartilhada, `t:{tenant}:` de um tenant) e da chave da aplicação, depois de uma marca do formato do próprio motor.
+  As chaves das tags e da trava seguem o mesmo prefixo.
 - **Valores:** serializados com o `System.Text.Json`. Uma entrada que não volta mais do JSON — o tipo mudou entre dois
   deploys — é lida como ausente e gravada de novo, em vez de falhar a chamada.
 

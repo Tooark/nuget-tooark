@@ -200,8 +200,8 @@ termina; eles não removem nada.
   consulta guardou o que tinha lido. O tempo da entrada limita quanto tempo essa resposta fica: escolha-o como o limite
   do quanto o dado pode ficar desatualizado.
 - **Confirmado, mas com falha depois.** A remoção só roda quando o comando mais externo termina sem exceção. Uma falha
-  depois de a unidade de trabalho confirmar — num behavior registrado por fora do cache, por exemplo — deixa o dado
-  confirmado e a resposta antiga no cache até vencer.
+  depois de a unidade de trabalho confirmar — num behavior registrado entre o cache e a unidade de trabalho, por
+  exemplo — deixa o dado confirmado e a resposta antiga no cache até vencer.
 - **Consultas dentro de um comando leem a origem.** Elas enxergam as alterações do comando ainda não confirmadas (uma
   entidade rastreada volta já alterada), que um rollback desfaria, então não leem nem gravam o cache.
 - **Despacho sequencial.** O controle dos comandos tem escopo e assume um despacho por vez em cada escopo, como a

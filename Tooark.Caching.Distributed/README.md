@@ -162,9 +162,9 @@ clustercfg.my-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=token
 - **Writing:** the memory and the server, before the call returns, and a message on the backplane channel, which makes
   the other instances drop their memory copy and read the server.
 - **Removing:** the memory, the server and the backplane. Removing by tag is valid at once in every instance.
-- **Keys:** every key in the server starts with `{InstanceName}:`, followed by the scope of `Tooark.Caching`
-  (`g:` shared, `t:{tenant}:` of a tenant) and the key of the application. The keys of the tags and of the lock follow
-  the same prefix.
+- **Keys:** every key in the server has `{InstanceName}:` in front of the scope of `Tooark.Caching` (`g:` shared,
+  `t:{tenant}:` of a tenant) and of the key of the application, after a marker of the engine's own format. The keys
+  of the tags and of the lock follow the same prefix.
 - **Values:** serialized with `System.Text.Json`. An entry that no longer deserializes — its type changed between two
   deploys — is read as missing and written again, instead of failing the call.
 

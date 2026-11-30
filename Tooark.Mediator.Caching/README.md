@@ -200,8 +200,8 @@ command ends; they remove nothing.
   the query stored what it had read. The duration of the entry bounds how long that response stays: choose it as the
   limit of how stale the data may get.
 - **Committed but failed afterwards.** The removal runs only when the outermost command completes without an exception.
-  A failure after the unit of work committed — in a behavior registered outside the cache, for instance — leaves the
-  data committed and the old response in the cache until it expires.
+  A failure after the unit of work committed — in a behavior registered between the cache and the unit of work, for
+  instance — leaves the data committed and the old response in the cache until it expires.
 - **Queries inside a command read the source.** They see the changes of the command not yet committed (a tracked
   entity comes back already changed), which a rollback would undo, so they do not read nor write the cache.
 - **Sequential dispatch.** The control of the commands is scoped and assumes one dispatch at a time per scope, like the

@@ -162,9 +162,9 @@ uma vez, depois do commit do comando mais externo, e nunca num rollback.
 
 | Pacote                                                                                                                                          | Versão   | Uso                                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 4.x      | Pipeline de behaviors e registro    |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 4.x      | Contratos de mensagens (`ICommand`) |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x      | Erros de configuração               |
+| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x      | Pipeline de behaviors e registro    |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x      | Contratos de mensagens (`ICommand`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x      | Erros de configuração               |
 | [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x     | Contexto, persistência e transações |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Registro no container               |
 
