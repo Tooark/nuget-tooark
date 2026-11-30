@@ -47,7 +47,8 @@ public interface IVideoProcessor
   /// <exception cref="BadRequestException">Quando o vídeo está vazio.</exception>
   /// <exception cref="PayloadTooLargeException">Quando o vídeo passa do <c>MaxInputBytes</c> das opções.</exception>
   /// <exception cref="UnsupportedMediaTypeException">Quando o contêiner real não é um dos aceitos.</exception>
-  /// <exception cref="UnprocessableEntityException">Quando o vídeo é ilegível, não tem vídeo, passa dos limites ou a análise passa do tempo.</exception>
+  /// <exception cref="UnprocessableEntityException">Quando o vídeo é ilegível, não tem vídeo ou passa dos limites.</exception>
+  /// <exception cref="GatewayTimeoutException">Quando a análise passa do <c>ProbeTimeoutSeconds</c> das opções (<c>Media.Video.Timeout</c>).</exception>
   /// <exception cref="InternalServerErrorException">Quando o caminho é inválido ou não existe, ou o FFmpeg não está disponível.</exception>
   Task<VideoInfo> ProbeAsync(string inputPath, CancellationToken cancellationToken = default);
 
@@ -74,7 +75,8 @@ public interface IVideoProcessor
   /// <exception cref="BadRequestException">Quando o vídeo está vazio ou o pedido é inválido.</exception>
   /// <exception cref="PayloadTooLargeException">Quando o vídeo passa do <c>MaxInputBytes</c> das opções.</exception>
   /// <exception cref="UnsupportedMediaTypeException">Quando o contêiner real não é um dos aceitos.</exception>
-  /// <exception cref="UnprocessableEntityException">Quando o vídeo é ilegível, não tem vídeo, passa dos limites ou o processamento passa do tempo.</exception>
+  /// <exception cref="UnprocessableEntityException">Quando o vídeo é ilegível, não tem vídeo ou passa dos limites.</exception>
+  /// <exception cref="GatewayTimeoutException">Quando a análise ou uma execução do ffmpeg passa do tempo das opções (<c>Media.Video.Timeout</c>).</exception>
   /// <exception cref="InternalServerErrorException">Quando um caminho é inválido, a pasta de saída não está vazia, o FFmpeg não está disponível ou a codificação falha.</exception>
   /// <exception cref="OperationCanceledException">Quando o processamento é cancelado.</exception>
   Task<VideoProcessResult> ProcessAsync(

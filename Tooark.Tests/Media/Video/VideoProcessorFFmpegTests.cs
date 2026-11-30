@@ -304,7 +304,7 @@ public sealed class VideoProcessorFFmpegTests : IDisposable
     var saida = Path.Combine(_pasta, "saida");
 
     // Act
-    var excecao = await Assert.ThrowsAsync<UnprocessableEntityException>(
+    var excecao = await Assert.ThrowsAsync<GatewayTimeoutException>(
       () => Servico(options => { options.TimeoutSeconds = 1; options.Preset = "veryslow"; }).ProcessAsync(entrada, saida, cancellationToken: Token));
 
     // Assert

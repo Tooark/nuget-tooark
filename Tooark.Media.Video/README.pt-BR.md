@@ -197,10 +197,16 @@ O que cada opção muda na prática:
   os nomes não diferenciam maiúsculas. Um nome fora dos quatro falha no startup com
   `Options.Media.Video.ContainerNotSupported`, e a lista vazia, com `Options.Media.Video.ContainersRequired`.
 - **`TimeoutSeconds`:** passado o tempo, o processo do ffmpeg é encerrado com os filhos e o processamento falha com
-  `Media.Video.Timeout` (422), apagando o que foi gravado. Duas horas sobram para 30 minutos de vídeo numa máquina lenta;
+  `Media.Video.Timeout` (504), apagando o que foi gravado. Duas horas sobram para 30 minutos de vídeo numa máquina lenta;
   aumente junto com o `MaxDurationSeconds`.
 - **`ProbeTimeoutSeconds`:** a análise lê só o começo do arquivo e leva menos de um segundo; um arquivo feito para travar
-  o ffprobe não segura o worker além deste tempo.
+  o ffprobe não segura o worker além deste tempo. Passado o tempo, a análise falha com o mesmo
+  `Media.Video.Timeout` (504).
+- **O tempo esgotado não diz se a causa passa.** Uma máquina ocupada ou um disco lento passam; um vídeo longo demais
+  para o limite, ou um arquivo feito para ser lento de decodificar, esgota o tempo toda vez. Por isso o tempo esgotado
+  é um `GatewayTimeoutException` (504), que um worker pode tentar de novo, e não uma recusa do arquivo: tente algumas
+  vezes, com uma pausa, e depois trate o arquivo como recusado. Se vídeos válidos esgotam o tempo, aumente o limite ou
+  a CPU do worker.
 - **`Threads`:** com vários vídeos processados ao mesmo tempo na mesma máquina, um número menor por vídeo evita que eles
   disputem os núcleos. Vale para a decodificação e para cada versão.
 - **`SegmentDurationSeconds`:** é também o intervalo dos quadros-chave de todas as versões, alinhados para o player
@@ -492,6 +498,8 @@ Esta seção descreve as licenças; não é aconselhamento jurídico. O Tooark e
 - Envie os arquivos com o tipo do conteúdo do resultado, e guarde em cache por muito tempo na CDN.
 - Dimensione o `TimeoutSeconds` e a CPU do worker para o vídeo mais longo aceito, e use o `Threads` quando uma máquina
   roda vários trabalhos.
+- Tente de novo, um número limitado de vezes, o trabalho que falha com um 5xx (inclusive o `Media.Video.Timeout`), e
+  recuse o arquivo num 4xx.
 - Mantenha o FFmpeg atualizado e o worker isolado.
 
 ---
@@ -507,7 +515,7 @@ Esta seção descreve as licenças; não é aconselhamento jurídico. O Tooark e
 | `Media.Video.NoVideoStream`                     | `UnprocessableEntityException` (422)  | O arquivo não tem fluxo de vídeo (um áudio, por exemplo).                                                                       |
 | `Media.Video.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Largura ou altura de exibição acima do `MaxWidth` ou do `MaxHeight`.                                                            |
 | `Media.Video.DurationExceeded`                  | `UnprocessableEntityException` (422)  | Duração declarada acima do `MaxDurationSeconds`.                                                                                |
-| `Media.Video.Timeout;{segundos}`                | `UnprocessableEntityException` (422)  | O ffmpeg ou o ffprobe passou do limite e foi encerrado; a saída foi apagada.                                                    |
+| `Media.Video.Timeout;{segundos}`                | `GatewayTimeoutException` (504)       | O ffmpeg ou o ffprobe passou do limite e foi encerrado; a saída foi apagada.                                                    |
 | `Media.Video.ProcessingFailed`                  | `InternalServerErrorException` (500)  | O ffmpeg falhou na codificação ou no empacotamento (disco cheio, por exemplo); o fim da saída de erro fica no `InnerException`. |
 | `Media.Video.BinaryNotFound;{binário}`          | `InternalServerErrorException` (500)  | O ffmpeg ou o ffprobe não foi encontrado ou não executa: instale o FFmpeg ou informe os caminhos.                               |
 | `Media.Video.EncoderNotAvailable;{codificador}` | `InternalServerErrorException` (500)  | O FFmpeg instalado não tem o `libx264`, o `aac` ou o `libwebp`: instale uma versão completa, ou use o pôster em JPEG.           |

@@ -197,10 +197,15 @@ What each option changes in practice:
   default; names are case-insensitive. A name outside the four fails at startup with
   `Options.Media.Video.ContainerNotSupported`, and an empty list with `Options.Media.Video.ContainersRequired`.
 - **`TimeoutSeconds`:** past it, the ffmpeg process is stopped with its children and the processing fails with
-  `Media.Video.Timeout` (422), deleting what was written. Two hours are plenty for 30 minutes of video on a slow
+  `Media.Video.Timeout` (504), deleting what was written. Two hours are plenty for 30 minutes of video on a slow
   machine; raise it together with `MaxDurationSeconds`.
 - **`ProbeTimeoutSeconds`:** the probe reads only the start of the file and takes less than a second; a file made to
-  hang ffprobe does not hold the worker longer than this.
+  hang ffprobe does not hold the worker longer than this. Past it, the probe fails with the same
+  `Media.Video.Timeout` (504).
+- **A timeout does not say whether the cause passes.** A busy machine or a slow disk passes; a video too long for the
+  limit, or a file made to be slow to decode, times out every time. That is why the timeout is a
+  `GatewayTimeoutException` (504), which a worker can retry, and not a refusal of the file: retry a few times, with a
+  pause, and then treat the file as refused. If valid videos time out, raise the limit or the worker CPU.
 - **`Threads`:** with several videos processed at once on the same machine, a smaller number per video keeps them from
   fighting for the cores. Applies to decoding and to each rendition.
 - **`SegmentDurationSeconds`:** also the keyframe interval of every rendition, aligned so the player switches at a
@@ -488,6 +493,8 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 - Upload the files with the content type of the result, and cache them for a long time at the CDN.
 - Size `TimeoutSeconds` and the worker CPU for the longest video accepted, and use `Threads` when one machine runs
   several jobs.
+- Retry a job that fails with a 5xx (`Media.Video.Timeout` included) a limited number of times, and refuse the file
+  on a 4xx.
 - Keep FFmpeg updated and the worker isolated.
 
 ---
@@ -503,7 +510,7 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 | `Media.Video.NoVideoStream`                 | `UnprocessableEntityException` (422)  | The file has no video stream (an audio file, for example).                                                  |
 | `Media.Video.DimensionsExceeded`            | `UnprocessableEntityException` (422)  | Displayed width or height above `MaxWidth` or `MaxHeight`.                                                  |
 | `Media.Video.DurationExceeded`              | `UnprocessableEntityException` (422)  | Declared duration above `MaxDurationSeconds`.                                                               |
-| `Media.Video.Timeout;{seconds}`             | `UnprocessableEntityException` (422)  | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                       |
+| `Media.Video.Timeout;{seconds}`             | `GatewayTimeoutException` (504)       | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                       |
 | `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed while encoding or packaging (disk full, for example); the stderr tail is in `InnerException`. |
 | `Media.Video.BinaryNotFound;{binary}`       | `InternalServerErrorException` (500)  | ffmpeg or ffprobe was not found or does not run: install FFmpeg or set the paths.                           |
 | `Media.Video.EncoderNotAvailable;{encoder}` | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `libx264`, `aac` or `libwebp`: install a full build, or use the JPEG poster.     |

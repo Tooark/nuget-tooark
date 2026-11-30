@@ -289,7 +289,8 @@ internal sealed class VideoProcessor : IVideoProcessor
     }
     catch (FFmpegTimeoutException exception)
     {
-      throw new UnprocessableEntityException($"Media.Video.Timeout;{_options.ProbeTimeoutSeconds}", exception);
+      // O tempo esgotado não diz se a causa passa (máquina ocupada) ou é do arquivo: quem chama decide se tenta de novo
+      throw new GatewayTimeoutException($"Media.Video.Timeout;{_options.ProbeTimeoutSeconds}", exception);
     }
     catch (FFmpegStartException exception)
     {
@@ -358,7 +359,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     }
     catch (FFmpegTimeoutException exception)
     {
-      throw new UnprocessableEntityException($"Media.Video.Timeout;{_options.TimeoutSeconds}", exception);
+      throw new GatewayTimeoutException($"Media.Video.Timeout;{_options.TimeoutSeconds}", exception);
     }
     catch (FFmpegStartException exception)
     {
