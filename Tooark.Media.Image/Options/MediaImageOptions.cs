@@ -186,9 +186,11 @@ public sealed class MediaImageOptions
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Passado o limite, o processamento falha com <c>Media.Image.ResourceLimitExceeded</c> (422), em vez de crescer até
-  /// a memória da máquina acabar: o pacote também proíbe o ImageMagick de continuar em disco, o que transformaria o
-  /// excesso numa lentidão difícil de enxergar. Cada imagem de 50 MP ocupa cerca de 200 MB de pixels enquanto é
+  /// Passado o limite, o processamento falha com <c>Media.Image.ResourceLimitExceeded</c>
+  /// (<see cref="Tooark.Exceptions.ServiceUnavailableException"/>, 503), em vez de crescer até a memória da máquina
+  /// acabar: o pacote também proíbe o ImageMagick de continuar em disco, o que transformaria o excesso numa lentidão
+  /// difícil de enxergar. O limite é dividido entre as imagens processadas ao mesmo tempo, e a mesma imagem pode passar
+  /// numa nova tentativa. Cada imagem de 50 MP ocupa cerca de 200 MB de pixels enquanto é
   /// processada (uma foto de 48 MP com três variantes passou com o padrão): dimensione o limite para as imagens
   /// processadas ao mesmo tempo.
   /// </para>
@@ -205,7 +207,8 @@ public sealed class MediaImageOptions
   /// </summary>
   /// <remarks>
   /// Passado o tempo, o ImageMagick interrompe a operação e o processamento falha com
-  /// <c>Media.Image.ResourceLimitExceeded</c> (422): uma imagem feita para travar o decodificador não segura o worker.
+  /// <c>Media.Image.ResourceLimitExceeded</c> (503): uma imagem feita para travar o decodificador não segura o worker.
+  /// O tempo esgotado não diz se a causa é a máquina ocupada ou a própria imagem: limite as novas tentativas.
   /// Um minuto sobra para uma foto de 50 MP com várias variantes, inclusive AVIF. Também vale o maior valor entre os
   /// registros.
   /// </remarks>

@@ -172,14 +172,16 @@ What each option changes in practice:
   `SourceAnimated` tells the application. On, the animated image is refused with `Media.Image.AnimatedNotAllowed` (422),
   from the header. The following frames of a GIF are never decoded; the WebP decoder reads every frame, so `MaxPixels`
   counts the frames of an animated WebP added up.
-- **`MemoryLimitMegabytes`:** past the limit, the processing fails with `Media.Image.ResourceLimitExceeded` (422)
-  instead of growing until the machine runs out of memory. The package also forbids ImageMagick from moving pixels to
+- **`MemoryLimitMegabytes`:** past the limit, the processing fails with `Media.Image.ResourceLimitExceeded` (503)
+  instead of growing until the machine runs out of memory. The limit is shared by the images processed at once, so the
+  same image can pass when tried again. The package also forbids ImageMagick from moving pixels to
   disk, which would turn an overload into a slowdown that is hard to see. Each 50 MP image takes about 200 MB of pixels
   while it is processed (a 48 MP photo with three variants went through with the default): size the limit for the
   images processed at once.
 - **`TimeoutSeconds`:** past the time, ImageMagick stops and the processing fails with
-  `Media.Image.ResourceLimitExceeded` (422): an image made to hang the decoder does not hold the worker. One minute is
-  plenty for a 50 MP photo with several variants, AVIF included.
+  `Media.Image.ResourceLimitExceeded` (503): an image made to hang the decoder does not hold the worker. One minute is
+  plenty for a 50 MP photo with several variants, AVIF included. A timeout does not tell a busy machine from an image
+  made to hang: limit the retries.
 
 ImageMagick resource limits belong to the process, like the security policy: with more than one registration, each
 limit takes the largest value given, so a registration with smaller limits does not break another one.
@@ -398,6 +400,16 @@ public sealed class PhotoWorker(IJobQueue queue, IStorageService storage, IImage
         // The image itself is the problem (format, limits, damaged content): trying again does not help
         await photos.MarkRejectedAsync(job.Id, exception.Message, stoppingToken);
       }
+      catch (TooarkException) when (job.Attempt < 3)
+      {
+        // Memory or time limit (503) or a failure of the machine: queue it again, a limited number of times
+        await queue.RequeueAsync(job with { Attempt = job.Attempt + 1 }, TimeSpan.FromMinutes(1), stoppingToken);
+      }
+      catch (TooarkException exception)
+      {
+        // It failed on every attempt: treat it as refused
+        await photos.MarkRejectedAsync(job.Id, exception.Message, stoppingToken);
+      }
     }
   }
 }
@@ -446,23 +458,23 @@ section describes the licenses; it is not legal advice. Tooark itself is BSD-3-C
 
 ## ⚠️ Error Codes and Solutions
 
-| Key                                             | Exception (status)                    | Cause and solution                                                                                               |
-| ----------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `File.SizeExceeded;{limit}`                     | `PayloadTooLargeException` (413)      | The image is larger than `MaxInputBytes`.                                                                        |
-| `Media.Image.Empty`                             | `BadRequestException` (400)           | The content is empty.                                                                                            |
-| `Media.Image.FormatNotAllowed;{format}`         | `UnsupportedMediaTypeException` (415) | The real format is not in `AllowedFormats`; `Unknown` when no signature matches.                                 |
-| `Media.Image.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Width or height above `MaxWidth` or `MaxHeight`; the message has the size and the limits.                        |
-| `Media.Image.PixelsExceeded`                    | `UnprocessableEntityException` (422)  | Width × height above `MaxPixels`.                                                                                |
-| `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | Animated GIF or WebP with `RejectAnimated` on.                                                                   |
-| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | The content is damaged or does not match its format; the Magick.NET exception is in `InnerException`.            |
-| `Media.Image.ResourceLimitExceeded`             | `UnprocessableEntityException` (422)  | ImageMagick hit the memory or time limit: raise the limit or process fewer images at once.                       |
-| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | A variant could not be encoded; see `InnerException`.                                                            |
-| `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Invalid variant (name, repeated name, format, fit, size, `Cover` without both limits, quality), none or over 16. |
-| `Media.Image.PolicyNotApplied`                  | `InternalServerErrorException` (500)  | Magick.NET was used before `AddTooarkMediaImage`: register the package first.                                    |
-| `Media.Image.InitializationFailed`              | `InternalServerErrorException` (500)  | The native library did not load (unsupported platform) or the temporary directory is not writable.               |
-| `Options.Media.Image.ValueInvalid`              | `InternalServerErrorException` (500)  | An option is out of range; the message has the key and the range.                                                |
-| `Options.Media.Image.FormatNotSupported`        | `InternalServerErrorException` (500)  | `AllowedFormats` has a name outside `Jpeg`, `Png`, `Gif`, `WebP`, `Heic`, `Heif` and `Avif`.                     |
-| `Options.Media.Image.FormatsRequired`           | `InternalServerErrorException` (500)  | `AllowedFormats` is empty.                                                                                       |
+| Key                                             | Exception (status)                    | Cause and solution                                                                                                              |
+| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `File.SizeExceeded;{limit}`                     | `PayloadTooLargeException` (413)      | The image is larger than `MaxInputBytes`.                                                                                       |
+| `Media.Image.Empty`                             | `BadRequestException` (400)           | The content is empty.                                                                                                           |
+| `Media.Image.FormatNotAllowed;{format}`         | `UnsupportedMediaTypeException` (415) | The real format is not in `AllowedFormats`; `Unknown` when no signature matches.                                                |
+| `Media.Image.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Width or height above `MaxWidth` or `MaxHeight`; the message has the size and the limits.                                       |
+| `Media.Image.PixelsExceeded`                    | `UnprocessableEntityException` (422)  | Width × height above `MaxPixels`.                                                                                               |
+| `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | Animated GIF or WebP with `RejectAnimated` on.                                                                                  |
+| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | The content is damaged or does not match its format; the Magick.NET exception is in `InnerException`.                           |
+| `Media.Image.ResourceLimitExceeded`             | `ServiceUnavailableException` (503)   | ImageMagick hit the memory or time limit: try again a limited number of times, raise the limit or process fewer images at once. |
+| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | A variant could not be encoded; see `InnerException`.                                                                           |
+| `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Invalid variant (name, repeated name, format, fit, size, `Cover` without both limits, quality), none or over 16.                |
+| `Media.Image.PolicyNotApplied`                  | `InternalServerErrorException` (500)  | Magick.NET was used before `AddTooarkMediaImage`: register the package first.                                                   |
+| `Media.Image.InitializationFailed`              | `InternalServerErrorException` (500)  | The native library did not load (unsupported platform) or the temporary directory is not writable.                              |
+| `Options.Media.Image.ValueInvalid`              | `InternalServerErrorException` (500)  | An option is out of range; the message has the key and the range.                                                               |
+| `Options.Media.Image.FormatNotSupported`        | `InternalServerErrorException` (500)  | `AllowedFormats` has a name outside `Jpeg`, `Png`, `Gif`, `WebP`, `Heic`, `Heif` and `Avif`.                                    |
+| `Options.Media.Image.FormatsRequired`           | `InternalServerErrorException` (500)  | `AllowedFormats` is empty.                                                                                                      |
 
 ---
 

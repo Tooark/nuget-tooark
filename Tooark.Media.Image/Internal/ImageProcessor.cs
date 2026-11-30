@@ -549,9 +549,7 @@ internal sealed class ImageProcessor : IImageProcessor
     }
     catch (MagickException exception)
     {
-      throw IsResourceFailure(exception)
-        ? new UnprocessableEntityException("Media.Image.ResourceLimitExceeded", exception)
-        : new InternalServerErrorException("Media.Image.ProcessingFailed", exception);
+      throw Failed(exception);
     }
   }
 
@@ -615,13 +613,37 @@ internal sealed class ImageProcessor : IImageProcessor
   /// Converte a falha da leitura numa exceção do Tooark, com a original como interna.
   /// </summary>
   /// <param name="exception">A falha do Magick.NET.</param>
-  /// <returns>A exceção a lançar.</returns>
-  private static UnprocessableEntityException Unreadable(MagickException exception)
+  /// <returns><c>Media.Image.ResourceLimitExceeded</c> (503) num limite de recursos; senão, <c>Media.Image.Invalid</c> (422).</returns>
+  internal static TooarkException Unreadable(MagickException exception)
   {
     return IsResourceFailure(exception)
-      ? new UnprocessableEntityException("Media.Image.ResourceLimitExceeded", exception)
+      ? ResourceLimit(exception)
       : new UnprocessableEntityException("Media.Image.Invalid", exception);
   }
+
+  /// <summary>
+  /// Converte a falha da geração de uma variante numa exceção do Tooark, com a original como interna.
+  /// </summary>
+  /// <param name="exception">A falha do Magick.NET.</param>
+  /// <returns><c>Media.Image.ResourceLimitExceeded</c> (503) num limite de recursos; senão, <c>Media.Image.ProcessingFailed</c> (500).</returns>
+  internal static TooarkException Failed(MagickException exception)
+  {
+    return IsResourceFailure(exception)
+      ? ResourceLimit(exception)
+      : new InternalServerErrorException("Media.Image.ProcessingFailed", exception);
+  }
+
+  /// <summary>
+  /// A memória ou o tempo esgotados, como 503.
+  /// </summary>
+  /// <remarks>
+  /// O limite de memória é do processo inteiro: outras imagens processadas ao mesmo tempo podem tê-lo esgotado, e a
+  /// mesma imagem pode passar numa nova tentativa. Quem chama decide se tenta de novo.
+  /// </remarks>
+  /// <param name="exception">A falha do Magick.NET.</param>
+  /// <returns>A exceção a lançar.</returns>
+  private static ServiceUnavailableException ResourceLimit(MagickException exception) =>
+    new("Media.Image.ResourceLimitExceeded", exception);
 
   /// <summary>
   /// Indica se a falha do ImageMagick é um limite de recursos: o tempo e a lista de quadros saem como limite, e a
