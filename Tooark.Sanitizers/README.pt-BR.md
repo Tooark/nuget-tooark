@@ -265,8 +265,9 @@ navegador e no servidor:
    `javascript:`;
 2. relativa é a que começa com `/`, `#`, `?`, `./` ou `../`, e só passa com `AllowRelative`;
 3. absoluta precisa de um esquema da lista;
-4. usuário e senha na URL são recusados, salvo com `AllowCredentials`. No `mailto`, o que vem antes do `@` é o
-   endereço, e não credencial.
+4. usuário e senha na URL são recusados, salvo com `AllowCredentials`, também numa URL relativa ao esquema
+   (`//banco.com@golpe.com`, em qualquer grafia que o navegador lê como `//`, como `/\` ou `///`). No `mailto`, o que
+   vem antes do `@` é o endereço, e não credencial.
 
 A URL devolvida é a limpa, **sem normalização**: o que o navegador vai interpretar é exatamente o que foi validado.
 

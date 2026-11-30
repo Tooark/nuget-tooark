@@ -118,6 +118,8 @@ public class WysiwygSanitizerServiceTests
   [InlineData("")]
   [InlineData("https://banco.com@golpe.com")]
   [InlineData("https://usuario:senha@tooark.com")]
+  [InlineData("//banco.com@golpe.com")]
+  [InlineData("/\\banco.com@golpe.com")]
   public void Sanitize_ShouldDropLink_WhenHrefIsUnsafe(string href)
   {
     // Arrange

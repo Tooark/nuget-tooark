@@ -129,6 +129,38 @@ public class UrlSanitizerServiceTests
     Assert.True(liberado.IsSafe(url));
   }
 
+  // Testa se a URL relativa ao esquema (//host) com usuário e senha é recusada no padrão e aceita quando liberada, em
+  // qualquer grafia que o navegador lê como //host
+  [Theory]
+  [InlineData("//banco.com@golpe.com/login")]
+  [InlineData("/\\banco.com@golpe.com/login")]
+  [InlineData("///banco.com@golpe.com/login")]
+  [InlineData("//usuario:senha@tooark.com")]
+  public void Sanitize_ShouldHandleCredentialsInNetworkPathByOption(string url)
+  {
+    // Arrange
+    var padrao = Criar(new UrlOptions { AllowRelative = true });
+    var liberado = Criar(new UrlOptions { AllowRelative = true, AllowCredentials = true });
+
+    // Act & Assert
+    Assert.False(padrao.IsSafe(url));
+    Assert.True(liberado.IsSafe(url));
+  }
+
+  // Testa se a URL relativa ao esquema sem usuário e senha segue o AllowRelative, mesmo com @ no caminho ou na query
+  [Theory]
+  [InlineData("//tooark.com/pagina")]
+  [InlineData("//tooark.com/perfil/@usuario")]
+  [InlineData("//tooark.com?email=a@b.com")]
+  public void Sanitize_ShouldAcceptNetworkPathWithoutCredentials_WhenRelativeIsAllowed(string url)
+  {
+    // Arrange
+    var sanitizador = Criar(new UrlOptions { AllowRelative = true });
+
+    // Act & Assert
+    Assert.True(sanitizador.IsSafe(url));
+  }
+
   // Testa se os esquemas configurados substituem os padrões
   [Fact]
   public void Sanitize_ShouldApplyConfiguredSchemes()
