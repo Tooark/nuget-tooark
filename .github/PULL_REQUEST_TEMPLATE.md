@@ -17,6 +17,7 @@ Example: "Closes #46 — adds Tooark.Securities.OpenId with the Entra and Google
 - [ ] `Tooark.Exceptions`
 - [ ] `Tooark.Extensions` (incl. translations in `Resources/`)
 - [ ] `Tooark.Http`
+- [ ] `Tooark.Media.Image` / `Tooark.Media.Video`
 - [ ] `Tooark.Mediator` / `Tooark.Mediator.Abstractions` / `Tooark.Mediator.EntityFrameworkCore` / `Tooark.Mediator.Caching`
 - [ ] `Tooark.Notifications`
 - [ ] `Tooark.Observability`

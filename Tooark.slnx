@@ -10,6 +10,8 @@
   <Project Path="Tooark.Exceptions/Tooark.Exceptions.csproj" />
   <Project Path="Tooark.Extensions/Tooark.Extensions.csproj" />
   <Project Path="Tooark.Http/Tooark.Http.csproj" />
+  <Project Path="Tooark.Media.Image/Tooark.Media.Image.csproj" />
+  <Project Path="Tooark.Media.Video/Tooark.Media.Video.csproj" />
   <Project Path="Tooark.Mediator.Abstractions/Tooark.Mediator.Abstractions.csproj" />
   <Project Path="Tooark.Mediator.Caching/Tooark.Mediator.Caching.csproj" />
   <Project Path="Tooark.Mediator.EntityFrameworkCore/Tooark.Mediator.EntityFrameworkCore.csproj" />

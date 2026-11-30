@@ -16,6 +16,12 @@
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.0.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.0.0" />
     <PackageVersion Include="HtmlSanitizer" Version="11.0.74" />
+    <!--
+      Motor do Tooark.Media.Image. Leva o binário nativo do ImageMagick, que decodifica conteúdo enviado por usuários
+      e recebe correções de segurança com frequência: suba as versões de correção logo que saírem (grupo próprio no
+      dependabot.yml). O Magick.NET.Core vem na versão mínima pedida pelo pacote, sem pin próprio.
+    -->
+    <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="15.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />

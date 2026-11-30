@@ -18,6 +18,10 @@
 #   - FusionCache (ZiggyCreatures.FusionCache*): the packages are released
 #     together and depend on each other at the exact version, so their
 #     minor/patch releases come in one PR of their own.
+#   - Magick.NET (Magick.NET*): the native ImageMagick binary decodes
+#     untrusted uploads and gets security fixes often, so its minor/patch
+#     releases come in one PR of their own, to be merged quickly. A major
+#     (14 -> 15) changes the API and comes in a PR of its own.
 #   - GitHub Actions: weekly, minor/patch grouped into one PR.
 #   - The security-scanner image used by the release workflow is pinned by
 #     hand in the workflow env; Dependabot does not track it.
@@ -56,6 +60,12 @@ updates:
       fusioncache:
         patterns:
           - "ZiggyCreatures.FusionCache*"
+        update-types:
+          - "minor"
+          - "patch"
+      magick-net:
+        patterns:
+          - "Magick.NET*"
         update-types:
           - "minor"
           - "patch"

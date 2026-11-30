@@ -37,6 +37,9 @@
     <ProjectReference Include="..\Tooark.Caching\Tooark.Caching.csproj" />
     <ProjectReference Include="..\Tooark.Caching.Distributed\Tooark.Caching.Distributed.csproj" />
     <ProjectReference Include="..\Tooark.Mediator.Caching\Tooark.Mediator.Caching.csproj" />
+    <!-- Os pacotes de mídia também ficam fora do agregador -->
+    <ProjectReference Include="..\Tooark.Media.Image\Tooark.Media.Image.csproj" />
+    <ProjectReference Include="..\Tooark.Media.Video\Tooark.Media.Video.csproj" />
   </ItemGroup>
 
   <ItemGroup>

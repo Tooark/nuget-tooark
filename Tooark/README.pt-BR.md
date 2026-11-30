@@ -37,6 +37,10 @@ Os pacotes de cache (`Tooark.Caching`, `Tooark.Caching.Distributed` e `Tooark.Me
 do agregador: trazem um motor de cache de terceiros (FusionCache) e, no nível distribuído, o cliente do Redis, de que
 uma aplicação sem cache não precisa. Instale os que usar.
 
+Os pacotes de mídia (`Tooark.Media.Image` e `Tooark.Media.Video`) também ficam fora do agregador: o de imagem traz o
+Magick.NET com os binários nativos do ImageMagick, de 20 a 40 MB por plataforma, e o de vídeo chama o FFmpeg que a
+aplicação instala. Uma aplicação que não processa uploads não precisa de nenhum dos dois.
+
 ---
 
 ## ⚙️ Configuração

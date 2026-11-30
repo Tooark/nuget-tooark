@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Tooark.Media.Video</PackageId>
+    <Title>Tooark.Media.Video</Title>
+    <Authors>Paulo Sergio de Freitas Junior</Authors>
+    <PackageTags>tooark, toolkit, media, video, ffmpeg, ffprobe, transcode, hls, cmaf, mp4, h264, poster, .NET</PackageTags>
+    <Summary>Video variants for .NET with FFmpeg: probe, HLS (CMAF) and MP4 renditions and a WebP poster.</Summary>
+    <PackageDescription>Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with container allowlist and limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC, and a WebP poster, without upscaling, with progress, timeout and cancellation that stops ffmpeg.</PackageDescription>
+    <Description>Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with container allowlist and limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC, and a WebP poster, without upscaling, with progress, timeout and cancellation that stops ffmpeg.</Description>
+    <!--
+      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
+      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
+    -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
+    <ProjectReference Include="..\Tooark.Utils\Tooark.Utils.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
+</Project>

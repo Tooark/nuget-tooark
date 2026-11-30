@@ -21,8 +21,8 @@ Suíte de testes de todos os pacotes Tooark. Não é publicada no nuget.org (`Is
 ## 📖 Visão Geral
 
 Um único projeto cobre todos os pacotes, com uma pasta por pacote. Ele referencia o agregador
-`Tooark`, o `Tooark.AspNetCore`, os provedores de storage e de segredos e os pacotes de cache, que o agregador não
-traz, então alcança toda a superfície pública sem uma referência por pacote.
+`Tooark`, o `Tooark.AspNetCore`, os provedores de storage e de segredos, os pacotes de cache e os pacotes de mídia,
+que o agregador não traz, então alcança toda a superfície pública sem uma referência por pacote.
 
 Os testes rodam no único alvo do repositório, o `net10.0`.
 
@@ -140,6 +140,7 @@ Uma pasta por pacote, espelhando a estrutura do projeto testado:
 | `Extensions/`    | `Tooark.Extensions`                                                                         |
 | `Http/`          | `Tooark.Http`                                                                               |
 | `Injections/`    | `Tooark` (o agregador)                                                                      |
+| `Media/`         | `Tooark.Media.Image` (`Image/`) e `Tooark.Media.Video` (`Video/`)                           |
 | `Mediator/`      | `Tooark.Mediator`, `.Abstractions`, `.EntityFrameworkCore` e `.Caching` (`Caching/`)        |
 | `Notifications/` | `Tooark.Notifications`                                                                      |
 | `Observability/` | `Tooark.Observability`                                                                      |

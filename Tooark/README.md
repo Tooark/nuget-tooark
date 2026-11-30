@@ -37,6 +37,10 @@ The cache packages (`Tooark.Caching`, `Tooark.Caching.Distributed` and `Tooark.M
 aggregator either: they bring a third-party cache engine (FusionCache) and, in the distributed level, the Redis
 client, which an application without a cache does not need. Install the ones you use.
 
+The media packages (`Tooark.Media.Image` and `Tooark.Media.Video`) are not in the aggregator either: the image package
+brings Magick.NET with the native ImageMagick binaries, from 20 to 40 MB per platform, and the video package calls the
+FFmpeg the application installs. An application that does not process uploads needs neither.
+
 ---
 
 ## ⚙️ Configuration

@@ -21,8 +21,8 @@ Test suite of every Tooark package. It is not published to nuget.org (`IsPackabl
 ## 📖 Overview
 
 A single project covers every package, with one folder per package. It references the `Tooark`
-aggregator, `Tooark.AspNetCore`, the storage and secrets providers and the cache packages, which the aggregator
-does not bring, so it reaches the whole public surface without one reference per package.
+aggregator, `Tooark.AspNetCore`, the storage and secrets providers, the cache packages and the media packages,
+which the aggregator does not bring, so it reaches the whole public surface without one reference per package.
 
 The tests run on the repository's single target, `net10.0`.
 
@@ -139,6 +139,7 @@ One folder per package, mirroring the structure of the package under test:
 | `Extensions/`    | `Tooark.Extensions`                                                                            |
 | `Http/`          | `Tooark.Http`                                                                                  |
 | `Injections/`    | `Tooark` (the aggregator)                                                                      |
+| `Media/`         | `Tooark.Media.Image` (`Image/`) and `Tooark.Media.Video` (`Video/`)                            |
 | `Mediator/`      | `Tooark.Mediator`, `.Abstractions`, `.EntityFrameworkCore` and `.Caching` (`Caching/`)         |
 | `Notifications/` | `Tooark.Notifications`                                                                         |
 | `Observability/` | `Tooark.Observability`                                                                         |
