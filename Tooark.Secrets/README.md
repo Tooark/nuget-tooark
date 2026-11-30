@@ -249,7 +249,7 @@ builder.Configuration.AddTooarkSecretsVault(options => options.Optional = builde
 
 | Package                                                                                                                                       | Version | Description                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 4.x     | Exceptions (`InternalServerErrorException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 5.x     | Exceptions (`InternalServerErrorException`) |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x    | Configuration abstractions and binder       |
 
 The package runs on the base .NET runtime, without ASP.NET Core and without any cloud SDK.

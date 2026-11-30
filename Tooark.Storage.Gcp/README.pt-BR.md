@@ -226,7 +226,7 @@ e o arquivo vai por último.
 
 | Pacote                                                                                                                                          | Versão   | Descrição                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------- |
-| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 4.x      | Contrato e validações comuns       |
+| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 5.x      | Contrato e validações comuns       |
 | [`Google.Cloud.Storage.V1`](https://www.nuget.org/packages/Google.Cloud.Storage.V1)                                                             | 5.x      | Cliente do Google Cloud Storage    |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x     | Leitura das opções da configuração |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Registro no container              |
@@ -259,7 +259,7 @@ estão no
 | `Options.Storage.Gcp.CredentialsNotFound;{caminho}` | Registro     | O arquivo de `CredentialsPath` não existe         | Confira o caminho e o volume montado                                         |
 | `Options.Storage.Gcp.CredentialsInvalid`            | Primeiro uso | O JSON não é uma chave de conta de serviço válida | Use a chave JSON gerada para a conta de serviço                              |
 | `Options.Storage.Gcp.CredentialsUnavailable`        | Primeiro uso | Sem chave nas opções e sem ADC no ambiente        | Informe a chave ou configure o Application Default Credentials               |
-| `Storage.SigningNotSupported`                       | URL assinada | A credencial não assina URLs                      | Use uma chave de conta de serviço ou conceda o Service Account Token Creator |
+| `Storage.SigningNotSupported`                       | Assinatura   | A credencial não assina URLs                      | Use uma chave de conta de serviço ou conceda o Service Account Token Creator |
 
 ---
 

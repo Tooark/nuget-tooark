@@ -227,7 +227,7 @@ come, and the file goes last.
 
 | Package                                                                                                                                         | Version  | Description                            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------- |
-| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 4.x      | Contract and common validations        |
+| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 5.x      | Contract and common validations        |
 | [`Google.Cloud.Storage.V1`](https://www.nuget.org/packages/Google.Cloud.Storage.V1)                                                             | 5.x      | Google Cloud Storage client            |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x     | Reading the options from configuration |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Container registration                 |
@@ -258,7 +258,7 @@ the [`Tooark.Storage` README](https://github.com/Tooark/nuget-tooark/blob/main/T
 | `Options.Storage.Gcp.CredentialsNotFound;{path}` | Registration | The `CredentialsPath` file does not exist           | Check the path and the mounted volume                            |
 | `Options.Storage.Gcp.CredentialsInvalid`         | First use    | The JSON is not a valid service account key         | Use the JSON key generated for the service account               |
 | `Options.Storage.Gcp.CredentialsUnavailable`     | First use    | No key in the options and no ADC in the environment | Provide the key or configure Application Default Credentials     |
-| `Storage.SigningNotSupported`                    | Signed URL   | The credential cannot sign URLs                     | Use a service account key or grant Service Account Token Creator |
+| `Storage.SigningNotSupported`                    | Signing      | The credential cannot sign URLs                     | Use a service account key or grant Service Account Token Creator |
 
 ---
 

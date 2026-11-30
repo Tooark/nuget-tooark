@@ -103,7 +103,7 @@ Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Too
   barra inicial é opcional. Parâmetros `SecureString` chegam descriptografados. Sem valor, nenhum parâmetro é
   carregado. Os parâmetros só entram pela fonte de configuração.
 
-A credencial vem sempre da **cadeia de credenciais da AWS**, nesta ordem: as variáveis `AWS_ACCESS_KEY_ID` e
+Sem `Profile`, a credencial vem da **cadeia de credenciais da AWS**, nesta ordem: as variáveis `AWS_ACCESS_KEY_ID` e
 `AWS_SECRET_ACCESS_KEY`, o web identity do EKS (IRSA), o perfil da AWS em uso (`~/.aws/credentials` ou
 `~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no
 EC2. Não há chave de acesso nas opções: a credencial do cofre não pode vir do cofre.
@@ -158,7 +158,7 @@ A identidade da aplicação precisa de:
 
 | Pacote                                                                                                                                          | Versão | Descrição                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------- |
-| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x    | Modelo e fonte de configuração              |
+| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 5.x    | Modelo e fonte de configuração              |
 | [`AWSSDK.SecretsManager`](https://www.nuget.org/packages/AWSSDK.SecretsManager)                                                                 | 4.x    | Cliente do Secrets Manager                  |
 | [`AWSSDK.SimpleSystemsManagement`](https://www.nuget.org/packages/AWSSDK.SimpleSystemsManagement)                                               | 4.x    | Cliente do Parameter Store                  |
 | [`AWSSDK.SecurityToken`](https://www.nuget.org/packages/AWSSDK.SecurityToken)                                                                   | 4.x    | Credenciais do STS (IRSA e perfil com role) |

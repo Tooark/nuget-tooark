@@ -116,8 +116,8 @@ Além das
 
 ## 🔑 Credenciais
 
-Sem `AccessKey` e `SecretKey`, as credenciais vêm da **cadeia de credenciais da AWS**, nesta ordem: as variáveis
-`AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, o web identity do EKS (IRSA), o perfil da AWS em uso
+Sem `AccessKey`, `SecretKey` e `Profile`, as credenciais vêm da **cadeia de credenciais da AWS**, nesta ordem: as
+variáveis `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, o web identity do EKS (IRSA), o perfil da AWS em uso
 (`~/.aws/credentials` ou `~/.aws/config`), as credenciais do contêiner (role da tarefa no ECS ou EKS Pod Identity) e o
 perfil da instância no EC2. **É o caminho recomendado em produção**: nenhuma chave fica na configuração, e a
 credencial temporária da role é renovada sem intervenção.
@@ -192,9 +192,9 @@ formulário. O serviço compatível também precisa de CORS para a origem da pá
   Fechar o stream libera a conexão.
 - **Exclusão com uma consulta antes** — o S3 responde sucesso ao excluir um objeto que não existe. Para devolver
   `false` nesse caso, `DeleteAsync` consulta os metadados antes, o que custa uma chamada a mais.
-- **Bucket inexistente na consulta de metadados** — a resposta da consulta não tem corpo, então `ExistsAsync` e
-  `GetInfoAsync` não distinguem bucket e objeto inexistentes: os dois dão `false` e `null`. Nas demais operações, o
-  bucket inexistente lança `Storage.BucketNotFound`.
+- **Bucket inexistente na consulta de metadados** — a resposta da consulta não tem corpo, então `ExistsAsync`,
+  `GetInfoAsync` e `DeleteAsync` (que consulta antes) não distinguem bucket e objeto inexistentes: dão `false`, `null`
+  e `false`. Nas demais operações, o bucket inexistente lança `Storage.BucketNotFound`.
 - **URL pré-assinada com Signature V4** — até 7 dias. Com credenciais temporárias (role), a URL deixa de valer quando
   a sessão expira, mesmo antes da validade pedida.
 - **Upload em partes** — o `UploadAsync` usa o envio em partes do AWS SDK (`TransferUtility`). Até o
@@ -282,7 +282,7 @@ mostra o valor assinado. No sucesso, o S3 responde `204 No Content`.
 
 | Pacote                                                                                                                                          | Versão | Descrição                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------- |
-| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 4.x    | Contrato e validações comuns                |
+| [`Tooark.Storage`](https://www.nuget.org/packages/Tooark.Storage)                                                                               | 5.x    | Contrato e validações comuns                |
 | [`AWSSDK.S3`](https://www.nuget.org/packages/AWSSDK.S3)                                                                                         | 4.x    | Cliente do Amazon S3                        |
 | [`AWSSDK.SecurityToken`](https://www.nuget.org/packages/AWSSDK.SecurityToken)                                                                   | 4.x    | Credenciais do STS (IRSA e perfil com role) |
 | [`AWSSDK.SSO`](https://www.nuget.org/packages/AWSSDK.SSO)                                                                                       | 4.x    | Credenciais do login único (SSO)            |

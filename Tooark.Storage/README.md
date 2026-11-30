@@ -193,7 +193,7 @@ enum converter registered in the serializer options applies instead, and another
 | `Size`         | `long`      | Exact file size, from 1 byte to `MaxUploadSizeMegabytes`                                                            |
 | `ContentType`  | `string`    | Content type written on the object; the browser does not choose it                                                  |
 | `CacheControl` | `string?`   | `Cache-Control` of the object; without it, the options' one applies                                                 |
-| `Origin`       | `string?`   | Origin of the page, such as `https://app.example.com`; required for a browser on Google Cloud, ignored on AWS       |
+| `Origin`       | `string?`   | Origin of the page, such as `https://app.example.com`; required for a browser on Google Cloud, only checked on AWS  |
 | `Expiration`   | `TimeSpan?` | Expiration of the part URLs (AWS); without it, `UploadSessionExpirationMinutes` applies                             |
 | `Bucket`       | `string?`   | Bucket; without it, the options' one applies                                                                        |
 
@@ -227,7 +227,7 @@ than requested when the provider has a ceiling, such as the 5 GiB of an S3 POST)
 | -------------- | ----------------- | -------------------------------------------------------------------- |
 | `Bucket`       | `string`          | Object bucket                                                        |
 | `Key`          | `string`          | Object key (name)                                                    |
-| `Size`         | `long?`           | Size in bytes; null when uploading a non-seekable stream             |
+| `Size`         | `long?`           | Size in bytes; null when uploading a non-seekable stream to S3       |
 | `ContentType`  | `string?`         | Content type (MIME)                                                  |
 | `ETag`         | `string?`         | Content version, without quotes; the format varies between providers |
 | `LastModified` | `DateTimeOffset?` | Last modification date, when the provider reports it                 |
@@ -269,7 +269,7 @@ provider implements the protected `...CoreAsync` methods, which receive everythi
 | Completion before the storage received the whole content    | `BadRequestException`          | `Storage.UploadIncomplete`   |
 | A part not received or with another ETag                    | `BadRequestException`          | `Storage.UploadPartsInvalid` |
 | Received size different from the recorded one               | `BadRequestException`          | `Storage.UploadSizeMismatch` |
-| Upload already completed, aborted or expired                | `NotFoundException`            | `Storage.UploadNotFound`     |
+| Upload already completed, aborted or expired (AWS)          | `NotFoundException`            | `Storage.UploadNotFound`     |
 | Download stream failing after it started (Google Cloud)     | `InternalServerErrorException` | `Storage.DownloadFailed`     |
 
 A missing bucket and denied access are `InternalServerErrorException` because they point to the application's
@@ -306,7 +306,7 @@ public sealed class DocumentController(IStorageService storage) : ControllerBase
 ### Large uploads from the server
 
 The call does not change: above `UploadPartSizeMegabytes` (16 MiB by default), `UploadAsync` sends the content in
-parts, and the provider aborts the upload if it fails midway.
+parts, and on S3 the multipart is aborted if the upload fails midway.
 
 ```csharp
 await using var backup = File.OpenRead("/backups/2026-11-29.tar"); // 20 GB
@@ -580,7 +580,7 @@ The configuration of each provider is in its README
 
 | Package                                                                 | Version | Description                                                      |
 | ----------------------------------------------------------------------- | ------- | ---------------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 4.x     | Exceptions (`BadRequestException`, `NotFoundException` and more) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 5.x     | Exceptions (`BadRequestException`, `NotFoundException` and more) |
 
 The package runs on the base .NET runtime, without ASP.NET Core and without any cloud SDK.
 
@@ -623,7 +623,7 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 | `Storage.UploadFormKeyInvalid`                         | `BadRequestException`          | Form key with `${filename}`                                    | Generate the full key on the server                              |
 | `Storage.BucketNotConfigured`                          | `InternalServerErrorException` | No bucket in the call nor in the options                       | Configure `Storage:Bucket` or provide the bucket in the call     |
 | `Storage.ObjectNotFound`                               | `NotFoundException`            | The object does not exist                                      | Check the key; use `ExistsAsync` when absence is expected        |
-| `Storage.UploadNotFound`                               | `NotFoundException`            | The upload was completed, aborted or expired                   | Open a new session                                               |
+| `Storage.UploadNotFound`                               | `NotFoundException`            | The upload was completed, aborted or expired (AWS)             | Open a new session                                               |
 | `Storage.BucketNotFound`                               | `InternalServerErrorException` | The bucket does not exist                                      | Check the bucket name and the region or project                  |
 | `Storage.AccessDenied`                                 | `InternalServerErrorException` | The credential has no permission on the bucket                 | Grant the permission to the application's identity               |
 | `Storage.OperationFailed`                              | `InternalServerErrorException` | Provider, SDK or network failure                               | See the `InnerException`                                         |
