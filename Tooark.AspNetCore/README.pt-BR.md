@@ -505,8 +505,15 @@ que o MVC infere, com o texto do framework. O `AddTooarkValidationAttributes` de
 - `FormFileExtension.IsVideo(IFormFile?, long maxBytes = 0)`: o mesmo, para um vídeo.
 - `FormFileExtension.IsCustom(IFormFile?, long maxBytes = 0, string[]? permittedExtensions = null)`: o mesmo, para
   as extensões informadas.
+- `FormFileExtension.IsImageContent(IFormFile?, long maxBytes = 0)`: confere o nome, o tamanho e o conteúdo: o
+  formato real, reconhecido pelos bytes, precisa ser uma imagem, e a extensão do nome, uma das desse formato.
+- `FormFileExtension.IsDocumentContent(IFormFile?, long maxBytes = 0)`: o mesmo, para um documento.
+- `FormFileExtension.IsVideoContent(IFormFile?, long maxBytes = 0)`: o mesmo, para um vídeo.
+- `FormFileExtension.IsCustomContent(IFormFile?, IReadOnlyCollection<EFileFormat> permittedFormats, long maxBytes = 0)`:
+  o mesmo, para os formatos informados.
 
-São métodos de extensão de `IFormFile`, no namespace `Tooark.AspNetCore.Files`, e existem desde a v4.11.0. Aplicam
+São métodos de extensão de `IFormFile`, no namespace `Tooark.AspNetCore.Files`. Os `*Content` existem desde a
+v5.0.0, e os demais, desde a v4.11.0. Aplicam
 as regras do `FileConvert` e do `FileValid` do
 [`Tooark.Utils`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Utils): o mesmo limite de tamanho, as
 mesmas extensões e a mesma exceção. Ficam neste pacote porque o `IFormFile` é um tipo do ASP.NET Core.
@@ -535,7 +542,7 @@ ASCII, com no máximo dez caracteres; qualquer outra coisa, e um arquivo nulo, r
 
 **Validação.** O `IsImage`, o `IsDocument`, o `IsVideo` e o `IsCustom` conferem o tamanho e a extensão declarada no
 nome do arquivo. O conteúdo não é inspecionado, então não substituem a checagem do tipo real do arquivo quando o
-envio não é confiável. Um arquivo nulo, vazio ou acima de `maxBytes` resulta em `false`, sem exceção, e o valor não
+envio não é confiável: para isso, use as versões `*Content`, abaixo. Um arquivo nulo, vazio ou acima de `maxBytes` resulta em `false`, sem exceção, e o valor não
 positivo aplica o padrão de 5MB.
 
 | Método       | Extensões aceitas                                                                       |
@@ -548,6 +555,29 @@ positivo aplica o padrão de 5MB.
 As extensões do `IsCustom` são comparadas sem diferenciar maiúsculas de minúsculas e podem ser informadas com ou
 sem o ponto inicial: `"pdf"` e `".PDF"` têm o mesmo efeito. O `.SVG` não está na lista de imagens desde a v5,
 porque pode carregar script; para aceitá-lo, informe a lista no `IsCustom`, com o `.svg` e as demais extensões.
+
+**Validação pelo conteúdo.** O `IsImageContent`, o `IsDocumentContent`, o `IsVideoContent` e o `IsCustomContent`
+aplicam as mesmas regras do nome e do tamanho e leem o início do conteúdo para reconhecer o formato real pela
+assinatura. O formato precisa ser da categoria (imagem: JPEG, PNG, GIF, BMP, WebP; documento: PDF, ZIP, Compound
+File, texto puro; vídeo: AVI, MP4, MPEG, ASF), e a extensão do nome, uma das desse formato: um PNG chamado
+`foto.jpg`, um SVG chamado `foto.png` e um HTML chamado `notas.txt` são recusados. São as versões com `Stream` do
+`FileValid` sobre o conteúdo enviado, que é aberto e fechado em seguida. O `IsCustomContent` recebe os formatos
+(`EFileFormat`, em `Tooark.Utils.Enums`), e não extensões: com `[EFileFormat.Heic, EFileFormat.Avif]`, uma foto do
+iPhone chamada `IMG_0001.HEIC` passa. A assinatura confirma o contêiner, e não o documento: qualquer ZIP chamado
+`planilha.xlsx` passa.
+
+```csharp
+using Tooark.AspNetCore.Files;
+using Tooark.Exceptions;
+using Tooark.Utils.Enums;
+
+if (!arquivo.IsImageContent(maxBytes: 2 * 1024 * 1024))
+{
+  throw new BadRequestException("Arquivo.ImagemInvalida");
+}
+
+var aceito = arquivo.IsCustomContent([EFileFormat.Heic, EFileFormat.Avif, EFileFormat.Jpeg]);
+```
 
 **Migração do `Tooark.Utils`.** Os métodos do `Tooark.Utils` que recebiam um `IFormFile` foram removidos na v5,
 junto com a dependência dele no pacote `Microsoft.AspNetCore.Http` 2.x; estavam obsoletos desde a v4.11.0. Cada um

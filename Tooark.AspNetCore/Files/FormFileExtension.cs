@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Tooark.Exceptions;
 using Tooark.Utils;
+using Tooark.Utils.Enums;
 using Tooark.Utils.Messages;
 
 namespace Tooark.AspNetCore.Files;
@@ -152,9 +153,98 @@ public static class FormFileExtension
   public static bool IsCustom(this IFormFile? file, long maxBytes = 0, string[]? permittedExtensions = null) =>
     file is not null && FileValid.IsCustomFile(file.FileName, file.Length, maxBytes, permittedExtensions);
 
+  /// <summary>
+  /// Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é uma imagem válida.
+  /// </summary>
+  /// <remarks>
+  /// Além das regras de <see cref="IsImage"/>, o conteúdo precisa ser JPEG, PNG, GIF, BMP ou WebP pela assinatura, e a
+  /// extensão do nome precisa ser uma das do formato encontrado: um PNG chamado <c>foto.jpg</c> é recusado, e um SVG ou
+  /// HTML chamado <c>foto.png</c> também. É o <see cref="FileValid.IsImageFile(string?, Stream, long)"/> sobre o
+  /// conteúdo enviado: só o início é lido, e o fluxo é fechado em seguida.
+  /// </remarks>
+  /// <param name="file">Arquivo enviado.</param>
+  /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
+  /// <returns>Retorna verdadeiro se o arquivo for uma imagem válida.</returns>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  public static bool IsImageContent(this IFormFile? file, long maxBytes = 0) =>
+    CheckContent(file, (fileName, content) => FileValid.IsImageFile(fileName, content, maxBytes));
+
+  /// <summary>
+  /// Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é um documento válido.
+  /// </summary>
+  /// <remarks>
+  /// Além das regras de <see cref="IsDocument"/>, o conteúdo precisa ser PDF, ZIP (o contêiner do .DOCX, do .XLSX e do
+  /// .PPTX), Compound File (o do .DOC, do .XLS e do .PPT) ou texto puro (.TXT, .CSV e .LOG), e a extensão precisa ser
+  /// uma das do formato encontrado. Um texto que começa como HTML, SVG ou XML não é texto puro e é recusado. A assinatura
+  /// confirma o contêiner, e não o documento: qualquer ZIP chamado <c>planilha.xlsx</c> passa.
+  /// </remarks>
+  /// <param name="file">Arquivo enviado.</param>
+  /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
+  /// <returns>Retorna verdadeiro se o arquivo for um documento válido.</returns>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  public static bool IsDocumentContent(this IFormFile? file, long maxBytes = 0) =>
+    CheckContent(file, (fileName, content) => FileValid.IsDocumentFile(fileName, content, maxBytes));
+
+  /// <summary>
+  /// Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é um vídeo válido.
+  /// </summary>
+  /// <remarks>
+  /// Além das regras de <see cref="IsVideo"/>, o conteúdo precisa ser AVI, MP4, MPEG ou ASF (o contêiner do WMV) pela
+  /// assinatura, e a extensão precisa ser uma das do formato encontrado.
+  /// </remarks>
+  /// <param name="file">Arquivo enviado.</param>
+  /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
+  /// <returns>Retorna verdadeiro se o arquivo for um vídeo válido.</returns>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  public static bool IsVideoContent(this IFormFile? file, long maxBytes = 0) =>
+    CheckContent(file, (fileName, content) => FileValid.IsVideoFile(fileName, content, maxBytes));
+
+  /// <summary>
+  /// Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é de um dos formatos informados.
+  /// </summary>
+  /// <remarks>
+  /// O conteúdo precisa ser de um dos formatos pela assinatura, e a extensão do nome precisa ser uma das do formato
+  /// encontrado: com <c>[EFileFormat.Heic, EFileFormat.Avif]</c>, uma foto do iPhone chamada <c>IMG_0001.HEIC</c>
+  /// passa, e um JPEG com o mesmo nome não. <see cref="EFileFormat.Unknown"/> na lista não tem efeito.
+  /// </remarks>
+  /// <param name="file">Arquivo enviado.</param>
+  /// <param name="permittedFormats">Formatos aceitos. Vazio recusa tudo.</param>
+  /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
+  /// <returns>Retorna verdadeiro se o arquivo for de um dos formatos.</returns>
+  /// <exception cref="ArgumentNullException">Quando a lista de formatos é nula.</exception>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  public static bool IsCustomContent(this IFormFile? file, IReadOnlyCollection<EFileFormat> permittedFormats, long maxBytes = 0)
+  {
+    ArgumentNullException.ThrowIfNull(permittedFormats);
+
+    return CheckContent(file, (fileName, content) => FileValid.IsCustomFile(fileName, content, permittedFormats, maxBytes));
+  }
+
   #endregion
 
   #region Private Methods
+
+  /// <summary>
+  /// Abre o conteúdo do arquivo, aplica a conferência e fecha o fluxo.
+  /// </summary>
+  /// <remarks>
+  /// O fluxo de um arquivo de formulário do ASP.NET Core começa no início do conteúdo e permite busca, então o tamanho
+  /// conferido é o do arquivo. Um arquivo nulo ou vazio resulta em falso sem abrir o fluxo.
+  /// </remarks>
+  /// <param name="file">Arquivo enviado.</param>
+  /// <param name="check">A conferência sobre o nome e o conteúdo.</param>
+  /// <returns>O resultado da conferência.</returns>
+  private static bool CheckContent(IFormFile? file, Func<string?, Stream, bool> check)
+  {
+    if (file is null || file.Length <= 0)
+    {
+      return false;
+    }
+
+    using var content = file.OpenReadStream();
+
+    return check(file.FileName, content);
+  }
 
   /// <summary>
   /// Verifica se o arquivo tem conteúdo a copiar e se o tamanho declarado cabe no limite.

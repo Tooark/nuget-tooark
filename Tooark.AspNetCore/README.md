@@ -505,9 +505,15 @@ that MVC infers, with the framework's text. `AddTooarkValidationAttributes` keep
 - `FormFileExtension.IsVideo(IFormFile?, long maxBytes = 0)`: the same, for a video.
 - `FormFileExtension.IsCustom(IFormFile?, long maxBytes = 0, string[]? permittedExtensions = null)`: the same, for
   the given extensions.
+- `FormFileExtension.IsImageContent(IFormFile?, long maxBytes = 0)`: checks the name, the size and the content: the
+  real format, recognized by the bytes, must be an image, and the extension of the name one of that format.
+- `FormFileExtension.IsDocumentContent(IFormFile?, long maxBytes = 0)`: the same, for a document.
+- `FormFileExtension.IsVideoContent(IFormFile?, long maxBytes = 0)`: the same, for a video.
+- `FormFileExtension.IsCustomContent(IFormFile?, IReadOnlyCollection<EFileFormat> permittedFormats, long maxBytes = 0)`:
+  the same, for the given formats.
 
-They are extension methods on `IFormFile`, in the `Tooark.AspNetCore.Files` namespace, and exist since v4.11.0. They
-apply the rules of `FileConvert` and `FileValid` from
+They are extension methods on `IFormFile`, in the `Tooark.AspNetCore.Files` namespace. The `*Content` ones exist
+since v5.0.0, and the others since v4.11.0. They apply the rules of `FileConvert` and `FileValid` from
 [`Tooark.Utils`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Utils): the same size limit, the same
 extensions and the same exception. They live in this package because `IFormFile` is an ASP.NET Core type.
 
@@ -534,7 +540,7 @@ digits pass, with at most ten characters; anything else, and a null file, result
 
 **Validation.** `IsImage`, `IsDocument`, `IsVideo` and `IsCustom` check the size and the extension declared in the
 file name. The content is not inspected, so they do not replace checking the actual file type when the upload is
-untrusted. A null or empty file, or one above `maxBytes`, results in `false`, without an exception, and a
+untrusted: for that, use the `*Content` versions below. A null or empty file, or one above `maxBytes`, results in `false`, without an exception, and a
 non-positive value applies the 5MB default.
 
 | Method       | Accepted extensions                                                                       |
@@ -547,6 +553,28 @@ non-positive value applies the 5MB default.
 The `IsCustom` extensions are compared case-insensitively and may be given with or without the leading dot: `"pdf"`
 and `".PDF"` have the same effect. `.SVG` is not in the image list since v5, because it can carry script; to accept
 it, pass the list to `IsCustom`, with `.svg` and the other extensions.
+
+**Validation by content.** `IsImageContent`, `IsDocumentContent`, `IsVideoContent` and `IsCustomContent` apply the
+same name and size rules and read the start of the content to recognize the real format by its signature. The
+format must be one of the category (image: JPEG, PNG, GIF, BMP, WebP; document: PDF, ZIP, Compound File, plain text;
+video: AVI, MP4, MPEG, ASF), and the extension of the name one of that format: a PNG named `photo.jpg`, an SVG named
+`photo.png` and an HTML named `notes.txt` are refused. They are the `Stream` versions of `FileValid` over the
+uploaded content, which is opened and closed again. `IsCustomContent` takes the formats (`EFileFormat`, in
+`Tooark.Utils.Enums`), not extensions: with `[EFileFormat.Heic, EFileFormat.Avif]`, an iPhone photo named
+`IMG_0001.HEIC` passes. The signature confirms the container, not the document: any ZIP named `sheet.xlsx` passes.
+
+```csharp
+using Tooark.AspNetCore.Files;
+using Tooark.Exceptions;
+using Tooark.Utils.Enums;
+
+if (!file.IsImageContent(maxBytes: 2 * 1024 * 1024))
+{
+  throw new BadRequestException("File.InvalidImage");
+}
+
+var accepted = file.IsCustomContent([EFileFormat.Heic, EFileFormat.Avif, EFileFormat.Jpeg]);
+```
 
 **Migration from `Tooark.Utils`.** The `Tooark.Utils` methods that took an `IFormFile` were removed in v5, together
 with its dependency on the `Microsoft.AspNetCore.Http` 2.x package; they were obsolete since v4.11.0. Each one has
