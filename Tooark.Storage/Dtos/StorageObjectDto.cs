@@ -21,7 +21,8 @@ public sealed class StorageObjectDto
   /// Tamanho do objeto em bytes, quando conhecido.
   /// </summary>
   /// <remarks>
-  /// No upload de um stream que não permite busca, o tamanho não é conhecido sem uma consulta a mais, e fica nulo.
+  /// No upload ao S3 de um stream que não permite busca, o tamanho não é conhecido sem uma consulta a mais, e fica
+  /// nulo. No Google Cloud, o tamanho vem da resposta do Google.
   /// </remarks>
   public long? Size { get; init; }
 

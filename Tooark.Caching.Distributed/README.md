@@ -95,25 +95,26 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 
 Call it **after** `AddTooarkCache`: without the cache, it fails at startup with `Cache.NotRegistered`. The options are
 read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration) and validated at registration: an
-unknown key, a value out of range or an unreadable connection string fails at startup. The connection is opened only at
-the first read of the cache, and the application starts with the server down. Only the first registration counts.
+unknown key, a value out of range or an unreadable connection string fails at startup. The connection is not opened at
+registration but when the cache first uses it, and the application starts with the server down. Only the first
+registration counts.
 
-| Registration                                           | What it registers                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Registration                                           | What it registers                                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `AddTooarkCacheDistributed(configuration, configure?)` | The options of `Cache:Distributed`, the connection, the distributed level, the backplane and the lock |
 | `AddTooarkCacheDistributed(configure)`                 | The same, without reading the configuration; `configure` sets `ConnectionString` and `InstanceName`   |
 
 ### Options — `Cache:Distributed`
 
-| Key                       | Default | Description                                                                                                                                                                                  |
-| ------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ConnectionString`        | (none)  | Connection string of the server, in the StackExchange.Redis format: `host:6379,password=...,ssl=true`. **A secret.** Without `abortConnect` in it, Tooark uses `abortConnect=false`         |
-| `InstanceName`            | (none)  | Name of the application in the server: it prefixes every key and names the backplane channel. Up to 64 letters, digits, `.`, `-`, `_` or `:`, starting and ending with a letter or a digit |
+| Key                       | Default | Description                                                                                                                                                                                                                             |
+| ------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ConnectionString`        | (none)  | Connection string of the server, in the StackExchange.Redis format: `host:6379,password=...,ssl=true`. **A secret.** Without `abortConnect` in it, Tooark uses `abortConnect=false`                                                     |
+| `InstanceName`            | (none)  | Name of the application in the server: it prefixes every key and names the backplane channel. Up to 64 letters, digits, `.`, `-`, `_` or `:`, starting and ending with a letter or a digit                                              |
 | `Backplane`               | `true`  | Drops the memory copy of the other instances on each write or removal. Off, a copy keeps being served until it expires, even after being removed in another instance, and a removal by tag reaches the other instances within 5 seconds |
-| `DistributedLock`         | `true`  | Only one instance at a time runs the factory of a key. Off, the stampede protection holds only inside each instance. Needs Lua scripts in the server                                      |
-| `TimeoutMilliseconds`     | `1000`  | Time limit of each operation in the server, 100 to 60000. A read past it counts as a server failure: the instance goes on with its memory and, without a value, runs the factory             |
-| `LockTimeoutMilliseconds` | `5000`  | How long an instance waits for the factory of another before running its own, without the lock, 100 to 60000                                                                               |
-| `CircuitBreakerSeconds`   | `5`     | How long the instance stops using the server after a failure, going on with its memory only, 0 to 3600. `0` turns the circuit off: every call tries the server                             |
+| `DistributedLock`         | `true`  | Only one instance at a time runs the factory of a key. Off, the stampede protection holds only inside each instance. Needs Lua scripts in the server                                                                                    |
+| `TimeoutMilliseconds`     | `1000`  | Time limit of each operation in the server, 100 to 60000. A read past it counts as a server failure: the instance goes on with its memory and, without a value, runs the factory                                                        |
+| `LockTimeoutMilliseconds` | `5000`  | How long an instance waits for the factory of another before running its own, without the lock, 100 to 60000                                                                                                                            |
+| `CircuitBreakerSeconds`   | `5`     | How long the instance stops using the server after a failure, going on with its memory only, 0 to 3600. `0` turns the circuit off: every call tries the server                                                                          |
 
 **`InstanceName`.** Instances with the same name share the entries and the backplane; different names in the same
 server do not see each other. Use the same name in every instance of the application — the API and the worker that read
@@ -127,19 +128,19 @@ as a new server.
 
 Any server that speaks RESP and supports the commands of each feature. Memcached is out: it has no pub/sub.
 
-| Feature           | Needs in the server                         | Turn off with             |
-| ----------------- | ------------------------------------------- | ------------------------- |
-| Distributed level | Hashes (`HSET`, `HGETALL`) and expiration   | (required)                |
-| Backplane         | Pub/sub (`PUBLISH`, `SUBSCRIBE`)            | `Backplane: false`        |
-| Distributed lock  | Lua scripts (`EVAL`, `EVALSHA`)             | `DistributedLock: false`  |
+| Feature           | Needs in the server                           | Turn off with            |
+| ----------------- | --------------------------------------------- | ------------------------ |
+| Distributed level | Hashes (`HSET`, `HGET`, `HMGET`) and `EXPIRE` | (required)               |
+| Backplane         | Pub/sub (`PUBLISH`, `SUBSCRIBE`)              | `Backplane: false`       |
+| Distributed lock  | Lua scripts (`EVAL`, `EVALSHA`)               | `DistributedLock: false` |
 
-| Server                                     | Notes                                                                                                                   |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Redis, Valkey                              | Every feature                                                                                                           |
-| Garnet                                     | Lua is off by default in the server: start it with `--lua`, or set `DistributedLock: false`. Pub/sub is on by default   |
-| Amazon ElastiCache (Redis OSS, Valkey)     | `ssl=true` with encryption in transit; the cluster mode works with the cluster configuration endpoint                  |
-| Azure Cache for Redis / Azure Managed Redis | `ssl=true`, port 6380 (Azure Cache) or 10000 (Managed Redis), with the access key as `password`                        |
-| Google Memorystore (Redis, Valkey)         | `ssl=true` with in-transit encryption, and the `password` of the AUTH string                                            |
+| Server                                      | Notes                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Redis, Valkey                               | Every feature                                                                                         |
+| Garnet                                      | The lock needs the server started with Lua (`--lua`); otherwise, set `DistributedLock: false`         |
+| Amazon ElastiCache (Redis OSS, Valkey)      | `ssl=true` with encryption in transit; the cluster mode works with the cluster configuration endpoint |
+| Azure Cache for Redis / Azure Managed Redis | `ssl=true`, port 6380 (Azure Cache) or 10000 (Managed Redis), with the access key as `password`       |
+| Google Memorystore (Redis, Valkey)          | `ssl=true` with in-transit encryption, and the `password` of the AUTH string                          |
 
 Each operation touches a single key, so the cluster mode of the managed services works. Authentication by password or
 access key goes in the connection string; token authentication (Microsoft Entra ID, AWS IAM) is not covered.
@@ -161,7 +162,8 @@ clustercfg.my-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=token
   factory, with the stampede protection inside the instance and, with the lock, between instances.
 - **Writing:** the memory and the server, before the call returns, and a message on the backplane channel, which makes
   the other instances drop their memory copy and read the server.
-- **Removing:** the memory, the server and the backplane. Removing by tag is valid at once in every instance.
+- **Removing:** the memory, the server and the backplane. With the backplane, removing by tag is valid at once in every
+  instance; without it, within 5 seconds.
 - **Keys:** every key in the server has `{InstanceName}:` in front of the scope of `Tooark.Caching` (`g:` shared,
   `t:{tenant}:` of a tenant) and of the key of the application, after a marker of the engine's own format. The keys
   of the tags and of the lock follow the same prefix.
@@ -174,14 +176,14 @@ clustercfg.my-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=token
 
 The cache does not take the application down with it:
 
-| What fails                       | What happens                                                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| The server at startup            | The application starts; the connection is retried in the background (`abortConnect=false`)                                |
+| What fails                       | What happens                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The server at startup            | The application starts; the connection is retried in the background (`abortConnect=false`)                               |
 | The connection, during operation | The commands fail at once, with no waiting queue; the instance goes on with its memory and, without a value, the factory |
-| An operation past the time limit | Counts as a failure of the server, with the same effect                                                                   |
-| After a failure                  | The circuit opens for `CircuitBreakerSeconds`: the instance does not try the server at each call                          |
-| The lock                         | The instance runs the factory without it                                                                                  |
-| The backplane                    | The instances keep their memory copies until they expire                                                                  |
+| An operation past the time limit | Counts as a failure of the server, with the same effect                                                                  |
+| After a failure                  | The circuit opens for `CircuitBreakerSeconds`: the instance does not try the server at each call                         |
+| The lock                         | The instance runs the factory without it                                                                                 |
+| The backplane                    | The instances keep their memory copies until they expire                                                                 |
 
 While the server is down, each instance serves its own memory, and the instances may diverge until it comes back and
 the entries expire. The [fail-safe](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#-fail-safe) of `Tooark.Caching` keeps
@@ -298,15 +300,15 @@ separation by instance name.
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                                       | Version | Description                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------- |
-| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                             | 5.x     | The cache and its engine                       |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                                       | 5.x     | Configuration errors                           |
-| [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                           | 10.x    | The distributed level over the server          |
-| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                                   | 3.4.x   | The connection with the server                 |
-| [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis)           | 2.10.x  | The backplane over pub/sub                     |
-| [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)                 | 2.10.x  | The distributed lock (with `DistributedLock.Redis`) |
-| [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson)           | 2.10.x  | The serialization of the values                |
+| Package                                                                                                                                             | Version | Description                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------- |
+| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                   | 5.x     | The cache and its engine                            |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                             | 5.x     | Configuration errors                                |
+| [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                 | 10.x    | The distributed level over the server               |
+| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.4.x   | The connection with the server                      |
+| [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis) | 2.10.x  | The backplane over pub/sub                          |
+| [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)       | 2.10.x  | The distributed lock (with `DistributedLock.Redis`) |
+| [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson) | 2.10.x  | The serialization of the values                     |
 
 ---
 
@@ -314,17 +316,17 @@ separation by instance name.
 
 The errors are `InternalServerErrorException` thrown at registration (`AddTooarkCacheDistributed`):
 
-| Message                                                   | Description                                                                   | Solution                                                                 |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Cache.NotRegistered;AddTooarkCacheDistributed`           | `AddTooarkCache` was not called before                                        | Call `AddTooarkCache` first                                              |
-| `Options.Cache.Distributed.ConnectionStringRequired`      | `Cache:Distributed:ConnectionString` is not configured                        | Set the connection string, from a secret store or environment variable   |
-| `Options.Cache.Distributed.ConnectionStringInvalid`       | The connection string cannot be read, or has no host. The value is not shown | Use the StackExchange.Redis format: `host:6379,password=...,ssl=true`    |
-| `Options.Cache.Distributed.InstanceNameRequired`          | `Cache:Distributed:InstanceName` is not configured                            | Set the name of the application, such as `orders-prod`                   |
-| `Options.Cache.Distributed.InstanceNameInvalid;{value}`   | The name has another character, more than 64, or starts or ends with a symbol | Use letters, digits, `.`, `-`, `_` and `:`                               |
-| `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`    | `TimeoutMilliseconds` outside 100 to 60000                                    | Use a value in the range                                                 |
-| `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`| `LockTimeoutMilliseconds` outside 100 to 60000                                | Use a value in the range                                                 |
-| `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` outside 0 to 3600                                 | Use a value in the range; `0` turns the circuit off                      |
-| `Options.Configuration.UnknownKey;Cache:Distributed;{key}` | Unknown key in `Cache:Distributed`, with strict configuration on             | Fix the key name, or remove it from the section                          |
+| Message                                                       | Description                                                                   | Solution                                                               |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `Cache.NotRegistered;AddTooarkCacheDistributed`               | `AddTooarkCache` was not called before                                        | Call `AddTooarkCache` first                                            |
+| `Options.Cache.Distributed.ConnectionStringRequired`          | `Cache:Distributed:ConnectionString` is not configured                        | Set the connection string, from a secret store or environment variable |
+| `Options.Cache.Distributed.ConnectionStringInvalid`           | The connection string cannot be read, or has no host. The value is not shown  | Use the StackExchange.Redis format: `host:6379,password=...,ssl=true`  |
+| `Options.Cache.Distributed.InstanceNameRequired`              | `Cache:Distributed:InstanceName` is not configured                            | Set the name of the application, such as `orders-prod`                 |
+| `Options.Cache.Distributed.InstanceNameInvalid;{value}`       | The name has another character, more than 64, or starts or ends with a symbol | Use letters, digits, `.`, `-`, `_` and `:`                             |
+| `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` outside 100 to 60000                                    | Use a value in the range                                               |
+| `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` outside 100 to 60000                                | Use a value in the range                                               |
+| `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` outside 0 to 3600                                     | Use a value in the range; `0` turns the circuit off                    |
+| `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Unknown key in `Cache:Distributed`, with strict configuration on              | Fix the key name, or remove it from the section                        |
 
 ---
 

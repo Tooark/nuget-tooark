@@ -42,8 +42,8 @@ public sealed class DirectUploadRequest
   /// <remarks>
   /// No Google Cloud, a sessão só responde com os cabeçalhos de CORS a essa origem: sem ela, o navegador não consegue
   /// enviar os blocos, e só um cliente fora do navegador usa a sessão. Repasse a origem da requisição depois de
-  /// conferi-la com as origens que a aplicação aceita; em branco, equivale a não informada. Na AWS, não se aplica: o
-  /// CORS é o do bucket.
+  /// conferi-la com as origens que a aplicação aceita; em branco, equivale a não informada. Na AWS, só é validada: o
+  /// CORS é o do bucket. Fora do formato <c>esquema://host[:porta]</c>, lança <c>Storage.UploadOriginInvalid</c>.
   /// </remarks>
   public string? Origin { get; init; }
 
@@ -52,7 +52,7 @@ public sealed class DirectUploadRequest
   /// Máximo de 7 dias.
   /// </summary>
   /// <remarks>
-  /// Só se aplica na AWS. No Google Cloud, a sessão vale uma semana, prazo fixado pelo Google.
+  /// Só se aplica na AWS. No Google Cloud, só é validada: a sessão vale uma semana, prazo fixado pelo Google.
   /// </remarks>
   public TimeSpan? Expiration { get; init; }
 

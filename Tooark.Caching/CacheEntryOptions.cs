@@ -77,8 +77,8 @@ public sealed record CacheEntryOptions
   /// Só vale com <c>Cache:Bloom:Enabled</c> e no factory que devolve <see cref="CacheResult{T}"/>. Quando o filtro
   /// diz que a chave certamente não existe, a chamada lê o cache e, sem nada guardado, devolve
   /// <see cref="CacheResult{T}.NotFound"/> sem rodar o factory e sem guardar a resposta. No get-or-set sem
-  /// <see cref="CacheResult{T}"/>, a chamada falha com <c>Cache.BloomFilter.ResultRequired</c>, porque não há como
-  /// devolver "não existe".
+  /// <see cref="CacheResult{T}"/>, a chamada falha com <c>Cache.BloomFilter.ResultRequired</c>, com o filtro ligado ou
+  /// não, porque não há como devolver "não existe".
   /// </para>
   /// <para>
   /// No <see cref="ICacheService.SetAsync{T}"/>, acrescenta a chave ao filtro. O filtro é de cada instância da

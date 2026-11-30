@@ -38,7 +38,7 @@ public interface ICacheBloomFilter
   /// <remarks>
   /// Seguro para chamadas simultâneas. Acrescentar a mesma chave de novo não muda nada. Acrescentar mais chaves do que
   /// <c>Cache:Bloom:ExpectedItems</c> aumenta a taxa de falso positivo: mais chaves inexistentes passam, e nenhuma
-  /// existente é negada. Com o filtro desligado, não faz nada.
+  /// existente é negada. Com o filtro desligado, não guarda nada.
   /// </remarks>
   /// <param name="key">A chave, a mesma informada ao cache.</param>
   /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a chave é nula ou em branco (<c>Cache.KeyRequired</c>).</exception>

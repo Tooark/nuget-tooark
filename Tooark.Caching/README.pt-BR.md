@@ -41,14 +41,14 @@ instâncias (Redis, Valkey, Garnet e os serviços gerenciados), e o
 
 ## 📖 Visão Geral
 
-| Peça                | O que faz                                                                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `ICacheService`     | Get-or-set, leitura, gravação, remoção e remoção por tag, com o tenant na chave                     |
-| `CacheResult<T>`    | Um valor, uma ausência guardada ou nada guardado: o resultado do cache negativo e da leitura       |
-| `CacheEntryOptions` | Opções por chamada: tempo, tempo do cache negativo, tags, escopo, atualização antecipada, filtro   |
-| `ICacheBloomFilter` | O filtro de Bloom da instância, que poupa a origem das chaves que certamente não existem          |
-| `AddTooarkCache`    | Registra o cache com as opções da seção `Cache`                                                    |
-| `CacheDiagnostics`  | Os nomes dos spans e das métricas, para registrar no OpenTelemetry                                 |
+| Peça                | O que faz                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `ICacheService`     | Get-or-set, leitura, gravação, remoção e remoção por tag, com o tenant na chave                  |
+| `CacheResult<T>`    | Um valor, uma ausência guardada ou nada guardado: o resultado do cache negativo e da leitura     |
+| `CacheEntryOptions` | Opções por chamada: tempo, tempo do cache negativo, tags, escopo, atualização antecipada, filtro |
+| `ICacheBloomFilter` | O filtro de Bloom da instância, que poupa a origem das chaves que certamente não existem         |
+| `AddTooarkCache`    | Registra o cache com as opções da seção `Cache`                                                  |
+| `CacheDiagnostics`  | Os nomes dos spans e das métricas, para registrar no OpenTelemetry                               |
 
 O que o cache faz em cada chamada:
 
@@ -133,20 +133,20 @@ escopo, como para o `DbContext`.
 
 ### Opções — `Cache`
 
-| Chave                      | Padrão    | Descrição                                                                                                                                                                                  |
-| -------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DefaultDurationSeconds`   | (nenhum)  | Tempo das entradas sem tempo próprio, de 1 a 31536000 (365 dias). Obrigatória: o tempo certo depende do quanto o dado pode ficar desatualizado                                           |
-| `NegativeDurationSeconds`  | `30`      | Tempo de um "não existe" guardado, de 1 a 86400. Um registro criado logo depois continua sendo respondido como inexistente até o tempo acabar, a menos que a chave seja removida           |
-| `JitterRatio`              | `0.1`     | Acréscimo aleatório de cada gravação, como fração do tempo, de 0 a 0.5. Com 300 s e `0.1`, a entrada dura de 300 a 330 s, na memória e no nível distribuído. `0` desliga                  |
+| Chave                      | Padrão    | Descrição                                                                                                                                                                                                |
+| -------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DefaultDurationSeconds`   | (nenhum)  | Tempo das entradas sem tempo próprio, de 1 a 31536000 (365 dias). Obrigatória: o tempo certo depende do quanto o dado pode ficar desatualizado                                                           |
+| `NegativeDurationSeconds`  | `30`      | Tempo de um "não existe" guardado, de 1 a 86400. Um registro criado logo depois continua sendo respondido como inexistente até o tempo acabar, a menos que a chave seja removida                         |
+| `JitterRatio`              | `0.1`     | Acréscimo aleatório de cada gravação, como fração do tempo, de 0 a 0.5. Com 300 s e `0.1`, a entrada dura de 300 a 330 s, na memória e no nível distribuído. `0` desliga                                 |
 | `EagerRefresh`             | `false`   | Renova a entrada em segundo plano quando ela é lida depois de `EagerRefreshThreshold` do tempo. O factory roda depois de a chamada ter retornado: veja [Atualização antecipada](#atualização-antecipada) |
-| `EagerRefreshThreshold`    | `0.9`     | Fração do tempo a partir da qual a leitura dispara a atualização antecipada, maior que 0 e menor que 1                                                                                     |
-| `TenantScope`              | `true`    | Separa as entradas por tenant quando há um `ITenantProvider` registrado. Desligado, toda entrada é compartilhada por todos os tenants: veja [Isolamento por Tenant](#-isolamento-por-tenant) |
-| `FailSafe:Enabled`         | `true`    | Devolve o valor vencido quando a origem falha. Desligado, a entrada sai do cache quando vence                                                                                              |
-| `FailSafe:MaxStaleSeconds` | `3600`    | Por quanto tempo o valor vencido fica guardado para o fail-safe depois do vencimento, de 1 a 604800. Um tempo maior cobre quedas mais longas e guarda as entradas por mais tempo na memória |
-| `FailSafe:ThrottleSeconds` | `30`      | Por quanto tempo o valor vencido devolvido pelo fail-safe vale antes de a origem ser consultada de novo, de 1 a 3600                                                                       |
-| `Bloom:Enabled`            | `false`   | Liga o filtro de Bloom da instância: veja [Filtro de Bloom](#-filtro-de-bloom)                                                                                                             |
-| `Bloom:ExpectedItems`      | `1000000` | Quantas chaves o filtro comporta na taxa configurada, de 1 a 100000000. Com um milhão de chaves a 1%, o filtro ocupa cerca de 1,2 MB                                                       |
-| `Bloom:FalsePositiveRate`  | `0.01`    | Fração das chaves inexistentes que o filtro deixa passar, de 0.0001 a 0.5. Cada divisão por 10 da taxa acrescenta cerca de 0,6 MB por milhão de chaves                                     |
+| `EagerRefreshThreshold`    | `0.9`     | Fração do tempo a partir da qual a leitura dispara a atualização antecipada, maior que 0 e menor que 1                                                                                                   |
+| `TenantScope`              | `true`    | Separa as entradas por tenant quando há um `ITenantProvider` registrado. Desligado, toda entrada é compartilhada por todos os tenants: veja [Isolamento por Tenant](#-isolamento-por-tenant)             |
+| `FailSafe:Enabled`         | `true`    | Devolve o valor vencido quando a origem falha. Desligado, a entrada sai do cache quando vence                                                                                                            |
+| `FailSafe:MaxStaleSeconds` | `3600`    | Por quanto tempo o valor vencido fica guardado para o fail-safe depois do vencimento, de 1 a 604800. Um tempo maior cobre quedas mais longas e guarda as entradas por mais tempo na memória              |
+| `FailSafe:ThrottleSeconds` | `30`      | Por quanto tempo o valor vencido devolvido pelo fail-safe vale antes de a origem ser consultada de novo, de 1 a 3600                                                                                     |
+| `Bloom:Enabled`            | `false`   | Liga o filtro de Bloom da instância: veja [Filtro de Bloom](#-filtro-de-bloom)                                                                                                                           |
+| `Bloom:ExpectedItems`      | `1000000` | Quantas chaves o filtro comporta na taxa configurada, de 1 a 100000000. Com um milhão de chaves a 1%, o filtro ocupa cerca de 1,2 MB                                                                     |
+| `Bloom:FalsePositiveRate`  | `0.01`    | Fração das chaves inexistentes que o filtro deixa passar, de 0.0001 a 0.5. Cada divisão por 10 da taxa acrescenta cerca de 0,6 MB por milhão de chaves                                                   |
 
 ---
 
@@ -372,7 +372,8 @@ muito lida é renovada antes de vencer, e nenhuma leitura espera pela origem.
 - **Um tipo por chave.** Ler uma chave com outro tipo falha com `Cache.TypeMismatch`; o `SetAsync` substitui a entrada,
   qualquer que seja o tipo.
 - **O nível de memória é próprio.** O motor tem a própria memória, separada do `IMemoryCache` da aplicação, e as chaves
-  das duas não colidem. As entradas saem da memória quando vencem; não há limite por tamanho.
+  das duas não colidem. As entradas saem da memória quando vencem (com o fail-safe ligado, `FailSafe:MaxStaleSeconds`
+  depois); o Tooark não define limite por tamanho.
 - **Nível distribuído.** Com o `Tooark.Caching.Distributed`, os valores vão para o servidor serializados com o
   `System.Text.Json`: precisam ir e voltar (propriedades públicas com setter ou construtor, ou `[JsonInclude]`).
 
@@ -480,12 +481,12 @@ await cache.RemoveByTagAsync("reports", cancellationToken: cancellationToken);  
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                          | Versão | Descrição                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------- |
-| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 5.x    | `ITenantProvider`                 |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Erros de configuração e de uso    |
-| [`ZiggyCreatures.FusionCache`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache)                                                       | 2.10.x | O motor, atrás do `ICacheService` |
-| [`Microsoft.Extensions.Caching.Memory`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.Memory)                                     | 10.x   | A memória do motor                |
+| Pacote                                                                                                                                        | Versão | Descrição                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------- |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                           | 5.x    | `ITenantProvider`                 |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 5.x    | Erros de configuração e de uso    |
+| [`ZiggyCreatures.FusionCache`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache)                                                     | 2.10.x | O motor, atrás do `ICacheService` |
+| [`Microsoft.Extensions.Caching.Memory`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.Memory)                                   | 10.x   | A memória do motor                |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x   | Leitura da seção `Cache`          |
 
 ---

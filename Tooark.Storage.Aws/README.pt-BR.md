@@ -122,9 +122,9 @@ variáveis `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`, o web identity do EKS 
 perfil da instância no EC2. **É o caminho recomendado em produção**: nenhuma chave fica na configuração, e a
 credencial temporária da role é renovada sem intervenção.
 
-O pacote já traz o `AWSSDK.SecurityToken`, o `AWSSDK.SSO` e o `AWSSDK.SSOOIDC`, que o AWS SDK carrega em tempo de
-execução: o web identity do EKS (IRSA) e os perfis que assumem uma role (`role_arn`) funcionam sem pacote extra na
-aplicação.
+O pacote já traz os pacotes de credencial que o AWS SDK carrega em tempo de execução: o `AWSSDK.SecurityToken`, usado
+pelo web identity do EKS (IRSA) e pelos perfis que assumem uma role (`role_arn`), e o `AWSSDK.SSO` e o
+`AWSSDK.SSOOIDC`, usados por um perfil SSO informado em `Profile`. Nenhum deles exige pacote extra na aplicação.
 
 **Login único (SSO) no desenvolvimento.** A cadeia de credenciais do AWS SDK recusa perfis SSO (`The profile [...] is
 an SSO profile. This type of profile is not allowed here`), com ou sem os pacotes, inclusive pelo `AWS_PROFILE`. Para

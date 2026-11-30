@@ -31,6 +31,7 @@ public interface IDirectUploadService
   /// <param name="request">O pedido da sessão.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>A sessão, com o modo e as URLs que o navegador usa.</returns>
+  /// <exception cref="ArgumentNullException">Quando o pedido é nulo.</exception>
   /// <exception cref="BadRequestException">
   /// Quando a chave, o tamanho, o tipo do conteúdo, o <c>Cache-Control</c>, a origem ou a validade são inválidos.
   /// </exception>
@@ -55,6 +56,7 @@ public interface IDirectUploadService
   /// <param name="request">O pedido de conclusão.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>Os dados do objeto criado.</returns>
+  /// <exception cref="ArgumentNullException">Quando o pedido é nulo.</exception>
   /// <exception cref="BadRequestException">
   /// Quando os argumentos são inválidos, o upload ainda não recebeu todo o conteúdo, as partes não conferem ou o
   /// tamanho recebido difere do registrado.
@@ -90,6 +92,7 @@ public interface IDirectUploadService
   /// <param name="request">O pedido do formulário.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>O endereço e os campos do formulário.</returns>
+  /// <exception cref="ArgumentNullException">Quando o pedido é nulo.</exception>
   /// <exception cref="BadRequestException">
   /// Quando a chave, o tipo do conteúdo, o tamanho máximo, o <c>Cache-Control</c> ou a validade são inválidos.
   /// </exception>

@@ -96,8 +96,9 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 
 Chame **depois** do `AddTooarkCache`: sem o cache, falha no startup com `Cache.NotRegistered`. As opções são lidas com
 a [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita) e validadas no registro: uma chave
-desconhecida, um valor fora da faixa ou uma connection string ilegível falha no startup. A conexão só é aberta na
-primeira leitura do cache, e a aplicação sobe com o servidor fora do ar. Só o primeiro registro vale.
+desconhecida, um valor fora da faixa ou uma connection string ilegível falha no startup. A conexão não é aberta no
+registro, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar. Só o primeiro
+registro vale.
 
 | Registro                                               | O que registra                                                                                        |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
@@ -106,15 +107,15 @@ primeira leitura do cache, e a aplicação sobe com o servidor fora do ar. Só o
 
 ### Opções — `Cache:Distributed`
 
-| Chave                     | Padrão   | Descrição                                                                                                                                                                                     |
-| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ConnectionString`        | (nenhum) | Connection string do servidor, no formato do StackExchange.Redis: `host:6379,password=...,ssl=true`. **É um segredo.** Sem `abortConnect` nela, o Tooark usa `abortConnect=false`             |
-| `InstanceName`            | (nenhum) | Nome da aplicação no servidor: prefixa todas as chaves e nomeia o canal do backplane. Até 64 letras, dígitos, `.`, `-`, `_` ou `:`, começando e terminando com letra ou dígito               |
+| Chave                     | Padrão   | Descrição                                                                                                                                                                                                                                             |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ConnectionString`        | (nenhum) | Connection string do servidor, no formato do StackExchange.Redis: `host:6379,password=...,ssl=true`. **É um segredo.** Sem `abortConnect` nela, o Tooark usa `abortConnect=false`                                                                     |
+| `InstanceName`            | (nenhum) | Nome da aplicação no servidor: prefixa todas as chaves e nomeia o canal do backplane. Até 64 letras, dígitos, `.`, `-`, `_` ou `:`, começando e terminando com letra ou dígito                                                                        |
 | `Backplane`               | `true`   | Descarta a cópia na memória das demais instâncias a cada gravação ou remoção. Desligado, uma cópia continua sendo servida até vencer, mesmo depois de removida em outra instância, e uma remoção por tag chega às demais instâncias em até 5 segundos |
-| `DistributedLock`         | `true`   | Só uma instância por vez roda o factory de uma chave. Desligada, a proteção contra stampede vale só dentro de cada instância. Exige scripts Lua no servidor                                    |
-| `TimeoutMilliseconds`     | `1000`   | Tempo limite de cada operação no servidor, de 100 a 60000. Uma leitura que passa dele conta como falha do servidor: a instância segue com a memória e, sem valor, roda o factory               |
-| `LockTimeoutMilliseconds` | `5000`   | Quanto tempo uma instância espera o factory de outra antes de rodar o próprio, sem a trava, de 100 a 60000                                                                                    |
-| `CircuitBreakerSeconds`   | `5`      | Quanto tempo a instância deixa de usar o servidor depois de uma falha, seguindo só com a memória, de 0 a 3600. `0` desliga o circuito: toda chamada tenta o servidor                         |
+| `DistributedLock`         | `true`   | Só uma instância por vez roda o factory de uma chave. Desligada, a proteção contra stampede vale só dentro de cada instância. Exige scripts Lua no servidor                                                                                           |
+| `TimeoutMilliseconds`     | `1000`   | Tempo limite de cada operação no servidor, de 100 a 60000. Uma leitura que passa dele conta como falha do servidor: a instância segue com a memória e, sem valor, roda o factory                                                                      |
+| `LockTimeoutMilliseconds` | `5000`   | Quanto tempo uma instância espera o factory de outra antes de rodar o próprio, sem a trava, de 100 a 60000                                                                                                                                            |
+| `CircuitBreakerSeconds`   | `5`      | Quanto tempo a instância deixa de usar o servidor depois de uma falha, seguindo só com a memória, de 0 a 3600. `0` desliga o circuito: toda chamada tenta o servidor                                                                                  |
 
 **`InstanceName`.** As instâncias com o mesmo nome compartilham as entradas e o backplane; nomes diferentes no mesmo
 servidor não se enxergam. Use o mesmo nome em todas as instâncias da aplicação — a API e o worker que leem os mesmos
@@ -130,14 +131,14 @@ Qualquer servidor que fale RESP e aceite os comandos de cada recurso. O Memcache
 
 | Recurso           | Exige no servidor                           | Desligue com             |
 | ----------------- | ------------------------------------------- | ------------------------ |
-| Nível distribuído | Hashes (`HSET`, `HGETALL`) e expiração      | (obrigatório)            |
+| Nível distribuído | Hashes (`HSET`, `HGET`, `HMGET`) e `EXPIRE` | (obrigatório)            |
 | Backplane         | Pub/sub (`PUBLISH`, `SUBSCRIBE`)            | `Backplane: false`       |
 | Trava distribuída | Scripts Lua (`EVAL`, `EVALSHA`)             | `DistributedLock: false` |
 
 | Servidor                                    | Observações                                                                                                              |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Redis, Valkey                               | Todos os recursos                                                                                                        |
-| Garnet                                      | O Lua vem desligado no servidor: suba com `--lua`, ou use `DistributedLock: false`. O pub/sub vem ligado                 |
+| Garnet                                      | A trava precisa do servidor com o Lua ligado (`--lua`); senão, use `DistributedLock: false`                              |
 | Amazon ElastiCache (Redis OSS, Valkey)      | `ssl=true` com criptografia em trânsito; o modo cluster funciona com o endpoint de configuração do cluster               |
 | Azure Cache for Redis / Azure Managed Redis | `ssl=true`, porta 6380 (Azure Cache) ou 10000 (Managed Redis), com a chave de acesso como `password`                     |
 | Google Memorystore (Redis, Valkey)          | `ssl=true` com criptografia em trânsito, e o `password` da string do AUTH                                                |
@@ -162,7 +163,8 @@ clustercfg.meu-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=toke
   proteção contra stampede dentro da instância e, com a trava, entre as instâncias.
 - **Gravação:** a memória e o servidor, antes de a chamada retornar, e uma mensagem no canal do backplane, que faz as
   demais instâncias descartarem a cópia na memória e lerem o servidor.
-- **Remoção:** a memória, o servidor e o backplane. A remoção por tag vale na hora em todas as instâncias.
+- **Remoção:** a memória, o servidor e o backplane. Com o backplane, a remoção por tag vale na hora em todas as
+  instâncias; sem ele, em até 5 segundos.
 - **Chaves:** toda chave no servidor tem `{InstanceName}:` na frente do escopo do `Tooark.Caching` (`g:`
   compartilhada, `t:{tenant}:` de um tenant) e da chave da aplicação, depois de uma marca do formato do próprio motor.
   As chaves das tags e da trava seguem o mesmo prefixo.
@@ -299,15 +301,15 @@ instância.
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                                        | Versão | Descrição                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------- |
-| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                             | 5.x    | O cache e o motor                               |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                                       | 5.x    | Erros de configuração                           |
-| [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                           | 10.x   | O nível distribuído sobre o servidor            |
-| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                                   | 3.4.x  | A conexão com o servidor                        |
-| [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis)           | 2.10.x | O backplane sobre pub/sub                       |
-| [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)                 | 2.10.x | A trava distribuída (com o `DistributedLock.Redis`) |
-| [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson)           | 2.10.x | A serialização dos valores                      |
+| Pacote                                                                                                                                              | Versão | Descrição                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------- |
+| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                   | 5.x    | O cache e o motor                                   |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                             | 5.x    | Erros de configuração                               |
+| [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                 | 10.x   | O nível distribuído sobre o servidor                |
+| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.4.x  | A conexão com o servidor                            |
+| [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis) | 2.10.x | O backplane sobre pub/sub                           |
+| [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)       | 2.10.x | A trava distribuída (com o `DistributedLock.Redis`) |
+| [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson) | 2.10.x | A serialização dos valores                          |
 
 ---
 

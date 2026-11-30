@@ -41,8 +41,8 @@ public static class TooarkDependencyInjection
   /// <remarks>
   /// <para>
   /// Chame depois do <c>AddTooarkCache</c>. Uma única conexão com o servidor atende o cache compartilhado, o backplane
-  /// e a trava distribuída; os valores vão serializados em JSON (<c>System.Text.Json</c>). A conexão só é aberta na
-  /// primeira leitura do cache, e a aplicação sobe com o servidor fora do ar.
+  /// e a trava distribuída; os valores vão serializados em JSON (<c>System.Text.Json</c>). A conexão não é aberta
+  /// aqui, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar.
   /// </para>
   /// <para>
   /// As opções são lidas com a configuração estrita e validadas aqui, no registro, para que uma configuração inválida

@@ -27,6 +27,7 @@ public interface IStorageService
   /// <param name="bucket">O bucket. Opcional: sem ele, vale o das opções.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>Os dados do objeto enviado.</returns>
+  /// <exception cref="ArgumentNullException">Quando o conteúdo é nulo.</exception>
   /// <exception cref="BadRequestException">Quando a chave é inválida.</exception>
   /// <exception cref="InternalServerErrorException">Quando não há bucket ou o provedor falha.</exception>
   Task<StorageObjectDto> UploadAsync(

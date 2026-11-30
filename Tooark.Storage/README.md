@@ -96,13 +96,13 @@ The common options live in the `Storage` section, together with the provider's
 
 ### `StorageOptions` properties
 
-| Property                         | Type    | Default | What it is for                                                                                           |
-| -------------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| `Bucket`                         | string? | `null`  | Bucket of the operations that do not provide one                                                         |
-| `SignedUrlExpirationMinutes`     | int     | `5`     | Expiration of signed URLs and forms requested without one, from 1 to 10080 minutes (7 days)              |
-| `UploadPartSizeMegabytes`        | int     | `16`    | Size of each part of a large upload, from the server or the browser, from 5 to 1024 MiB                  |
+| Property                         | Type    | Default | What it is for                                                                                            |
+| -------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `Bucket`                         | string? | `null`  | Bucket of the operations that do not provide one                                                          |
+| `SignedUrlExpirationMinutes`     | int     | `5`     | Expiration of signed URLs and forms requested without one, from 1 to 10080 minutes (7 days)               |
+| `UploadPartSizeMegabytes`        | int     | `16`    | Size of each part of a large upload, from the server or the browser, from 5 to 1024 MiB                   |
 | `MaxUploadSizeMegabytes`         | int     | `5120`  | Largest file the browser can send through direct upload or the signed form, from 1 to 5242880 MiB (5 TiB) |
-| `UploadSessionExpirationMinutes` | int     | `60`    | Expiration of the part URLs of a direct upload session requested without one, from 1 to 10080 minutes    |
+| `UploadSessionExpirationMinutes` | int     | `60`    | Expiration of the part URLs of a direct upload session requested without one, from 1 to 10080 minutes     |
 | `CacheControl`                   | string? | `null`  | `Cache-Control` written on uploaded objects that do not bring their own                                   |
 
 - **`Bucket`**: each operation accepts its own bucket, which applies instead of this one. With no bucket here or in the
@@ -114,7 +114,8 @@ The common options live in the `Storage` section, together with the provider's
   for longer if it leaks. The credential used to sign can end the URL earlier: on AWS, a URL signed with a temporary
   credential stops working when the session expires.
 - **`UploadPartSizeMegabytes`**: in `UploadAsync`, content larger than this goes in parts (S3 multipart, Google Cloud
-  resumable upload in chunks); up to it, in one request. One whole part stays in memory while it is sent when the
+  resumable upload in chunks), and smaller content in one piece (a `PutObject` on S3, one chunk on Google Cloud); on
+  S3, a non-seekable stream always goes in multipart. One whole part stays in memory while it is sent when the
   stream is not seekable (on S3) and always on Google Cloud: a larger value makes fewer requests and uses more memory
   per upload in progress. In direct uploads it is the part size on AWS and the chunk size on Google Cloud; on AWS it
   grows by itself when the file would go past S3's 10,000 parts. In a server upload of a stream with unknown length
@@ -166,19 +167,19 @@ exists.
 Registered by `AddTooarkStorageAws` and `AddTooarkStorageGcp` next to `IStorageService`, with the same client and
 options. It is a separate interface, so whoever already implements `IStorageService` does not break.
 
-| Method                                             | Returns                  | Description                                                                                                                                                                                     |
-| -------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StartUploadAsync(DirectUploadRequest)`            | `DirectUploadSessionDto` | Opens a session for the browser to send a large file; returns the mode, the URLs and the part size                                                                                              |
-| `CompleteUploadAsync(DirectUploadCompleteRequest)` | `StorageObjectDto`       | **Parts**: checks the parts against what the storage received and joins them. **Resumable**: takes no parts; asks the session whether it finished and checks the object it created and its size |
-| `AbortUploadAsync(key, uploadId, bucket?)`         | `bool`                   | Discards the upload: true when aborted, false when it no longer existed                                                                                                                         |
-| `CreateUploadFormAsync(UploadFormRequest)`         | `UploadFormDto`          | Signed POST form for a file that fits in one request, with key, size, type and `Cache-Control` checked by the storage                                                                           |
+| Method                                             | Returns                  | Description                                                                                                                                                                                                                                                   |
+| -------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StartUploadAsync(DirectUploadRequest)`            | `DirectUploadSessionDto` | Opens a session for the browser to send a large file; returns the mode, the URLs and the part size                                                                                                                                                            |
+| `CompleteUploadAsync(DirectUploadCompleteRequest)` | `StorageObjectDto`       | **Parts**: checks the parts against what the storage received and joins them. **Resumable**: takes no parts; asks the session whether it finished and checks that the object it created has the recorded key and size and is still the current one at the key |
+| `AbortUploadAsync(key, uploadId, bucket?)`         | `bool`                   | Discards the upload: true when aborted, false when it no longer existed                                                                                                                                                                                       |
+| `CreateUploadFormAsync(UploadFormRequest)`         | `UploadFormDto`          | Signed POST form for a file that fits in one request, with key, size, type and `Cache-Control` checked by the storage                                                                                                                                         |
 
 ### `EDirectUploadMode`
 
-| Mode        | Provider                     | What the browser does                                                                                                                    |
-| ----------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `Parts`     | AWS and S3-compatible        | Sends each part with `PUT` to its own URL (in parallel, in any order), keeps the `ETag` of each response and returns numbers and ETags   |
-| `Resumable` | Google Cloud                 | Sends chunks of `PartSize` bytes in sequence with `PUT` to `SessionUri`, with `Content-Range`; the last chunk creates the object        |
+| Mode        | Provider              | What the browser does                                                                                                                  |
+| ----------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `Parts`     | AWS and S3-compatible | Sends each part with `PUT` to its own URL (in parallel, in any order), keeps the `ETag` of each response and returns numbers and ETags |
+| `Resumable` | Google Cloud          | Sends chunks of `PartSize` bytes in sequence with `PUT` to `SessionUri`, with `Content-Range`; the last chunk creates the object       |
 
 With `System.Text.Json`, the mode is written by name (`"Parts"`, `"Resumable"`), with or without a naming policy. An
 enum converter registered in the serializer options applies instead, and another serializer follows its own rule.
@@ -199,18 +200,18 @@ enum converter registered in the serializer options applies instead, and another
 
 `DirectUploadSessionDto` (what the API returns to the browser):
 
-| Property      | Type                                  | Description                                                                                                |
-| ------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Bucket`      | `string`                              | Bucket of the upload                                                                                       |
-| `Key`         | `string`                              | Key of the object                                                                                          |
-| `Mode`        | `EDirectUploadMode`                   | How the browser sends the file                                                                             |
-| `UploadId`    | `string`                              | Identifier the application keeps to complete or abort; on Google Cloud, the session URI itself (a secret) |
-| `Size`        | `long`                                | File size, as requested                                                                                    |
-| `ContentType` | `string`                              | Content type written on the object                                                                         |
-| `PartSize`    | `long`                                | Size of the parts (Parts) or of the chunks (Resumable, a multiple of 256 KiB)                              |
-| `Parts`       | `IReadOnlyList<DirectUploadPartDto>`  | One item per part, with `PartNumber`, `Offset`, `Size` and `Url`; empty in Resumable mode                  |
-| `SessionUri`  | `Uri?`                                | URI of the resumable session; null in Parts mode                                                           |
-| `ExpiresAt`   | `DateTimeOffset`                      | When the part URLs (Parts) or the session (Resumable, one week) stop working                               |
+| Property      | Type                                 | Description                                                                                               |
+| ------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `Bucket`      | `string`                             | Bucket of the upload                                                                                      |
+| `Key`         | `string`                             | Key of the object                                                                                         |
+| `Mode`        | `EDirectUploadMode`                  | How the browser sends the file                                                                            |
+| `UploadId`    | `string`                             | Identifier the application keeps to complete or abort; on Google Cloud, the session URI itself (a secret) |
+| `Size`        | `long`                               | File size, as requested                                                                                   |
+| `ContentType` | `string`                             | Content type written on the object                                                                        |
+| `PartSize`    | `long`                               | Size of the parts (Parts) or of the chunks (Resumable, a multiple of 256 KiB)                             |
+| `Parts`       | `IReadOnlyList<DirectUploadPartDto>` | One item per part, with `PartNumber`, `Offset`, `Size` and `Url`; empty in Resumable mode                 |
+| `SessionUri`  | `Uri?`                               | URI of the resumable session; null in Parts mode                                                          |
+| `ExpiresAt`   | `DateTimeOffset`                     | When the part URLs (Parts) or the session (Resumable, one week) stop working                              |
 
 `DirectUploadCompleteRequest` takes `Key`, `UploadId`, `Size` (the one **the application recorded** when it opened
 the session, not one sent by the browser), `Parts` (a list of `UploadedPartDto` with `PartNumber` and `ETag`;
@@ -244,19 +245,19 @@ provider implements the protected `...CoreAsync` methods, which receive everythi
 `GetSignedUrlCoreAsync` (`ExistsAsync` comes from `GetInfoCoreAsync`); in `DirectUploadServiceBase`,
 `StartUploadCoreAsync`, `CompleteUploadCoreAsync`, `AbortUploadCoreAsync` and `CreateUploadFormCoreAsync`.
 
-| Validation                                                                 | Exception                      | Message                                    |
-| -------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |
-| Blank key                                                                  | `BadRequestException`          | `Storage.KeyRequired`                      |
-| Key longer than 1024 UTF-8 bytes                                           | `BadRequestException`          | `Storage.KeyTooLong;1024`                  |
-| No bucket provided nor configured                                          | `InternalServerErrorException` | `Storage.BucketNotConfigured`              |
-| Expiration not positive or above 7 days                                    | `BadRequestException`          | `Storage.SignedUrlExpirationInvalid;10080` |
-| Size below 1 byte or above `MaxUploadSizeMegabytes` (session, form, completion) | `BadRequestException`     | `Storage.UploadSizeInvalid;{limit}`        |
-| Content type blank or not a concrete MIME type (`image/*` is refused)      | `BadRequestException`          | `Storage.ContentTypeInvalid`               |
-| `Cache-Control` of the call invalid                                        | `BadRequestException`          | `Storage.CacheControlInvalid`              |
-| Origin other than `http(s)://host[:port]` (blank counts as not provided)   | `BadRequestException`          | `Storage.UploadOriginInvalid`              |
-| Blank upload identifier                                                    | `BadRequestException`          | `Storage.UploadIdInvalid`                  |
-| Part with number below 1, blank ETag or repeated number                    | `BadRequestException`          | `Storage.UploadPartsInvalid`               |
-| Form key with the `${filename}` variable                                   | `BadRequestException`          | `Storage.UploadFormKeyInvalid`             |
+| Validation                                                                      | Exception                      | Message                                    |
+| ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |
+| Blank key                                                                       | `BadRequestException`          | `Storage.KeyRequired`                      |
+| Key longer than 1024 UTF-8 bytes                                                | `BadRequestException`          | `Storage.KeyTooLong;1024`                  |
+| No bucket provided nor configured                                               | `InternalServerErrorException` | `Storage.BucketNotConfigured`              |
+| Expiration not positive or above 7 days                                         | `BadRequestException`          | `Storage.SignedUrlExpirationInvalid;10080` |
+| Size below 1 byte or above `MaxUploadSizeMegabytes` (session, form, completion) | `BadRequestException`          | `Storage.UploadSizeInvalid;{limit}`        |
+| Content type blank or not a concrete MIME type (`image/*` is refused)           | `BadRequestException`          | `Storage.ContentTypeInvalid`               |
+| `Cache-Control` of the call invalid                                             | `BadRequestException`          | `Storage.CacheControlInvalid`              |
+| Origin other than `http(s)://host[:port]` (blank counts as not provided)        | `BadRequestException`          | `Storage.UploadOriginInvalid`              |
+| Blank upload identifier                                                         | `BadRequestException`          | `Storage.UploadIdInvalid`                  |
+| Part with number below 1, blank ETag or repeated number                         | `BadRequestException`          | `Storage.UploadPartsInvalid`               |
+| Form key with the `${filename}` variable                                        | `BadRequestException`          | `Storage.UploadFormKeyInvalid`             |
 
 ### Provider errors
 
@@ -323,7 +324,7 @@ with `File(...)`, which closes it at the end of the response) to release the con
 before the end cancels the download.
 
 ```csharp
-[HttpGet("{**key}/content")]
+[HttpGet("content/{**key}")]
 public async Task<IActionResult> Download(string key, CancellationToken cancellationToken)
 {
   var info = await storage.GetInfoAsync(key, cancellationToken: cancellationToken);
@@ -555,11 +556,11 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration);
 
 A browser on another origin only sends to the storage what the CORS rules allow. What each flow needs:
 
-| Flow                                         | AWS (and S3-compatible)                                  | Google Cloud                                             |
-| -------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
-| Write URL (`GetSignedUrlAsync`, `Write`)     | Bucket CORS with `PUT` from the page's origin            | Bucket CORS with `PUT` from the page's origin            |
-| Upload form (`CreateUploadFormAsync`)        | Bucket CORS with `POST`                                  | Bucket CORS with `POST`                                  |
-| Direct upload (`StartUploadAsync`)           | Bucket CORS with `PUT` and `ExposeHeaders: ["ETag"]`     | `Origin` in the session; the bucket CORS is not consulted |
+| Flow                                     | AWS (and S3-compatible)                              | Google Cloud                                              |
+| ---------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| Write URL (`GetSignedUrlAsync`, `Write`) | Bucket CORS with `PUT` from the page's origin        | Bucket CORS with `PUT` from the page's origin             |
+| Upload form (`CreateUploadFormAsync`)    | Bucket CORS with `POST`                              | Bucket CORS with `POST`                                   |
+| Direct upload (`StartUploadAsync`)       | Bucket CORS with `PUT` and `ExposeHeaders: ["ETag"]` | `Origin` in the session; the bucket CORS is not consulted |
 
 The configuration of each provider is in its README
 ([AWS](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage.Aws/README.md#-direct-upload-and-cors),
@@ -616,7 +617,7 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 | `Storage.ContentTypeInvalid`                           | `BadRequestException`          | Blank content type or not a concrete MIME type                                                                                | Use a type such as `image/png`                               |
 | `Storage.CacheControlInvalid`                          | `BadRequestException`          | Invalid `Cache-Control` in the call                                                                                           | Use a value such as `public, max-age=60`                     |
 | `Storage.UploadOriginInvalid`                          | `BadRequestException`          | Origin with a path, another scheme or credentials                                                                             | Pass the page's origin, such as `https://app.example.com`    |
-| `Storage.UploadIdInvalid`                              | `BadRequestException`          | Blank upload identifier, one from another storage, or a session of another key (Google Cloud)                                 | Pass the `UploadId` of the session                           |
+| `Storage.UploadIdInvalid`                              | `BadRequestException`          | Blank upload identifier, one from another storage, or a session of another bucket or key (Google Cloud)                       | Pass the `UploadId` of the session                           |
 | `Storage.UploadPartsInvalid`                           | `BadRequestException`          | Invalid parts, or ones that do not match what the storage got                                                                 | Send each part again and complete with the ETags returned    |
 | `Storage.UploadIncomplete`                             | `BadRequestException`          | Completion before the storage received the whole content                                                                      | Finish sending the file, then complete                       |
 | `Storage.UploadSizeMismatch`                           | `BadRequestException`          | The received size differs from the recorded one                                                                               | Abort the upload and open another                            |

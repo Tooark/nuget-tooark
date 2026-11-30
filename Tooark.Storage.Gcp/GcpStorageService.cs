@@ -14,8 +14,8 @@ namespace Tooark.Storage.Gcp;
 /// <remarks>
 /// Recebe o <see cref="StorageClient"/> pronto: o registro do pacote monta o cliente a partir das opções, e a
 /// aplicação que já registra o próprio cliente tem o dela usado. O <see cref="UrlSigner"/> só é criado na primeira
-/// URL assinada, porque nem toda credencial assina (a do <c>gcloud auth application-default login</c>, por exemplo),
-/// e isso não deve impedir o upload e o download.
+/// assinatura (de uma URL ou de um formulário), porque nem toda credencial assina (a do
+/// <c>gcloud auth application-default login</c>, por exemplo), e isso não deve impedir o upload e o download.
 /// </remarks>
 public sealed class GcpStorageService : StorageServiceBase
 {
@@ -30,8 +30,8 @@ public sealed class GcpStorageService : StorageServiceBase
   /// Tamanho dos blocos em que o download é lido do Google e repassado a quem lê: 256 KiB.
   /// </summary>
   /// <remarks>
-  /// O cliente do Google só escreve no destino quando completa um bloco; um bloco menor que o padrão dele (10 MiB)
-  /// devolve o stream mais cedo e guarda menos bytes por download em andamento.
+  /// O cliente do Google só escreve no destino quando completa um bloco: um bloco pequeno devolve o stream mais cedo e
+  /// guarda menos bytes por download em andamento.
   /// </remarks>
   private const int DownloadChunkSize = 256 * 1024;
 

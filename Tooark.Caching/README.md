@@ -41,14 +41,14 @@ changing the application. This package is the memory level, private to each inst
 
 ## 📖 Overview
 
-| Piece               | What it does                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `ICacheService`     | Get-or-set, read, write, remove and remove by tag, with the tenant in the key                      |
+| Piece               | What it does                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `ICacheService`     | Get-or-set, read, write, remove and remove by tag, with the tenant in the key                     |
 | `CacheResult<T>`    | A value, a cached "not found" or nothing cached: the result of the negative cache and of the read |
-| `CacheEntryOptions` | Per-call options: duration, negative duration, tags, scope, eager refresh, Bloom filter            |
-| `ICacheBloomFilter` | The Bloom filter of the instance, which skips the source for keys that certainly do not exist      |
-| `AddTooarkCache`    | Registers the cache with the options of the `Cache` section                                        |
-| `CacheDiagnostics`  | The names of the spans and metrics, to register in OpenTelemetry                                   |
+| `CacheEntryOptions` | Per-call options: duration, negative duration, tags, scope, eager refresh, Bloom filter           |
+| `ICacheBloomFilter` | The Bloom filter of the instance, which skips the source for keys that certainly do not exist     |
+| `AddTooarkCache`    | Registers the cache with the options of the `Cache` section                                       |
+| `CacheDiagnostics`  | The names of the spans and metrics, to register in OpenTelemetry                                  |
 
 What the cache does for each call:
 
@@ -121,8 +121,8 @@ registration: an unknown key or a value out of range fails at startup with `Inte
 first read of the cache. The `Cache:Distributed` subsection belongs to `Tooark.Caching.Distributed`, which checks it
 against its own options. Only the first registration counts.
 
-| Registration                                | What it registers                                                                                              |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Registration                                | What it registers                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `AddTooarkCache(configuration, configure?)` | The options of the `Cache` section, `ICacheService` (scoped), the engine and `ICacheBloomFilter` (singletons) |
 | `AddTooarkCache(configure)`                 | The same, without reading the configuration; `configure` must set `DefaultDurationSeconds`                    |
 
@@ -131,18 +131,18 @@ scope, as for the `DbContext`.
 
 ### Options — `Cache`
 
-| Key                        | Default   | Description                                                                                                                                                                              |
-| -------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DefaultDurationSeconds`   | (none)    | Duration of the entries without their own, 1 to 31536000 (365 days). Required: the right time depends on how stale the data may get                                                    |
+| Key                        | Default   | Description                                                                                                                                                                             |
+| -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DefaultDurationSeconds`   | (none)    | Duration of the entries without their own, 1 to 31536000 (365 days). Required: the right time depends on how stale the data may get                                                     |
 | `NegativeDurationSeconds`  | `30`      | Duration of a cached "not found", 1 to 86400. A record created right after keeps being answered as not found until this time ends, unless the key is removed                            |
-| `JitterRatio`              | `0.1`     | Random extra time of each write, as a fraction of the duration, 0 to 0.5. With 300 s and `0.1`, the entry lasts 300 to 330 s, in memory and in the distributed level. `0` turns it off |
+| `JitterRatio`              | `0.1`     | Random extra time of each write, as a fraction of the duration, 0 to 0.5. With 300 s and `0.1`, the entry lasts 300 to 330 s, in memory and in the distributed level. `0` turns it off  |
 | `EagerRefresh`             | `false`   | Refreshes the entry in the background when it is read after `EagerRefreshThreshold` of its duration. The factory then runs after the call returned: see [Eager refresh](#eager-refresh) |
-| `EagerRefreshThreshold`    | `0.9`     | Fraction of the duration after which a read starts the eager refresh, greater than 0 and less than 1                                                                                     |
-| `TenantScope`              | `true`    | Separates the entries by tenant when an `ITenantProvider` is registered. Off, every entry is shared by every tenant: see [Tenant Isolation](#-tenant-isolation)                          |
-| `FailSafe:Enabled`         | `true`    | Returns the expired value when the source fails. Off, the entry leaves the cache when it expires                                                                                         |
-| `FailSafe:MaxStaleSeconds` | `3600`    | How long the expired value stays for the fail-safe after the entry expires, 1 to 604800. A longer time covers longer outages and keeps the entries longer in memory                    |
-| `FailSafe:ThrottleSeconds` | `30`      | How long the expired value returned by the fail-safe counts as valid before the source is tried again, 1 to 3600                                                                         |
-| `Bloom:Enabled`            | `false`   | Turns the Bloom filter of the instance on: see [Bloom Filter](#-bloom-filter)                                                                                                            |
+| `EagerRefreshThreshold`    | `0.9`     | Fraction of the duration after which a read starts the eager refresh, greater than 0 and less than 1                                                                                    |
+| `TenantScope`              | `true`    | Separates the entries by tenant when an `ITenantProvider` is registered. Off, every entry is shared by every tenant: see [Tenant Isolation](#-tenant-isolation)                         |
+| `FailSafe:Enabled`         | `true`    | Returns the expired value when the source fails. Off, the entry leaves the cache when it expires                                                                                        |
+| `FailSafe:MaxStaleSeconds` | `3600`    | How long the expired value stays for the fail-safe after the entry expires, 1 to 604800. A longer time covers longer outages and keeps the entries longer in memory                     |
+| `FailSafe:ThrottleSeconds` | `30`      | How long the expired value returned by the fail-safe counts as valid before the source is tried again, 1 to 3600                                                                        |
+| `Bloom:Enabled`            | `false`   | Turns the Bloom filter of the instance on: see [Bloom Filter](#-bloom-filter)                                                                                                           |
 | `Bloom:ExpectedItems`      | `1000000` | How many keys the filter holds at the configured rate, 1 to 100000000. With one million keys at 1%, the filter takes about 1.2 MB                                                       |
 | `Bloom:FalsePositiveRate`  | `0.01`    | Fraction of the missing keys the filter lets through, 0.0001 to 0.5. Each tenfold lower rate adds about 0.6 MB per million keys                                                         |
 
@@ -168,15 +168,15 @@ public sealed class ProductQueries(ICacheService cache, AppDbContext context)
 }
 ```
 
-| Method                                          | What it does                                                                                          |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `GetOrSetAsync<T>(key, factory, options?)`      | Returns the cached value or runs the factory once, caches the result and returns it                   |
-| `GetOrSetAsync<T>(key, factory → CacheResult)`  | The same, with the negative cache: the factory says whether the value exists                          |
-| `TryGetAsync<T>(key, scope?)`                   | Reads without calling the source: a value, a cached "not found" or `Miss`                             |
-| `SetAsync<T>(key, value, options?)`             | Caches a value, replacing whatever the key holds                                                      |
-| `RemoveAsync(key, scope?)`                      | Removes the entry, in this instance, in the distributed level and, with the backplane, in the others |
-| `RemoveByTagAsync(tag, scope?)`                 | Removes every entry with the tag, in the scope                                                        |
-| `IsScopeAvailable(scope)`                       | Says whether the entries of the scope can be read, written and removed now                            |
+| Method                                         | What it does                                                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GetOrSetAsync<T>(key, factory, options?)`     | Returns the cached value or runs the factory once, caches the result and returns it                  |
+| `GetOrSetAsync<T>(key, factory → CacheResult)` | The same, with the negative cache: the factory says whether the value exists                         |
+| `TryGetAsync<T>(key, scope?)`                  | Reads without calling the source: a value, a cached "not found" or `Miss`                            |
+| `SetAsync<T>(key, value, options?)`            | Caches a value, replacing whatever the key holds                                                     |
+| `RemoveAsync(key, scope?)`                     | Removes the entry, in this instance, in the distributed level and, with the backplane, in the others |
+| `RemoveByTagAsync(tag, scope?)`                | Removes every entry with the tag, in the scope                                                       |
+| `IsScopeAvailable(scope)`                      | Says whether the entries of the scope can be read, written and removed now                           |
 
 The key is the application's key, without the tenant, which the cache adds. A blank key fails with
 `Cache.KeyRequired`.
@@ -370,7 +370,8 @@ is renewed before it expires, and no read waits for the source.
 - **One type per key.** Reading a key with another type fails with `Cache.TypeMismatch`; `SetAsync` replaces the
   entry whatever its type.
 - **The memory level is private.** The engine has its own memory, separate from the application's `IMemoryCache`, so
-  their keys do not collide. Entries leave memory when they expire; there is no limit by size.
+  their keys do not collide. Entries leave memory when they expire (with the fail-safe on, `FailSafe:MaxStaleSeconds`
+  later); Tooark sets no size limit.
 - **Distributed level.** With `Tooark.Caching.Distributed`, the values go to the server serialized with
   `System.Text.Json`: they must make the round trip (public properties with a setter or a constructor, or
   `[JsonInclude]`).
@@ -479,12 +480,12 @@ await cache.RemoveByTagAsync("reports", cancellationToken: cancellationToken);  
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version | Description                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------- |
-| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 5.x     | `ITenantProvider`                  |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Configuration and usage errors     |
-| [`ZiggyCreatures.FusionCache`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache)                                                       | 2.10.x  | The engine, behind `ICacheService` |
-| [`Microsoft.Extensions.Caching.Memory`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.Memory)                                     | 10.x    | The memory of the engine           |
+| Package                                                                                                                                       | Version | Description                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------- |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                           | 5.x     | `ITenantProvider`                  |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 5.x     | Configuration and usage errors     |
+| [`ZiggyCreatures.FusionCache`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache)                                                     | 2.10.x  | The engine, behind `ICacheService` |
+| [`Microsoft.Extensions.Caching.Memory`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.Memory)                                   | 10.x    | The memory of the engine           |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x    | Reading the `Cache` section        |
 
 ---

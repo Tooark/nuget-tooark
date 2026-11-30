@@ -69,13 +69,14 @@ public class StorageOptions
   public string? Bucket { get; set; }
 
   /// <summary>
-  /// Validade, em minutos, das URLs assinadas pedidas sem validade. Padrão: 5.
+  /// Validade, em minutos, das URLs e dos formulários assinados pedidos sem validade. Padrão: 5.
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Vale para o <c>GetSignedUrlAsync</c> chamado sem <c>expiration</c>; a validade informada na chamada vale no lugar
-  /// desta. Depois do prazo, o storage recusa a URL e quem a recebeu precisa de uma nova. Um prazo maior dá mais tempo
-  /// para um download ou upload lento, e deixa a URL utilizável por mais tempo se ela vazar.
+  /// Vale para o <c>GetSignedUrlAsync</c> chamado sem <c>expiration</c> e para o <c>CreateUploadFormAsync</c> chamado
+  /// sem <c>Expiration</c>; a validade informada na chamada vale no lugar desta. Depois do prazo, o storage recusa a
+  /// URL e quem a recebeu precisa de uma nova. Um prazo maior dá mais tempo para um download ou upload lento, e deixa
+  /// a URL utilizável por mais tempo se ela vazar.
   /// </para>
   /// <para>
   /// Aceita de 1 a 10080 (7 dias); fora disso, a aplicação não sobe, com
@@ -91,7 +92,8 @@ public class StorageOptions
   /// <remarks>
   /// <para>
   /// No <c>UploadAsync</c>, um conteúdo maior que este valor sai em partes: o multipart do S3 e o upload resumível
-  /// em blocos do Google Cloud Storage. Até este tamanho, sai numa requisição. Cada parte inteira fica em memória
+  /// em blocos do Google Cloud Storage. Um conteúdo menor sai inteiro, num <c>PutObject</c> no S3 e num bloco no
+  /// Google Cloud; no S3, um stream que não permite busca sempre sai em multipart. Cada parte inteira fica em memória
   /// enquanto é enviada quando o stream não permite busca (no S3) e sempre no Google Cloud: um valor maior faz menos
   /// requisições e usa mais memória por upload em andamento.
   /// </para>

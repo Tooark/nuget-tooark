@@ -20,9 +20,10 @@ namespace Tooark.Storage.Aws.Options;
 /// sem intervenção.
 /// </para>
 /// <para>
-/// O pacote traz o <c>AWSSDK.SecurityToken</c>, o <c>AWSSDK.SSO</c> e o <c>AWSSDK.SSOOIDC</c>, que o AWS SDK carrega
-/// em tempo de execução: o web identity do EKS (IRSA) e os perfis com role funcionam sem pacote extra. A cadeia
-/// recusa perfis de login único (SSO); para eles, informe <see cref="Profile"/>.
+/// O pacote traz os pacotes de credencial que o AWS SDK carrega em tempo de execução: o <c>AWSSDK.SecurityToken</c>,
+/// usado pelo web identity do EKS (IRSA) e pelos perfis com role, e o <c>AWSSDK.SSO</c> e o <c>AWSSDK.SSOOIDC</c>,
+/// usados por um perfil de login único (SSO). Nenhum deles exige pacote extra. A cadeia recusa perfis SSO; para eles,
+/// informe <see cref="Profile"/>.
 /// </para>
 /// </remarks>
 public class AwsStorageOptions : StorageOptions
@@ -100,8 +101,8 @@ public class AwsStorageOptions : StorageOptions
   /// </para>
   /// <para>
   /// Sem <see cref="Region"/> e sem <see cref="ServiceUrl"/>, a região do perfil é usada. Um perfil que não existe, ou
-  /// que não forma uma credencial,
-  /// impede a aplicação de subir (<c>Options.Storage.Aws.ProfileNotFound</c>, <c>Options.Storage.Aws.ProfileInvalid</c>).
+  /// que não forma uma credencial, impede a aplicação de subir (<c>Options.Storage.Aws.ProfileNotFound</c>,
+  /// <c>Options.Storage.Aws.ProfileInvalid</c>).
   /// Com o token do SSO vencido, a primeira chamada falha até um novo <c>aws sso login</c>. Não pode ser combinado
   /// com <see cref="AccessKey"/>.
   /// </para>

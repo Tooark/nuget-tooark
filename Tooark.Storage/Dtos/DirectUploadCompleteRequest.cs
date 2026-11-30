@@ -5,8 +5,9 @@ namespace Tooark.Storage.Dtos;
 /// </summary>
 /// <remarks>
 /// O mesmo pedido serve aos dois modos. No modo <c>Parts</c>, as partes vêm do navegador e concluem o upload. No
-/// modo <c>Resumable</c>, o último bloco já criou o objeto: as partes ficam vazias, e a conclusão só confere que o
-/// objeto existe com o tamanho registrado.
+/// modo <c>Resumable</c>, o último bloco já criou o objeto: as partes ficam vazias, e a conclusão pergunta à sessão se
+/// ela terminou e confere que o objeto criado por ela tem a chave e o tamanho registrados e ainda é o objeto atual da
+/// chave.
 /// </remarks>
 public sealed class DirectUploadCompleteRequest
 {
@@ -35,6 +36,10 @@ public sealed class DirectUploadCompleteRequest
   /// Partes enviadas, com o número e o ETag de cada uma. Obrigatórias no modo <c>Parts</c>; ignoradas no modo
   /// <c>Resumable</c>.
   /// </summary>
+  /// <remarks>
+  /// Nos dois modos, uma parte informada passa pela mesma conferência: número menor que 1, ETag em branco ou número
+  /// repetido lança <c>Storage.UploadPartsInvalid</c>.
+  /// </remarks>
   public IReadOnlyList<UploadedPartDto> Parts { get; init; } = [];
 
   /// <summary>
