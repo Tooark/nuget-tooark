@@ -1125,7 +1125,8 @@ A string PHC carrega o algoritmo e os parâmetros, então o serviço continua va
 parâmetros antigos e o `NeedsRehash` aponta quais regravar. Salt e hash usam Base64 sem preenchimento, como o
 formato prescreve; o `Verify` aceita também a forma com preenchimento.
 
-- O `Hash` lança `PasswordHash.PasswordNotProvided` para senha nula ou vazia.
+- O `Hash` lança `PasswordHash.PasswordNotProvided` para senha nula ou vazia, e `PasswordHash.PasswordInvalid`
+  para uma com substituto UTF-16 sem par, que não tem forma em UTF-8; o `Verify` devolve `false` para ela.
 - O `Verify` nunca lança: senha nula, hash nulo ou hash em outro formato (outro algoritmo, um texto puro)
   devolve `false`.
 - O `NeedsRehash` devolve `true` quando as iterações, o tamanho do salt ou o tamanho do hash diferem das opções
@@ -1749,6 +1750,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `PasswordHashService`      | `Options.PasswordHash.SaltSizeTooSmall;16`            | `SaltSize` abaixo do mínimo                                                      | Use ao menos 16 bytes                                                 | `InternalServerError` |
 | `PasswordHashService`      | `Options.PasswordHash.HashSizeTooSmall;32`            | `HashSize` abaixo do mínimo                                                      | Use ao menos 32 bytes                                                 | `InternalServerError` |
 | `PasswordHashService`      | `PasswordHash.PasswordNotProvided`                    | Senha nula ou vazia em `Hash`                                                    | Valide a senha antes de gerar o hash                                  | `BadRequest`          |
+| `PasswordHashService`      | `PasswordHash.PasswordInvalid`                        | Substituto UTF-16 sem par na senha em `Hash`                                     | Recuse o texto antes de gerar o hash                                  | `BadRequest`          |
 | `SecureToken`              | `SecureToken.TokenNotProvided`                        | Token nulo, vazio ou só com espaços em `Hash`                                    | Valide o token antes de gerar o hash                                  | `BadRequest`          |
 | `Totp`                     | `Totp.InvalidSecret`                                  | Segredo que não é um Base32 válido                                               | Confira o segredo guardado; refaça o cadastro do segundo fator        | `InternalServerError` |
 | `Totp`                     | `Totp.IssuerNotProvided`                              | Emissor nulo ou vazio em `BuildUri`                                              | Informe o nome da aplicação                                           | `BadRequest`          |

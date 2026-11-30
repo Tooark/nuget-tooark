@@ -235,6 +235,7 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Cache.Distributed.TimeoutInvalid;100;60000")]
   [InlineData("Cache.NotRegistered;AddTooarkMediatorCaching")]
   [InlineData("Mediator.Caching.RegisteredAfterUnitOfWork")]
+  [InlineData("PasswordHash.PasswordInvalid")]
   [InlineData("Media.Image.AnimatedNotAllowed")]
   [InlineData("Media.Image.DimensionsExceeded;40;30;32;16384")]
   [InlineData("Media.Image.Empty")]

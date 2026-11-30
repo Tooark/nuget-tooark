@@ -1126,7 +1126,8 @@ The PHC string carries the algorithm and the parameters, so the service keeps va
 older parameters and `NeedsRehash` points out which ones to rewrite. Salt and hash use unpadded Base64, as the
 format prescribes; `Verify` also accepts the padded form.
 
-- `Hash` throws `PasswordHash.PasswordNotProvided` for a null or empty password.
+- `Hash` throws `PasswordHash.PasswordNotProvided` for a null or empty password, and `PasswordHash.PasswordInvalid`
+  for one with an unpaired UTF-16 surrogate, which has no UTF-8 form; `Verify` returns `false` for it.
 - `Verify` never throws: a null password, a null hash or a hash in another format (another algorithm, a plain
   text) returns `false`.
 - `NeedsRehash` returns `true` when the iterations, the salt size or the hash size differ from the current
@@ -1752,6 +1753,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `PasswordHashService`      | `Options.PasswordHash.SaltSizeTooSmall;16`            | `SaltSize` below the minimum                                                         | Use at least 16 bytes                                            | `InternalServerError` |
 | `PasswordHashService`      | `Options.PasswordHash.HashSizeTooSmall;32`            | `HashSize` below the minimum                                                         | Use at least 32 bytes                                            | `InternalServerError` |
 | `PasswordHashService`      | `PasswordHash.PasswordNotProvided`                    | Null or empty password in `Hash`                                                     | Validate the password before hashing                             | `BadRequest`          |
+| `PasswordHashService`      | `PasswordHash.PasswordInvalid`                        | Unpaired UTF-16 surrogate in the password in `Hash`                                  | Refuse the text before hashing                                   | `BadRequest`          |
 | `SecureToken`              | `SecureToken.TokenNotProvided`                        | Null, empty or blank token in `Hash`                                                 | Validate the token before hashing                                | `BadRequest`          |
 | `Totp`                     | `Totp.InvalidSecret`                                  | Secret that is not a valid Base32 value                                              | Check the stored secret; enroll the second factor again          | `InternalServerError` |
 | `Totp`                     | `Totp.IssuerNotProvided`                              | Null or empty issuer in `BuildUri`                                                   | Provide the application name                                     | `BadRequest`          |

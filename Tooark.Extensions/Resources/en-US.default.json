@@ -280,6 +280,7 @@
   "Options.Storage.UploadSessionExpirationInvalid": "The default upload session expiration must be between 1 and {0} minutes.",
   "Options.Tenant.ClaimTypeRequired": "The tenant claim type (ClaimType) is not configured.",
   "Password": "Password",
+  "PasswordHash.PasswordInvalid": "The password has an invalid character.",
   "PasswordHash.PasswordNotProvided": "The password was not provided.",
   "PayloadTooLarge": "Request too large",
   "Record.Deleted": "Record is deleted.",

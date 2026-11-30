@@ -280,6 +280,7 @@
   "Options.Storage.UploadSessionExpirationInvalid": "La validez predeterminada de la sesión de carga debe estar entre 1 y {0} minutos.",
   "Options.Tenant.ClaimTypeRequired": "El tipo de claim del tenant (ClaimType) no está configurado.",
   "Password": "Contraseña",
+  "PasswordHash.PasswordInvalid": "La contraseña tiene un carácter no válido.",
   "PasswordHash.PasswordNotProvided": "No se proporcionó la contraseña.",
   "PayloadTooLarge": "Solicitud demasiado larga",
   "Record.Deleted": "Registro eliminado.",

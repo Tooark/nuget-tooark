@@ -17,7 +17,7 @@ public interface IPasswordHashService
   /// </summary>
   /// <param name="password">Senha em texto claro.</param>
   /// <returns>O hash no formato PHC, como <c>$pbkdf2-sha256$i=600000$&lt;salt&gt;$&lt;hash&gt;</c>, a ser guardado no banco.</returns>
-  /// <exception cref="BadRequestException">Quando a senha é nula ou vazia.</exception>
+  /// <exception cref="BadRequestException">Quando a senha é nula ou vazia (<c>PasswordHash.PasswordNotProvided</c>), ou tem um caractere UTF-16 incompleto, sem par (<c>PasswordHash.PasswordInvalid</c>).</exception>
   string Hash(string password);
 
   /// <summary>

@@ -280,6 +280,7 @@
   "Options.Storage.UploadSessionExpirationInvalid": "A validade padrão da sessão de upload precisa estar entre 1 e {0} minutos.",
   "Options.Tenant.ClaimTypeRequired": "O tipo da claim do tenant (ClaimType) não está configurado.",
   "Password": "Senha",
+  "PasswordHash.PasswordInvalid": "A senha tem um caractere inválido.",
   "PasswordHash.PasswordNotProvided": "Senha não informada.",
   "PayloadTooLarge": "Requisição muito grande",
   "Record.Deleted": "Registro excluído.",
