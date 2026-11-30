@@ -82,19 +82,18 @@ Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/To
 - **`Region`**: secrets and parameters are read only from this region, by the configuration source and by
   `ISecretService`. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS profile
   in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to signing the requests. With `Profile` and
-  no `Region` or `ServiceUrl`, the profile's region applies. A value outside the AWS format (`us-east-1`, `sa-east-1`) stops the
-  application from starting, with `Options.Secrets.Aws.RegionInvalid;{value}`; with `ServiceUrl`, the service's own
-  values are accepted.
+  no `Region` or `ServiceUrl`, the profile's region applies. A value outside the AWS format (`us-east-1`,
+  `sa-east-1`) stops the application from starting, with `Options.Secrets.Aws.RegionInvalid;{value}`; with
+  `ServiceUrl`, any value that fits in a host name is accepted, such as `auto`.
 - **`ServiceUrl`**: both services are called at this address, by the source and by `ISecretService`. It must be an
   absolute `http` or `https` URL; any other value stops the application from starting, with
-    `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.
+  `Options.Secrets.Aws.ServiceUrlInvalid;{value}`.
 - **`Profile`**: the credentials of both services come only from this profile of the AWS files (`~/.aws/config` and
   `~/.aws/credentials`), in the source and in `ISecretService`, and the chain is not consulted. It is the way to use
   single sign-on (SSO) in development, which the AWS SDK chain refuses (see below); it also works for profiles with
   keys or a role, but not for those that ask for an MFA code. A profile that does not exist or does not form a
   credential stops the application from starting, even with an optional source (`Options.Secrets.Aws.ProfileNotFound`,
   `Options.Secrets.Aws.ProfileInvalid`).
-
 - **`SecretsPrefix`**: each secret below the prefix becomes a key (`arkuest/prod/Storage/SecretKey` becomes
   `Storage:SecretKey`). The prefix respects the one-level boundary and is case-sensitive; the secret named exactly like
   the prefix only comes in with `ExpandJson`. Each secret found costs one read at startup, within `TimeoutSeconds`.

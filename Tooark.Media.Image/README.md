@@ -59,8 +59,8 @@ What happens to each image:
    ([`FileSignature`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.md), in `Tooark.Utils`),
    never by the name or the `Content-Type`.
 2. The header is read without decoding the pixels: dimensions, pixel count and frames are checked against the limits.
-3. The first frame is decoded with the format found, rotated by the EXIF orientation, converted to sRGB and stripped of
-   metadata (GPS included).
+3. The first frame is decoded with the format found, rotated by the EXIF orientation, converted to sRGB and, with
+   `StripMetadata` (the default), stripped of metadata (GPS included).
 4. Each variant is resized from that image, without upscaling, and encoded in the requested format.
 
 The package is out of the `Tooark` aggregator: the native binaries take 20 to 40 MB per platform, and an application
@@ -83,7 +83,8 @@ Two requirements of the environment:
 
 - **Temporary directory with write access.** At startup, Magick.NET writes the ImageMagick configuration files (the
   security policy among them) to a new folder under the temporary directory, deleted when the process exits, and HEIC
-  and AVIF are decoded through a temporary file. A read-only root file system needs a writable `/tmp` (an `emptyDir` in Kubernetes).
+  and AVIF are decoded through a temporary file. A read-only root file system needs a writable `/tmp` (an `emptyDir`
+  in Kubernetes).
 - **Register before any other use of Magick.NET.** See [Security](#-security).
 
 ---
@@ -468,7 +469,7 @@ section describes the licenses; it is not legal advice. Tooark itself is BSD-3-C
 | `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | Animated GIF or WebP with `RejectAnimated` on.                                                                                  |
 | `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | The content is damaged or does not match its format; the Magick.NET exception is in `InnerException`.                           |
 | `Media.Image.ResourceLimitExceeded`             | `ServiceUnavailableException` (503)   | ImageMagick hit the memory or time limit: try again a limited number of times, raise the limit or process fewer images at once. |
-| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | A variant could not be encoded; see `InnerException`.                                                                           |
+| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | A variant could not be generated (resize, crop or encoding); see `InnerException`.                                              |
 | `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Invalid variant (name, repeated name, format, fit, size, `Cover` without both limits, quality), none or over 16.                |
 | `Media.Image.PolicyNotApplied`                  | `InternalServerErrorException` (500)  | Magick.NET was used before `AddTooarkMediaImage`: register the package first.                                                   |
 | `Media.Image.InitializationFailed`              | `InternalServerErrorException` (500)  | The native library did not load (unsupported platform) or the temporary directory is not writable.                              |

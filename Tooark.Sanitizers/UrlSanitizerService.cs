@@ -10,8 +10,8 @@ namespace Tooark.Sanitizers;
 /// </summary>
 /// <remarks>
 /// Caracteres de controle e espaços saem de toda a URL antes da conferência. Uma URL absoluta precisa de um esquema
-/// permitido; uma relativa, de <see cref="UrlOptions.AllowRelative"/>. <c>javascript:</c>, <c>vbscript:</c> e
-/// <c>data:</c> são sempre recusados.
+/// permitido; uma relativa, de <see cref="UrlOptions.AllowRelative"/>. Usuário e senha antes do host só passam com
+/// <see cref="UrlOptions.AllowCredentials"/>. <c>javascript:</c>, <c>vbscript:</c> e <c>data:</c> são sempre recusados.
 /// </remarks>
 public sealed class UrlSanitizerService : IUrlSanitizerService
 {

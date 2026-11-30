@@ -8,7 +8,7 @@ The package has **no cloud SDK**: each store lives in its own package.
 
 | Package                                                                                         | Secrets                | Parameters               | Store credential                |
 | ----------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ | ------------------------------- |
-| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager    | AWS Parameter Store      | AWS default chain (role)        |
+| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager    | AWS Parameter Store      | AWS chain (role) or `Profile`   |
 | [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager  | Google Parameter Manager | Application Default Credentials |
 | [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | Vault or OpenBao KV v2 | the same KV              | Token, AppRole or Kubernetes    |
 
@@ -95,6 +95,7 @@ read the options:
 
 ```csharp
 using Tooark.Secrets.Aws.Injections;
+using Tooark.Storage.Aws.Injections;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -183,13 +184,14 @@ off.
 
 Any configuration key can come from the store. The family's sensitive ones:
 
-| Package                    | Keys                                                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Tooark.Storage.Aws`       | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
-| `Tooark.Storage.Gcp`       | `Storage:CredentialsJson`                                                                                              |
-| `Tooark.Securities`        | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
-| `Tooark.Securities.OpenId` | `OpenId:{provider}:ClientSecret`                                                                                       |
-| `Tooark.Observability`     | the OTLP `Headers`, with the collector key                                                                             |
+| Package                      | Keys                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Storage.Aws`         | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
+| `Tooark.Storage.Gcp`         | `Storage:CredentialsJson`                                                                                              |
+| `Tooark.Securities`          | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
+| `Tooark.Securities.OpenId`   | `OpenId:{provider}:ClientSecret`                                                                                       |
+| `Tooark.Observability`       | the OTLP `Headers`, with the collector key                                                                             |
+| `Tooark.Caching.Distributed` | `Cache:Distributed:ConnectionString`, with the server password                                                         |
 
 ---
 

@@ -6,11 +6,11 @@ os valores do cofre **sem mudar nada**. Para o que só se conhece em execução,
 
 O pacote **não tem SDK de nuvem**: cada cofre fica no próprio pacote.
 
-| Pacote                                                                                          | Segredos                  | Parâmetros               | Credencial do cofre             |
-| ----------------------------------------------------------------------------------------------- | ------------------------- | ------------------------ | ------------------------------- |
-| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager       | AWS Parameter Store      | Cadeia padrão da AWS (role)     |
-| [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager     | Google Parameter Manager | Application Default Credentials |
-| [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | KV v2 do Vault ou OpenBao | o mesmo KV               | Token, AppRole ou Kubernetes    |
+| Pacote                                                                                          | Segredos                  | Parâmetros               | Credencial do cofre               |
+| ----------------------------------------------------------------------------------------------- | ------------------------- | ------------------------ | --------------------------------- |
+| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager       | AWS Parameter Store      | Cadeia da AWS (role) ou `Profile` |
+| [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager     | Google Parameter Manager | Application Default Credentials   |
+| [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | KV v2 do Vault ou OpenBao | o mesmo KV               | Token, AppRole ou Kubernetes      |
 
 📖 **Documentação:** [Tooark.Secrets no site](https://tooark.com/nuget-tooark/pt-BR/packages/tooark.secrets.html) · [Todos os pacotes](https://tooark.com/nuget-tooark/pt-BR/) · [Referência da API](https://tooark.com/nuget-tooark/pt-BR/api/index.html)
 
@@ -95,6 +95,7 @@ A fonte vai no `IConfigurationBuilder`, **depois** das outras fontes, e antes do
 
 ```csharp
 using Tooark.Secrets.Aws.Injections;
+using Tooark.Storage.Aws.Injections;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -180,13 +181,14 @@ chave, deixe-a desligada.
 
 Qualquer chave de configuração pode vir do cofre. As sensíveis da família:
 
-| Pacote                     | Chaves                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Tooark.Storage.Aws`       | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
-| `Tooark.Storage.Gcp`       | `Storage:CredentialsJson`                                                                                              |
-| `Tooark.Securities`        | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
-| `Tooark.Securities.OpenId` | `OpenId:{provedor}:ClientSecret`                                                                                       |
-| `Tooark.Observability`     | os `Headers` do OTLP, com a chave do coletor                                                                           |
+| Pacote                       | Chaves                                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Storage.Aws`         | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
+| `Tooark.Storage.Gcp`         | `Storage:CredentialsJson`                                                                                              |
+| `Tooark.Securities`          | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
+| `Tooark.Securities.OpenId`   | `OpenId:{provedor}:ClientSecret`                                                                                       |
+| `Tooark.Observability`       | os `Headers` do OTLP, com a chave do coletor                                                                           |
+| `Tooark.Caching.Distributed` | `Cache:Distributed:ConnectionString`, com a senha do servidor                                                          |
 
 ---
 

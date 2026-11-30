@@ -137,11 +137,11 @@ Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale
 | `SafeMode`             | bool      | `true`                 | Recusa `iframe`, `srcdoc` e formulários: trazem outro site ou enviam dados para fora |
 
 - **`AllowedTags`**: sem a opção, passam as tags de texto, títulos, listas, tabelas e imagens, e, com o `SafeMode`
-  desligado, também as de formulário (`form`, `input`, `button`, `select` e `textarea`). `script`, `iframe`, `style` e
-  `svg` saem. Para aceitar só formatação, informe a lista: com `["p", "br", "strong", "em", "a"]`, um `<form>` enviado
-  pelo usuário sai do resultado. Com `[]`, nenhuma tag passa e fica só o texto fora delas: `a<p>b</p>c` vira `ac`, e
-  `abc` com `KeepChildNodes`. `iframe` e as tags de formulário só podem ser listadas com o `SafeMode` desligado.
-  `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` e `frameset` não podem ser liberadas, nem com
+  desligado, também as de formulário (`form`, `input`, `button`, `select`, `textarea`, `option` e `optgroup`).
+  `script`, `iframe`, `style` e `svg` saem. Para aceitar só formatação, informe a lista: com
+  `["p", "br", "strong", "em", "a"]`, um `<form>` enviado pelo usuário sai do resultado. Com `[]`, nenhuma tag passa
+  e fica só o texto fora delas: `a<p>b</p>c` vira `ac`, e `abc` com `KeepChildNodes`. `iframe` e as tags de
+  formulário só podem ser listadas com o `SafeMode` desligado. `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` e `frameset` não podem ser liberadas, nem com
   o `SafeMode` desligado, e impedem a aplicação de subir.
 - **`AllowedAttributes`**: sem a opção, passam `href`, `src`, `alt`, `title`, `style` e `target`, entre outros;
   `class`, `id`, `contenteditable` e os `data-*` saem. Numa lista própria, inclua `href` e `src` para manter links e
@@ -196,13 +196,12 @@ Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale
   >
   > Do `src`, só o esquema é conferido, por `AllowedSchemes`; o host não é. Ao desligar o modo seguro, libere o
   > `iframe` só para conteúdo de autores confiáveis e limite os hosts aceitos com a diretiva `frame-src` da
-    > Content-Security-Policy da página que exibe o conteúdo.
-
+  > Content-Security-Policy da página que exibe o conteúdo.
+  >
   > **Riscos dos formulários.** Um `<form action="https://...">` com um campo de senha e um botão imita a tela de
   > login da página e envia o que o usuário digitar para o site do atacante: do `action`, só o esquema é conferido.
   > Desligue o modo seguro só para conteúdo de autores confiáveis e limite os destinos com a diretiva `form-action`
   > da Content-Security-Policy.
-
 
 ### Opções de URL — `Sanitizers:Url`
 
@@ -224,10 +223,13 @@ URLs do conteúdo do wysiwyg seguem a regra fixa do componente.
   impedem a aplicação de subir.
 - **`AllowRelative`**: com `true`, a URL relativa passa como está. Um caminho sem prefixo (`uploads/x.png`)
   continua recusado. Uma URL que começa com `//` ou `/\` (`//outro-site.com/x`) também conta como relativa e passa,
-  embora o navegador a leve a outro host: não use a opção para garantir que um link fica no próprio site.
+  embora o navegador a leve a outro host (com usuário e senha antes do host, só com `AllowCredentials`): não use a
+  opção para garantir que um link fica no próprio site.
 - **`AllowCredentials`**: com `false`, uma URL com qualquer coisa antes do `@` do host é recusada, inclusive
-  `https://banco.com@golpe.com`, que leva a `golpe.com` enquanto exibe outro nome. No `mailto:`, o que vem antes do
-  `@` é o endereço, e a URL passa. Com `true`, a URL passa como está, com as credenciais.
+  `https://banco.com@golpe.com`, que leva a `golpe.com` enquanto exibe outro nome. Vale também para a URL relativa ao
+  esquema aceita com `AllowRelative` (`//banco.com@golpe.com`, e `/\` ou `///` no lugar de `//`, que o navegador lê
+  do mesmo jeito). No `mailto:`, o que vem antes do `@` é o endereço, e a URL passa. Com `true`, a URL passa como
+  está, com as credenciais.
 
 ### Opções do wysiwyg — `Sanitizers:Wysiwyg`
 
@@ -258,8 +260,8 @@ tabulação no meio) e `expression()` no CSS não sobrevivem.
 ### URL — `IUrlSanitizerService`
 
 `Sanitize(url)` devolve a URL limpa quando ela é aceita, ou texto vazio quando não é; `IsSafe(url)` responde o mesmo
-como booleano. As regras são as do `isSafeUrl` do `@tooark/wysiwyg`, para que uma URL tenha o mesmo destino no
-navegador e no servidor:
+como booleano. As três primeiras regras são as do `isSafeUrl` do `@tooark/wysiwyg`, para que uma URL tenha o mesmo
+destino no navegador e no servidor; a quarta é do pacote:
 
 1. caracteres de controle e espaços saem de **toda** a URL, porque o navegador os ignora e `java\tscript:` vira
    `javascript:`;

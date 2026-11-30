@@ -23,8 +23,8 @@ public static class TooarkConfiguration
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>O builder, com a fonte da AWS.</returns>
   /// <exception cref="InternalServerErrorException">
-  /// Quando as opções são inválidas, quando nem <c>SecretsPrefix</c> nem <c>ParametersPath</c> foi informado, ou
-  /// quando a carga falha e a fonte não é opcional.
+  /// Quando as opções são inválidas, quando nem <c>SecretsPrefix</c> nem <c>ParametersPath</c> foi informado, quando o
+  /// perfil de <c>Profile</c> não existe ou não forma uma credencial, ou quando a carga falha e a fonte não é opcional.
   /// </exception>
   public static IConfigurationBuilder AddTooarkSecretsAws(this IConfigurationBuilder builder, Action<AwsSecretsOptions>? configure = null)
   {

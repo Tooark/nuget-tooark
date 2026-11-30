@@ -137,12 +137,12 @@ spaces at the ends. What is not accepted during sanitization is removed from the
 | `SafeMode`             | bool      | `true`               | Refuses `iframe`, `srcdoc` and forms: they bring another site in or send data out |
 
 - **`AllowedTags`**: without the option, text, heading, list, table and image tags pass, and, with `SafeMode` off,
-  form tags too (`form`, `input`, `button`, `select` and `textarea`). `script`, `iframe`, `style` and `svg` go. To
-  accept formatting only, provide the list: with `["p", "br", "strong", "em", "a"]`, a `<form>` sent by the user
-  leaves the result. With `[]`, no tag passes and only the text outside them stays: `a<p>b</p>c` becomes `ac`, and
-  `abc` with `KeepChildNodes`. `iframe` and the form tags can only be listed with `SafeMode` turned off. `script`,
-  `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed, not even with
-  `SafeMode` off, and stop the application from starting.
+  form tags too (`form`, `input`, `button`, `select`, `textarea`, `option` and `optgroup`). `script`, `iframe`, `style`
+  and `svg` go. To accept formatting only, provide the list: with `["p", "br", "strong", "em", "a"]`, a `<form>` sent
+  by the user leaves the result. With `[]`, no tag passes and only the text outside them stays: `a<p>b</p>c` becomes
+  `ac`, and `abc` with `KeepChildNodes`. `iframe` and the form tags can only be listed with `SafeMode` turned off.
+  `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed, not even
+  with `SafeMode` off, and stop the application from starting.
 - **`AllowedAttributes`**: without the option, `href`, `src`, `alt`, `title`, `style` and `target` pass, among others;
   `class`, `id`, `contenteditable` and `data-*` go. In a list of your own, include `href` and `src` to keep links and
   images, and `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the
@@ -198,13 +198,12 @@ spaces at the ends. What is not accepted during sanitization is removed from the
   >
   > Only the scheme of `src` is checked, by `AllowedSchemes`; the host is not. When you turn safe mode off, allow
   > `iframe` only for content from trusted authors and limit the accepted hosts with the `frame-src` directive of the
-    > Content-Security-Policy of the page that shows the content.
-
+  > Content-Security-Policy of the page that shows the content.
+  >
   > **The risks of forms.** A `<form action="https://...">` with a password field and a button imitates the page's
   > login screen and sends whatever the user types to the attacker's site: only the scheme of `action` is checked.
   > Turn safe mode off only for content from trusted authors and limit the destinations with the Content-Security-Policy
   > `form-action` directive.
-
 
 ### URL options — `Sanitizers:Url`
 
@@ -226,10 +225,13 @@ the URLs in wysiwyg content follow the component's fixed rule.
   the application from starting.
 - **`AllowRelative`**: with `true`, the relative URL passes as is. A path without a prefix (`uploads/x.png`) is still
   rejected. A URL starting with `//` or `/\` (`//other-site.com/x`) also counts as relative and passes, even though
-  the browser takes it to another host: do not use the option to make sure a link stays on your own site.
+  the browser takes it to another host (with a user and password before the host, only with `AllowCredentials`): do
+  not use the option to make sure a link stays on your own site.
 - **`AllowCredentials`**: with `false`, a URL with anything before the host's `@` is rejected, including
-  `https://bank.com@scam.com`, which leads to `scam.com` while showing another name. In `mailto:`, what comes before
-  the `@` is the address, and the URL passes. With `true`, the URL passes as is, with the credentials.
+  `https://bank.com@scam.com`, which leads to `scam.com` while showing another name. The same holds for a URL relative
+  to the scheme accepted by `AllowRelative` (`//bank.com@scam.com`, and `/\` or `///` instead of `//`, which the
+  browser reads the same way). In `mailto:`, what comes before the `@` is the address, and the URL passes. With
+  `true`, the URL passes as is, with the credentials.
 
 ### Wysiwyg options — `Sanitizers:Wysiwyg`
 
@@ -260,8 +262,8 @@ middle) and `expression()` in CSS do not survive.
 ### URL — `IUrlSanitizerService`
 
 `Sanitize(url)` returns the cleaned URL when it is accepted, or empty text when it is not; `IsSafe(url)` answers the
-same as a boolean. The rules are those of `isSafeUrl` in `@tooark/wysiwyg`, so a URL has the same destination in the
-browser and on the server:
+same as a boolean. The first three rules are those of `isSafeUrl` in `@tooark/wysiwyg`, so a URL has the same
+destination in the browser and on the server; the fourth is the package's own:
 
 1. control characters and whitespace are removed from the **whole** URL, because the browser ignores them and
    `java\tscript:` becomes `javascript:`;

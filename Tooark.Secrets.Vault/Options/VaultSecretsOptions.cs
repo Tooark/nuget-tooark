@@ -106,8 +106,8 @@ public class VaultSecretsOptions : SecretsOptions
   /// </summary>
   /// <remarks>
   /// O login vai para <c>/v1/auth/{AuthMount}/login</c>. Informe quando o método foi habilitado em outro caminho,
-  /// como um caminho por cluster Kubernetes. Ignorado no método <c>Token</c>. Segue a mesma regra de
-  /// <see cref="Mount"/>; um valor inválido impede a aplicação de subir, com
+  /// como um caminho por cluster Kubernetes. Não é usado no método <c>Token</c>, mas é conferido em qualquer método:
+  /// segue a mesma regra de <see cref="Mount"/>, e um valor inválido impede a aplicação de subir, com
   /// <c>Options.Secrets.Vault.AuthMountInvalid;{valor}</c>.
   /// </remarks>
   public string? AuthMount { get; set; }

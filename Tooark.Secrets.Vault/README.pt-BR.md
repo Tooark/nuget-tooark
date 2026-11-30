@@ -111,8 +111,8 @@ de linha de comando: primeiro as `VAULT_*`, depois as `BAO_*`. Um valor informad
   ou `Role` (`Options.Secrets.Vault.KubernetesRoleNotConfigured`). A fonte de configuração e o `ISecretService` fazem
   cada um o próprio login. Veja [Autenticação](#-autenticação).
 - **`AuthMount`**: o login vai para `/v1/auth/{AuthMount}/login`. Informe quando o método foi habilitado em outro
-  caminho, como um caminho por cluster Kubernetes. Ignorado no método `Token`. Segue a mesma regra do `Mount`, com
-  `Options.Secrets.Vault.AuthMountInvalid;{valor}`.
+  caminho, como um caminho por cluster Kubernetes. Não é usado no método `Token`, mas é conferido em qualquer método:
+  segue a mesma regra do `Mount`, com `Options.Secrets.Vault.AuthMountInvalid;{valor}`.
 - **`Token`**: vai direto em cada chamada e não é renovado: quando expira ou é revogado, as leituras falham com
   `Secrets.AccessDenied`. Entregue pelo ambiente, e nunca pelo `appsettings.json` versionado.
 - **`SecretId`**: é a credencial do login; entregue pelo ambiente. O mesmo Secret ID é usado em cada login, inclusive
@@ -199,7 +199,7 @@ A falha ao carregar a fonte chega como `Secrets.LoadFailed;Vault`, com o erro do
 | `Options.Secrets.Vault.MountInvalid;{valor}`        | `Mount` vazio, só com barras, com trecho em branco ou com `.`/`..` | Informe o caminho em que o KV foi habilitado, como `secret`       |
 | `Options.Secrets.Vault.AuthMountInvalid;{valor}`    | `AuthMount` com a mesma falha                                      | Informe o caminho do método de autenticação, como `k8s-cluster-a` |
 | `Options.Secrets.Vault.AuthMethodInvalid;{valor}`   | Método de autenticação desconhecido                                | Use `Token`, `AppRole` ou `Kubernetes`                            |
-| `Options.Secrets.Vault.TokenNotConfigured`          | Método `Token` sem token nem `VAULT_TOKEN`                         | Informe o token pelo ambiente                                     |
+| `Options.Secrets.Vault.TokenNotConfigured`          | Método `Token` sem token nem `VAULT_TOKEN`/`BAO_TOKEN`             | Informe o token pelo ambiente                                     |
 | `Options.Secrets.Vault.AppRoleNotConfigured`        | Método `AppRole` sem Role ID ou Secret ID                          | Informe os dois                                                   |
 | `Options.Secrets.Vault.KubernetesRoleNotConfigured` | Método `Kubernetes` sem `Role`                                     | Informe a role configurada no cofre                               |
 | `Secrets.Vault.LoginFailed`                         | O cofre recusou o login                                            | Confira a role, o Role ID e o Secret ID                           |

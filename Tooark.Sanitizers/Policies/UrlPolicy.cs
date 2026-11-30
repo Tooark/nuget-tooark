@@ -10,7 +10,10 @@ namespace Tooark.Sanitizers.Policies;
 /// <item>caracteres de controle e espaços saem de toda a URL, porque o navegador os ignora e <c>java&#9;script:</c>
 /// vira <c>javascript:</c>;</item>
 /// <item>relativa é a que começa com <c>/</c>, <c>#</c>, <c>?</c>, <c>./</c> ou <c>../</c>;</item>
-/// <item>absoluta precisa de um esquema da lista de permissão.</item>
+/// <item>absoluta precisa de um esquema da lista de permissão;</item>
+/// <item>usuário e senha antes do host são recusados, salvo com <c>allowCredentials</c>, também na URL relativa ao
+/// esquema (<c>//host</c>, <c>/\host</c>, <c>///host</c>); no <c>mailto</c>, o que vem antes do <c>@</c> é o
+/// endereço.</item>
 /// </list>
 /// A URL devolvida é a limpa, sem normalização: o que o navegador vai interpretar é exatamente o que foi validado.
 /// </remarks>

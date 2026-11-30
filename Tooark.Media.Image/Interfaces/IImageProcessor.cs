@@ -64,7 +64,7 @@ public interface IImageProcessor
   /// <exception cref="UnsupportedMediaTypeException">Quando o formato real não é um dos aceitos.</exception>
   /// <exception cref="UnprocessableEntityException">Quando a imagem é ilegível, passa dos limites ou é animada e as opções recusam animação.</exception>
   /// <exception cref="ServiceUnavailableException">Quando o ImageMagick chega ao limite de memória ou de tempo das opções (<c>Media.Image.ResourceLimitExceeded</c>).</exception>
-  /// <exception cref="InternalServerErrorException">Quando a codificação de uma variante falha.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a geração de uma variante (redimensionamento, corte ou codificação) falha (<c>Media.Image.ProcessingFailed</c>).</exception>
   /// <exception cref="OperationCanceledException">Quando o processamento é cancelado.</exception>
   Task<ImageProcessResult> ProcessAsync(
     Stream content,

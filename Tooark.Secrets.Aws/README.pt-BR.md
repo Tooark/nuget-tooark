@@ -81,19 +81,19 @@ Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Too
 
 - **`Region`**: segredos e parâmetros são lidos só dessa região, na fonte de configuração e no `ISecretService`. Sem
   valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou os metadados da instância no
-  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições. Com `Profile` e sem `Region` nem `ServiceUrl`, vale a região do
-  perfil. Um valor fora do formato da AWS (`us-east-1`, `sa-east-1`) impede a aplicação de subir, com
-  `Options.Secrets.Aws.RegionInvalid;{valor}`; com `ServiceUrl`, valores próprios do serviço são aceitos.
+  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições. Com `Profile` e sem `Region` nem `ServiceUrl`,
+  vale a região do perfil. Um valor fora do formato da AWS (`us-east-1`, `sa-east-1`) impede a aplicação de subir, com
+  `Options.Secrets.Aws.RegionInvalid;{valor}`; com `ServiceUrl`, vale qualquer valor que caiba num nome de host, como
+  `auto`.
 - **`ServiceUrl`**: os dois serviços passam a ser chamados nesse endereço, na fonte e no `ISecretService`. Precisa ser
   uma URL `http` ou `https` absoluta; outro valor impede a aplicação de subir, com
-    `Options.Secrets.Aws.ServiceUrlInvalid;{valor}`.
+  `Options.Secrets.Aws.ServiceUrlInvalid;{valor}`.
 - **`Profile`**: as credenciais dos dois serviços vêm só desse perfil dos arquivos da AWS (`~/.aws/config` e
   `~/.aws/credentials`), na fonte e no `ISecretService`, e a cadeia não é consultada. É o caminho para o login único
   (SSO) no desenvolvimento, que a cadeia do AWS SDK recusa (veja abaixo); vale também para perfis com chaves e com
   role, mas não para os que pedem código de MFA. Um perfil que não existe ou que não forma uma credencial impede a
   aplicação de subir, mesmo com a fonte opcional (`Options.Secrets.Aws.ProfileNotFound`,
   `Options.Secrets.Aws.ProfileInvalid`).
-
 - **`SecretsPrefix`**: cada segredo abaixo do prefixo vira uma chave (`arkuest/prod/Storage/SecretKey` vira
   `Storage:SecretKey`). O prefixo respeita o limite de um nível e diferencia maiúsculas de minúsculas; o segredo com o
   nome exato do prefixo só entra com `ExpandJson`. Cada segredo encontrado custa uma leitura no startup, dentro de

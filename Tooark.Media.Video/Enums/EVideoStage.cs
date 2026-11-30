@@ -6,7 +6,7 @@ namespace Tooark.Media.Video.Enums;
 public enum EVideoStage
 {
   /// <summary>
-  /// Codificação das versões em H.264 e AAC: a etapa longa, com o percentual informado.
+  /// Codificação das versões em H.264 (em HEVC na série HDR) e AAC: a etapa longa, com o percentual informado.
   /// </summary>
   Encoding = 0,
 

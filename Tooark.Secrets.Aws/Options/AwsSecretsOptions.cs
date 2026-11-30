@@ -8,12 +8,12 @@ namespace Tooark.Secrets.Aws.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lidas da seção <c>Secrets</c>, junto com as opções comuns. Região e endereço montam os clientes da fonte de
-/// configuração e o do <c>ISecretService</c>; se a aplicação já registrou o próprio <c>IAmazonSecretsManager</c>,
+/// Lidas da seção <c>Secrets</c>, junto com as opções comuns. Região, endereço e perfil montam os clientes da fonte
+/// de configuração e o do <c>ISecretService</c>; se a aplicação já registrou o próprio <c>IAmazonSecretsManager</c>,
 /// ele é usado pelo <c>ISecretService</c>, e a fonte de configuração continua com os clientes das opções.
 /// </para>
 /// <para>
-/// As credenciais vêm sempre da cadeia da AWS, nesta ordem: as variáveis <c>AWS_ACCESS_KEY_ID</c> e
+/// Sem <see cref="Profile"/>, as credenciais vêm da cadeia da AWS, nesta ordem: as variáveis <c>AWS_ACCESS_KEY_ID</c> e
 /// <c>AWS_SECRET_ACCESS_KEY</c>, o web identity do EKS (IRSA), o perfil da AWS em uso, as credenciais do contêiner
 /// (role da tarefa no ECS ou EKS Pod Identity) e o perfil da instância no EC2. A chave de acesso ao cofre não pode
 /// vir do próprio cofre.
@@ -32,9 +32,16 @@ public class AwsSecretsOptions : SecretsOptions
   /// Região do Secrets Manager e do Parameter Store, como <c>sa-east-1</c>. Padrão: nenhuma.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// Segredos e parâmetros são lidos só dessa região, na fonte de configuração e no <c>ISecretService</c>. Sem valor,
   /// a região vem do ambiente: a variável <c>AWS_REGION</c>, o perfil da AWS em uso ou os metadados da instância no
   /// EC2. Com <see cref="ServiceUrl"/>, a região vale só para a assinatura das requisições.
+  /// </para>
+  /// <para>
+  /// Fora do formato da AWS (<c>us-east-1</c>, <c>sa-east-1</c>), a aplicação não sobe, com
+  /// <c>Options.Secrets.Aws.RegionInvalid;{valor}</c>. Com <see cref="ServiceUrl"/>, vale qualquer valor que caiba
+  /// num nome de host, como <c>auto</c>.
+  /// </para>
   /// </remarks>
   public string? Region { get; set; }
 
@@ -62,9 +69,9 @@ public class AwsSecretsOptions : SecretsOptions
   /// </para>
   /// <para>
   /// Sem <see cref="Region"/> e sem <see cref="ServiceUrl"/>, a região do perfil é usada. Um perfil que não existe, ou
-  /// que não forma uma credencial,
-  /// impede a aplicação de subir (<c>Options.Secrets.Aws.ProfileNotFound</c>, <c>Options.Secrets.Aws.ProfileInvalid</c>),
-  /// mesmo com a fonte opcional. Com o token do SSO vencido, a carga falha até um novo <c>aws sso login</c>.
+  /// que não forma uma credencial, impede a aplicação de subir (<c>Options.Secrets.Aws.ProfileNotFound;{perfil}</c>,
+  /// <c>Options.Secrets.Aws.ProfileInvalid;{perfil}</c>), mesmo com a fonte opcional. Com o token do SSO vencido, a
+  /// carga falha até um novo <c>aws sso login</c>.
   /// </para>
   /// </remarks>
   public string? Profile { get; set; }

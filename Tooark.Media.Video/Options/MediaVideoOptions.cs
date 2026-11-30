@@ -67,7 +67,7 @@ public sealed class MediaVideoOptions
   public static IReadOnlyList<string> SupportedContainers { get; } = ["mp4", "mov", "webm", "mkv"];
 
   /// <summary>
-  /// Presets do libx264 aceitos em <see cref="Preset"/>, do mais rápido ao mais lento.
+  /// Presets do libx264 (e do libx265 na série HDR) aceitos em <see cref="Preset"/>, do mais rápido ao mais lento.
   /// </summary>
   public static IReadOnlyList<string> SupportedPresets { get; } =
     ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
@@ -100,8 +100,8 @@ public sealed class MediaVideoOptions
   /// <remarks>
   /// O pacote não distribui o FFmpeg: a aplicação o instala na máquina ou na imagem do contêiner. Informe o caminho
   /// quando o binário não está no <c>PATH</c>, como <c>/opt/ffmpeg/bin/ffmpeg</c>. Um caminho relativo falha no startup
-  /// com <c>Options.Media.Video.PathInvalid;FFmpegPath</c>; um binário que não existe falha no primeiro uso com
-  /// <c>Media.Video.BinaryNotFound;ffmpeg</c>.
+  /// com <c>Options.Media.Video.PathInvalid;FFmpegPath</c>; um binário que não existe falha com
+  /// <c>Media.Video.BinaryNotFound;ffmpeg</c> quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
   /// </remarks>
   public string? FFmpegPath { get; set; }
 
@@ -240,8 +240,8 @@ public sealed class MediaVideoOptions
   /// <remarks>
   /// Troca tempo de CPU por tamanho de arquivo: com a mesma qualidade (<see cref="Crf"/>), um preset mais lento gera um
   /// arquivo menor. O <c>veryfast</c> codifica bem mais rápido que o <c>medium</c>, com arquivos um pouco maiores, o que
-  /// cabe num worker que processa os envios dos usuários. Um nome fora da lista falha no startup com
-  /// <c>Options.Media.Video.PresetNotSupported</c>.
+  /// cabe num worker que processa os envios dos usuários. Um nome fora da lista, ou que não esteja em minúsculas, falha
+  /// no startup com <c>Options.Media.Video.PresetNotSupported</c>.
   /// </remarks>
   public string Preset { get; set; } = "veryfast";
 
@@ -281,7 +281,7 @@ public sealed class MediaVideoOptions
   /// porque não tem HDR para entregar, e o pôster é sempre SDR. O Dolby Vision não passa: sai o HDR de base dele.
   /// </para>
   /// <para>
-  /// A série HDR é codificada numa segunda execução do ffmpeg, que leva cerca de duas vezes o tempo da primeira, e exige
+  /// A série HDR é codificada numa execução própria do ffmpeg, que leva cerca de duas vezes o tempo da SDR, e exige
   /// o codificador <c>libx265</c> no FFmpeg instalado (conferido como os demais, no startup ou no primeiro uso).
   /// </para>
   /// </remarks>
@@ -291,9 +291,9 @@ public sealed class MediaVideoOptions
   /// Mantém a série SDR junto da série HDR quando <see cref="HdrOutput"/> está ligado. Padrão: true.
   /// </summary>
   /// <remarks>
-  /// Com true, o vídeo em HDR sai nas duas séries, e o player que não toca HEVC em HDR (o Firefox e computadores sem
-  /// decodificação por hardware, por exemplo) fica com a SDR. Com false, sai só a série HDR, e esse player fica sem
-  /// vídeo. Sem o <see cref="HdrOutput"/>, não tem efeito.
+  /// Com true, o vídeo em HDR sai nas duas séries, e o player que não toca HEVC em HDR (um navegador num computador sem
+  /// decodificação de HEVC por hardware, por exemplo) fica com a SDR. Com false, sai só a série HDR, e esse player fica
+  /// sem vídeo. Sem o <see cref="HdrOutput"/>, não tem efeito.
   /// </remarks>
   public bool HdrSdrFallback { get; set; } = true;
 

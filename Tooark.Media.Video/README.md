@@ -1,6 +1,6 @@
 # Tooark.Media.Video
 
-Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC, and a WebP poster.
+Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with container and codec allowlists and limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC (HDR tone mapped to SDR, plus an optional HEVC HDR series), and a WebP poster.
 
 A video goes in, a folder of renditions comes out: the package does not depend on
 [`Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md), on a queue or on a
@@ -213,7 +213,7 @@ What each option changes in practice:
 
 - **`FFmpegPath` and `FFprobePath`:** without them, the first `ffmpeg` and `ffprobe` of the `PATH` are used, resolved to
   the full path once. A relative path fails at startup with `Options.Media.Video.PathInvalid`; a path that does not exist
-  fails on first use with `Media.Video.BinaryNotFound`.
+  fails with `Media.Video.BinaryNotFound` when the host starts (`CheckOnStartup`), or on first use.
 - **`MaxInputBytes`:** checked by the file size before any process, with `File.SizeExceeded;{limit}` (413). 4 GiB cover
   about 25 minutes of 4K at 30 fps recorded in HEVC by an iPhone (about 170 MB per minute, according to Apple), and much
   more in 1080p.
@@ -261,12 +261,12 @@ What each option changes in practice:
 - **`MaxFrameRate`:** a video with more frames, like the 240 fps slow motion of a phone, comes out at 60: above that the
   file grows and many devices do not play the H.264. A video with fewer frames keeps its own.
 - **`HdrOutput`:** off, an HDR video comes out only in SDR H.264, with the tones converted: it plays on any screen. On,
-  it also comes out in an HDR series (`1080p-hdr`, `720p-hdr`, ...) in HEVC Main 10, encoded in a second ffmpeg run that
-  takes about twice the first one, and FFmpeg needs `libx265`. An SDR video comes out only in SDR, since it has no HDR
+  it also comes out in an HDR series (`1080p-hdr`, `720p-hdr`, ...) in HEVC Main 10, encoded in its own ffmpeg run that
+  takes about twice the SDR one, and FFmpeg needs `libx265`. An SDR video comes out only in SDR, since it has no HDR
   to deliver. Details in [HDR](#-hdr).
-- **`HdrSdrFallback`:** on, the HDR video comes out in both series, and a player that does not play HEVC in HDR (Firefox
-  and computers without hardware decoding, for example) gets the SDR one. Off, only the HDR series comes out, and that
-  player gets no video. Without `HdrOutput`, it has no effect.
+- **`HdrSdrFallback`:** on, the HDR video comes out in both series, and a player that does not play HEVC in HDR (a
+  browser on a computer without HEVC hardware decoding, for example) gets the SDR one. Off, only the HDR series comes
+  out, and that player gets no video. Without `HdrOutput`, it has no effect.
 - **`HdrCrf`:** like `Crf`, lower is better and larger. HEVC reaches the same quality with fewer bits, and 28 in libx265
   is close to 23 in libx264. The HDR series uses the same `Preset` and the same bitrate cap per resolution.
 - **`CheckOnStartup`:** on, the registration adds a hosted service (`IHostedService`) that calls `EnsureAvailableAsync`
@@ -337,8 +337,9 @@ public interface IVideoProcessor
 ### Progress
 
 `IProgress<VideoProgress>` receives the stage (`Encoding`, `Packaging`, `Poster`, `Completed`) and, while encoding, the
-percentage of the duration and the position. Without a declared duration, the percentage is null. With the HDR series,
-each run takes half of the percentage: the SDR one goes from 0 to 50, and the HDR one from 50 to 100.
+percentage of the duration and the position. Without a declared duration, the percentage is null. With both series
+(`HdrOutput` and `HdrSdrFallback`), each run takes half of the percentage: the SDR one goes from 0 to 50, and the HDR
+one from 50 to 100.
 
 ---
 
@@ -362,7 +363,7 @@ each run takes half of the percentage: the SDR one goes from 0 to 50, and the HD
 
 The initialization segment is numbered by the position of the rendition, from the largest (`init_0.mp4`, `init_1.mp4`,
 ...), the SDR series first and then the HDR one; with a single rendition it is `init.mp4`. With the HDR series, the
-renditions `1080p-hdr.mp4` and `hls/1080p-hdr/` and so on come next to the SDR ones.
+renditions `1080p-hdr.mp4` and `hls/1080p-hdr/` and so on come next to the SDR ones (alone, with `HdrSdrFallback` off).
 
 `VideoProcessResult.Renditions` lists the SDR series first and then the HDR one; each rendition has `DynamicRange`
 (`Sdr`, `Pq` or `Hlg`) and `VideoCodec` (`h264` or `hevc`).
@@ -404,7 +405,7 @@ PQ (HDR10). `VideoInfo.DynamicRange` tells which one, by the transfer the video 
   renditions, read from the MP4 itself (`hvc1.2.4.L123.90,mp4a.40.2`). A player that does not decode HEVC skips those
   renditions; Apple devices with an HDR screen pick the HDR series.
 - **Where HDR plays:** Safari on macOS and iOS, the Android and iOS apps with HEVC, and Chrome and Edge on computers
-  with HEVC hardware decoding. Firefox does not play HEVC: with `HdrSdrFallback` (the default), it plays the SDR series.
+  with HEVC hardware decoding. A player without HEVC plays the SDR series, with `HdrSdrFallback` (the default).
 
 ---
 
@@ -622,7 +623,7 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 | `Media.Video.DimensionsExceeded`            | `UnprocessableEntityException` (422)  | Displayed width or height above `MaxWidth` or `MaxHeight`.                                                                              |
 | `Media.Video.DurationExceeded`              | `UnprocessableEntityException` (422)  | Declared duration above `MaxDurationSeconds`.                                                                                           |
 | `Media.Video.Timeout;{seconds}`             | `GatewayTimeoutException` (504)       | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                                                   |
-| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed: encoding, HLS or poster (disk full, for example); the stderr tail is in `InnerException`.                                |
+| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed (encoding, HLS or poster, disk full, for example), or the master playlist could not be completed; see `InnerException`.   |
 | `Media.Video.BinaryNotFound;{binary}`       | `InternalServerErrorException` (500)  | ffmpeg or ffprobe was not found or does not run: install FFmpeg or set the paths.                                                       |
 | `Media.Video.EncoderNotAvailable;{encoder}` | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `libx264`, `aac`, `libx265` (with `HdrOutput`) or `libwebp`: install a full build, or use the JPEG poster.   |
 | `Media.Video.FilterNotAvailable;{filter}`   | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `zscale` or `tonemap`: install a build with zimg.                                                            |

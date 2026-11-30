@@ -8,7 +8,8 @@ namespace Tooark.Media.Image;
 /// <remarks>
 /// A aplicação define as variantes de que precisa, como <c>thumb</c> em 320x320 com <see cref="EImageFit.Cover"/> e
 /// <c>large</c> em 1600 de largura com <see cref="EImageFit.Inside"/>. Cada variante sai da mesma imagem decodificada,
-/// já girada pela orientação do EXIF, convertida para sRGB e sem metadados.
+/// já girada pela orientação do EXIF, convertida para sRGB e, com o <c>StripMetadata</c> das opções ligado (o padrão),
+/// sem metadados.
 /// </remarks>
 public sealed class ImageVariant
 {

@@ -59,8 +59,8 @@ public class UrlOptions
   /// </para>
   /// <para>
   /// Uma URL que começa com <c>//</c> ou <c>/\</c> (<c>//outro-site.com/x</c>) também conta como relativa e passa,
-  /// embora o navegador a leve a outro host. Não use esta opção para garantir que um link fica no próprio site,
-  /// como num <c>returnUrl</c>.
+  /// embora o navegador a leve a outro host; com usuário e senha antes do host, só com <see cref="AllowCredentials"/>.
+  /// Não use esta opção para garantir que um link fica no próprio site, como num <c>returnUrl</c>.
   /// </para>
   /// </remarks>
   public bool AllowRelative { get; set; }
@@ -71,8 +71,10 @@ public class UrlOptions
   /// <remarks>
   /// Com false, uma URL com qualquer coisa antes do <c>@</c> do host é recusada, inclusive a forma
   /// <c>https://banco.com@golpe.com</c>, que leva ao host <c>golpe.com</c> enquanto exibe outro nome, um recurso
-  /// comum de phishing. No <c>mailto:</c>, o que vem antes do <c>@</c> é o endereço, e a URL passa. Com true, a URL
-  /// passa como está, com as credenciais.
+  /// comum de phishing. Vale também para a URL relativa ao esquema aceita com <see cref="AllowRelative"/>
+  /// (<c>//banco.com@golpe.com</c>, e <c>/\</c> ou <c>///</c> no lugar de <c>//</c>, que o navegador lê do mesmo
+  /// jeito). No <c>mailto:</c>, o que vem antes do <c>@</c> é o endereço, e a URL passa. Com true, a URL passa como
+  /// está, com as credenciais.
   /// </remarks>
   public bool AllowCredentials { get; set; }
 
