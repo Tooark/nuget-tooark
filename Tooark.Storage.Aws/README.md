@@ -90,7 +90,7 @@ Besides the
 - **`Region`**: without `ServiceUrl`, sets the AWS region the requests go to and the region that requests and signed
   URLs are signed with. Without a value, the region comes from the environment: the `AWS_REGION` variable, the AWS
   profile in use or the EC2 instance metadata. With `ServiceUrl`, it only applies to the signature: set the region the
-  compatible service checks. With `Profile` and no `Region`, the profile's region applies. A value outside the AWS
+  compatible service checks. With `Profile` and no `Region` or `ServiceUrl`, the profile's region applies. A value outside the AWS
   format (`us-east-1`, `sa-east-1`) stops the application from starting, with
   `Options.Storage.Aws.RegionInvalid;{value}`; with `ServiceUrl`, the service's own values, such as `auto` on
   Cloudflare R2, are accepted.
@@ -200,8 +200,8 @@ also needs CORS for the page's origin, exposing the `ETag` header.
   and `false`. In the other operations, a missing bucket throws `Storage.BucketNotFound`.
 - **Presigned URL with Signature V4** — up to 7 days. With temporary credentials (role), the URL stops working when the
   session expires, even before the requested expiration.
-- **Upload in parts** — `UploadAsync` uses the AWS SDK transfer support (`TransferUtility`). Up to
-  `UploadPartSizeMegabytes` (16 MiB by default), the object goes in one `PutObject`; above it, and always when the
+- **Upload in parts** — `UploadAsync` uses the AWS SDK transfer support (`TransferUtility`). Below
+  `UploadPartSizeMegabytes` (16 MiB by default), the object goes in one `PutObject`; from it on, and always when the
   stream is not seekable, it goes in multipart with parts of that size, and the SDK aborts the multipart when the
   upload fails. A seekable stream is sent from the start and read part by part, and its size comes back in `Size`; a
   non-seekable one holds one part in memory, tops out at part size × 10,000, and comes back with `Size` null.

@@ -89,7 +89,7 @@ Além das
 - **`Region`**: sem `ServiceUrl`, define a região da AWS para onde as requisições vão e com que região elas e as URLs
   assinadas são assinadas. Sem valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou os
   metadados da instância no EC2. Com `ServiceUrl`, vale só para a assinatura: informe a região que o serviço
-  compatível confere. Com `Profile` e sem `Region`, vale a região do perfil. Um valor fora do formato da AWS
+  compatível confere. Com `Profile` e sem `Region` nem `ServiceUrl`, vale a região do perfil. Um valor fora do formato da AWS
   (`us-east-1`, `sa-east-1`) impede a aplicação de subir, com `Options.Storage.Aws.RegionInvalid;{valor}`; com
   `ServiceUrl`, valores próprios do serviço, como `auto` no Cloudflare R2, são aceitos.
 - **`AccessKey`** e **`SecretKey`**: com as duas, o cliente usa só elas, e a cadeia de credenciais do ambiente não é
@@ -197,8 +197,8 @@ formulário. O serviço compatível também precisa de CORS para a origem da pá
   e `false`. Nas demais operações, o bucket inexistente lança `Storage.BucketNotFound`.
 - **URL pré-assinada com Signature V4** — até 7 dias. Com credenciais temporárias (role), a URL deixa de valer quando
   a sessão expira, mesmo antes da validade pedida.
-- **Upload em partes** — o `UploadAsync` usa o envio em partes do AWS SDK (`TransferUtility`). Até o
-  `UploadPartSizeMegabytes` (16 MiB por padrão), o objeto sai num `PutObject`; acima dele, e sempre que o stream não
+- **Upload em partes** — o `UploadAsync` usa o envio em partes do AWS SDK (`TransferUtility`). Abaixo do
+  `UploadPartSizeMegabytes` (16 MiB por padrão), o objeto sai num `PutObject`; a partir dele, e sempre que o stream não
   permite busca, sai em multipart com partes desse tamanho, e o SDK aborta o multipart quando o envio falha. Um stream
   que permite busca é enviado desde o início e lido parte a parte, e o tamanho volta em `Size`; um que não permite
   guarda uma parte em memória, chega no máximo a tamanho da parte × 10.000 e volta com `Size` nulo.

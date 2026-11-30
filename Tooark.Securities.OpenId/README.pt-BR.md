@@ -334,7 +334,7 @@ public class KeycloakOptions : OpenIdOptions
   public override void ConfigureHandler(OpenIdConnectOptions target)
   {
     base.ConfigureHandler(target);
-    target.ClaimActions.MapJsonKey("realm_roles", "realm_access.roles");
+    target.ClaimActions.MapJsonSubKey("realm_roles", "realm_access", "roles");
   }
 }
 

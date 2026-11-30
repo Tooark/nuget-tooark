@@ -99,7 +99,8 @@ public class AwsStorageOptions : StorageOptions
   /// (<c>role_arn</c>); perfis que pedem código de MFA não são aceitos.
   /// </para>
   /// <para>
-  /// Sem <see cref="Region"/>, a região do perfil é usada. Um perfil que não existe, ou que não forma uma credencial,
+  /// Sem <see cref="Region"/> e sem <see cref="ServiceUrl"/>, a região do perfil é usada. Um perfil que não existe, ou
+  /// que não forma uma credencial,
   /// impede a aplicação de subir (<c>Options.Storage.Aws.ProfileNotFound</c>, <c>Options.Storage.Aws.ProfileInvalid</c>).
   /// Com o token do SSO vencido, a primeira chamada falha até um novo <c>aws sso login</c>. Não pode ser combinado
   /// com <see cref="AccessKey"/>.

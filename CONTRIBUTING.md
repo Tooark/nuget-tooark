@@ -159,7 +159,8 @@ to run the security scanner locally.
 - **ASP.NET Core stays in the packages that need it.** Anything that requires
   the `Microsoft.AspNetCore.App` shared framework goes into a package that
   declares it (`Tooark.AspNetCore`, `Tooark.Dtos`, `Tooark.Observability`,
-  `Tooark.Securities.OpenId`); the others must keep running on the base
+  `Tooark.Securities.OpenId`, and `Tooark.Securities`, which gets it from
+  `Microsoft.AspNetCore.Authentication.JwtBearer`); the others must keep running on the base
   runtime. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
   from the out-of-band `Microsoft.AspNetCore.Http` 2.x package, and v5
   removed it. Code that needs `IFormFile` goes into `Tooark.AspNetCore` (see

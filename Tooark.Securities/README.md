@@ -1671,11 +1671,11 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 ## 📋 Dependencies
 
-| Package                                                                                                                         | Version | Description                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x     | Exceptions (e.g. `BadRequestException`)                           |
-| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x    | JWT authentication for ASP.NET Core                               |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x    | Data Protection, standalone package that runs on the base runtime |
+| Package                                                                                                                         | Version | Description                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x     | Exceptions (e.g. `BadRequestException`)                                                 |
+| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x    | JWT authentication for ASP.NET Core; brings the requirement of the ASP.NET Core runtime |
+| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x    | Data Protection, standalone package that runs on the base runtime                       |
 
 ---
 

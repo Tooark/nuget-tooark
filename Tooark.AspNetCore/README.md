@@ -47,13 +47,13 @@ service or a command-line tool that used `Tooark.ValueObjects` got `Microsoft.As
 
 From v4 on the requirement lives here. Web projects reference this package; the others do not pay for it.
 
-| Package                                                                                                         | Requires the ASP.NET Core runtime                                               |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `Tooark.AspNetCore`                                                                                             | **yes** — it is its purpose                                                     |
-| `Tooark.Dtos`                                                                                                   | **yes** — `SearchDto`, `PaginationDto` and `ResponseDto` use MVC and Http types |
-| `Tooark.Observability` and `Tooark.Securities.OpenId`                                                           | **yes** — they integrate with ASP.NET Core                                      |
-| `Tooark` (aggregator)                                                                                           | **yes** — by referencing the packages above                                     |
-| `Tooark.Extensions`, `Tooark.Utils`, `Tooark.ValueObjects`, `Tooark.Entities`, `Tooark.Attributes` and the rest | no                                                                              |
+| Package                                                                                                         | Requires the ASP.NET Core runtime                                                                                        |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `Tooark.AspNetCore`                                                                                             | **yes** — it is its purpose                                                                                              |
+| `Tooark.Dtos`                                                                                                   | **yes** — `SearchDto`, `PaginationDto` and `ResponseDto` use MVC and Http types                                          |
+| `Tooark.Observability`, `Tooark.Securities` and `Tooark.Securities.OpenId`                                      | **yes** — they integrate with ASP.NET Core (`Tooark.Securities` through `Microsoft.AspNetCore.Authentication.JwtBearer`) |
+| `Tooark` (aggregator)                                                                                           | **yes** — by referencing the packages above                                                                              |
+| `Tooark.Extensions`, `Tooark.Utils`, `Tooark.ValueObjects`, `Tooark.Entities`, `Tooark.Attributes` and the rest | no                                                                                                                       |
 
 ---
 

@@ -61,7 +61,8 @@ public class AwsSecretsOptions : SecretsOptions
   /// perfis com chaves e com role (<c>role_arn</c>); perfis que pedem código de MFA não são aceitos.
   /// </para>
   /// <para>
-  /// Sem <see cref="Region"/>, a região do perfil é usada. Um perfil que não existe, ou que não forma uma credencial,
+  /// Sem <see cref="Region"/> e sem <see cref="ServiceUrl"/>, a região do perfil é usada. Um perfil que não existe, ou
+  /// que não forma uma credencial,
   /// impede a aplicação de subir (<c>Options.Secrets.Aws.ProfileNotFound</c>, <c>Options.Secrets.Aws.ProfileInvalid</c>),
   /// mesmo com a fonte opcional. Com o token do SSO vencido, a carga falha até um novo <c>aws sso login</c>.
   /// </para>

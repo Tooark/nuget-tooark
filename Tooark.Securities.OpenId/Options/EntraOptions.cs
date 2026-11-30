@@ -150,8 +150,7 @@ public class EntraOptions : OpenIdOptions
   /// (<c>OpenId.Entra.SigningKey.Invalid</c>) quando esse emissor, com o marcador trocado pelo <c>tid</c> do token,
   /// não é o emissor do token. Assim, uma chave exclusiva de um tenant, como as das contas pessoais, não assina por
   /// outro. A chave sem <c>issuer</c> no JWKS passa sem essa conferência, e o token v1 é comparado com o emissor do
-  /// documento de descoberta. A conferência roda mesmo com <c>ValidateIssuerSigningKey</c> desligado, o padrão dos
-  /// handlers.
+  /// documento de descoberta. A conferência roda mesmo com <c>ValidateIssuerSigningKey</c> desligado.
   /// </para>
   /// <para>
   /// "Qualquer tenant" é só autenticação: prova que o token é legítimo e veio do Entra ID. Quais tenants têm conta

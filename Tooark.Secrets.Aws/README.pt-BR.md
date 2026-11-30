@@ -81,7 +81,7 @@ Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Too
 
 - **`Region`**: segredos e parâmetros são lidos só dessa região, na fonte de configuração e no `ISecretService`. Sem
   valor, a região vem do ambiente: a variável `AWS_REGION`, o perfil da AWS em uso ou os metadados da instância no
-  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições. Com `Profile` e sem `Region`, vale a região do
+  EC2. Com `ServiceUrl`, vale só para a assinatura das requisições. Com `Profile` e sem `Region` nem `ServiceUrl`, vale a região do
   perfil. Um valor fora do formato da AWS (`us-east-1`, `sa-east-1`) impede a aplicação de subir, com
   `Options.Secrets.Aws.RegionInvalid;{valor}`; com `ServiceUrl`, valores próprios do serviço são aceitos.
 - **`ServiceUrl`**: os dois serviços passam a ser chamados nesse endereço, na fonte e no `ISecretService`. Precisa ser

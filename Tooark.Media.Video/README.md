@@ -394,6 +394,16 @@ public sealed class VideoWorker(IJobQueue queue, IStorageService storage, IVideo
         // The video itself is the problem (format, limits, damaged): trying again does not help
         await repository.MarkRejectedAsync(job.Id, exception.Message, stoppingToken);
       }
+      catch (TooarkException) when (job.Attempt < 3)
+      {
+        // Timeout (504) or a failure of the machine: queue it again, a limited number of times
+        await queue.RequeueAsync(job with { Attempt = job.Attempt + 1 }, TimeSpan.FromMinutes(5), stoppingToken);
+      }
+      catch (TooarkException exception)
+      {
+        // It failed on every attempt: treat it as refused
+        await repository.MarkRejectedAsync(job.Id, exception.Message, stoppingToken);
+      }
       finally
       {
         Directory.Delete(work, recursive: true);

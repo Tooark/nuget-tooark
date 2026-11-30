@@ -73,18 +73,18 @@ public class HtmlOptions
   /// comparação não diferencia maiúsculas de minúsculas.
   /// </para>
   /// <para>
-  /// Sem a opção, passam as tags de texto, títulos, listas, tabelas e imagens, e também as de formulário:
-  /// <c>form</c>, <c>input</c>, <c>button</c>, <c>select</c> e <c>textarea</c>. <c>script</c>, <c>iframe</c>,
-  /// <c>style</c> e <c>svg</c> saem. Para aceitar só formatação, informe a lista: com
-  /// <c>["p", "br", "strong", "em", "a"]</c>, um <c>&lt;form&gt;</c> enviado pelo usuário sai do resultado.
+  /// Sem a opção, passam as tags de texto, títulos, listas, tabelas e imagens. <c>script</c>, <c>iframe</c>,
+  /// <c>style</c> e <c>svg</c> saem, e as de formulário (<c>form</c>, <c>input</c>, <c>button</c>, <c>select</c>,
+  /// <c>textarea</c>, <c>option</c> e <c>optgroup</c>) também, com o <see cref="SafeMode"/> ligado, o padrão. Para
+  /// aceitar só formatação, informe a lista: com <c>["p", "br", "strong", "em", "a"]</c>, nada além disso passa.
   /// </para>
   /// <para>
   /// Com <c>[]</c>, nenhuma tag passa e fica só o texto fora delas: <c>a&lt;p&gt;b&lt;/p&gt;c</c> vira <c>ac</c>, e
   /// <c>abc</c> com <see cref="KeepChildNodes"/>.
   /// </para>
   /// <para>
-  /// <c>iframe</c> só pode ser listada com <see cref="SafeMode"/> desligado: com o modo seguro ligado, o padrão, ela
-  /// impede a aplicação de subir, com <c>Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}</c>. Os riscos estão
+  /// <c>iframe</c> e as tags de formulário só podem ser listadas com <see cref="SafeMode"/> desligado: com o modo seguro
+  /// ligado, o padrão, uma delas impede a aplicação de subir, com <c>Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}</c>. Os riscos estão
   /// em <see cref="SafeMode"/>.
   /// </para>
   /// <para>

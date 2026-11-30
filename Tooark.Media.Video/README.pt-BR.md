@@ -399,6 +399,16 @@ public sealed class VideoWorker(IFilaDeTrabalho fila, IStorageService storage, I
         // O problema é o próprio vídeo (formato, limites, danificado): tentar de novo não adianta
         await repositorio.MarcarRecusadoAsync(trabalho.Id, excecao.Message, stoppingToken);
       }
+      catch (TooarkException) when (trabalho.Tentativa < 3)
+      {
+        // Tempo esgotado (504) ou falha da máquina: volta para a fila, um número limitado de vezes
+        await fila.ReenfileirarAsync(trabalho with { Tentativa = trabalho.Tentativa + 1 }, TimeSpan.FromMinutes(5), stoppingToken);
+      }
+      catch (TooarkException excecao)
+      {
+        // Falhou em todas as tentativas: trate como recusado
+        await repositorio.MarcarRecusadoAsync(trabalho.Id, excecao.Message, stoppingToken);
+      }
       finally
       {
         Directory.Delete(pasta, recursive: true);

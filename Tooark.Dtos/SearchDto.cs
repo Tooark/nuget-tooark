@@ -98,9 +98,8 @@ public class SearchDto : Dto
   /// Sobrescreva em um DTO próprio para permitir páginas maiores em um endpoint específico. Sem um teto,
   /// uma única requisição poderia pedir todos os registros.
   /// <para>
-  /// Use a forma de expressão, <c>protected override long PageSizeMax =&gt; 5000;</c>. Uma propriedade
-  /// automática com inicializador não serve: o limite é consultado pelo construtor da classe base, que roda
-  /// antes dos inicializadores da classe derivada, e o valor seria zero nesse momento.
+  /// Por exemplo, <c>protected override long PageSizeMax =&gt; 5000;</c>. Um <c>PageSize</c> acima do limite
+  /// passa a ser o próprio limite.
   /// </para>
   /// </remarks>
   /// <value>Valor padrão é <see cref="DefaultPageSizeMax"/>.</value>

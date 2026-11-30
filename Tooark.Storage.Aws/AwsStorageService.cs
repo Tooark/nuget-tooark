@@ -33,8 +33,8 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Usa o envio em partes do AWS SDK (<see cref="TransferUtility"/>): até o <c>UploadPartSizeMegabytes</c> das
-  /// opções, o objeto sai num <c>PutObject</c>; acima disso, e sempre que o stream não permite busca, sai em multipart
+  /// Usa o envio em partes do AWS SDK (<see cref="TransferUtility"/>): abaixo do <c>UploadPartSizeMegabytes</c> das
+  /// opções, o objeto sai num <c>PutObject</c>; a partir dele, e sempre que o stream não permite busca, sai em multipart
   /// com partes desse tamanho, e o SDK aborta o multipart se o envio falhar.
   /// </remarks>
   protected override Task<StorageObjectDto> UploadCoreAsync(

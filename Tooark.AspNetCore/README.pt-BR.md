@@ -48,13 +48,13 @@ um worker service ou uma ferramenta de linha de comando que usasse o `Tooark.Val
 
 A partir da v4 o requisito mora aqui. Quem faz web referencia este pacote; quem não faz, não paga por ele.
 
-| Pacote                                                                                                         | Exige o runtime do ASP.NET Core                                                    |
-| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `Tooark.AspNetCore`                                                                                            | **sim** — é o propósito dele                                                       |
-| `Tooark.Dtos`                                                                                                  | **sim** — `SearchDto`, `PaginationDto` e `ResponseDto` usam tipos do MVC e do Http |
-| `Tooark.Observability` e `Tooark.Securities.OpenId`                                                            | **sim** — integram com o ASP.NET Core                                              |
-| `Tooark` (agregador)                                                                                           | **sim** — por referenciar os pacotes acima                                         |
-| `Tooark.Extensions`, `Tooark.Utils`, `Tooark.ValueObjects`, `Tooark.Entities`, `Tooark.Attributes` e os demais | não                                                                                |
+| Pacote                                                                                                         | Exige o runtime do ASP.NET Core                                                                                     |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.AspNetCore`                                                                                            | **sim** — é o propósito dele                                                                                        |
+| `Tooark.Dtos`                                                                                                  | **sim** — `SearchDto`, `PaginationDto` e `ResponseDto` usam tipos do MVC e do Http                                  |
+| `Tooark.Observability`, `Tooark.Securities` e `Tooark.Securities.OpenId`                                       | **sim** — integram com o ASP.NET Core (o `Tooark.Securities`, pelo `Microsoft.AspNetCore.Authentication.JwtBearer`) |
+| `Tooark` (agregador)                                                                                           | **sim** — por referenciar os pacotes acima                                                                          |
+| `Tooark.Extensions`, `Tooark.Utils`, `Tooark.ValueObjects`, `Tooark.Entities`, `Tooark.Attributes` e os demais | não                                                                                                                 |
 
 ---
 

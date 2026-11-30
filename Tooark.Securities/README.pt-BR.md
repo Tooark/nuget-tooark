@@ -1668,11 +1668,11 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                          | Versão | Descrição                                               |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                   |
-| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core                      |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base |
+| Pacote                                                                                                                          | Versão | Descrição                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                                           |
+| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core; traz a exigência do runtime do ASP.NET Core |
+| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base                         |
 
 ---
 
