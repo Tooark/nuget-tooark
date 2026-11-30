@@ -119,7 +119,7 @@ public partial class Validation
     IsNotNull(value, property, ValidationErrorMessages.IsNotNull(property));
 
   /// <summary>
-  /// Valida se o valor é nulo.
+  /// Valida se o valor não é nulo.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Nome da propriedade.</param>

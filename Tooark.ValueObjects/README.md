@@ -28,7 +28,7 @@ Library of value objects that validate themselves on construction, for .NET proj
 The `Tooark.ValueObjects` package provides:
 
 - 33 value objects that validate themselves on construction, without throwing;
-- translated notifications instead of exceptions, inherited from `Notification`;
+- notifications with translation keys instead of exceptions, inherited from `Notification`;
 - implicit conversion in both directions, so the type behaves like the value it represents;
 - Brazilian documents with check digit verification: CPF, CNPJ, RG and CNH.
 
@@ -44,8 +44,9 @@ cpf.Notifications // the messages of what failed
 ```
 
 An invalid object **never returns null**: it returns the empty value of its own type — an empty string in
-the 29 text objects, `Guid.Empty` in the four audit ones. That also holds for `ToString()`, so
-interpolation, concatenation and serialization are safe without a prior check.
+the 29 text objects, `Guid.Empty` in the four audit ones. That also holds for `ToString()`, which returns
+an empty string or the `Guid.Empty` text (`00000000-0000-0000-0000-000000000000`), so interpolation,
+concatenation and serialization are safe without a prior check.
 
 ---
 
@@ -78,7 +79,7 @@ builder.Services.AddTooarkValueObjects();
 
 ### Documents
 
-Validate format **and** check digit.
+Validate format **and** check digit (optional in the RG).
 
 | Type       | Constructor                                   | Property         |
 | ---------- | --------------------------------------------- | ---------------- |
@@ -91,9 +92,11 @@ Validate format **and** check digit.
 | `CpfRgCnh` | `(string number)`                             | `Number`         |
 | `Document` | `(string number, EDocumentType? type = null)` | `Number`, `Type` |
 
-`Document` is the generic form: without a type it assumes `EDocumentType.None`, which accepts any
-alphanumeric text — `new Document("111")` is valid, `new Document("111", EDocumentType.CPF)` is not.
-A rejected document has an empty `Number` and `Type` equal to `None`.
+`Document` is the generic form: without a type it assumes `EDocumentType.None`, which accepts letters,
+digits, dots and hyphens — `new Document("111")` is valid, `new Document("111", EDocumentType.CPF)` is not.
+A rejected document has an empty `Number` and `Type` equal to `None`. A value outside the format gets
+`Field.Invalid;Document`; a value in the format but with wrong check digits gets `Field.Invalid;Document.{Type}`,
+such as `Field.Invalid;Document.CPF`.
 
 ### Text
 
@@ -109,8 +112,9 @@ A rejected document has an empty `Number` and `Type` equal to `None`.
 | `LanguageCode`  | `(string code)`  | `Code`                |
 | `ZipCode`       | `(string value)` | `Value`               |
 
-`Normalized` returns the value without accents, without spaces and in uppercase — useful for searching
-and sorting. `LanguageCode` normalizes to the `xx-XX` format (e.g. `pt-BR`) and exposes the
+`Normalized` returns the value without accents, spaces or punctuation, in uppercase — only the letters
+A–Z and the digits remain. Useful for searching and sorting.
+`LanguageCode` normalizes to the `xx-XX` format (e.g. `pt-BR`) and exposes the
 `LanguageCode.Length` constant (5) for external use, such as sizing columns.
 
 ### Addresses and protocols
@@ -128,7 +132,8 @@ and sorting. `LanguageCode` normalizes to the `xx-XX` format (e.g. `pt-BR`) and 
 | `LinkVideo`             | `(string? link, bool youtube = true, bool vimeo = true, bool dailymotion = true)` | `Link`         | YouTube, Vimeo and Dailymotion                       |
 | `FileStorage`           | `(ProtocolHttp link, string? name = null)`                                        | `Link`, `Name` | File link and name                                   |
 
-Note that `LinkVideo` and `FileStorage` expose `Link`, not `Value`. A `FileStorage` built without a name
+`Url` checks the whole address — scheme, host and top-level domain; the `Protocol*` types check only the
+scheme at the start of the value. Note that `LinkVideo` and `FileStorage` expose `Link`, not `Value`. A `FileStorage` built without a name
 uses the link itself as `Name`. `Email` also has the constants `Email.MinLength` (6) and
 `Email.MaxLength` (255).
 
@@ -146,7 +151,8 @@ local part and in each domain label (`x@google.com`), as long as the address has
 | `DeletedBy`  | `(Guid value)` | `Value`  |
 | `RestoredBy` | `(Guid value)` | `Value`  |
 
-Reject `Guid.Empty`. An invalid object has `Value` equal to `Guid.Empty`.
+Reject `Guid.Empty`. An invalid object has `Value` equal to `Guid.Empty`. `ToString()` returns the Guid in
+the standard format, with hyphens.
 
 ### Password
 

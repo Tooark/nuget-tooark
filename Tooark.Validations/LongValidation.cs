@@ -464,7 +464,7 @@ public partial class Validation
 
   #region NotAll
   /// <summary>
-  /// Verifica se todos os valores são diferentes ao valor comparado. Com mensagem padrão.
+  /// Verifica se nem todos os valores da lista são iguais ao valor comparado. Com mensagem padrão.
   /// </summary>
   /// <typeparam name="T">Tipo a ser convertido.</typeparam>
   /// <param name="value">Valor a ser validado.</param>
@@ -475,7 +475,7 @@ public partial class Validation
     NotAll(value, list, property, ValidationErrorMessages.NotAll(property, LongFormat(value)));
 
   /// <summary>
-  /// Verifica se todos os valores são diferentes ao valor comparado.
+  /// Verifica se nem todos os valores da lista são iguais ao valor comparado.
   /// </summary>
   /// <typeparam name="T">Tipo a ser convertido.</typeparam>
   /// <param name="value">Valor a ser validado.</param>
@@ -519,7 +519,7 @@ public partial class Validation
     IsNotNull(value, property, ValidationErrorMessages.IsNotNull(property));
 
   /// <summary>
-  /// Valida se o valor é nulo.
+  /// Valida se o valor não é nulo.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Nome da propriedade.</param>

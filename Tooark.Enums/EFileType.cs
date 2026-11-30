@@ -10,27 +10,27 @@ public sealed class EFileType
   #region File Types
 
   /// <summary>
-  /// Tipo de arquivo desconhecido. Seu id é 0 e seu tipo é "unknown".
+  /// Tipo de arquivo desconhecido. Seu id é 0 e sua descrição é "Unknown".
   /// </summary>
   public static readonly EFileType Unknown = new(0, "Unknown");
 
   /// <summary>
-  /// Tipo de arquivo documento. Seu id é 1 e seu tipo é "document".
+  /// Tipo de arquivo documento. Seu id é 1 e sua descrição é "Document".
   /// </summary>
   public static readonly EFileType Document = new(1, "Document");
 
   /// <summary>
-  /// Tipo de arquivo imagem. Seu id é 2 e seu tipo é "image".
+  /// Tipo de arquivo imagem. Seu id é 2 e sua descrição é "Image".
   /// </summary>
   public static readonly EFileType Image = new(2, "Image");
 
   /// <summary>
-  /// Tipo de arquivo video. Seu id é 3 e seu tipo é "video".
+  /// Tipo de arquivo vídeo. Seu id é 3 e sua descrição é "Video".
   /// </summary>
   public static readonly EFileType Video = new(3, "Video");
 
   /// <summary>
-  /// Tipo de arquivo audio. Seu id é 4 e seu tipo é "audio".
+  /// Tipo de arquivo áudio. Seu id é 4 e sua descrição é "Audio".
   /// </summary>
   public static readonly EFileType Audio = new(4, "Audio");
 

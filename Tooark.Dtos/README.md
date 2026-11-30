@@ -67,8 +67,8 @@ To add or override translations, place a `Resources/{language}.json` in the appl
 
 ### Dto
 
-Base class of the DTOs that produce translated messages. It has no public members: it exists so that
-`ResponseDto` and `SearchDto` share the localizer.
+Base class of `ResponseDto` and `SearchDto`. It has no public members: it holds the localizer that
+`ResponseDto` uses to translate the error keys, created without the dependency injection container.
 
 ### SearchDto
 
@@ -141,8 +141,8 @@ A `PageSize` above the limit assumes the limit itself, without an error.
 ### Pagination links
 
 The links reuse the request's query string, replacing `PageIndex` (and `PageSize`, in the overloads that
-receive it; with the `SearchDto`, it is the value already limited by the ceiling), so that the endpoint's
-filters keep applying while navigating.
+receive it; with the `SearchDto`, it is the value already limited by the ceiling, and `Search` is also
+replaced when it has a value), so that the endpoint's filters keep applying while navigating.
 
 Two consequences worth knowing:
 

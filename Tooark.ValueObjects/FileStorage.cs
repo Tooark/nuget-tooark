@@ -26,8 +26,8 @@ public sealed class FileStorage : ValueObject
   /// <summary>
   /// Inicializa uma nova instância da classe FileStorage com o link e o nome do arquivo.
   /// </summary>
-  /// <param name="link">O número do arquivo do storage a ser validado.</param>
-  /// <param name="name">O tipo do arquivo do storage a ser validado. Parâmetro opcional.</param>
+  /// <param name="link">O link do arquivo do storage, em HTTP ou HTTPS. As notificações dele passam para o objeto.</param>
+  /// <param name="name">O nome do arquivo do storage. Parâmetro opcional. Nulo, vazio ou em branco assume o próprio link.</param>
   public FileStorage(ProtocolHttp link, string? name = null)
   {
     // Adiciona as notificações de validação do link do arquivo do storage

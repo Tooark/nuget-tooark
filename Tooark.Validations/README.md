@@ -220,6 +220,9 @@ Validations for protocols.
 - `Wss`
 - `ProtocolWebSocket`
 
+`Url` checks the whole address: scheme, host with a top-level domain of 2 to 6 letters, and optional path, query
+and fragment. The other types check only the scheme at the start of the value — `http://` alone passes `IsHttp`.
+
 [**Usage Example**](#protocol)
 
 ### 16. Regex
@@ -276,16 +279,17 @@ Validations for string types.
 using Tooark.Validations;
 
 bool value = true;
+bool[] list = [true, false];
 string property = "Boolean";
 var validation = new Validation()
     .IsTrue(value, property, "The value must be true.")
     .IsFalse(value, property, "The value must be false.")
-    .Contains(value, bool[], property, "The value must be in the list.")
-    .NotContains(value, bool[], property, "The value must not be in the list.")
-    .All(value, bool[], property, "Every value in the list must equal the value.")
-    .NotAll(value, bool[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
-    .IsNotNull(value, property, "The value must not be null.")
+    .IsNotNull(value, property, "The value must not be null.");
 ```
 
 ### Dates
@@ -294,6 +298,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 DateTime date = DateTime.Now;
+DateTime[] list = [date];
 string property = "Date";
 var validation = new Validation()
     .IsGreater(date, Comparer, property, "The date must be greater than the compared date.")
@@ -308,12 +313,12 @@ var validation = new Validation()
     .IsNotMax(date, property, "The date must not be the maximum value of the type.")
     .AreEquals(date, Comparer, property, "The dates must be equal.")
     .AreNotEquals(date, Comparer, property, "The dates must not be equal.")
-    .Contains(date, Datetime[], property, "The date must be in the list.")
-    .NotContains(date, Datetime[], property, "The date must not be in the list.")
-    .All(date, Datetime[], property, "Every value in the list must equal the date.")
-    .NotAll(date, Datetime[], property, "No value in the list may equal the date.")
+    .Contains(date, list, property, "The date must be in the list.")
+    .NotContains(date, list, property, "The date must not be in the list.")
+    .All(date, list, property, "Every value in the list must equal the date.")
+    .NotAll(date, list, property, "Not every value in the list may equal the date.")
     .IsNull(date, property, "The date must be null.")
-    .IsNotNull(date, property, "The date must not be null.")
+    .IsNotNull(date, property, "The date must not be null.");
 ```
 
 ### Decimal
@@ -322,6 +327,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 decimal value = 10.5m;
+decimal[] list = [10.5m, 20m];
 string property = "Decimal";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
@@ -336,10 +342,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, decimal[], property, "The value must be in the list.")
-    .NotContains(value, decimal[], property, "The value must not be in the list.")
-    .All(value, decimal[], property, "Every value in the list must equal the value.")
-    .NotAll(value, decimal[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -349,6 +355,7 @@ var validation = new Validation()
 ```csharp
 using Tooark.Validations;
 
+string document = "529.982.247-25";
 string property = "Document";
 var validation = new Validation()
     .IsCpf(document, property, "Must be a valid CPF")
@@ -366,7 +373,8 @@ var validation = new Validation()
 using Tooark.Validations;
 
 double value = 10.5;
-string property = " Double";
+double[] list = [10.5, 20.0];
+string property = "Double";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
     .IsGreaterOrEquals(value, Comparer, property, "The value must be greater than or equal to the compared value.")
@@ -380,10 +388,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, double[], property, "The value must be in the list.")
-    .NotContains(value, double[], property, "The value must not be in the list.")
-    .All(value, double[], property, "Every value in the list must equal the value.")
-    .NotAll(value, double[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -418,6 +426,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 float value = 10.5f;
+float[] list = [10.5f, 20f];
 string property = "Float";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
@@ -432,10 +441,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, float[], property, "The value must be in the list.")
-    .NotContains(value, float[], property, "The value must not be in the list.")
-    .All(value, float[], property, "Every value in the list must equal the value.")
-    .NotAll(value, float[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -446,14 +455,15 @@ var validation = new Validation()
 using Tooark.Validations;
 
 Guid guid = Guid.NewGuid();
+Guid[] list = [guid];
 string property = "Guid";
 var validation = new Validation()
     .AreEquals(guid, Comparer, property, "The values must be equal.")
     .AreNotEquals(guid, Comparer, property, "The values must not be equal.")
-    .Contains(guid, Guid[], property, "The value must be in the list.")
-    .NotContains(guid, Guid[], property, "The value must not be in the list.")
-    .All(guid, Guid[], property, "Every value in the list must equal the value.")
-    .NotAll(guid, Guid[], property, "No value in the list may equal the value.")
+    .Contains(guid, list, property, "The value must be in the list.")
+    .NotContains(guid, list, property, "The value must not be in the list.")
+    .All(guid, list, property, "Every value in the list must equal the value.")
+    .NotAll(guid, list, property, "Not every value in the list may equal the value.")
     .IsNull(guid, property, "The value must be null.")
     .IsNotNull(guid, property, "The value must not be null.")
     .IsEmpty(guid, property, "The value must be empty.")
@@ -466,6 +476,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 int value = 10;
+int[] list = [10, 20];
 string property = "Int";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
@@ -480,10 +491,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, int[], property, "The value must be in the list.")
-    .NotContains(value, int[], property, "The value must not be in the list.")
-    .All(value, int[], property, "Every value in the list must equal the value.")
-    .NotAll(value, int[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -527,6 +538,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 long value = 10L;
+long[] list = [10L, 20L];
 string property = "Long";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
@@ -541,10 +553,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, long[], property, "The value must be in the list.")
-    .NotContains(value, long[], property, "The value must not be in the list.")
-    .All(value, long[], property, "Every value in the list must equal the value.")
-    .NotAll(value, long[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -617,6 +629,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 string value = "example";
+string[] list = ["example", "sample"];
 string property = "Text";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The string length must be greater than the compared value.")
@@ -627,8 +640,8 @@ var validation = new Validation()
     .IsNotBetween(value, Start, End, property, "The string length must not be between the values.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, string[], property, "The value must be in the list.")
-    .NotContains(value, string[], property, "The value must not be in the list.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.")
     .IsNullOrEmpty(value, property, "The value must be null or empty.")
@@ -640,7 +653,10 @@ var validation = new Validation()
 ### TimeSpan
 
 ```csharp
+using Tooark.Validations;
+
 TimeSpan value = TimeSpan.FromHours(2);
+TimeSpan[] list = [value];
 string property = "Duration";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "The value must be greater than the compared value.")
@@ -655,10 +671,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "The value must not be the maximum value of the type.")
     .AreEquals(value, Comparer, property, "The values must be equal.")
     .AreNotEquals(value, Comparer, property, "The values must not be equal.")
-    .Contains(value, TimeSpan[], property, "The value must be in the list.")
-    .NotContains(value, TimeSpan[], property, "The value must not be in the list.")
-    .All(value, TimeSpan[], property, "Every value in the list must equal the value.")
-    .NotAll(value, TimeSpan[], property, "No value in the list may equal the value.")
+    .Contains(value, list, property, "The value must be in the list.")
+    .NotContains(value, list, property, "The value must not be in the list.")
+    .All(value, list, property, "Every value in the list must equal the value.")
+    .NotAll(value, list, property, "Not every value in the list may equal the value.")
     .IsNull(value, property, "The value must be null.")
     .IsNotNull(value, property, "The value must not be null.");
 ```
@@ -666,6 +682,8 @@ var validation = new Validation()
 ### Types
 
 ```csharp
+using Tooark.Validations;
+
 string value = "abc";
 string zipCode = "10000-000";
 string property = "Types";
@@ -677,7 +695,7 @@ var validation = new Validation()
     .IsNumeric(value, property, "Must be numbers.")
     .IsLetterNumeric(value, property, "Must be letters or numbers.")
     .IsHexadecimal(value, property, "Must be hexadecimal.")
-    .IsZipCode(value, property, "Must be a zip code.")
+    .IsZipCode(zipCode, property, "Must be a zip code.")
     .IsBase64(value, property, "Must be Base64.")
     .IsPassword(value, property, "Must be a complex password.")
     .IsPassword(value, 10, property, "Must be a complex password with at least 10 characters.")
@@ -691,13 +709,13 @@ var validation = new Validation()
 
 The `Tooark.Validations` library offers a wide range of validation methods, including:
 
-- `Join`: Joins the notification messages.
+- `Join`: Adds the notifications of the given validations that are invalid.
 
-- `All`: Validates every value in a list.
-- `AreEquals`: Validates equal values.
-- `AreNotEquals`: Validates different values.
-- `Contains`: Validates a value contained in a list or in a string.
-- `IsBase64`: Validates a Base64 data URL (`data:{mime};base64,{data}`).
+- `All`: Validates that every value in a list equals the value.
+- `AreEquals`: Validates equal values or lists. A string compared with an `int` has its length compared.
+- `AreNotEquals`: Validates different values or lists. A string compared with an `int` has its length compared.
+- `Contains`: Validates that a list contains the value, or that a string contains another.
+- `IsBase64`: Validates a Base64 data URL (`data:{mime};base64,{data}`). The content after the comma is not checked.
 - `IsBetween`: Validates a value between two values or a string length between two sizes.
 - `IsCnh`: Validates a CNH.
 - `IsCnpj`: Validates a CNPJ.
@@ -705,8 +723,8 @@ The `Tooark.Validations` library offers a wide range of validation methods, incl
 - `IsCpfCnpj`: Validates a CPF or CNPJ.
 - `IsCpfRg`: Validates a CPF or RG.
 - `IsCpfRgCnh`: Validates a CPF, RG or CNH.
-- `IsCulture` Validates a culture.
-- `IsCultureIgnoreCase` Validates a culture ignoring case.
+- `IsCulture`: Validates a culture.
+- `IsCultureIgnoreCase`: Validates a culture ignoring case.
 - `IsEmail`: Validates an email.
 - `IsEmailDomain`: Validates an email domain.
 - `IsEmailDomainOrEmpty`: Validates an email domain or empty. Accepts a missing value.
@@ -714,10 +732,10 @@ The `Tooark.Validations` library offers a wide range of validation methods, incl
 - `IsEmpty`: Validates whether it is empty.
 - `IsFalse`: Validates a false value.
 - `IsFtp`: Validates FTP.
-- `IsGreater`: Validates a greater value or a larger list size.
-- `IsGreaterOrEquals`: Validates a greater or equal value or a larger or equal list size.
+- `IsGreater`: Validates a greater value, string length or list size.
+- `IsGreaterOrEquals`: Validates a greater or equal value, string length or list size.
 - `IsGuid`: Validates a GUID.
-- `IsHexadecimal` Validates hexadecimal.
+- `IsHexadecimal`: Validates hexadecimal.
 - `IsHttp`: Validates HTTP.
 - `IsHttps`: Validates HTTPS.
 - `IsImap`: Validates IMAP.
@@ -725,15 +743,15 @@ The `Tooark.Validations` library offers a wide range of validation methods, incl
 - `IsIpv4`: Validates an IPv4 address.
 - `IsIpv6`: Validates an IPv6 address.
 - `IsLetter`: Validates letters only.
-- `IsLetterLower` Validates lowercase letters only.
-- `IsLetterNumeric` Validates letters and numbers.
-- `IsLetterUpper` Validates uppercase letters only.
+- `IsLetterLower`: Validates lowercase letters only.
+- `IsLetterNumeric`: Validates letters and numbers.
+- `IsLetterUpper`: Validates uppercase letters only.
 - `IsLinkVideo`: Validates a YouTube, Vimeo or Dailymotion video link.
 - `IsLinkVideoDailymotion`: Validates a Dailymotion video link.
 - `IsLinkVideoVimeo`: Validates a Vimeo video link.
 - `IsLinkVideoYouTube`: Validates a YouTube video link.
-- `IsLower`: Validates a lower value or a smaller list size.
-- `IsLowerOrEquals`: Validates a lower or equal value or a smaller or equal list size.
+- `IsLower`: Validates a lower value, string length or list size.
+- `IsLowerOrEquals`: Validates a lower or equal value, string length or list size.
 - `IsMacAddress`: Validates a MAC address.
 - `IsMax`: Validates the maximum value.
 - `IsMin`: Validates the minimum value.
@@ -747,8 +765,9 @@ The `Tooark.Validations` library offers a wide range of validation methods, incl
 - `IsNull`: Validates whether it is null.
 - `IsNullOrEmpty`: Validates whether it is null or empty.
 - `IsNullOrWhiteSpace`: Validates whether it is null, empty or whitespace.
-- `IsNumeric` Validates numbers only.
-- `IsPassword`: Validates a password.
+- `IsNumeric`: Validates numbers only.
+- `IsPassword`: Validates a complex password: lowercase, uppercase, number and special character, with at least 8
+  characters (a smaller `length` assumes 8).
 - `IsPop3`: Validates POP3.
 - `IsProtocolEmailReceiver`: Validates an email receiving protocol.
 - `IsProtocolEmailSender`: Validates an email sending protocol.
@@ -762,10 +781,10 @@ The `Tooark.Validations` library offers a wide range of validation methods, incl
 - `IsUrl`: Validates a URL.
 - `IsWs`: Validates WS.
 - `IsWss`: Validates WSS.
-- `IsZipCode` Validates a zip code.
+- `IsZipCode`: Validates a zip code.
 - `Match`: Validates a value matching a pattern.
-- `NotAll`: Validates no value in a list.
-- `NotContains`: Validates a value not contained in a list or in a string.
+- `NotAll`: Validates that not every value in a list equals the value.
+- `NotContains`: Validates that a list does not contain the value, or that a string does not contain another.
 - `NotMatch`: Validates a value not matching a pattern.
 
 For the full list of methods and their descriptions, see the XML documentation generated with the library.
@@ -775,11 +794,12 @@ For the full list of methods and their descriptions, see the XML documentation g
 ## 💬 Error Messages
 
 The static class `ValidationErrorMessages` gathers the default validation messages. Each method returns a
-**translation key**, not the final text, in the `Validation.{Rule};{Property}` format — the property has its
-whitespace removed.
+**translation key**, not the final text, in the `Validation.{Rule};{Property}` format, followed by the rule's
+parameters when it has them (`;{value}`) — the property has its spaces removed.
 
 ```csharp
 ValidationErrorMessages.BooleanIsFalse("Active");   // "Validation.IsNotFalse;Active"
+ValidationErrorMessages.IsGreater("Age", "18");     // "Validation.IsNotGreater;Age;18"
 ```
 
 The overloads without the `message` parameter use those keys; the overloads with `message` use the text you

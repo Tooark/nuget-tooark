@@ -104,7 +104,7 @@ The criteria apply exactly as configured. Disabling all of them means requiring 
 ### 5. URL Validation
 
 **Purpose:**
-Validates whether the value is a valid URL in the email (sending and receiving), FTP, HTTP or WebSocket protocols.
+Validates whether the value starts with the scheme of one of the email (sending and receiving), FTP, HTTP or WebSocket protocols: `smtp://`, `imap://`, `pop3://`, `ftp://`, `sftp://`, `http://`, `https://`, `ws://` or `wss://`. Only the scheme is checked, not the rest of the address.
 
 **Parameters:**
 
@@ -276,7 +276,7 @@ public sealed class ContactController : ControllerBase
 ```csharp
 using System.ComponentModel.DataAnnotations;
 
-var person = new Person { Cpf = "11111111111" };
+var person = new Person { Cpf = "11111111111", Document = "529.982.247-25" };
 var results = new List<ValidationResult>();
 
 Validator.TryValidateObject(person, new ValidationContext(person), results, true);
@@ -292,9 +292,11 @@ foreach (var result in results)
 
 ## 📋 Dependencies
 
-- [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)
+| Dependency                                                                | Version | Usage                                    |
+| ------------------------------------------------------------------------- | ------- | ---------------------------------------- |
+| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)             | 5.x     | `EDocumentType`, format and check digits |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 5.x     | Configuration error                      |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 5.x     | `RegexPattern` and `PasswordPattern`     |
 
 ---
 

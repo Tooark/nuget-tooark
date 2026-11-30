@@ -1,7 +1,7 @@
 namespace Tooark.Validations.Documents;
 
 /// <summary>
-/// Verificação dos dígitos verificadores de CPF e CNPJ.
+/// Verificação dos dígitos verificadores de CPF, CNPJ, CNH e RG.
 /// </summary>
 /// <remarks>
 /// O CNPJ segue o cálculo alfanumérico publicado pelo Serpro, vigente desde julho de 2026: o valor de cada

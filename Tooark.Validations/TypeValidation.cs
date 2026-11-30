@@ -178,7 +178,8 @@ public partial class Validation
 
   #region IsBase64
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de Base64. Com mensagem padrão.
+  /// Verifica se o valor é uma data URL em Base64 (<c>data:{mime};base64,{dados}</c>).
+  /// O conteúdo depois da vírgula não é verificado. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -187,7 +188,8 @@ public partial class Validation
     IsBase64(value, property, ValidationErrorMessages.IsValid(property, "Base64"));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de Base64.
+  /// Verifica se o valor é uma data URL em Base64 (<c>data:{mime};base64,{dados}</c>).
+  /// O conteúdo depois da vírgula não é verificado.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -221,7 +223,7 @@ public partial class Validation
   /// Verifica se o valor corresponde ao formato de Senha Complexa. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
-  /// <param name="length">Tamanho mínimo da senha. Tamanho mínimo da senha é 8.</param>
+  /// <param name="length">Tamanho mínimo da senha. Valor menor que 8 assume 8.</param>
   /// <param name="property">Propriedade a ser validada.</param>
   /// <returns>Validação.</returns>
   public Validation IsPassword(string value, int length, string property) =>
@@ -231,7 +233,7 @@ public partial class Validation
   /// Verifica se o valor corresponde ao formato de Senha Complexa.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
-  /// <param name="length">Tamanho mínimo da senha. Tamanho mínimo da senha é 8.</param>
+  /// <param name="length">Tamanho mínimo da senha. Valor menor que 8 assume 8.</param>
   /// <param name="property">Propriedade a ser validada.</param>
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>

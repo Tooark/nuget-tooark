@@ -171,7 +171,7 @@ public partial class Validation
     AreEquals(list, comparer, property, ValidationErrorMessages.AreEquals(property, "List"));
 
   /// <summary>
-  /// Verifica se a lista é igual a lista comparada. Com mensagem padrão.
+  /// Verifica se a lista é igual a lista comparada.
   /// </summary>
   /// <typeparam name="T">Tipo a ser convertido.</typeparam>
   /// <param name="list">Lista a ser validada.</param>
@@ -196,7 +196,7 @@ public partial class Validation
     AreNotEquals(list, comparer, property, ValidationErrorMessages.AreNotEquals(property, "List"));
 
   /// <summary>
-  /// Verifica se a lista não é igual a lista comparada. Com mensagem padrão.
+  /// Verifica se a lista não é igual a lista comparada.
   /// </summary>
   /// <typeparam name="T">Tipo a ser convertido.</typeparam>
   /// <param name="list">Lista a ser validada.</param>

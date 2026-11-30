@@ -84,7 +84,7 @@ Two rules apply to all three:
 
 | Value        | Id  | Check                                                  |
 | ------------ | --- | ------------------------------------------------------ |
-| `None`       | 0   | Accepts any document                                   |
+| `None`       | 0   | Letters, digits, dots and hyphens, with no check digit |
 | `CPF`        | 1   | Format and check digits                                |
 | `RG`         | 2   | Format and check digit, when provided                  |
 | `CNH`        | 3   | Format and check digits                                |

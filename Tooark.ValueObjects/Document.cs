@@ -30,7 +30,7 @@ public sealed class Document : ValueObject
   /// Inicializa uma nova instância da classe Document com o número e o tipo especificados.
   /// </summary>
   /// <param name="number">O número do documento a ser validado.</param>
-  /// <param name="type">O tipo do documento a ser validado. Parâmetro opcional.</param>
+  /// <param name="type">O tipo do documento a ser validado. Parâmetro opcional. Nulo assume <see cref="EDocumentType.None"/>.</param>
   public Document(string number, EDocumentType? type = null)
   {
     // Define o tipo do documento como "None" se não for informado

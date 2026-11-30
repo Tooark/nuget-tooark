@@ -203,7 +203,8 @@ public class PaginationDto
   /// Tamanho da página.
   /// </summary>
   /// <remarks>
-  /// Nos construtores que leem a requisição, é o valor da query string, ou 0 quando ela não o traz.
+  /// No construtor <c>PaginationDto(long, HttpRequest)</c> com total maior que zero, é o valor da query
+  /// string, ou 0 quando ela não o traz.
   /// </remarks>
   /// <value>Valor padrão é: 10.</value>
   public long PageSize { get; private set; } = 10;
@@ -212,7 +213,8 @@ public class PaginationDto
   /// Índice da página.
   /// </summary>
   /// <remarks>
-  /// Nos construtores que leem a requisição, é o valor da query string, ou 0 quando ela não o traz.
+  /// No construtor <c>PaginationDto(long, HttpRequest)</c> com total maior que zero, é o valor da query
+  /// string, ou 0 quando ela não o traz.
   /// </remarks>
   /// <value>Valor padrão é: 1.</value>
   public long PageIndex { get; private set; } = 1;

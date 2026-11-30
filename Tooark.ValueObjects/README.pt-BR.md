@@ -28,7 +28,7 @@ Biblioteca de objetos de valor que validam a si mesmos na construção, para pro
 O pacote `Tooark.ValueObjects` fornece:
 
 - 33 objetos de valor que validam a si mesmos na construção, sem lançar exceção;
-- notificações traduzidas em vez de exceções, herdadas de `Notification`;
+- notificações com chaves de tradução em vez de exceções, herdadas de `Notification`;
 - conversão implícita nos dois sentidos, para o tipo se comportar como o valor que representa;
 - documentos brasileiros com conferência de dígito verificador: CPF, CNPJ, RG e CNH.
 
@@ -44,8 +44,9 @@ cpf.Notifications // as mensagens do que falhou
 ```
 
 Objeto inválido **nunca devolve nulo**: devolve o vazio do próprio tipo — string vazia nos 29 objetos de
-texto, `Guid.Empty` nos quatro de auditoria. Vale também para `ToString()`, então interpolação,
-concatenação e serialização são seguras sem verificação prévia.
+texto, `Guid.Empty` nos quatro de auditoria. Vale também para `ToString()`, que devolve string vazia ou o
+texto do `Guid.Empty` (`00000000-0000-0000-0000-000000000000`), então interpolação, concatenação e
+serialização são seguras sem verificação prévia.
 
 ---
 
@@ -78,7 +79,7 @@ builder.Services.AddTooarkValueObjects();
 
 ### Documentos
 
-Validam formato **e** dígito verificador.
+Validam formato **e** dígito verificador (opcional no RG).
 
 | Tipo       | Construtor                                    | Propriedade      |
 | ---------- | --------------------------------------------- | ---------------- |
@@ -91,9 +92,11 @@ Validam formato **e** dígito verificador.
 | `CpfRgCnh` | `(string number)`                             | `Number`         |
 | `Document` | `(string number, EDocumentType? type = null)` | `Number`, `Type` |
 
-O `Document` é a forma genérica: sem tipo informado, assume `EDocumentType.None`, que aceita qualquer
-texto alfanumérico — `new Document("111")` é válido, `new Document("111", EDocumentType.CPF)` não é.
-Documento reprovado fica com `Number` vazio e `Type` igual a `None`.
+O `Document` é a forma genérica: sem tipo informado, assume `EDocumentType.None`, que aceita letras,
+dígitos, pontos e hífens — `new Document("111")` é válido, `new Document("111", EDocumentType.CPF)` não é.
+Documento reprovado fica com `Number` vazio e `Type` igual a `None`. Valor fora do formato recebe
+`Field.Invalid;Document`; valor no formato, mas com dígitos verificadores errados, recebe
+`Field.Invalid;Document.{Tipo}`, como `Field.Invalid;Document.CPF`.
 
 ### Texto
 
@@ -109,7 +112,8 @@ Documento reprovado fica com `Number` vazio e `Type` igual a `None`.
 | `LanguageCode`  | `(string code)`  | `Code`                |
 | `ZipCode`       | `(string value)` | `Value`               |
 
-`Normalized` devolve o valor sem acentos, sem espaços e em maiúsculas — útil para busca e ordenação.
+`Normalized` devolve o valor sem acentos, espaços ou pontuação, em maiúsculas — restam só as letras de A
+a Z e os dígitos. Útil para busca e ordenação.
 O `LanguageCode` normaliza para o formato `xx-XX` (ex.: `pt-BR`) e expõe a constante
 `LanguageCode.Length` (5) para consulta externa, como no dimensionamento de colunas.
 
@@ -128,7 +132,8 @@ O `LanguageCode` normaliza para o formato `xx-XX` (ex.: `pt-BR`) e expõe a cons
 | `LinkVideo`             | `(string? link, bool youtube = true, bool vimeo = true, bool dailymotion = true)` | `Link`         | YouTube, Vimeo e Dailymotion                       |
 | `FileStorage`           | `(ProtocolHttp link, string? name = null)`                                        | `Link`, `Name` | Link e nome de arquivo                             |
 
-Repare que `LinkVideo` e `FileStorage` expõem `Link`, e não `Value`. O `FileStorage` construído sem nome
+O `Url` confere o endereço inteiro — esquema, host e domínio de topo; os tipos `Protocol*` conferem só o
+esquema no início do valor. Repare que `LinkVideo` e `FileStorage` expõem `Link`, e não `Value`. O `FileStorage` construído sem nome
 usa o próprio link como `Name`. O `Email` tem ainda as constantes `Email.MinLength` (6) e
 `Email.MaxLength` (255).
 
@@ -146,7 +151,8 @@ local e em cada rótulo do domínio (`x@google.com`), desde que o endereço tenh
 | `DeletedBy`  | `(Guid value)` | `Value`     |
 | `RestoredBy` | `(Guid value)` | `Value`     |
 
-Reprovam `Guid.Empty`. Objeto inválido tem `Value` igual a `Guid.Empty`.
+Reprovam `Guid.Empty`. Objeto inválido tem `Value` igual a `Guid.Empty`. `ToString()` devolve o Guid no
+formato padrão, com hífens.
 
 ### Senha
 

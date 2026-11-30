@@ -5,7 +5,9 @@ namespace Tooark.Validations.Messages;
 /// </summary>
 /// <remarks>
 /// Cada método devolve uma chave de tradução, e não o texto final, no formato
-/// <c>Validation.{Regra};{Propriedade}</c>. A propriedade tem os espaços em branco removidos.
+/// <c>Validation.{Regra};{Propriedade}</c>, seguido dos parâmetros da regra quando ela os tem
+/// (<c>;{valor}</c>). Os métodos <c>Field*</c> usam o formato <c>Field.{Regra};{Propriedade}</c>.
+/// A propriedade tem os espaços removidos.
 /// </remarks>
 public static class ValidationErrorMessages
 {

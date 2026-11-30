@@ -119,7 +119,7 @@ public static class RegexPattern
   public readonly static string ZipCode = @"^[0-9]{5}(-[0-9]{3})?$";
 
   /// <summary>
-  /// Padrão de Base64.
+  /// Padrão de data URL em Base64 (<c>data:{mime};base64,{dados}</c>). O conteúdo depois da vírgula não é verificado.
   /// </summary>
   public readonly static string Base64 = @"^data:(?<mime>.+?);base64,(?<data>.+)$";
 

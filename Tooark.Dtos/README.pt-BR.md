@@ -67,8 +67,8 @@ Para acrescentar ou sobrescrever traduções, coloque um `Resources/{idioma}.jso
 
 ### Dto
 
-Classe base dos DTOs que produzem mensagens traduzidas. Não tem membros públicos: serve para o
-`ResponseDto` e o `SearchDto` compartilharem o localizador.
+Classe base do `ResponseDto` e do `SearchDto`. Não tem membros públicos: guarda o localizador que o
+`ResponseDto` usa para traduzir as chaves de erro, criado sem o container de injeção de dependência.
 
 ### SearchDto
 
@@ -142,8 +142,8 @@ Um `PageSize` acima do limite assume o próprio limite, sem erro.
 ### Links de paginação
 
 Os links reaproveitam a query string da requisição, trocando o `PageIndex` (e o `PageSize`, nas sobrecargas
-que o recebem; com o `SearchDto`, é o valor já limitado pelo teto), para que os filtros do endpoint sigam
-valendo na navegação.
+que o recebem; com o `SearchDto`, é o valor já limitado pelo teto, e o `Search` também é trocado quando tem
+valor), para que os filtros do endpoint sigam valendo na navegação.
 
 Duas consequências que valem conhecer:
 

@@ -220,6 +220,9 @@ Validações para protocolos.
 - `Wss`
 - `ProtocolWebSocket`
 
+O `Url` confere o endereço inteiro: esquema, host com domínio de topo de 2 a 6 letras, e caminho, query e
+fragmento opcionais. Os demais tipos conferem só o esquema no início do valor — `http://` sozinho passa no `IsHttp`.
+
 [**Exemplo de Uso**](#protocolo)
 
 ### 16. Regex
@@ -276,16 +279,17 @@ Validações para tipos de string.
 using Tooark.Validations;
 
 bool value = true;
+bool[] list = [true, false];
 string property = "Booleano";
 var validation = new Validation()
     .IsTrue(value, property, "O valor deve ser verdadeiro.")
     .IsFalse(value, property, "O valor deve ser falso.")
-    .Contains(value, bool[], property, "O valor deve estar na lista.")
-    .NotContains(value, bool[], property, "O valor não deve estar na lista.")
-    .All(value, bool[], property, "Todos os valores da lista devem igual ao valor.")
-    .NotAll(value, bool[], property, "Nenhum valor da lista deve igual ao valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
-    .IsNotNull(value, property, "O valor não deve ser nulo.")
+    .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
 
 ### Datas
@@ -294,6 +298,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 DateTime date = DateTime.Now;
+DateTime[] list = [date];
 string property = "Data";
 var validation = new Validation()
     .IsGreater(date, Comparer, property, "A data deve ser maior que a data comparada.")
@@ -308,12 +313,12 @@ var validation = new Validation()
     .IsNotMax(date, property, "A data não deve ser o valor máximo do tipo.")
     .AreEquals(date, Comparer, property, "As datas devem ser iguais.")
     .AreNotEquals(date, Comparer, property, "As datas não devem ser iguais.")
-    .Contains(date, Datetime[], property, "A data deve estar na lista.")
-    .NotContains(date, Datetime[], property, "A data não deve estar na lista.")
-    .All(date, Datetime[], property, "Todos os valores da lista devem ser iguais a data.")
-    .NotAll(date, Datetime[], property, "Nenhum valor da lista deve ser igual a data.")
+    .Contains(date, list, property, "A data deve estar na lista.")
+    .NotContains(date, list, property, "A data não deve estar na lista.")
+    .All(date, list, property, "Todos os valores da lista devem ser iguais à data.")
+    .NotAll(date, list, property, "Nem todos os valores da lista podem ser iguais à data.")
     .IsNull(date, property, "A data deve ser nula.")
-    .IsNotNull(date, property, "A data não deve ser nula.")
+    .IsNotNull(date, property, "A data não deve ser nula.");
 ```
 
 ### Decimal
@@ -322,6 +327,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 decimal value = 10.5m;
+decimal[] list = [10.5m, 20m];
 string property = "Decimal";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
@@ -336,10 +342,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, decimal[], property, "O valor deve estar na lista.")
-    .NotContains(value, decimal[], property, "O valor não deve estar na lista.")
-    .All(value, decimal[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, decimal[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -349,6 +355,7 @@ var validation = new Validation()
 ```csharp
 using Tooark.Validations;
 
+string document = "529.982.247-25";
 string property = "Document";
 var validation = new Validation()
     .IsCpf(document, property, "Tem que ser um CPF válido")
@@ -366,7 +373,8 @@ var validation = new Validation()
 using Tooark.Validations;
 
 double value = 10.5;
-string property = " Double";
+double[] list = [10.5, 20.0];
+string property = "Double";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
     .IsGreaterOrEquals(value, Comparer, property, "O valor deve ser maior ou igual que o valor comparado.")
@@ -380,10 +388,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, double[], property, "O valor deve estar na lista.")
-    .NotContains(value, double[], property, "O valor não deve estar na lista.")
-    .All(value, double[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, double[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -418,6 +426,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 float value = 10.5f;
+float[] list = [10.5f, 20f];
 string property = "Float";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
@@ -432,10 +441,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, float[], property, "O valor deve estar na lista.")
-    .NotContains(value, float[], property, "O valor não deve estar na lista.")
-    .All(value, float[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, float[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -446,14 +455,15 @@ var validation = new Validation()
 using Tooark.Validations;
 
 Guid guid = Guid.NewGuid();
+Guid[] list = [guid];
 string property = "Guid";
 var validation = new Validation()
     .AreEquals(guid, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(guid, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(guid, Guid[], property, "O valor deve estar na lista.")
-    .NotContains(guid, Guid[], property, "O valor não deve estar na lista.")
-    .All(guid, Guid[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(guid, Guid[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(guid, list, property, "O valor deve estar na lista.")
+    .NotContains(guid, list, property, "O valor não deve estar na lista.")
+    .All(guid, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(guid, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(guid, property, "O valor deve ser nulo.")
     .IsNotNull(guid, property, "O valor não deve ser nulo.")
     .IsEmpty(guid, property, "O valor deve ser vazio.")
@@ -466,6 +476,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 int value = 10;
+int[] list = [10, 20];
 string property = "Int";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
@@ -480,10 +491,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, int[], property, "O valor deve estar na lista.")
-    .NotContains(value, int[], property, "O valor não deve estar na lista.")
-    .All(value, int[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, int[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -527,6 +538,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 long value = 10L;
+long[] list = [10L, 20L];
 string property = "Long";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
@@ -541,10 +553,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, long[], property, "O valor deve estar na lista.")
-    .NotContains(value, long[], property, "O valor não deve estar na lista.")
-    .All(value, long[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, long[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -617,6 +629,7 @@ var validation = new Validation()
 using Tooark.Validations;
 
 string value = "exemplo";
+string[] list = ["exemplo", "amostra"];
 string property = "Texto";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O tamanho da string do valor deve ser maior que o valor comparado.")
@@ -627,8 +640,8 @@ var validation = new Validation()
     .IsNotBetween(value, Start, End, property, "O tamanho da string do valor não deve estar entre os valores.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, string[], property, "O valor deve estar na lista.")
-    .NotContains(value, string[], property, "O valor não deve estar na lista.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.")
     .IsNullOrEmpty(value, property, "O valor deve ser nulo ou vazio.")
@@ -640,7 +653,10 @@ var validation = new Validation()
 ### TimeSpan
 
 ```csharp
+using Tooark.Validations;
+
 TimeSpan value = TimeSpan.FromHours(2);
+TimeSpan[] list = [value];
 string property = "Duração";
 var validation = new Validation()
     .IsGreater(value, Comparer, property, "O valor deve ser maior que o valor comparado.")
@@ -655,10 +671,10 @@ var validation = new Validation()
     .IsNotMax(value, property, "O valor não deve ser o valor máximo do tipo.")
     .AreEquals(value, Comparer, property, "Os valores devem ser iguais.")
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
-    .Contains(value, TimeSpan[], property, "O valor deve estar na lista.")
-    .NotContains(value, TimeSpan[], property, "O valor não deve estar na lista.")
-    .All(value, TimeSpan[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, TimeSpan[], property, "Nenhum valor da lista deve ser igual o valor.")
+    .Contains(value, list, property, "O valor deve estar na lista.")
+    .NotContains(value, list, property, "O valor não deve estar na lista.")
+    .All(value, list, property, "Todos os valores da lista devem ser iguais ao valor.")
+    .NotAll(value, list, property, "Nem todos os valores da lista podem ser iguais ao valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.");
 ```
@@ -666,6 +682,8 @@ var validation = new Validation()
 ### Tipos
 
 ```csharp
+using Tooark.Validations;
+
 string value = "abc";
 string zipCode = "10000-000";
 string property = "Tipos";
@@ -677,7 +695,7 @@ var validation = new Validation()
     .IsNumeric(value, property, "Tem que ser números.")
     .IsLetterNumeric(value, property, "Tem que ser letras ou números.")
     .IsHexadecimal(value, property, "Tem que ser hexadecimal.")
-    .IsZipCode(value, property, "Tem que ser um código postal.")
+    .IsZipCode(zipCode, property, "Tem que ser um código postal.")
     .IsBase64(value, property, "Tem que ser um Base64.")
     .IsPassword(value, property, "Tem que ser uma senha complexa.")
     .IsPassword(value, 10, property, "Tem que ser uma senha complexa e com no mínimo 10 caracteres.")
@@ -691,13 +709,13 @@ var validation = new Validation()
 
 A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validação, incluindo:
 
-- `Join`: Junta as mensagens de notificação.
+- `Join`: Agrega as notificações das validações informadas que estiverem inválidas.
 
-- `All`: Validação de todos os valores de uma lista.
-- `AreEquals`: Validação de valores iguais.
-- `AreNotEquals`: Validação de valores diferentes.
-- `Contains`: Validação de valor contido em uma lista ou em uma string.
-- `IsBase64`: Validação de data URL em Base64 (`data:{mime};base64,{dados}`).
+- `All`: Validação de que todos os valores de uma lista são iguais ao valor.
+- `AreEquals`: Validação de valores ou listas iguais. String comparada com `int` tem o tamanho comparado.
+- `AreNotEquals`: Validação de valores ou listas diferentes. String comparada com `int` tem o tamanho comparado.
+- `Contains`: Validação de que uma lista contém o valor, ou de que uma string contém outra.
+- `IsBase64`: Validação de data URL em Base64 (`data:{mime};base64,{dados}`). O conteúdo depois da vírgula não é verificado.
 - `IsBetween`: Validação de valor entre dois valores ou tamanho da string está entre dois tamanhos.
 - `IsCnh`: Validação de CNH.
 - `IsCnpj`: Validação de CNPJ.
@@ -705,8 +723,8 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsCpfCnpj`: Validação de CPF ou CNPJ.
 - `IsCpfRg`: Validação de CPF ou RG.
 - `IsCpfRgCnh`: Validação de CPF, RG ou CNH.
-- `IsCulture` Validação de Cultura.
-- `IsCultureIgnoreCase` Validação de Cultura ignorando maiúsculas e minúsculas.
+- `IsCulture`: Validação de Cultura.
+- `IsCultureIgnoreCase`: Validação de Cultura ignorando maiúsculas e minúsculas.
 - `IsEmail`: Validação de e-mail.
 - `IsEmailDomain`: Validação de domínio de e-mail.
 - `IsEmailDomainOrEmpty`: Validação de domínio de e-mail ou vazio. Aceita valor ausente.
@@ -714,10 +732,10 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsEmpty`: Validação se é vazia.
 - `IsFalse`: Validação de valor falso.
 - `IsFtp`: Validação de FTP.
-- `IsGreater`: Validação de valor maior ou tamanho da lista maior.
-- `IsGreaterOrEquals`: Validação de valor maior ou igual ou tamanho da lista maior ou igual.
+- `IsGreater`: Validação de valor, tamanho da string ou tamanho da lista maior.
+- `IsGreaterOrEquals`: Validação de valor, tamanho da string ou tamanho da lista maior ou igual.
 - `IsGuid`: Validação de GUID.
-- `IsHexadecimal` Validação de hexadecimal.
+- `IsHexadecimal`: Validação de hexadecimal.
 - `IsHttp`: Validação de HTTP.
 - `IsHttps`: Validação de HTTPS.
 - `IsImap`: Validação de IMAP.
@@ -725,15 +743,15 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsIpv4`: Validação de endereço IPV4.
 - `IsIpv6`: Validação de endereço IPV6.
 - `IsLetter`: Validação de apenas letras.
-- `IsLetterLower` Validação de apenas letras minúsculas.
-- `IsLetterNumeric` Validação de letras e números.
-- `IsLetterUpper` Validação de apenas letras maiúsculas.
+- `IsLetterLower`: Validação de apenas letras minúsculas.
+- `IsLetterNumeric`: Validação de letras e números.
+- `IsLetterUpper`: Validação de apenas letras maiúsculas.
 - `IsLinkVideo`: Validação de link de vídeo do YouTube, Vimeo ou Dailymotion.
 - `IsLinkVideoDailymotion`: Validação de link de vídeo do Dailymotion.
 - `IsLinkVideoVimeo`: Validação de link de vídeo do Vimeo.
 - `IsLinkVideoYouTube`: Validação de link de vídeo do YouTube.
-- `IsLower`: Validação de valor menor ou tamanho da lista menor.
-- `IsLowerOrEquals`: Validação de valor menor ou igual ou tamanho da lista menor ou igual.
+- `IsLower`: Validação de valor, tamanho da string ou tamanho da lista menor.
+- `IsLowerOrEquals`: Validação de valor, tamanho da string ou tamanho da lista menor ou igual.
 - `IsMacAddress`: Validação de endereço MAC.
 - `IsMax`: Validação de valor máximo.
 - `IsMin`: Validação de valor mínimo.
@@ -747,8 +765,9 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsNull`: Validação se é nulo.
 - `IsNullOrEmpty`: Validação se é nulo ou vazio.
 - `IsNullOrWhiteSpace`: Validação se é nulo, vazio ou espaço em branco.
-- `IsNumeric` Validação de apenas números.
-- `IsPassword`: Validação de Senha.
+- `IsNumeric`: Validação de apenas números.
+- `IsPassword`: Validação de senha complexa: minúscula, maiúscula, número e carácter especial, com no mínimo 8
+  caracteres (`length` menor assume 8).
 - `IsPop3`: Validação de POP3.
 - `IsProtocolEmailReceiver`: Validação de Protocolo de Recebimento de E-mail.
 - `IsProtocolEmailSender`: Validação de Protocolo de Envio de E-mail.
@@ -762,10 +781,10 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsUrl`: Validação de URL.
 - `IsWs`: Validação de WS.
 - `IsWss`: Validação de WSS.
-- `IsZipCode` Validação de Código Postal.
+- `IsZipCode`: Validação de Código Postal.
 - `Match`: Validação de valor correspondente a um padrão.
-- `NotAll`: Validação de nenhum valor de uma lista.
-- `NotContains`: Validação de valor não contido em uma lista ou em uma string.
+- `NotAll`: Validação de que nem todos os valores de uma lista são iguais ao valor.
+- `NotContains`: Validação de que uma lista não contém o valor, ou de que uma string não contém outra.
 - `NotMatch`: Validação de valor não correspondente a um padrão.
 
 Para uma lista completa de métodos e suas descrições, consulte a documentação XML gerada com a biblioteca.
@@ -775,11 +794,12 @@ Para uma lista completa de métodos e suas descrições, consulte a documentaç�
 ## 💬 Mensagens de Erro
 
 A classe estática `ValidationErrorMessages` reúne as mensagens padrão das validações. Cada método devolve uma
-**chave de tradução**, e não o texto final, no formato `Validation.{Regra};{Propriedade}` — a propriedade tem
-os espaços em branco removidos.
+**chave de tradução**, e não o texto final, no formato `Validation.{Regra};{Propriedade}`, seguido dos
+parâmetros da regra quando ela os tem (`;{valor}`) — a propriedade tem os espaços removidos.
 
 ```csharp
 ValidationErrorMessages.BooleanIsFalse("Ativo");   // "Validation.IsNotFalse;Ativo"
+ValidationErrorMessages.IsGreater("Idade", "18");  // "Validation.IsNotGreater;Idade;18"
 ```
 
 As sobrecargas sem o parâmetro `message` usam essas chaves; as sobrecargas com `message` usam o texto que

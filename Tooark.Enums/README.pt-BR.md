@@ -83,7 +83,7 @@ Duas regras valem para os três:
 
 | Valor        | Id  | Verificação                                               |
 | ------------ | --- | --------------------------------------------------------- |
-| `None`       | 0   | Aceita qualquer documento                                 |
+| `None`       | 0   | Letras, dígitos, pontos e hífens, sem dígito verificador  |
 | `CPF`        | 1   | Formato e dígitos verificadores                           |
 | `RG`         | 2   | Formato e dígito verificador, quando informado            |
 | `CNH`        | 3   | Formato e dígitos verificadores                           |
