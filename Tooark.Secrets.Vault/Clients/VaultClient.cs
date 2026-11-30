@@ -81,6 +81,12 @@ internal sealed class VaultClient : IDisposable
 
     using var document = await ReadJsonAsync(response, cancellationToken);
 
+    // Uma resposta que não é um objeto JSON não veio do KV
+    if (document.RootElement.ValueKind != JsonValueKind.Object)
+    {
+      throw new InternalServerErrorException("Secrets.OperationFailed");
+    }
+
     // A resposta do KV v2 traz os campos em data.data; um segredo excluído vem com data nulo
     return document.RootElement.TryGetProperty("data", out var envelope) &&
       envelope.ValueKind == JsonValueKind.Object &&
@@ -112,12 +118,19 @@ internal sealed class VaultClient : IDisposable
 
     using var document = await ReadJsonAsync(response, cancellationToken);
 
-    if (!document.RootElement.TryGetProperty("data", out var data) || !data.TryGetProperty("keys", out var keys))
+    // Uma resposta que não é um objeto JSON não veio do KV
+    if (document.RootElement.ValueKind != JsonValueKind.Object)
+    {
+      throw new InternalServerErrorException("Secrets.OperationFailed");
+    }
+
+    if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
+      || !data.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array)
     {
       return [];
     }
 
-    return [.. keys.EnumerateArray().Select(key => key.GetString()).OfType<string>()];
+    return [.. keys.EnumerateArray().Where(key => key.ValueKind == JsonValueKind.String).Select(key => key.GetString()).OfType<string>()];
   }
 
   /// <inheritdoc/>
@@ -187,6 +200,11 @@ internal sealed class VaultClient : IDisposable
       {
         throw new InternalServerErrorException("Secrets.OperationFailed", e);
       }
+      catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+      {
+        // O tempo do cliente HTTP acabou: o cofre não respondeu, e quem chamou não cancelou
+        throw new InternalServerErrorException("Secrets.OperationFailed", e);
+      }
     }
   }
 
@@ -228,13 +246,22 @@ internal sealed class VaultClient : IDisposable
 
       using var document = await ReadJsonAsync(response, cancellationToken);
 
-      _token = document.RootElement.GetProperty("auth").GetProperty("client_token").GetString()
-        ?? throw new InternalServerErrorException("Secrets.Vault.LoginFailed");
+      // A resposta do login traz o token em auth.client_token; outra forma é login recusado
+      _token = document.RootElement.ValueKind == JsonValueKind.Object
+        && document.RootElement.TryGetProperty("auth", out var auth) && auth.ValueKind == JsonValueKind.Object
+        && auth.TryGetProperty("client_token", out var clientToken) && clientToken.ValueKind == JsonValueKind.String
+          ? clientToken.GetString()!
+          : throw new InternalServerErrorException("Secrets.Vault.LoginFailed");
 
       return _token;
     }
     catch (HttpRequestException e)
     {
+      throw new InternalServerErrorException("Secrets.OperationFailed", e);
+    }
+    catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+    {
+      // O tempo do cliente HTTP acabou: o cofre não respondeu, e quem chamou não cancelou
       throw new InternalServerErrorException("Secrets.OperationFailed", e);
     }
     finally
@@ -293,11 +320,24 @@ internal sealed class VaultClient : IDisposable
   /// <param name="response">A resposta.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>O documento JSON.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o corpo não é JSON ou não chega a tempo.</exception>
   private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
   {
-    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+    try
+    {
+      await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-    return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+      return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+    }
+    catch (JsonException e)
+    {
+      // Um proxy na frente do cofre pode responder com uma página HTML
+      throw new InternalServerErrorException("Secrets.OperationFailed", e);
+    }
+    catch (Exception e) when (e is HttpRequestException or IOException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+    {
+      throw new InternalServerErrorException("Secrets.OperationFailed", e);
+    }
   }
 
   #endregion
