@@ -50,6 +50,12 @@ public static class TooarkDependencyInjection
       throw new InternalServerErrorException("Mediator.Null.Service");
     }
 
+    // Uma chamada repetida não muda nada, nem depois da unidade de trabalho: a primeira já foi conferida
+    if (services.Any(descriptor => descriptor.ImplementationType == typeof(CachingBehavior<,>)))
+    {
+      return services;
+    }
+
     // Os behaviors dependem do ICacheService do Tooark.Caching
     if (!services.Any(descriptor => descriptor.ServiceType == typeof(ICacheService)))
     {

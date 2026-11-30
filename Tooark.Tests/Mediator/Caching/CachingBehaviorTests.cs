@@ -3,6 +3,7 @@ using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
+using Tooark.Mediator.Caching.Behaviors;
 using Tooark.Mediator.Caching.Injections;
 using Tooark.Mediator.EntityFrameworkCore.Injections;
 using Tooark.Mediator.Injections;
@@ -165,6 +166,10 @@ public class CachingBehaviorTests
     comTransacao.AddTooarkMediatorUnitOfWork<MediatorCachingDbContext>(global::Tooark.Mediator.EntityFrameworkCore.Enums.EUnitOfWorkStrategy.Transaction);
     var repetido = new ServiceCollection();
     repetido.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    var repetidoDepois = new ServiceCollection();
+    repetidoDepois.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    repetidoDepois.AddTooarkMediatorCaching();
+    repetidoDepois.AddTooarkMediatorUnitOfWork<MediatorCachingDbContext>();
 
     // Act
     var exSemCache = Assert.Throws<InternalServerErrorException>(() => semCache.AddTooarkMediatorCaching());
@@ -173,6 +178,8 @@ public class CachingBehaviorTests
     var exNulo = Assert.Throws<InternalServerErrorException>(() => global::Tooark.Mediator.Caching.Injections.TooarkDependencyInjection.AddTooarkMediatorCaching(null!));
     repetido.AddTooarkMediatorCaching();
     repetido.AddTooarkMediatorCaching();
+    var cacheAntes = repetidoDepois.Count(descriptor => descriptor.ImplementationType == typeof(CachingBehavior<,>));
+    repetidoDepois.AddTooarkMediatorCaching();
 
     // Assert
     Assert.Equal("Cache.NotRegistered;AddTooarkMediatorCaching", exSemCache.Message);
@@ -180,5 +187,9 @@ public class CachingBehaviorTests
     Assert.Equal("Mediator.Caching.RegisteredAfterUnitOfWork", exTransacao.Message);
     Assert.Equal("Mediator.Null.Service", exNulo.Message);
     Assert.Equal(2, repetido.Count(descriptor => descriptor.ServiceType == typeof(IPipelineBehavior<,>)));
+
+    // Repetida depois da unidade de trabalho, a chamada não falha nem empilha outro behavior
+    Assert.Equal(1, cacheAntes);
+    Assert.Equal(1, repetidoDepois.Count(descriptor => descriptor.ImplementationType == typeof(CachingBehavior<,>)));
   }
 }
