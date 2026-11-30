@@ -8,7 +8,7 @@
 [![Downloads](https://img.shields.io/nuget/dt/Tooark.svg)](https://www.nuget.org/packages/Tooark)
 [![Build and deploy](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml/badge.svg)](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/Tooark/nuget-tooark/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
 
 Blocos modulares para aplicações .NET: validações, objetos de valor, notificações, segurança,
 observabilidade, mediator e mais — cada um em um pacote, todos lançados juntos.
@@ -80,8 +80,8 @@ Ou apenas o que você precisa — cada pacote pode ser instalado individualmente
 de cada pacote fica na sua própria pasta deste repositório, junto com o README.
 
 Instalar pelo agregador não registra tudo: o `AddTooarkService` deixa de fora o que depende da sua aplicação — a
-unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a autenticação JWT Bearer, o SSO com
-OpenID Connect, o cliente HTTP, o storage e os segredos —, que se configura à parte. Veja a
+unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a resolução do tenant, a autenticação
+JWT Bearer, o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos —, que se configura à parte. Veja a
 [configuração do agregador](https://github.com/Tooark/nuget-tooark/blob/main/Tooark/README.pt-BR.md#️-configuração).
 
 ---
@@ -109,8 +109,8 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
 ```
 
 - **Seções conferidas:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
-  `HttpClients:{nome}`, `Jwt`, `Observability`, `OpenId:{provedor}`, `PasswordHash`, `Sanitizers`, `Secrets` e
-  `Storage`.
+  `HttpClients:{nome}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provedor}`, `PasswordHash`,
+  `Sanitizers`, `Secrets` e `Storage`.
 - **Só o que os pacotes registrados leem.** A conferência acontece no registro (`AddTooark...`): um pacote que a
   aplicação não registra não confere nada, e as outras seções da aplicação (`Logging`, as suas) não são tocadas.
 - **Chaves ausentes continuam opcionais.** A opção só recusa o que sobra, nunca o que falta.

@@ -52,7 +52,8 @@ A partir da v4 o requisito mora aqui. Quem faz web referencia este pacote; quem 
 | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `Tooark.AspNetCore`                                                                                            | **sim** — é o propósito dele                                                       |
 | `Tooark.Dtos`                                                                                                  | **sim** — `SearchDto`, `PaginationDto` e `ResponseDto` usam tipos do MVC e do Http |
-| `Tooark` (agregador)                                                                                           | **sim** — por referenciar os dois acima                                            |
+| `Tooark.Observability` e `Tooark.Securities.OpenId`                                                            | **sim** — integram com o ASP.NET Core                                              |
+| `Tooark` (agregador)                                                                                           | **sim** — por referenciar os pacotes acima                                         |
 | `Tooark.Extensions`, `Tooark.Utils`, `Tooark.ValueObjects`, `Tooark.Entities`, `Tooark.Attributes` e os demais | não                                                                                |
 
 ---
@@ -1124,11 +1125,11 @@ builder.Services.AddTooarkTenant<OrganizacaoTenantResolver>(options => options.C
 
 | Pacote                                                                                                          | Versão | Descrição                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
-| [`Tooark.Attributes`](https://www.nuget.org/packages/Tooark.Attributes)                                         | 4.x    | Os atributos reconhecidos pelo `AddTooarkValidationAttributes`                                                          |
-| [`Tooark.Dtos`](https://www.nuget.org/packages/Tooark.Dtos)                                                     | 4.x    | `ResponseDto`, o corpo da resposta de validação                                                                         |
-| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                             | 4.x    | `ITenantProvider`, implementado pelo `TenantContext`                                                                    |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                         | 4.x    | As exceções respondidas com Problem Details, e os itens de notificação delas                                            |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 4.x    | Localização das mensagens de erro                                                                                       |
+| [`Tooark.Attributes`](https://www.nuget.org/packages/Tooark.Attributes)                                         | 5.x    | Os atributos reconhecidos pelo `AddTooarkValidationAttributes`                                                          |
+| [`Tooark.Dtos`](https://www.nuget.org/packages/Tooark.Dtos)                                                     | 5.x    | `ResponseDto`, o corpo da resposta de validação                                                                         |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                             | 5.x    | `ITenantProvider`, implementado pelo `TenantContext`                                                                    |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                         | 5.x    | As exceções respondidas com Problem Details, e os itens de notificação delas                                            |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 5.x    | Localização das mensagens de erro                                                                                       |
 | [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x   | `ModelStateDictionary`, `ApiBehaviorOptions`, `MvcOptions`, `IExceptionHandler`, `IProblemDetailsService` e `IFormFile` |
 
 ---

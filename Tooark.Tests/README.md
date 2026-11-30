@@ -21,8 +21,9 @@ Test suite of every Tooark package. It is not published to nuget.org (`IsPackabl
 ## 📖 Overview
 
 A single project covers every package, with one folder per package. It references the `Tooark`
-aggregator, `Tooark.AspNetCore`, the storage and secrets providers, the cache packages and the media packages,
-which the aggregator does not bring, so it reaches the whole public surface without one reference per package.
+aggregator, `Tooark.AspNetCore` (which the aggregator also brings), and the storage and secrets providers, the cache
+packages and the media packages, which the aggregator does not bring, so it reaches the whole public surface
+without one reference per package.
 
 The tests run on the repository's single target, `net10.0`.
 
@@ -37,7 +38,7 @@ that mode the project is passed with `--project`, and everything after `--` goes
 old VSTest `--filter "FullyQualifiedName~..."` syntax no longer applies.
 
 ```bash
-# Every target
+# Everything
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
 # A single target, during development
@@ -58,6 +59,30 @@ dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
 
 Several values of the same filter can be given in one switch (`--filter-class "*CpfTests" "*CnpjTests"`),
 and each filter has a `--filter-not-*` counterpart. The full list is in `dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --help`.
+
+### Tests with external dependencies
+
+Two groups of tests depend on something outside the repository. Without it they are reported as skipped, with
+the reason, and the rest of the suite runs normally:
+
+- **`Tooark.Media.Video`** (trait `Category=FFmpeg`): they call `ffmpeg` and `ffprobe` from the `PATH`, version
+  6.1 or later, with the `libx264`, `aac` and `libwebp` encoders. CI installs them with `apt`
+  (`sudo apt-get install ffmpeg`). The argument building and the `ffprobe` parsing have their own tests, which
+  run without the binaries. The group runs in the `FFmpeg` collection, without parallelism, because encoding
+  takes the CPU.
+- **`Tooark.Caching.Distributed`** (trait `Category=Integration`): they run against a real RESP server (Redis,
+  Valkey or Garnet) only when the `TOOARK_TEST_REDIS` environment variable holds its connection string. Each test
+  uses its own instance name, and the entries expire by themselves. No workflow sets the variable, so in CI these
+  tests stay skipped.
+
+```bash
+# Distributed cache integration tests, against a local Valkey
+docker run -d --name valkey -p 6379:6379 valkey/valkey:8
+TOOARK_TEST_REDIS=localhost:6379 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=Integration"
+
+# Only the FFmpeg tests
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=FFmpeg"
+```
 
 ---
 

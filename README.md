@@ -8,7 +8,7 @@
 [![Downloads](https://img.shields.io/nuget/dt/Tooark.svg)](https://www.nuget.org/packages/Tooark)
 [![Build and deploy](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml/badge.svg)](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/Tooark/nuget-tooark/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
 
 Modular building blocks for .NET applications: validations, value objects, notifications, security,
 observability, mediator and more — each one a package, all released together.
@@ -79,8 +79,8 @@ Or install only what you need — every package can be installed individually (s
 code of each package lives in its own folder of this repository, together with its README.
 
 Installing through the aggregator does not register everything: `AddTooarkService` leaves out what depends on
-your application — the unit of work, entity auditing, the ASP.NET Core responses, JWT Bearer authentication,
-OpenID Connect SSO, the HTTP client, storage and secrets — which are set up on their own. See the
+your application — the unit of work, entity auditing, the ASP.NET Core responses, the tenant resolution, JWT Bearer
+authentication, OpenID Connect SSO, the HTTP client, storage and secrets — which are set up on their own. See the
 [aggregator's configuration](https://github.com/Tooark/nuget-tooark/blob/main/Tooark/README.md#️-configuration).
 
 ---
@@ -108,8 +108,8 @@ The check is on by default (on the 4.x line it was opt-in). To turn it off:
 ```
 
 - **Sections checked:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
-  `HttpClients:{name}`, `Jwt`, `Observability`, `OpenId:{provider}`, `PasswordHash`, `Sanitizers`, `Secrets` and
-  `Storage`.
+  `HttpClients:{name}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provider}`, `PasswordHash`,
+  `Sanitizers`, `Secrets` and `Storage`.
 - **Only what the registered packages read.** The check runs at registration (`AddTooark...`): a package the
   application does not register checks nothing, and the application's other sections (`Logging`, your own) are
   left alone.

@@ -45,7 +45,7 @@ Each package lives in its own folder and follows the same structure:
 | `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                         |
 | `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                         |
 | `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                        |
-| `Tooark/`                          | Aggregator package that references every other package but the storage and secrets providers   |
+| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media    |
 | `Tooark.Tests/`                    | Single test project covering every package, one folder each                                    |
 | `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                          |
 | `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme         |
@@ -104,6 +104,13 @@ to run the security scanner locally.
    [`Tooark.Tests/README.md`](Tooark.Tests/README.md) explains the test
    organization, filters, coverage reports and the state-sensitive tests.
 
+   Two groups of tests need something from outside the repository and are
+   reported as skipped without it: the `Tooark.Media.Video` tests need
+   `ffmpeg` and `ffprobe` 6.1 or later on the `PATH`, and the distributed
+   cache integration tests need a Redis-compatible server whose connection
+   string is in the `TOOARK_TEST_REDIS` environment variable. See
+   [Tests with external dependencies](Tooark.Tests/README.md#tests-with-external-dependencies).
+
 5. Every new behavior comes with tests, in the package's folder under
    `Tooark.Tests/`. Every new message key emitted by a package gets a
    translation in the three resource files of `Tooark.Extensions`
@@ -114,7 +121,9 @@ to run the security scanner locally.
 7. Push and open a Pull Request against `main`.
 
 > Note: for every pull request, CI checks the formatting, builds in `Release`,
-> validates the packages against the baseline and runs the full test suite. The `build-and-test` check is required by
+> validates the packages against the baseline and runs the full test suite, with
+> FFmpeg installed; the distributed cache integration tests stay skipped, because
+> no workflow sets `TOOARK_TEST_REDIS`. The `build-and-test` check is required by
 > the `main` branch ruleset, so a red pull request cannot be merged. The
 > release pipeline additionally runs the security scanner before publishing.
 
@@ -171,7 +180,7 @@ to run the security scanner locally.
 - Package versions are managed **centrally** in `Directory.Packages.props`.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
   `Microsoft.AspNetCore.DataProtection*`, `Microsoft.Extensions.*`,
-  `Microsoft.EntityFrameworkCore*`, `System.Security.Cryptography.Xml`) stay
+  `Microsoft.EntityFrameworkCore*`) stay
   on the line of the target framework (10.0.x) and move **together** after
   each .NET servicing release. Dependabot proposes their patches and is told
   to ignore major bumps, which only come with a new target framework, in a

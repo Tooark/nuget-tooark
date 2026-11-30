@@ -29,7 +29,8 @@ description: Blocos modulares para aplicações .NET — validações, objetos d
 
 <div class="tk-install">
   <p>O agregador <code>Tooark</code> traz todos os pacotes, menos os provedores de storage e de segredos,
-  instalados à parte conforme a nuvem que você usa — ou instale só os pacotes de que você precisa:</p>
+  instalados à parte conforme a nuvem que você usa, e os pacotes de cache e de mídia — ou instale só os pacotes de
+  que você precisa:</p>
 
 ```bash
 dotnet add package Tooark
@@ -38,8 +39,8 @@ dotnet add package Tooark.Secrets.Aws   # provedor de segredos: Aws, Gcp ou Vaul
 ```
 
   <p>Instalar pelo agregador não registra tudo: o <code>AddTooarkService</code> deixa de fora o que depende da
-  sua aplicação — a unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a autenticação
-  JWT Bearer, o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos.
+  sua aplicação — a unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a resolução do
+  tenant, a autenticação JWT Bearer, o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos.
   <a href="packages/tooark.md#-configuração">Veja como configurá-los</a>.</p>
 </div>
 

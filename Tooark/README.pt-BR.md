@@ -77,8 +77,8 @@ Uma chave digitada errada em uma dessas seções impede a aplicação de subir: 
 ligada por padrão (`"Tooark": { "StrictConfiguration": false }` desliga).
 
 O que depende da sua aplicação fica de fora e é registrado à parte: a unidade de trabalho, a auditoria das
-entidades no Entity Framework Core, as respostas do ASP.NET Core, a autenticação JWT Bearer, o SSO com OpenID
-Connect, o cliente HTTP, o storage e os segredos. As seções abaixo mostram cada um.
+entidades no Entity Framework Core, as respostas do ASP.NET Core, a resolução do tenant, a autenticação JWT Bearer,
+o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos. As seções abaixo mostram cada um.
 
 ### Onde os manipuladores do mediador são procurados
 
@@ -145,6 +145,10 @@ services.AddTooarkProblemDetails();     // exceções do Tooark como application
 
 app.UseExceptionHandler();              // exigido pelo AddTooarkProblemDetails
 ```
+
+A [resolução do tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md#resolução-do-tenant)
+também fica de fora, porque a claim que traz o tenant depende do seu provedor de identidade: registre-a com
+`services.AddTooarkTenant()` e `app.UseTooarkTenant()`, depois do `UseAuthentication`.
 
 Os detalhes estão no
 [Tooark.AspNetCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md).
@@ -226,7 +230,7 @@ Descrição: Este pacote fornece atributos personalizados para uso em projetos .
 
 ### [Tooark.AspNetCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md)
 
-Descrição: Este pacote reúne os recursos que dependem do ASP.NET Core: a leitura dos erros do `ModelState`, o envelope das falhas de validação e as respostas Problem Details (RFC 9457) para as exceções do Tooark.
+Descrição: Este pacote reúne os recursos que dependem do ASP.NET Core: a leitura dos erros do `ModelState`, o envelope das falhas de validação, as respostas Problem Details (RFC 9457) para as exceções do Tooark, as extensões de `IFormFile` e o tenant de cada requisição.
 
 ### [Tooark.Dtos](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Dtos/README.pt-BR.md)
 
@@ -238,7 +242,7 @@ Descrição: Este pacote define as entidades do domínio utilizadas na aplicaç�
 
 ### [Tooark.Entities.EntityFrameworkCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md)
 
-Descrição: Este pacote liga as entidades ao Entity Framework Core: preenche os campos de auditoria, converte o `Remove()` em exclusão lógica e aplica o filtro de excluídos e o token de concorrência.
+Descrição: Este pacote liga as entidades ao Entity Framework Core: preenche os campos de auditoria, converte o `Remove()` em exclusão lógica e aplica o filtro de excluídos, o token de concorrência e o isolamento por tenant.
 
 ### [Tooark.Enums](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Enums/README.pt-BR.md)
 

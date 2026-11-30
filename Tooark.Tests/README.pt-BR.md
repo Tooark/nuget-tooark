@@ -21,8 +21,9 @@ Suíte de testes de todos os pacotes Tooark. Não é publicada no nuget.org (`Is
 ## 📖 Visão Geral
 
 Um único projeto cobre todos os pacotes, com uma pasta por pacote. Ele referencia o agregador
-`Tooark`, o `Tooark.AspNetCore`, os provedores de storage e de segredos, os pacotes de cache e os pacotes de mídia,
-que o agregador não traz, então alcança toda a superfície pública sem uma referência por pacote.
+`Tooark`, o `Tooark.AspNetCore` (que o agregador também traz) e os provedores de storage e de segredos, os pacotes de
+cache e os pacotes de mídia, que o agregador não traz, então alcança toda a superfície pública sem uma referência
+por pacote.
 
 Os testes rodam no único alvo do repositório, o `net10.0`.
 
@@ -37,7 +38,7 @@ MTP. Nesse modo o projeto é informado com `--project`, e tudo depois de `--` va
 sintaxe antiga do VSTest, `--filter "FullyQualifiedName~..."`, não vale mais.
 
 ```bash
-# Todos os alvos
+# Tudo
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
 # Um alvo só, durante o desenvolvimento
@@ -58,6 +59,29 @@ dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
 
 Vários valores do mesmo filtro cabem numa chave só (`--filter-class "*CpfTests" "*CnpjTests"`), e cada
 filtro tem o par `--filter-not-*`. A lista completa sai em `dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --help`.
+
+### Testes com dependências externas
+
+Dois grupos de testes dependem de algo de fora do repositório. Sem isso, aparecem como ignorados, com o motivo, e o
+resto da suíte roda normalmente:
+
+- **`Tooark.Media.Video`** (trait `Category=FFmpeg`): chamam o `ffmpeg` e o `ffprobe` do `PATH`, na versão 6.1 ou
+  mais nova, com os codificadores `libx264`, `aac` e `libwebp`. O CI os instala com o `apt`
+  (`sudo apt-get install ffmpeg`). A montagem dos argumentos e a leitura do `ffprobe` têm testes próprios, que rodam
+  sem os binários. O grupo roda na coleção `FFmpeg`, sem paralelismo, porque a codificação ocupa a CPU.
+- **`Tooark.Caching.Distributed`** (trait `Category=Integration`): rodam contra um servidor RESP de verdade (Redis,
+  Valkey ou Garnet) só quando a variável de ambiente `TOOARK_TEST_REDIS` traz a connection string dele. Cada teste
+  usa um nome de instância próprio, e as entradas vencem sozinhas. Nenhum workflow define a variável, então no CI
+  esses testes continuam ignorados.
+
+```bash
+# Testes de integração do cache distribuído, contra um Valkey local
+docker run -d --name valkey -p 6379:6379 valkey/valkey:8
+TOOARK_TEST_REDIS=localhost:6379 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=Integration"
+
+# Só os testes com o FFmpeg
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=FFmpeg"
+```
 
 ---
 

@@ -152,7 +152,7 @@ trusting the name or the declared type.
 - The result is an `EFileFormat` (`Tooark.Utils.Enums`), or `EFileFormat.Unknown` when no signature matches or the content is empty.
 - The ISO containers are told apart by the brands of the `ftyp` box: HEIC (HEIF with HEVC, the iPhone photos), generic HEIF, AVIF, MP4, QuickTime and 3GPP. The RIFF container is WebP or AVI; the EBML header is WebM or Matroska, by its DocType.
 - HTML is recognized by the same markers browsers use (`<!DOCTYPE html`, `<html`, `<script`, `<iframe`, among others), and SVG by the `<svg` element at the start, after an XML prolog, a comment or a doctype. Both come before plain text and never come out as text.
-- Plain text is content without the null byte and without control characters other than tab, line breaks and form feed, in any 8-bit encoding (including the Windows-1252 of the CSVs Excel exports), or starting with the UTF-16 byte order mark.
+- Plain text is content without the null byte and without control characters other than tab, vertical tab, line breaks and form feed, in any 8-bit encoding (including the Windows-1252 of the CSVs Excel exports), or starting with the UTF-16 byte order mark.
 - The signature confirms the format, not that the file is intact or safe: a truncated JPEG is still `Jpeg`, and only the decoder finds the defect.
 
 | Group                        | Formats                                                                  |
@@ -242,7 +242,7 @@ String normalization. Removes spaces and punctuation, converts to uppercase and 
 
 **Methods:**
 
-- `Value(string value)`: Normalizes a value by removing spaces, converting to uppercase and replacing special characters.
+- `Value(string? value)`: Normalizes a value by removing spaces, converting to uppercase and replacing special characters.
 
 [**Usage Example**](#normalization)
 
@@ -300,6 +300,7 @@ catch (PayloadTooLargeException ex)
 
 ```csharp
 using Tooark.Utils;
+using Tooark.Utils.Enums;
 
 // The name and the size come from wherever the file is: disk, storage, message
 var photo = new FileInfo("photo.png");

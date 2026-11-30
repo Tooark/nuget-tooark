@@ -29,7 +29,7 @@ description: Modular building blocks for .NET applications — validations, valu
 
 <div class="tk-install">
   <p>The <code>Tooark</code> aggregator brings every package except the storage and secrets providers, installed
-  apart for the cloud you use — or install only the packages you need:</p>
+  apart for the cloud you use, and the cache and media packages — or install only the packages you need:</p>
 
 ```bash
 dotnet add package Tooark
@@ -38,8 +38,8 @@ dotnet add package Tooark.Secrets.Aws   # secrets provider: Aws, Gcp or Vault
 ```
 
   <p>Installing through the aggregator does not register everything: <code>AddTooarkService</code> leaves out
-  what depends on your application — the unit of work, entity auditing, the ASP.NET Core responses, JWT Bearer
-  authentication, OpenID Connect SSO, the HTTP client, storage and secrets.
+  what depends on your application — the unit of work, entity auditing, the ASP.NET Core responses, the tenant
+  resolution, JWT Bearer authentication, OpenID Connect SSO, the HTTP client, storage and secrets.
   <a href="packages/tooark.md#-configuration">See how to set them up</a>.</p>
 </div>
 

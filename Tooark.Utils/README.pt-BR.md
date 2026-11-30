@@ -152,7 +152,7 @@ confiar no nome nem no tipo declarado.
 - O resultado é um `EFileFormat` (`Tooark.Utils.Enums`), ou `EFileFormat.Unknown` quando nenhuma assinatura confere ou o conteúdo está vazio.
 - Os contêineres ISO são separados pelas marcas da caixa `ftyp`: HEIC (HEIF com HEVC, as fotos do iPhone), HEIF genérico, AVIF, MP4, QuickTime e 3GPP. O contêiner RIFF é WebP ou AVI; o cabeçalho EBML é WebM ou Matroska, pelo DocType.
 - O HTML é reconhecido pelas mesmas marcas que os navegadores usam (`<!DOCTYPE html`, `<html`, `<script`, `<iframe`, entre outras), e o SVG pelo elemento `<svg` no início, depois de um prólogo XML, de um comentário ou de um doctype. Os dois vêm antes do texto puro e nunca saem como texto.
-- Texto puro é o conteúdo sem o byte nulo e sem caracteres de controle além de tabulação, quebras de linha e avanço de página, em qualquer codificação de 8 bits (inclusive o Windows-1252 dos CSVs exportados pelo Excel), ou que começa com a marca de ordem do UTF-16.
+- Texto puro é o conteúdo sem o byte nulo e sem caracteres de controle além de tabulação, tabulação vertical, quebras de linha e avanço de página, em qualquer codificação de 8 bits (inclusive o Windows-1252 dos CSVs exportados pelo Excel), ou que começa com a marca de ordem do UTF-16.
 - A assinatura confirma o formato, e não que o arquivo está íntegro ou é seguro: um JPEG truncado continua sendo `Jpeg`, e só o decodificador descobre o defeito.
 
 | Grupo                       | Formatos                                                                 |
@@ -242,7 +242,7 @@ Normalização de strings. Remove espaços e pontuação, converte para maiúscu
 
 **Métodos:**
 
-- `Value(string value)`: Normaliza um valor removendo espaços, convertendo para maiúscula e substituindo caracteres especiais.
+- `Value(string? value)`: Normaliza um valor removendo espaços, convertendo para maiúscula e substituindo caracteres especiais.
 
 [**Exemplo de Uso**](#normalização)
 
@@ -300,6 +300,7 @@ catch (PayloadTooLargeException ex)
 
 ```csharp
 using Tooark.Utils;
+using Tooark.Utils.Enums;
 
 // O nome e o tamanho vêm de onde o arquivo estiver: disco, armazenamento, mensagem
 var foto = new FileInfo("foto.png");
