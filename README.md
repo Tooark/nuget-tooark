@@ -39,9 +39,10 @@ observability, mediator and more — each one a package, all released together.
 Tooark is a library for .NET projects, offering a collection of modular packages that make it easier to build
 robust and scalable applications. Each package targets a specific need — validations, notifications, value
 objects, JWT and cryptography, OpenID Connect SSO, OpenTelemetry observability, a mediator pipeline, HTML and
-URL sanitization, cloud object storage, secrets from vaults, an application cache, image and video variants — and
-can be installed on its own or through the `Tooark` aggregator, which references all of them except the storage and
-secrets providers, the cache packages and the media packages.
+URL sanitization, outbound HTTP with an SSRF guard, tenant isolation, cloud object storage with direct upload from
+the browser, secrets from vaults, an application cache, image and video variants — and can be installed on its
+own or through the `Tooark` aggregator, which references all of them except the storage and secrets providers, the
+cache packages and the media packages.
 
 All packages target **.NET 10.0**, share a single version number and are published together to the
 [Tooark profile on NuGet](https://www.nuget.org/profiles/Tooark).
@@ -239,15 +240,12 @@ coverage) come after `--`:
 # Everything
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# One target framework, during development
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # One package (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # One class, one test (the wildcard stands for the namespace prefix)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 ```
 
 ### Test coverage
@@ -259,7 +257,7 @@ to the run; the Cobertura file lands in `TestResults/` under the current directo
 because a run never overwrites an existing report:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 

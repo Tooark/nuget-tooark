@@ -39,10 +39,10 @@ observabilidade, mediator e mais — cada um em um pacote, todos lançados junto
 Tooark é uma biblioteca voltada para projetos .NET, oferecendo uma coleção de pacotes modulares que facilitam
 o desenvolvimento de aplicações robustas e escaláveis. Cada pacote foi projetado para atender a uma necessidade
 específica — validações, notificações, objetos de valor, JWT e criptografia, SSO com OpenID Connect,
-observabilidade com OpenTelemetry, pipeline de mediator, sanitização de HTML e URL, storage de objetos em
-nuvem, segredos de cofres, cache da aplicação, variantes de imagem e de vídeo — e pode ser instalado sozinho ou pelo
-agregador `Tooark`, que referencia todos, menos os provedores de storage e de segredos, os pacotes de cache e os
-pacotes de mídia.
+observabilidade com OpenTelemetry, pipeline de mediator, sanitização de HTML e URL, HTTP de saída com guarda
+contra SSRF, isolamento por tenant, storage de objetos em nuvem com upload direto do navegador, segredos de cofres,
+cache da aplicação, variantes de imagem e de vídeo — e pode ser instalado sozinho ou pelo agregador `Tooark`, que
+referencia todos, menos os provedores de storage e de segredos, os pacotes de cache e os pacotes de mídia.
 
 Todos os pacotes têm como alvo o **.NET 10.0**, compartilham um único número de versão e são publicados juntos
 no [perfil da Tooark no NuGet](https://www.nuget.org/profiles/Tooark).
@@ -240,15 +240,12 @@ cobertura) vêm depois de `--`:
 # Tudo
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# Um alvo só, durante o desenvolvimento
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # Um pacote só (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # Uma classe só, um teste só (o curinga substitui o prefixo do namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 ```
 
 ### Cobertura de testes
@@ -260,7 +257,7 @@ para o Microsoft.Testing.Platform (`coverlet.MTP`), já referenciada pelo projet
 porque uma execução nunca sobrescreve um relatório existente:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 

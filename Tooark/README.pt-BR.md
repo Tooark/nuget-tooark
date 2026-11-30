@@ -298,7 +298,7 @@ Descrição: Este pacote configura os handlers nativos de OpenID Connect do ASP.
 
 ### [Tooark.Storage](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md)
 
-Descrição: Este pacote define o contrato de storage de objetos em nuvem (upload, download, exclusão, metadados e URL assinada). Os provedores, `Tooark.Storage.Aws` e `Tooark.Storage.Gcp`, são instalados à parte.
+Descrição: Este pacote define os contratos de storage de objetos em nuvem (upload, download, exclusão, metadados, URL assinada e upload direto do navegador). Os provedores, `Tooark.Storage.Aws` e `Tooark.Storage.Gcp`, são instalados à parte.
 
 ### [Tooark.Utils](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.pt-BR.md)
 

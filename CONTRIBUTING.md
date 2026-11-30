@@ -91,11 +91,11 @@ to run the security scanner locally.
    dotnet pack --configuration Release --no-build  # package validation against the baseline
    dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-   # One target and one package, during development
-   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+   # One package, during development
+   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
    # Coverage (Cobertura file under TestResults/)
-   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --coverlet --coverlet-output-format cobertura
+   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --coverlet --coverlet-output-format cobertura
    ```
 
    The suite runs on the Microsoft.Testing.Platform (`dotnet test` enters that
@@ -106,7 +106,8 @@ to run the security scanner locally.
 
    Two groups of tests need something from outside the repository and are
    reported as skipped without it: the `Tooark.Media.Video` tests need
-   `ffmpeg` and `ffprobe` 6.1 or later on the `PATH`, and the distributed
+   `ffmpeg` and `ffprobe` 6.1 or later on the `PATH`, with the encoders and
+   filters listed in the tests README, and the distributed
    cache integration tests need a Redis-compatible server whose connection
    string is in the `TOOARK_TEST_REDIS` environment variable. See
    [Tests with external dependencies](Tooark.Tests/README.md#tests-with-external-dependencies).
@@ -166,8 +167,8 @@ to run the security scanner locally.
   removed it. Code that needs `IFormFile` goes into `Tooark.AspNetCore` (see
   `Tooark.AspNetCore.Files`), built on the `Stream` and file-name members of
   `Tooark.Utils`.
-- **Tests** use xUnit with the Arrange/Act/Assert layout and a one-line
-  Portuguese comment describing each test.
+- **Tests** use xUnit v3 with the Arrange/Act/Assert layout and a
+  Portuguese comment above each test saying what it verifies.
 
 ---
 
@@ -182,7 +183,8 @@ to run the security scanner locally.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
   `Microsoft.AspNetCore.DataProtection*`, `Microsoft.Extensions.*`,
   `Microsoft.EntityFrameworkCore*`) stay
-  on the line of the target framework (10.0.x) and move **together** after
+  on the line of the target framework (10.0.x; `Microsoft.Extensions.Http.Resilience`
+  has its own 10.x numbering) and move **together** after
   each .NET servicing release. Dependabot proposes their patches and is told
   to ignore major bumps, which only come with a new target framework, in a
   Tooark major. Do not put a `Version` on

@@ -41,17 +41,14 @@ old VSTest `--filter "FullyQualifiedName~..."` syntax no longer applies.
 # Everything
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# A single target, during development
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # A single package (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # A single class (the wildcard stands for the namespace prefix)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
 
 # A single test
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 
 # TRX report (written to the results directory)
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
@@ -66,10 +63,10 @@ Two groups of tests depend on something outside the repository. Without it they 
 the reason, and the rest of the suite runs normally:
 
 - **`Tooark.Media.Video`** (trait `Category=FFmpeg`): they call `ffmpeg` and `ffprobe` from the `PATH`, version
-  6.1 or later, with the `libx264`, `aac` and `libwebp` encoders. CI installs them with `apt`
-  (`sudo apt-get install ffmpeg`). The argument building and the `ffprobe` parsing have their own tests, which
-  run without the binaries. The group runs in the `FFmpeg` collection, without parallelism, because encoding
-  takes the CPU.
+  6.1 or later, with the `libx264`, `libx265`, `aac` and `libwebp` encoders and the `zscale` and `tonemap`
+  filters (the HDR to SDR conversion). CI installs them with `apt` (`sudo apt-get install ffmpeg`). The argument
+  building, the rendition plan and the `ffprobe` parsing have their own tests, which run without the binaries.
+  The group runs in the `FFmpeg` collection, without parallelism, because encoding takes the CPU.
 - **`Tooark.Caching.Distributed`** (trait `Category=Integration`): they run against a real RESP server (Redis,
   Valkey or Garnet) only when the `TOOARK_TEST_REDIS` environment variable holds its connection string. Each test
   uses its own instance name, and the entries expire by themselves. No workflow sets the variable, so in CI these
@@ -95,7 +92,7 @@ extension, `coverlet.MTP` (the classic `coverlet.msbuild` only works under VSTes
 any run:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 

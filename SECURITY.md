@@ -22,7 +22,7 @@ Please include:
 
 - A description of the vulnerability and its impact
 - Steps to reproduce (proof of concept if possible)
-- The affected package(s) and version(s) (e.g. `Tooark.Securities 4.1.0`)
+- The affected package(s) and version(s) (e.g. `Tooark.Securities 5.0.0`)
 - The target framework and runtime (e.g. `net10.0` on Linux)
 - Your name / handle for credit (optional)
 

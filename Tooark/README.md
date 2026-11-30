@@ -299,7 +299,7 @@ Description: This package configures the native ASP.NET Core OpenID Connect hand
 
 ### [Tooark.Storage](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md)
 
-Description: This package defines the cloud object storage contract (upload, download, delete, metadata and signed URLs). The providers, `Tooark.Storage.Aws` and `Tooark.Storage.Gcp`, are installed separately.
+Description: This package defines the cloud object storage contracts (upload, download, delete, metadata, signed URLs and direct upload from the browser). The providers, `Tooark.Storage.Aws` and `Tooark.Storage.Gcp`, are installed separately.
 
 ### [Tooark.Utils](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.md)
 

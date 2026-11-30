@@ -41,17 +41,14 @@ sintaxe antiga do VSTest, `--filter "FullyQualifiedName~..."`, não vale mais.
 # Tudo
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# Um alvo só, durante o desenvolvimento
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # Um pacote só (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # Uma classe só (o curinga substitui o prefixo do namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
 
 # Um teste só
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 
 # Relatório TRX (gravado no diretório de resultados)
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
@@ -66,9 +63,10 @@ Dois grupos de testes dependem de algo de fora do repositório. Sem isso, aparec
 resto da suíte roda normalmente:
 
 - **`Tooark.Media.Video`** (trait `Category=FFmpeg`): chamam o `ffmpeg` e o `ffprobe` do `PATH`, na versão 6.1 ou
-  mais nova, com os codificadores `libx264`, `aac` e `libwebp`. O CI os instala com o `apt`
-  (`sudo apt-get install ffmpeg`). A montagem dos argumentos e a leitura do `ffprobe` têm testes próprios, que rodam
-  sem os binários. O grupo roda na coleção `FFmpeg`, sem paralelismo, porque a codificação ocupa a CPU.
+  mais nova, com os codificadores `libx264`, `libx265`, `aac` e `libwebp` e os filtros `zscale` e `tonemap` (a
+  conversão do HDR para SDR). O CI os instala com o `apt` (`sudo apt-get install ffmpeg`). A montagem dos
+  argumentos, o plano das versões e a leitura do `ffprobe` têm testes próprios, que rodam sem os binários. O grupo
+  roda na coleção `FFmpeg`, sem paralelismo, porque a codificação ocupa a CPU.
 - **`Tooark.Caching.Distributed`** (trait `Category=Integration`): rodam contra um servidor RESP de verdade (Redis,
   Valkey ou Garnet) só quando a variável de ambiente `TOOARK_TEST_REDIS` traz a connection string dele. Cada teste
   usa um nome de instância próprio, e as entradas vencem sozinhas. Nenhum workflow define a variável, então no CI
@@ -94,7 +92,7 @@ extensão para o MTP, o `coverlet.MTP` (o `coverlet.msbuild` clássico só funci
 `--coverlet` a qualquer execução:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 
@@ -211,7 +209,8 @@ public void SetUpdatedBy_ShouldIncrementVersion_WhenCalledThroughBaseReference()
 ```
 
 Comentário que apenas repete o nome do teste não acrescenta nada. O que vale registrar é o defeito
-que o teste impede de voltar, ou a razão não óbvia de a asserção ser aquela.
+que o teste impede de voltar, ou a razão não óbvia de a asserção ser aquela. Os comentários são
+escritos em português, a língua de trabalho do projeto.
 
 ### Arrange / Act / Assert
 

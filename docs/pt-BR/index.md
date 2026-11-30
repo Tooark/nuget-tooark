@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Tooark para .NET
-description: Blocos modulares para aplicações .NET — validações, objetos de valor, notificações, segurança, observabilidade, mediator, sanitizadores, storage em nuvem e segredos.
+description: Blocos modulares para aplicações .NET — validações, objetos de valor, notificações, segurança, observabilidade, mediator, sanitizadores, HTTP de saída, cache, variantes de imagem e de vídeo, isolamento por tenant, storage em nuvem com upload direto e segredos.
 ---
 
 <!-- markdownlint-disable MD033 -- página inicial montada em HTML de propósito -->
@@ -12,8 +12,9 @@ description: Blocos modulares para aplicações .NET — validações, objetos d
   <p class="tk-eyebrow"><!-- tooark:frameworks --> · v<!-- tooark:version --></p>
   <h1>Tooark para .NET</h1>
   <p class="tk-lead">Blocos modulares para aplicações .NET: validações, objetos de valor, notificações, segurança,
-  observabilidade, mediator, sanitizadores, storage em nuvem e segredos. Cada um é um pacote, e todos são
-  lançados juntos.</p>
+  observabilidade, mediator, sanitizadores, HTTP de saída, cache, variantes de imagem e de vídeo, isolamento por
+  tenant, storage em nuvem com upload direto do navegador e segredos. Cada um é um pacote, e todos são lançados
+  juntos.</p>
   <div class="tk-actions">
     <a class="tk-button tk-button-primary" href="packages/overview.md">Começar</a>
     <!-- tooark:api-button -->
