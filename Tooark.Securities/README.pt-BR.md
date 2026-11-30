@@ -246,6 +246,11 @@ pedem mais explicação.
 > `EmitLegacyClaims` é `false`. Um token emitido sem sinalizadores explícitos carrega `sub` e `preferred_username`,
 > e não `id` e `login`. Para manter os tokens da 4.x, defina `EmitLegacyClaims = true`. Ao menos um precisa estar
 > ligado: com os dois desligados, a criação do `JwtTokenService` falha com `Options.Jwt.ClaimsNotConfigured`.
+>
+> ⚠️ **Mudou na v5:** a chave ECDSA precisa estar na curva exata do algoritmo. Na linha 4.x uma curva maior que a do
+> algoritmo era aceita (um `ES256` com chave P-384); agora ela falha ao carregar as chaves, com
+> `Options.Jwt.PrivateKey.InvalidCurve` ou `Options.Jwt.PublicKey.InvalidCurve`. Use o algoritmo da curva da chave
+> (`ES384`, `ES512`) ou gere a chave na curva do algoritmo (veja [Gerando Chaves](#-gerando-chaves)).
 
 Exemplo de um serviço que só valida, com múltiplos emissores e destinatários:
 
@@ -1208,8 +1213,8 @@ if (!Totp.Verify(secret, typedCode, user.TotpLastUsedStep, out var step))
 user.TotpLastUsedStep = step;
 ```
 
-- **Tolerância de relógio**: `window` (padrão 1) aceita o passo anterior e o seguinte além do atual — 30 segundos
-  para cada lado. Todos os passos são calculados e comparados em tempo constante, mesmo depois de um acerto.
+- **Tolerância de relógio**: `window` (padrão 1, de 0 a 10) aceita o passo anterior e o seguinte além do atual —
+  30 segundos para cada lado. Todos os passos são calculados e comparados em tempo constante, mesmo depois de um acerto.
 - **Proteção contra reuso**: passos iguais ou anteriores a `lastUsedStep` são recusados. Grave o `matchedStep` de
   cada código aceito e informe-o na verificação seguinte; informe um valor negativo antes do primeiro.
 - Código ausente, com tamanho errado ou com caracteres que não são dígitos devolve `false`; espaços são
@@ -1217,11 +1222,12 @@ user.TotpLastUsedStep = step;
   um segredo corrompido trancaria o usuário em silêncio. É erro interno, e não de requisição: o segredo vem do
   banco ou do serviço, nunca do usuário.
 - O `BuildUri` lança `Totp.IssuerNotProvided` ou `Totp.AccountNotProvided` (`BadRequestException`) para emissor
-  ou conta vazios. Faixas inválidas de `digits`, `periodSeconds`, `window` e tamanhos lançam
-  `ArgumentOutOfRangeException`: são erro de quem chama, não dado de entrada, e por isso não têm chave de tradução.
+  ou conta vazios. Faixas inválidas de `digits`, `periodSeconds`, `window` e tamanhos (`GenerateSecret`: 16 a 64
+  bytes) lançam `ArgumentOutOfRangeException`: são erro de quem chama, não dado de entrada, e por isso não têm chave de tradução.
 - `Compute(secret, step, digits)` e `GetTimeStep(at, period)` expõem as peças para testes e para exibir um código
   no servidor; o `TimeProvider` do `Verify` deixa um teste controlar o relógio.
-- `digits` (6 a 8) e `periodSeconds` são configuráveis, mas nem todo aplicativo honra valores diferentes de 6 e 30.
+- `digits` (6 a 8) e `periodSeconds` (1 a 300) são configuráveis, mas nem todo aplicativo honra valores diferentes
+  de 6 e 30.
 
 ### `RecoveryCodes` — quando o autenticador se perde
 
@@ -1663,7 +1669,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 | Pacote                                                                                                                          | Versão | Descrição                                               |
 | ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 4.x    | Exceções (ex.: `BadRequestException`)                   |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                   |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core                      |
 | [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base |
 
@@ -1721,6 +1727,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 | Serviço                    | Mensagem                                              | Descrição                                                                        | Solução                                                               | Exception             |
 | -------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
+| `AddTooark*`               | `Options.Configuration.UnknownKey;{seção};{chave}`    | Chave desconhecida em uma seção do pacote, com a configuração estrita ligada     | Corrija o nome da chave, ou tire-a da seção                           | `InternalServerError` |
 | `CryptographyService`      | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `CryptographyOptions`                                       | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | Nenhuma chave configurada                                                        | Configure `SecretBase64` (ou `Keys`) em `CryptographyOptions`         | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` não é Base64 válido                                               | Forneça um valor Base64 válido em `SecretBase64`                      | `InternalServerError` |

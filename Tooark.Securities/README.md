@@ -246,6 +246,11 @@ need more explanation.
 > is `false`. A token issued without explicit flags carries `sub` and `preferred_username`, not `id` and `login`.
 > To keep the 4.x tokens, set `EmitLegacyClaims = true`. At least one of them must be on: with both off, creating
 > the `JwtTokenService` fails with `Options.Jwt.ClaimsNotConfigured`.
+>
+> ⚠️ **Changed in v5:** an ECDSA key must be on the exact curve of the algorithm. On the 4.x line a curve larger
+> than the algorithm's was accepted (an `ES256` with a P-384 key); now it fails when the keys are loaded, with
+> `Options.Jwt.PrivateKey.InvalidCurve` or `Options.Jwt.PublicKey.InvalidCurve`. Use the algorithm of the key's
+> curve (`ES384`, `ES512`) or generate the key on the algorithm's curve (see [Generating Keys](#-generating-keys)).
 
 Example of a service that only validates, with multiple issuers and audiences:
 
@@ -1077,7 +1082,7 @@ the explicit call prevails in any order: `AddTooarkSecurities` does not reapply 
 ## 🧂 Password Hashing
 
 `IPasswordHashService` hashes passwords with **PBKDF2-HMAC-SHA256**, native to .NET (`Rfc2898DeriveBytes.Pbkdf2`),
-with a random salt per password and 600.000 iterations by default — the current OWASP recommendation. The
+with a random salt per password and 600,000 iterations by default — the current OWASP recommendation. The
 `Password` value object of `Tooark.ValueObjects` validates and masks a password; this service is what goes to the
 database.
 
@@ -1130,7 +1135,7 @@ format prescribes; `Verify` also accepts the padded form.
 ### Why PBKDF2 and not Argon2
 
 .NET has no native Argon2. Shipping it here would force a third-party library on every consumer of the package,
-against the family's dependency policy. PBKDF2-HMAC-SHA256 with 600.000 iterations is the OWASP-recommended
+against the family's dependency policy. PBKDF2-HMAC-SHA256 with 600,000 iterations is the OWASP-recommended
 configuration for the algorithm, and the PHC prefix leaves room for another algorithm to coexist in the same
 column in the future: an old PBKDF2 hash keeps validating and is rewritten on the next login.
 
@@ -1138,7 +1143,7 @@ column in the future: an old PBKDF2 hash keeps validating and is rewritten on th
 
 Each login costs one derivation; so does each attempt of an attacker who stole the hashes. Measure the time on
 your production hardware and raise `Iterations` while the login stays within budget (tens of milliseconds are
-typical). Lowering below 100.000 is refused at startup (`Options.PasswordHash.IterationsTooLow;100000`).
+typical). Lowering below 100,000 is refused at startup (`Options.PasswordHash.IterationsTooLow;100000`).
 
 ---
 
@@ -1209,8 +1214,8 @@ if (!Totp.Verify(secret, typedCode, user.TotpLastUsedStep, out var step))
 user.TotpLastUsedStep = step;
 ```
 
-- **Clock tolerance**: `window` (default 1) accepts the previous and the next step besides the current one — 30
-  seconds each way. All the steps are computed and compared in constant time, even after a match.
+- **Clock tolerance**: `window` (default 1, from 0 to 10) accepts the previous and the next step besides the
+  current one — 30 seconds each way. All the steps are computed and compared in constant time, even after a match.
 - **Replay protection**: steps equal to or earlier than `lastUsedStep` are refused. Store the `matchedStep` of
   every accepted code and pass it back on the next verification; pass a negative value before the first one.
 - A missing code, with the wrong length or with non-digit characters returns `false`; spaces are ignored. An
@@ -1218,11 +1223,12 @@ user.TotpLastUsedStep = step;
   silently lock the user out. It is an internal error, not a request error: the secret comes from the database
   or the service, never from the user.
 - `BuildUri` throws `Totp.IssuerNotProvided` or `Totp.AccountNotProvided` (`BadRequestException`) for an empty
-  issuer or account. Out-of-range `digits`, `periodSeconds`, `window` and sizes throw
-  `ArgumentOutOfRangeException`: they are caller errors, not input data, so they have no translation key.
+  issuer or account. Out-of-range `digits`, `periodSeconds`, `window` and sizes (`GenerateSecret`: 16 to 64 bytes)
+  throw `ArgumentOutOfRangeException`: they are caller errors, not input data, so they have no translation key.
 - `Compute(secret, step, digits)` and `GetTimeStep(at, period)` expose the pieces for tests and for showing a code
   server-side; `TimeProvider` on `Verify` lets a test drive the clock.
-- `digits` (6 to 8) and `periodSeconds` are configurable, but not every app honours values other than 6 and 30.
+- `digits` (6 to 8) and `periodSeconds` (1 to 300) are configurable, but not every app honours values other than
+  6 and 30.
 
 ### `RecoveryCodes` — when the authenticator is lost
 
@@ -1666,7 +1672,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 | Package                                                                                                                         | Version | Description                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 4.x     | Exceptions (e.g. `BadRequestException`)                           |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x     | Exceptions (e.g. `BadRequestException`)                           |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x    | JWT authentication for ASP.NET Core                               |
 | [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x    | Data Protection, standalone package that runs on the base runtime |
 
@@ -1724,6 +1730,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 | Service                    | Message                                               | Description                                                                          | Solution                                                         | Exception             |
 | -------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | --------------------- |
+| `AddTooark*`               | `Options.Configuration.UnknownKey;{section};{key}`    | Unknown key in a section of the package, with strict configuration on                | Fix the key name, or remove it from the section                  | `InternalServerError` |
 | `CryptographyService`      | `Options.NotConfigured`                               | `Options` not configured                                                             | Configure `CryptographyOptions`                                  | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | No key configured                                                                    | Configure `SecretBase64` (or `Keys`) in `CryptographyOptions`    | `InternalServerError` |
 | `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` is not valid Base64                                                   | Provide a valid Base64 value in `SecretBase64`                   | `InternalServerError` |
@@ -1741,7 +1748,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `KeyedCryptographyService` | `Cryptography.KeyNotFound;{id}`                       | Value encrypted with a key that is not configured                                    | Put the key back in `Keys`; only remove keys after re-encrypting | `BadRequest`          |
 | `KeyedCryptographyService` | `Cryptography.LegacyKeyNotConfigured`                 | Value without prefix and no `SecretBase64`                                           | Keep the legacy key until every legacy value is re-encrypted     | `BadRequest`          |
 | `PasswordHashService`      | `Options.NotConfigured`                               | `Options` not configured                                                             | Register with `AddTooarkPasswordHash`                            | `InternalServerError` |
-| `PasswordHashService`      | `Options.PasswordHash.IterationsTooLow;100000`        | `Iterations` below the minimum                                                       | Use at least 100.000 iterations (default 600.000)                | `InternalServerError` |
+| `PasswordHashService`      | `Options.PasswordHash.IterationsTooLow;100000`        | `Iterations` below the minimum                                                       | Use at least 100,000 iterations (default 600,000)                | `InternalServerError` |
 | `PasswordHashService`      | `Options.PasswordHash.SaltSizeTooSmall;16`            | `SaltSize` below the minimum                                                         | Use at least 16 bytes                                            | `InternalServerError` |
 | `PasswordHashService`      | `Options.PasswordHash.HashSizeTooSmall;32`            | `HashSize` below the minimum                                                         | Use at least 32 bytes                                            | `InternalServerError` |
 | `PasswordHashService`      | `PasswordHash.PasswordNotProvided`                    | Null or empty password in `Hash`                                                     | Validate the password before hashing                             | `BadRequest`          |

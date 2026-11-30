@@ -47,8 +47,7 @@ authentication scheme** registered in ASP.NET Core. There are two handlers per p
 
 The Tooark defaults applied to the handlers:
 
-- **`code` flow with PKCE** — the ASP.NET Core handler is born in `id_token` (implicit flow, abandoned by
-  OAuth 2.1); the package pins `authorization code` and turns PKCE on.
+- **`code` flow with PKCE** — the package pins `authorization code` and turns PKCE on.
 - **Claims with their OpenID Connect names** — `MapInboundClaims = false`: `sub`, `email` and `name` arrive as
   they are, without becoming `ClaimTypes.NameIdentifier` and the like.
 - **Issuer, audience and lifetime validation** always on, with a configurable clock skew.
@@ -157,7 +156,7 @@ property takes effect.
 | `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Accepted audiences. Bearer: default `ClientId`; Entra adds `api://{ClientId}`          |
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Clock skew tolerance in lifetime validation                                            |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | `prompt` parameter of the login screen (`login`, `select_account`...)                  |
-| `DisplayName`                   | string?   | scheme name                |  ✔  |        | Name in the external login provider lists                                              |
+| `DisplayName`                   | string?   | scheme name                |  ✔  |        | Name in the external login provider lists. Presets: `Microsoft Entra ID`, `Google`     |
 | `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Final callback over `OpenIdConnectOptions` — the consumer has the last word            |
 | `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Final callback over `JwtBearerOptions` — the consumer has the last word                |
 
@@ -179,7 +178,8 @@ Each interactive login provider answers on its own paths, derived from the lower
 - **One owner per path.** The handler that receives another provider's callback cannot unprotect its `state`
   and fails the login. That is why registration fails with `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`
   when two providers registered by the package would answer on the same path: any of the three, set or
-  derived, compared case-insensitively. The message names the provider that already handles the path.
+  derived, compared case-insensitively; two paths of the same provider count as well. The message names the
+  provider that already handles the path.
   Providers the application registers directly with `AddOpenIdConnect` are not covered by this check.
 - **Name in the path.** The name goes into the path without encoding: when any path is derived, it may only
   contain ASCII letters, digits, `-`, `.`, `_` and `~`. A name with a space, a slash or an accent fails on
@@ -262,7 +262,7 @@ The alias restricts the kind of account:
   `OpenId.Entra.SigningKey.Invalid` when that issuer, with the placeholder replaced by the token's `tid`, is not the
   token issuer. A key exclusive to one tenant, such as the personal accounts' keys, does not sign for another. A
   key without `issuer` in the JWKS passes without this check, and a v1 token is compared with the issuer of the
-  discovery document. The check runs even with `ValidateIssuerSigningKey` off, the handlers' default.
+  discovery document. The check runs even with `ValidateIssuerSigningKey` off.
 - It does not combine with `ValidIssuers` nor with a specific tenant (GUID or domain): both combinations fail at
   startup.
 - The issuer validator goes into `TokenValidationParameters.IssuerValidator` before `ConfigureOpenIdConnect` and
@@ -579,7 +579,7 @@ multiple instances are in
 
 | Package                                                                                                                                 | Version  | Description                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 4.x      | Exceptions (`InternalServerErrorException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 5.x      | Exceptions (`InternalServerErrorException`) |
 | [`Microsoft.AspNetCore.Authentication.OpenIdConnect`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect) | 10.x     | ASP.NET Core `OpenIdConnect` handler        |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer)         | 10.x     | ASP.NET Core `JwtBearer` handler            |
 
@@ -617,6 +617,7 @@ exception for the application.
 
 | Message                                                           | Description                                                                         | Solution                                                                                |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `Options.Configuration.UnknownKey;OpenId:{name};{key}`            | Unknown key in the provider subsection (strict configuration on)                    | Fix the key name, or remove it from the subsection                                      |
 | `Options.OpenId.NameNotConfigured`                                | Empty provider name                                                                 | Provide the name (subsection and scheme) on registration                                |
 | `Options.OpenId.ClientIdNotConfigured`                            | Missing `ClientId`                                                                  | Configure `ClientId` in the provider subsection                                         |
 | `Options.OpenId.ClientSecretNotConfigured`                        | Missing `ClientSecret` in a preset's SSO                                            | Configure `ClientSecret`; Entra and Google do not exchange the code without it          |

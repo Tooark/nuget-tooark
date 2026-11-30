@@ -46,8 +46,7 @@ autenticação** registrado no ASP.NET Core. Há dois handlers por provedor:
 
 Os padrões Tooark aplicados aos handlers:
 
-- **Fluxo `code` com PKCE** — o handler do ASP.NET Core nasce em `id_token` (fluxo implícito, abandonado pelo
-  OAuth 2.1); o pacote fixa `authorization code` e liga o PKCE.
+- **Fluxo `code` com PKCE** — o pacote fixa `authorization code` e liga o PKCE.
 - **Claims com os nomes do OpenID Connect** — `MapInboundClaims = false`: `sub`, `email` e `name` chegam como
   estão, sem virar `ClaimTypes.NameIdentifier` e afins.
 - **Validação de emissor, destinatário e expiração** sempre ligada, com tolerância de relógio configurável.
@@ -156,7 +155,7 @@ propriedade tem efeito.
 | `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Destinatários aceitos. Bearer: padrão `ClientId`; Entra soma `api://{ClientId}`        |
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
-| `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome nas listas de provedores externos de login                                        |
+| `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome na lista de provedores externos de login. Presets: `Microsoft Entra ID`, `Google` |
 | `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback final sobre `OpenIdConnectOptions` — o consumidor fala por último             |
 | `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback final sobre `JwtBearerOptions` — o consumidor fala por último                 |
 
@@ -178,7 +177,8 @@ Cada provedor do login interativo responde nos próprios caminhos, derivados do 
 - **Um dono por caminho.** O handler que recebe o retorno de outro provedor não consegue abrir o `state` dele
   e falha o login. Por isso o registro falha com `Options.OpenId.CallbackPath.Duplicate;{caminho};{esquema}`
   quando dois provedores registrados pelo pacote responderiam no mesmo caminho: qualquer dos três, informado
-  ou derivado, comparado sem diferenciar maiúsculas. A mensagem aponta o provedor que já atende o caminho.
+  ou derivado, comparado sem diferenciar maiúsculas; dois caminhos do mesmo provedor também contam. A mensagem
+  aponta o provedor que já atende o caminho.
   Provedores que a aplicação registra direto com `AddOpenIdConnect` ficam fora dessa conferência.
 - **Nome no caminho.** O nome entra no caminho sem codificação: quando algum caminho é derivado, ele só pode ter
   letras ASCII, dígitos, `-`, `.`, `_` e `~`. Um nome com espaço, barra ou acento falha no registro com
@@ -260,7 +260,7 @@ tipo de conta:
   quando esse emissor, com o marcador trocado pelo `tid` do token, não é o emissor do token. Uma chave exclusiva
   de um tenant, como as das contas pessoais, não assina por outro. A chave sem `issuer` no JWKS passa sem essa
   conferência, e o token v1 é comparado com o emissor do documento de descoberta. A conferência roda mesmo com
-  `ValidateIssuerSigningKey` desligado, o padrão dos handlers.
+  `ValidateIssuerSigningKey` desligado.
 - Não combina com `ValidIssuers` nem com um tenant específico (GUID ou domínio): as duas combinações falham no
   startup.
 - O validador de emissor vai para `TokenValidationParameters.IssuerValidator` antes de `ConfigureOpenIdConnect` e
@@ -576,7 +576,7 @@ várias instâncias estão em
 
 | Pacote                                                                                                                                  | Versão   | Descrição                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 4.x      | Exceções (`InternalServerErrorException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 5.x      | Exceções (`InternalServerErrorException`) |
 | [`Microsoft.AspNetCore.Authentication.OpenIdConnect`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect) | 10.x     | Handler `OpenIdConnect` do ASP.NET Core   |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer)         | 10.x     | Handler `JwtBearer` do ASP.NET Core       |
 
@@ -613,6 +613,7 @@ exceção para a aplicação.
 
 | Mensagem                                                          | Descrição                                                                 | Solução                                                                                   |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `Options.Configuration.UnknownKey;OpenId:{nome};{chave}`          | Chave desconhecida na subseção do provedor (configuração estrita ligada)  | Corrija o nome da chave, ou tire-a da subseção                                            |
 | `Options.OpenId.NameNotConfigured`                                | Nome do provedor vazio                                                    | Informe o nome (subseção e esquema) ao registrar                                          |
 | `Options.OpenId.ClientIdNotConfigured`                            | `ClientId` ausente                                                        | Configure `ClientId` na subseção do provedor                                              |
 | `Options.OpenId.ClientSecretNotConfigured`                        | `ClientSecret` ausente no SSO de um preset                                | Configure `ClientSecret`; Entra e Google não trocam o código sem ele                      |
