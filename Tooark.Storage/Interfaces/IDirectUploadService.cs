@@ -47,8 +47,9 @@ public interface IDirectUploadService
   /// </para>
   /// <para>
   /// No modo <c>Resumable</c>, o front-end não conclui nada: o último bloco já cria o objeto. A chamada não recebe
-  /// partes e só confere que o objeto existe com o tamanho registrado, para o backend marcar o arquivo como recebido
-  /// do mesmo jeito nos dois provedores.
+  /// partes: pergunta à sessão se ela terminou e confere que o objeto criado por ela tem a chave e o tamanho
+  /// registrados e ainda é o objeto atual da chave, para o backend marcar o arquivo como recebido do mesmo jeito nos
+  /// dois provedores.
   /// </para>
   /// </remarks>
   /// <param name="request">O pedido de conclusão.</param>
@@ -58,7 +59,7 @@ public interface IDirectUploadService
   /// Quando os argumentos são inválidos, o upload ainda não recebeu todo o conteúdo, as partes não conferem ou o
   /// tamanho recebido difere do registrado.
   /// </exception>
-  /// <exception cref="NotFoundException">Quando o upload não existe mais (concluído, abortado ou vencido).</exception>
+  /// <exception cref="NotFoundException">Quando o upload não existe mais: abortado, vencido, já concluído (<c>Parts</c>) ou com o objeto apagado ou trocado depois (<c>Resumable</c>).</exception>
   /// <exception cref="InternalServerErrorException">Quando não há bucket ou o provedor falha.</exception>
   Task<StorageObjectDto> CompleteUploadAsync(DirectUploadCompleteRequest request, CancellationToken cancellationToken = default);
 

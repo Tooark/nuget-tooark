@@ -120,7 +120,7 @@ ativa no projeto.
 A identidade precisa de **Storage Object Admin** (`roles/storage.objectAdmin`) no bucket, ou das permissões
 `storage.objects.create`, `storage.objects.get` e `storage.objects.delete`. Abrir uma sessão de upload direto precisa
 de `storage.objects.create` (e de `storage.objects.delete` para substituir um objeto existente), e a conclusão, de
-`storage.objects.get`.
+`storage.objects.get` (a consulta à sessão não precisa de permissão: a URI da sessão é a credencial).
 
 ### Cliente próprio
 
@@ -183,10 +183,14 @@ não depois dos bytes enviados. O último bloco responde `200` ou `201` e cria o
 - **Validade** — a sessão vale **uma semana**, prazo fixado pelo Google; o `UploadSessionExpirationMinutes` e o
   `Expiration` do pedido não se aplicam, e o `ExpiresAt` mostra a semana. A URI da sessão dá acesso de escrita à chave
   sem outra credencial: guarde o `UploadId` como um segredo e entregue-o só por HTTPS.
-- **Conclusão** — o último bloco já criou o objeto. O `CompleteUploadAsync` não recebe partes: confere que o objeto
-  existe (senão, `Storage.UploadIncomplete`) com o tamanho registrado (`Storage.UploadSizeMismatch`). A conferência é
-  pela chave e pelo tamanho, e não pela sessão: use uma chave nova a cada upload, como já é a chave gerada no servidor,
-  para um objeto antigo na mesma chave não passar pelo novo upload.
+- **Conclusão** — o último bloco já criou o objeto. O `CompleteUploadAsync` não recebe partes: pergunta à própria
+  sessão se ela terminou, com o mesmo `PUT` vazio e `Content-Range: bytes */*`, e por isso o objeto conferido é o que
+  esta sessão criou, nunca um objeto antigo na mesma chave. A sessão que ainda espera conteúdo falha com
+  `Storage.UploadIncomplete`; a cancelada ou vencida, com `Storage.UploadNotFound`. A sessão terminada responde com o
+  objeto dela, que precisa ter o bucket e a chave registrados (senão, `Storage.UploadIdInvalid`) e o tamanho
+  (`Storage.UploadSizeMismatch`). Em seguida, o objeto atual da chave precisa ser a mesma geração: um objeto apagado ou
+  trocado depois do upload falha com `Storage.UploadNotFound`. Concluir de novo a mesma sessão devolve o mesmo
+  objeto.
 - **Abort** — o `AbortUploadAsync` cancela a sessão com um `DELETE` na URI dela (o Google responde `499`); uma sessão
   já terminada, cancelada ou vencida devolve `false`. O `DELETE` e a conclusão só aceitam um `UploadId` com o mesmo
   esquema, host e porta do cliente do Google, para que a credencial do cliente nunca vá a um endereço escolhido por

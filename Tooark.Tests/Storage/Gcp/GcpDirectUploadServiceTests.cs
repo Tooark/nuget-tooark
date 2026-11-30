@@ -158,40 +158,103 @@ public class GcpDirectUploadServiceTests
     Assert.Contains("Storage.AccessDenied", ex.GetErrorMessages());
   }
 
-  // Testa se a conclusão confere o objeto criado pelo último bloco e devolve os dados dele
-  [Fact]
-  public async Task CompleteUploadAsync_ShouldReturnObject_WhenSizeMatches()
-  {
-    // Arrange
-    var cliente = ClienteComHttp(new HandlerFalso(_ => new HttpResponseMessage(HttpStatusCode.OK)));
-    cliente
-      .Setup(c => c.GetObjectAsync(Bucket, "videos/a.mp4", It.IsAny<GetObjectOptions>(), It.IsAny<CancellationToken>()))
-      .ReturnsAsync(new StorageObject { Size = (ulong)(20 * MiB), ContentType = "video/mp4", ETag = "CJ7s9Z8CEAE=" });
+  // Resposta da sessão terminada: 200 com o objeto que ela criou, em JSON
+  private static HttpResponseMessage SessaoTerminada(string nome = "videos/a.mp4", long tamanho = 20 * MiB, long geracao = 1700) =>
+    new(HttpStatusCode.OK)
+    {
+      Content = new StringContent(
+        $$"""{"bucket":"{{Bucket}}","name":"{{nome}}","size":"{{tamanho}}","generation":"{{geracao}}"}""",
+        Encoding.UTF8,
+        "application/json")
+    };
 
-    // Act
-    var objeto = await Criar(cliente.Object).CompleteUploadAsync(
+  // Conclui o upload de 20 MiB em videos/a.mp4 com a sessão de teste
+  private static Task<StorageObjectDto> Concluir(StorageClient cliente) =>
+    Criar(cliente).CompleteUploadAsync(
       new DirectUploadCompleteRequest { Key = "videos/a.mp4", UploadId = Sessao, Size = 20 * MiB },
       TestContext.Current.CancellationToken);
 
+  // Testa se a conclusão pergunta à sessão se ela terminou e devolve o objeto atual, da mesma geração
+  [Fact]
+  public async Task CompleteUploadAsync_ShouldQueryTheSession_AndReturnTheObject()
+  {
+    // Arrange
+    string? intervalo = null;
+    long? corpo = null;
+    var handler = new HandlerFalso(requisicao =>
+    {
+      intervalo = string.Join(",", requisicao.Content!.Headers.GetValues("Content-Range"));
+      corpo = requisicao.Content.Headers.ContentLength;
+      return SessaoTerminada();
+    });
+    var cliente = ClienteComHttp(handler);
+    cliente
+      .Setup(c => c.GetObjectAsync(Bucket, "videos/a.mp4", It.IsAny<GetObjectOptions>(), It.IsAny<CancellationToken>()))
+      .ReturnsAsync(new StorageObject { Size = (ulong)(20 * MiB), ContentType = "video/mp4", ETag = "CJ7s9Z8CEAE=", Generation = 1700 });
+
+    // Act
+    var objeto = await Concluir(cliente.Object);
+
     // Assert
+    var requisicao = Assert.Single(handler.Requisicoes);
+    Assert.Equal(HttpMethod.Put, requisicao.Method);
+    Assert.Equal(new Uri(Sessao), requisicao.RequestUri);
+    Assert.Equal("bytes */*", intervalo);
+    Assert.Equal(0, corpo);
     Assert.Equal(20 * MiB, objeto.Size);
     Assert.Equal("video/mp4", objeto.ContentType);
     Assert.Equal("CJ7s9Z8CEAE=", objeto.ETag);
   }
 
-  // Testa se a conclusão antes do último bloco ou com outro tamanho é recusada
+  // Testa se a sessão que ainda espera conteúdo, a cancelada ou vencida e uma resposta inesperada viram exceções do Tooark
   [Theory]
-  [InlineData(false, 0, "Storage.UploadIncomplete")]
-  [InlineData(true, 19, "Storage.UploadSizeMismatch")]
-  public async Task CompleteUploadAsync_ShouldThrow_WhenObjectIsMissingOrDiffers(bool existe, long megabytes, string mensagem)
+  [InlineData(308, typeof(BadRequestException), "Storage.UploadIncomplete")]
+  [InlineData(404, typeof(NotFoundException), "Storage.UploadNotFound")]
+  [InlineData(410, typeof(NotFoundException), "Storage.UploadNotFound")]
+  [InlineData(400, typeof(InternalServerErrorException), "Storage.OperationFailed")]
+  [InlineData(500, typeof(InternalServerErrorException), "Storage.OperationFailed")]
+  public async Task CompleteUploadAsync_ShouldThrow_WhenTheSessionIsNotFinished(int status, Type tipo, string mensagem)
   {
     // Arrange
-    var cliente = ClienteComHttp(new HandlerFalso(_ => new HttpResponseMessage(HttpStatusCode.OK)));
+    var cliente = ClienteComHttp(new HandlerFalso(_ => new HttpResponseMessage((HttpStatusCode)status)));
+
+    // Act
+    var ex = (TooarkException)await Assert.ThrowsAsync(tipo, () => Concluir(cliente.Object));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
+    cliente.Verify(c => c.GetObjectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<GetObjectOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+  }
+
+  // Testa se a sessão terminada de outra chave ou com outro tamanho é recusada
+  [Theory]
+  [InlineData("videos/outro.mp4", 20, "Storage.UploadIdInvalid")]
+  [InlineData("videos/a.mp4", 19, "Storage.UploadSizeMismatch")]
+  public async Task CompleteUploadAsync_ShouldThrow_WhenTheSessionObjectDiffers(string nome, long megabytes, string mensagem)
+  {
+    // Arrange
+    var cliente = ClienteComHttp(new HandlerFalso(_ => SessaoTerminada(nome, megabytes * MiB)));
+
+    // Act
+    var ex = await Assert.ThrowsAsync<BadRequestException>(() => Concluir(cliente.Object));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
+  }
+
+  // Testa se o objeto apagado ou trocado depois da sessão não volta como se fosse o deste upload
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task CompleteUploadAsync_ShouldThrow_WhenTheObjectWasDeletedOrReplaced(bool trocado)
+  {
+    // Arrange
+    var cliente = ClienteComHttp(new HandlerFalso(_ => SessaoTerminada()));
     var consulta = cliente.Setup(c => c.GetObjectAsync(Bucket, "videos/a.mp4", It.IsAny<GetObjectOptions>(), It.IsAny<CancellationToken>()));
 
-    if (existe)
+    if (trocado)
     {
-      consulta.ReturnsAsync(new StorageObject { Size = (ulong)(megabytes * MiB) });
+      consulta.ReturnsAsync(new StorageObject { Size = (ulong)(20 * MiB), Generation = 1800 });
     }
     else
     {
@@ -199,12 +262,24 @@ public class GcpDirectUploadServiceTests
     }
 
     // Act
-    var ex = await Assert.ThrowsAsync<BadRequestException>(() => Criar(cliente.Object).CompleteUploadAsync(
-      new DirectUploadCompleteRequest { Key = "videos/a.mp4", UploadId = Sessao, Size = 20 * MiB },
-      TestContext.Current.CancellationToken));
+    var ex = await Assert.ThrowsAsync<NotFoundException>(() => Concluir(cliente.Object));
 
     // Assert
-    Assert.Contains(mensagem, ex.GetErrorMessages());
+    Assert.Equal("Storage.UploadNotFound", ex.Message);
+  }
+
+  // Testa se uma resposta 200 que não é o objeto em JSON vira falha do provedor
+  [Fact]
+  public async Task CompleteUploadAsync_ShouldThrow_WhenTheSessionAnswerIsNotJson()
+  {
+    // Arrange
+    var cliente = ClienteComHttp(new HandlerFalso(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>") }));
+
+    // Act
+    var ex = await Assert.ThrowsAsync<InternalServerErrorException>(() => Concluir(cliente.Object));
+
+    // Assert
+    Assert.Equal("Storage.OperationFailed", ex.Message);
   }
 
   // Testa se o abort cancela a sessão com DELETE na URI dela

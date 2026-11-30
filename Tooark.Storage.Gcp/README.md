@@ -121,7 +121,7 @@ project.
 The identity needs **Storage Object Admin** (`roles/storage.objectAdmin`) on the bucket, or the
 `storage.objects.create`, `storage.objects.get` and `storage.objects.delete` permissions. Opening a direct upload
 session needs `storage.objects.create` (and `storage.objects.delete` to replace an existing object), and its
-completion, `storage.objects.get`.
+completion, `storage.objects.get` (the session status query needs no permission: the session URI is the credential).
 
 ### Your own client
 
@@ -184,10 +184,14 @@ after the bytes sent. The last chunk answers `200` or `201` and creates the obje
 - **Lifetime** — the session lasts **one week**, a deadline set by Google; `UploadSessionExpirationMinutes` and the
   request's `Expiration` do not apply, and `ExpiresAt` shows the week. The session URI grants write access to the key
   without another credential: keep the `UploadId` as a secret and deliver it only over HTTPS.
-- **Completion** — the last chunk has already created the object. `CompleteUploadAsync` takes no parts: it checks that
-  the object exists (`Storage.UploadIncomplete` otherwise) with the recorded size (`Storage.UploadSizeMismatch`). The
-  check is by key and size, not by session: use a fresh key per upload, as the key generated on the server already is,
-  so an older object at the same key is not taken for the new upload.
+- **Completion** — the last chunk has already created the object. `CompleteUploadAsync` takes no parts: it asks the
+  session itself whether it finished, with the same empty `PUT` and `Content-Range: bytes */*`, so the object checked
+  is the one this session created, never an older object at the same key. A session still waiting for content fails
+  with `Storage.UploadIncomplete`; a cancelled or expired one, with `Storage.UploadNotFound`. The finished session
+  answers with its object, which must have the recorded bucket and key (`Storage.UploadIdInvalid` otherwise) and size
+  (`Storage.UploadSizeMismatch`). Then the object currently at the key must be the same generation: an object deleted
+  or replaced after the upload fails with `Storage.UploadNotFound`. Calling the completion again for the same session
+  returns the same object.
 - **Abort** — `AbortUploadAsync` cancels the session with a `DELETE` to its URI (Google answers `499`); a session
   already finished, cancelled or expired returns `false`. The `DELETE` and the completion only accept an `UploadId` on
   the same scheme, host and port as the Google client, so the client's credential never goes to an address chosen by

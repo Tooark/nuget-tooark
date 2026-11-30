@@ -164,12 +164,12 @@ A URL assinada é calculada **localmente**, sem consultar o storage: gerá-la n�
 Registrado pelo `AddTooarkStorageAws` e pelo `AddTooarkStorageGcp` junto do `IStorageService`, com o mesmo cliente e
 as mesmas opções. É uma interface separada, para não quebrar quem já implementa o `IStorageService`.
 
-| Método                                             | Retorno                  | Descrição                                                                                                                                                  |
-| -------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StartUploadAsync(DirectUploadRequest)`            | `DirectUploadSessionDto` | Abre uma sessão para o navegador enviar um arquivo grande; devolve o modo, as URLs e o tamanho da parte                                                    |
-| `CompleteUploadAsync(DirectUploadCompleteRequest)` | `StorageObjectDto`       | **Parts**: confere as partes com o que o storage recebeu e as junta. **Resumable**: não recebe partes e só confere o objeto e o tamanho dele               |
-| `AbortUploadAsync(key, uploadId, bucket?)`         | `bool`                   | Descarta o upload: verdadeiro quando abortou, falso quando ele não existia mais                                                                            |
-| `CreateUploadFormAsync(UploadFormRequest)`         | `UploadFormDto`          | Formulário POST assinado para um arquivo que cabe numa requisição, com chave, tamanho, tipo e `Cache-Control` conferidos pelo storage                      |
+| Método                                             | Retorno                  | Descrição                                                                                                                                                                              |
+| -------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StartUploadAsync(DirectUploadRequest)`            | `DirectUploadSessionDto` | Abre uma sessão para o navegador enviar um arquivo grande; devolve o modo, as URLs e o tamanho da parte                                                                                |
+| `CompleteUploadAsync(DirectUploadCompleteRequest)` | `StorageObjectDto`       | **Parts**: confere as partes com o que o storage recebeu e as junta. **Resumable**: não recebe partes; pergunta à sessão se ela terminou e confere o objeto criado por ela e o tamanho |
+| `AbortUploadAsync(key, uploadId, bucket?)`         | `bool`                   | Descarta o upload: verdadeiro quando abortou, falso quando ele não existia mais                                                                                                        |
+| `CreateUploadFormAsync(UploadFormRequest)`         | `UploadFormDto`          | Formulário POST assinado para um arquivo que cabe numa requisição, com chave, tamanho, tipo e `Cache-Control` conferidos pelo storage                                                  |
 
 ### `EDirectUploadMode`
 
@@ -258,17 +258,17 @@ implementa os métodos protegidos `...CoreAsync`, que recebem tudo já resolvido
 
 ### Erros do provedor
 
-| Situação                                                       | Exceção                        | Mensagem                     |
-| -------------------------------------------------------------- | ------------------------------ | ---------------------------- |
-| Objeto inexistente                                             | `NotFoundException`            | `Storage.ObjectNotFound`     |
-| Bucket inexistente                                             | `InternalServerErrorException` | `Storage.BucketNotFound`     |
-| Acesso negado                                                  | `InternalServerErrorException` | `Storage.AccessDenied`       |
-| Qualquer outra falha do provedor                               | `InternalServerErrorException` | `Storage.OperationFailed`    |
-| Conclusão antes de o storage receber todo o conteúdo           | `BadRequestException`          | `Storage.UploadIncomplete`   |
-| Parte não recebida ou com outro ETag                           | `BadRequestException`          | `Storage.UploadPartsInvalid` |
-| Tamanho recebido diferente do registrado                       | `BadRequestException`          | `Storage.UploadSizeMismatch` |
-| Upload já concluído, abortado ou vencido (AWS)                 | `NotFoundException`            | `Storage.UploadNotFound`     |
-| Stream do download falhando depois de começar (Google Cloud)   | `InternalServerErrorException` | `Storage.DownloadFailed`     |
+| Situação                                                                                                 | Exceção                        | Mensagem                     |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------- |
+| Objeto inexistente                                                                                       | `NotFoundException`            | `Storage.ObjectNotFound`     |
+| Bucket inexistente                                                                                       | `InternalServerErrorException` | `Storage.BucketNotFound`     |
+| Acesso negado                                                                                            | `InternalServerErrorException` | `Storage.AccessDenied`       |
+| Qualquer outra falha do provedor                                                                         | `InternalServerErrorException` | `Storage.OperationFailed`    |
+| Conclusão antes de o storage receber todo o conteúdo                                                     | `BadRequestException`          | `Storage.UploadIncomplete`   |
+| Parte não recebida ou com outro ETag                                                                     | `BadRequestException`          | `Storage.UploadPartsInvalid` |
+| Tamanho recebido diferente do registrado                                                                 | `BadRequestException`          | `Storage.UploadSizeMismatch` |
+| Upload abortado ou vencido, já concluído (AWS), ou com o objeto apagado ou trocado depois (Google Cloud) | `NotFoundException`            | `Storage.UploadNotFound`     |
+| Stream do download falhando depois de começar (Google Cloud)                                             | `InternalServerErrorException` | `Storage.DownloadFailed`     |
 
 Bucket inexistente e acesso negado são `InternalServerErrorException` porque apontam para a configuração da aplicação,
 e não para um erro de quem chamou. O cancelamento continua chegando como `OperationCanceledException`.
@@ -606,32 +606,32 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Mensagem                                               | Exceção                        | Descrição                                                         | Solução                                                         |
-| ------------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------- |
-| `Storage.KeyRequired`                                  | `BadRequestException`          | Chave do objeto em branco                                         | Informe a chave                                                 |
-| `Storage.KeyTooLong;1024`                              | `BadRequestException`          | Chave com mais de 1024 bytes em UTF-8                             | Encurte a chave                                                 |
-| `Storage.SignedUrlExpirationInvalid;10080`             | `BadRequestException`          | Validade de URL, formulário ou sessão não positiva ou acima de 7 dias | Use uma validade entre 1 minuto e 7 dias                    |
-| `Storage.UploadSizeInvalid;{limite}`                   | `BadRequestException`          | Tamanho abaixo de 1 byte ou acima do `MaxUploadSizeMegabytes`     | Confira o tamanho do arquivo, ou aumente o limite nas opções    |
-| `Storage.ContentTypeInvalid`                           | `BadRequestException`          | Tipo do conteúdo em branco ou que não é um tipo MIME concreto     | Use um tipo como `image/png`                                    |
-| `Storage.CacheControlInvalid`                          | `BadRequestException`          | `Cache-Control` inválido na chamada                               | Use um valor como `public, max-age=60`                          |
-| `Storage.UploadOriginInvalid`                          | `BadRequestException`          | Origem com caminho, outro esquema ou credencial                   | Informe a origem da página, como `https://app.exemplo.com`      |
-| `Storage.UploadIdInvalid`                              | `BadRequestException`          | Identificador do upload em branco, ou de outro storage            | Informe o `UploadId` da sessão                                  |
-| `Storage.UploadPartsInvalid`                           | `BadRequestException`          | Partes inválidas, ou que não conferem com o que o storage recebeu | Envie a parte de novo e conclua com os ETags devolvidos         |
-| `Storage.UploadIncomplete`                             | `BadRequestException`          | Conclusão antes de o storage receber todo o conteúdo              | Termine de enviar o arquivo e conclua                           |
-| `Storage.UploadSizeMismatch`                           | `BadRequestException`          | O tamanho recebido difere do registrado                           | Aborte o upload e abra outro                                    |
-| `Storage.UploadFormKeyInvalid`                         | `BadRequestException`          | Chave do formulário com `${filename}`                             | Gere a chave inteira no servidor                                |
-| `Storage.BucketNotConfigured`                          | `InternalServerErrorException` | Nenhum bucket na chamada nem nas opções                           | Configure `Storage:Bucket` ou informe o bucket na chamada       |
-| `Storage.ObjectNotFound`                               | `NotFoundException`            | O objeto não existe                                               | Confira a chave; use `ExistsAsync` quando a ausência é normal   |
-| `Storage.UploadNotFound`                               | `NotFoundException`            | O upload foi concluído, abortado ou venceu (AWS)                  | Abra uma nova sessão                                            |
-| `Storage.BucketNotFound`                               | `InternalServerErrorException` | O bucket não existe                                               | Confira o nome do bucket e a região ou o projeto                |
-| `Storage.AccessDenied`                                 | `InternalServerErrorException` | A credencial não tem permissão no bucket                          | Conceda a permissão à identidade da aplicação                   |
-| `Storage.OperationFailed`                              | `InternalServerErrorException` | Falha do provedor, do SDK ou da rede                              | Veja a `InnerException`                                         |
-| `Storage.DownloadFailed`                               | `InternalServerErrorException` | O stream do download falhou depois de começar (Google Cloud)      | Baixe de novo; veja a `InnerException`                          |
-| `Options.Storage.SignedUrlExpirationInvalid;10080`     | `InternalServerErrorException` | `SignedUrlExpirationMinutes` fora de 1 a 10080                    | Ajuste a validade padrão nas opções                             |
-| `Options.Storage.UploadPartSizeInvalid;5;1024`         | `InternalServerErrorException` | `UploadPartSizeMegabytes` fora de 5 a 1024                        | Ajuste o tamanho da parte nas opções                            |
-| `Options.Storage.MaxUploadSizeInvalid;5242880`         | `InternalServerErrorException` | `MaxUploadSizeMegabytes` fora de 1 a 5242880                      | Ajuste o limite de upload nas opções                            |
-| `Options.Storage.UploadSessionExpirationInvalid;10080` | `InternalServerErrorException` | `UploadSessionExpirationMinutes` fora de 1 a 10080                | Ajuste a validade da sessão nas opções                          |
-| `Options.Storage.CacheControlInvalid`                  | `InternalServerErrorException` | `CacheControl` inválido nas opções                                | Corrija o valor, como `private, max-age=600`                    |
+| Mensagem                                               | Exceção                        | Descrição                                                                                                              | Solução                                                       |
+| ------------------------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `Storage.KeyRequired`                                  | `BadRequestException`          | Chave do objeto em branco                                                                                              | Informe a chave                                               |
+| `Storage.KeyTooLong;1024`                              | `BadRequestException`          | Chave com mais de 1024 bytes em UTF-8                                                                                  | Encurte a chave                                               |
+| `Storage.SignedUrlExpirationInvalid;10080`             | `BadRequestException`          | Validade de URL, formulário ou sessão não positiva ou acima de 7 dias                                                  | Use uma validade entre 1 minuto e 7 dias                      |
+| `Storage.UploadSizeInvalid;{limite}`                   | `BadRequestException`          | Tamanho abaixo de 1 byte ou acima do `MaxUploadSizeMegabytes`                                                          | Confira o tamanho do arquivo, ou aumente o limite nas opções  |
+| `Storage.ContentTypeInvalid`                           | `BadRequestException`          | Tipo do conteúdo em branco ou que não é um tipo MIME concreto                                                          | Use um tipo como `image/png`                                  |
+| `Storage.CacheControlInvalid`                          | `BadRequestException`          | `Cache-Control` inválido na chamada                                                                                    | Use um valor como `public, max-age=60`                        |
+| `Storage.UploadOriginInvalid`                          | `BadRequestException`          | Origem com caminho, outro esquema ou credencial                                                                        | Informe a origem da página, como `https://app.exemplo.com`    |
+| `Storage.UploadIdInvalid`                              | `BadRequestException`          | Identificador do upload em branco, de outro storage, ou sessão de outra chave (Google Cloud)                           | Informe o `UploadId` da sessão                                |
+| `Storage.UploadPartsInvalid`                           | `BadRequestException`          | Partes inválidas, ou que não conferem com o que o storage recebeu                                                      | Envie a parte de novo e conclua com os ETags devolvidos       |
+| `Storage.UploadIncomplete`                             | `BadRequestException`          | Conclusão antes de o storage receber todo o conteúdo                                                                   | Termine de enviar o arquivo e conclua                         |
+| `Storage.UploadSizeMismatch`                           | `BadRequestException`          | O tamanho recebido difere do registrado                                                                                | Aborte o upload e abra outro                                  |
+| `Storage.UploadFormKeyInvalid`                         | `BadRequestException`          | Chave do formulário com `${filename}`                                                                                  | Gere a chave inteira no servidor                              |
+| `Storage.BucketNotConfigured`                          | `InternalServerErrorException` | Nenhum bucket na chamada nem nas opções                                                                                | Configure `Storage:Bucket` ou informe o bucket na chamada     |
+| `Storage.ObjectNotFound`                               | `NotFoundException`            | O objeto não existe                                                                                                    | Confira a chave; use `ExistsAsync` quando a ausência é normal |
+| `Storage.UploadNotFound`                               | `NotFoundException`            | O upload foi abortado ou venceu, já foi concluído (AWS), ou o objeto dele foi apagado ou trocado depois (Google Cloud) | Abra uma nova sessão                                          |
+| `Storage.BucketNotFound`                               | `InternalServerErrorException` | O bucket não existe                                                                                                    | Confira o nome do bucket e a região ou o projeto              |
+| `Storage.AccessDenied`                                 | `InternalServerErrorException` | A credencial não tem permissão no bucket                                                                               | Conceda a permissão à identidade da aplicação                 |
+| `Storage.OperationFailed`                              | `InternalServerErrorException` | Falha do provedor, do SDK ou da rede                                                                                   | Veja a `InnerException`                                       |
+| `Storage.DownloadFailed`                               | `InternalServerErrorException` | O stream do download falhou depois de começar (Google Cloud)                                                           | Baixe de novo; veja a `InnerException`                        |
+| `Options.Storage.SignedUrlExpirationInvalid;10080`     | `InternalServerErrorException` | `SignedUrlExpirationMinutes` fora de 1 a 10080                                                                         | Ajuste a validade padrão nas opções                           |
+| `Options.Storage.UploadPartSizeInvalid;5;1024`         | `InternalServerErrorException` | `UploadPartSizeMegabytes` fora de 5 a 1024                                                                             | Ajuste o tamanho da parte nas opções                          |
+| `Options.Storage.MaxUploadSizeInvalid;5242880`         | `InternalServerErrorException` | `MaxUploadSizeMegabytes` fora de 1 a 5242880                                                                           | Ajuste o limite de upload nas opções                          |
+| `Options.Storage.UploadSessionExpirationInvalid;10080` | `InternalServerErrorException` | `UploadSessionExpirationMinutes` fora de 1 a 10080                                                                     | Ajuste a validade da sessão nas opções                        |
+| `Options.Storage.CacheControlInvalid`                  | `InternalServerErrorException` | `CacheControl` inválido nas opções                                                                                     | Corrija o valor, como `private, max-age=600`                  |
 
 Os erros próprios de cada provedor estão no README dele.
 

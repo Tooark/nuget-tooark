@@ -40,6 +40,11 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
   /// </summary>
   private const int SessionCancelledStatus = 499;
 
+  /// <summary>
+  /// Status com que o Google responde à consulta de uma sessão resumível que ainda não recebeu todo o conteúdo.
+  /// </summary>
+  private const int ResumeIncompleteStatus = 308;
+
   #endregion
 
   #region Private Fields
@@ -123,9 +128,16 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
 
   /// <inheritdoc/>
   /// <remarks>
-  /// O último bloco já criou o objeto: as partes são ignoradas, e a conclusão confere que o objeto existe com o
-  /// tamanho registrado. A conferência é pela chave e pelo tamanho, e não pela sessão: com uma chave nova a cada upload,
-  /// um objeto antigo na mesma chave não passa pelo novo upload.
+  /// <para>
+  /// O último bloco já criou o objeto: as partes são ignoradas. A conclusão pergunta à própria sessão se ela terminou,
+  /// com um <c>PUT</c> vazio e <c>Content-Range: bytes */*</c> na URI dela, enviado só ao mesmo endereço do cliente do
+  /// Google: o objeto conferido é o que esta sessão criou, e não outro que já estivesse na chave.
+  /// </para>
+  /// <para>
+  /// A sessão terminada responde com o objeto, que precisa ter o bucket, a chave e o tamanho registrados; em seguida, o
+  /// objeto atual da chave precisa ser a mesma geração, para que um objeto apagado ou trocado depois não volte como se
+  /// fosse este upload.
+  /// </para>
   /// </remarks>
   protected override Task<StorageObjectDto> CompleteUploadCoreAsync(
     string bucket,
@@ -136,26 +148,39 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     CancellationToken cancellationToken
   ) => GcsErrors.Execute(async () =>
   {
-    ValidateSessionUri(uploadId);
+    var session = ValidateSessionUri(uploadId);
+    var uploaded = await QuerySessionAsync(session, cancellationToken);
 
-    StorageObject created;
-
-    try
+    // A sessão é de outro objeto: o identificador não pertence a esta chave
+    if (!string.Equals(uploaded.Bucket, bucket, StringComparison.Ordinal) || !string.Equals(uploaded.Name, key, StringComparison.Ordinal))
     {
-      created = await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken);
-    }
-    catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
-    {
-      // Sem objeto, o navegador ainda não mandou o último bloco
-      throw new BadRequestException("Storage.UploadIncomplete", e);
+      throw new BadRequestException("Storage.UploadIdInvalid");
     }
 
-    if (created.Size is not ulong received || (long)received != size)
+    if (uploaded.Size is not ulong received || (long)received != size)
     {
       throw new BadRequestException("Storage.UploadSizeMismatch");
     }
 
-    return GcpStorageService.ToDto(bucket, key, created);
+    StorageObject current;
+
+    try
+    {
+      current = await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken);
+    }
+    catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
+    {
+      // Concluído e apagado depois: não há mais o objeto deste upload
+      throw new NotFoundException("Storage.UploadNotFound", e);
+    }
+
+    // Outro envio gravou a chave depois desta sessão: o objeto atual não é o deste upload
+    if (current.Generation is null || current.Generation != uploaded.Generation)
+    {
+      throw new NotFoundException("Storage.UploadNotFound");
+    }
+
+    return GcpStorageService.ToDto(bucket, key, current);
   });
 
   /// <inheritdoc/>
@@ -223,6 +248,50 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
   #endregion
 
   #region Private Methods
+
+  /// <summary>
+  /// Pergunta à sessão resumível se o upload terminou e devolve o objeto que ela criou.
+  /// </summary>
+  /// <param name="session">A URI da sessão, já conferida.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>O objeto criado pela sessão.</returns>
+  /// <exception cref="BadRequestException">Quando a sessão ainda não recebeu todo o conteúdo.</exception>
+  /// <exception cref="NotFoundException">Quando a sessão foi cancelada ou venceu.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o Google responde de outro jeito.</exception>
+  private async Task<StorageObject> QuerySessionAsync(Uri session, CancellationToken cancellationToken)
+  {
+    using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = new ByteArrayContent([]) };
+    request.Content.Headers.TryAddWithoutValidation("Content-Range", "bytes */*");
+
+    using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken);
+
+    switch ((int)response.StatusCode)
+    {
+      case (int)HttpStatusCode.OK or (int)HttpStatusCode.Created:
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        try
+        {
+          return _client.Service.Serializer.Deserialize<StorageObject>(body)
+            ?? throw new InternalServerErrorException("Storage.OperationFailed");
+        }
+        catch (Newtonsoft.Json.JsonException e)
+        {
+          throw new InternalServerErrorException("Storage.OperationFailed", e);
+        }
+
+      case ResumeIncompleteStatus:
+        // O navegador ainda não mandou o último bloco
+        throw new BadRequestException("Storage.UploadIncomplete");
+
+      case (int)HttpStatusCode.NotFound or (int)HttpStatusCode.Gone:
+        // Cancelada ou vencida: a sessão não existe mais
+        throw new NotFoundException("Storage.UploadNotFound");
+
+      default:
+        throw new InternalServerErrorException("Storage.OperationFailed");
+    }
+  }
 
   /// <summary>
   /// Confere que o identificador é a URI de uma sessão resumível do mesmo endereço do cliente do Google.
