@@ -81,7 +81,9 @@ dotnet add package Tooark.Observability
 
 O pacote também vem no agregador `Tooark`: o `AddTooarkService(configuration)` chama o
 `AddTooarkObservability(configuration)` quando a configuração tem a seção `Observability`, então não é preciso
-chamá-lo de novo.
+chamá-lo de novo. Só o primeiro registro vale: um segundo confere a configuração dele e não registra nada, para que a
+instrumentação e os exportadores nunca fiquem em dobro. Para passar uma ação `configure` numa aplicação que usa o
+agregador, chame o `AddTooarkObservability(configuration, configure)` antes do `AddTooarkService`.
 
 ---
 

@@ -729,6 +729,39 @@ public class TooarkDependencyInjectionTests
     Assert.Equal(["/health"], options.Tracing.IgnorePaths);
   }
 
+  // Só o primeiro registro vale: um segundo (como o do agregador depois da aplicação) não empilha a instrumentação, mas
+  // a configuração dele ainda é conferida
+  [Fact]
+  public void AddTooarkObservability_ShouldRegisterOnce()
+  {
+    // Arrange
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        ["Observability:Enabled"] = "true",
+        ["Observability:ServiceName"] = "svc",
+        ["Observability:Tracing:Enabled"] = "true"
+      })
+      .Build();
+    var invalida = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Observability:SampligRatio"] = "1" })
+      .Build();
+    var services = new ServiceCollection();
+    services.AddSingleton<IConfiguration>(configuration);
+
+    // Act
+    services.AddTooarkObservability(configuration, options => options.ServiceVersion = "1.0.0");
+    var depoisDoPrimeiro = services.Count;
+    services.AddTooarkOpenTelemetry(configuration, options => options.ServiceVersion = "2.0.0");
+    var excecao = Assert.Throws<Tooark.Exceptions.InternalServerErrorException>(() => services.AddTooarkObservability(invalida));
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(depoisDoPrimeiro, services.Count);
+    Assert.Equal("1.0.0", provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ObservabilityOptions>>().Value.ServiceVersion);
+    Assert.StartsWith("Options.Configuration.UnknownKey", excecao.Message);
+  }
+
   // Teste para adicionar observability com IgnorePathPrefix configurado.
   [Fact]
   public void AddTooarkObservability_ShouldConfigureTracing_WithIgnorePathPrefix()

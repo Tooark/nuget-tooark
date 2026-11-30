@@ -66,6 +66,12 @@ public static partial class TooarkDependencyInjection
   /// (<c>Options.Otlp.Headers.*</c>), num sinal com o OTLP ligado, também impedem a aplicação de subir: no registro ou
   /// quando o OpenTelemetry monta os provedores.
   /// </para>
+  /// <para>
+  /// Só o primeiro registro vale: um segundo, inclusive pelo <c>AddTooarkObservability</c> ou pelo
+  /// <c>AddTooarkService</c> do agregador, confere a configuração e não registra nada, para que a instrumentação, os
+  /// processadores e os exportadores não fiquem em dobro. Para passar o <paramref name="configure"/> numa aplicação que
+  /// usa o agregador, chame este método antes do <c>AddTooarkService</c>.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
@@ -82,6 +88,22 @@ public static partial class TooarkDependencyInjection
     Action<ObservabilityOptions>? configure = null
   )
   {
+    // Carrega as opções da configuração
+    var options = new ObservabilityOptions();
+    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
+
+    // Aplica configurações programáticas
+    configure?.Invoke(options);
+
+    // Um segundo registro empilharia a instrumentação, os processadores e os exportadores: a configuração dele foi
+    // conferida acima, e só o primeiro registro vale
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(ObservabilityRegistration)))
+    {
+      return services;
+    }
+
+    services.AddSingleton<ObservabilityRegistration>();
+
     // Registra as opções do Observability a partir da configuração
     services.Configure<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section));
 
@@ -90,13 +112,6 @@ public static partial class TooarkDependencyInjection
     {
       services.PostConfigure(configure);
     }
-
-    // Carrega as opções da configuração
-    var options = new ObservabilityOptions();
-    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
-
-    // Aplica configurações programáticas
-    configure?.Invoke(options);
 
     // Resolve a identidade do serviço e os nomes da fonte e do medidor uma única vez, antes de olhar o Enabled:
     // a instrumentação e o IOptions recebem os valores resolvidos mesmo com a observabilidade desligada
@@ -730,4 +745,9 @@ public static partial class TooarkDependencyInjection
   internal static partial Regex SpaceRegex();
 
   #endregion
+
+  /// <summary>
+  /// Marca que o Observability já foi registrado no container.
+  /// </summary>
+  private sealed class ObservabilityRegistration;
 }
