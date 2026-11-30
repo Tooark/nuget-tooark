@@ -235,7 +235,7 @@ internal sealed class JwtSigningKeys
     }
     else
     {
-      throw new InternalServerErrorException("Options.Jwt.AlgorithmNotSupported");
+      throw new InternalServerErrorException($"Options.Jwt.AlgorithmNotSupported;{algorithm}");
     }
 
     return new JwtSigningKeys(algorithm, createKey, validationKey);

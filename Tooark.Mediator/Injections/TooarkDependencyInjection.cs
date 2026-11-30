@@ -246,7 +246,10 @@ public static partial class TooarkDependencyInjection
         .Select(descriptor => descriptor.ImplementationType?.FullName)
         .Where(name => name != null));
 
-      throw new InternalServerErrorException($"Handler.Duplicated;{duplicated.Key.FullName};{implementations}");
+      // A mensagem cita a requisição (o primeiro argumento de IRequestHandler<,>), e não a interface fechada
+      var request = duplicated.Key.GetGenericArguments()[0];
+
+      throw new InternalServerErrorException($"Handler.Duplicated;{request.FullName};{implementations}");
     }
   }
 
