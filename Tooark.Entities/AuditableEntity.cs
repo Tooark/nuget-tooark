@@ -86,7 +86,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// </value>
   /// <remarks>
   /// A coluna correspondente no banco de dados é 'deleted_by' é do tipo 'uuid'.
-  /// Só possui valor quando <see cref="Deleted"/> é <c>true</c>.
+  /// Recebe valor na exclusão e o mantém depois da restauração: registra a última exclusão.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("deleted_by", TypeName = "uuid")]

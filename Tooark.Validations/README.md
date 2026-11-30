@@ -229,7 +229,8 @@ and fragment. The other types check only the scheme at the start of the value â€
 
 **Purpose:**
 Validations for regular expressions. The default evaluation timeout is the public constant
-`Validation.DefaultTimeout` (300 ms), available for external use.
+`Validation.DefaultTimeout` (300 ms), available for external use. When the time runs out, the value counts as not
+matching, without an exception: `Match` rejects it and `NotMatch` accepts it.
 
 [**Usage Example**](#regex)
 

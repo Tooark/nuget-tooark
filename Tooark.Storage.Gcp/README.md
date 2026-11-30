@@ -116,7 +116,9 @@ session does not: the server opens it with an ordinary write.
 
 To sign with the environment's service account, it needs the **Service Account Token Creator** role
 (`roles/iam.serviceAccountTokenCreator`) on itself, and the IAM Service Account Credentials API must be enabled in the
-project.
+project. Without them, the credential is created but the signature is refused by Google when it is requested, and the
+call fails like any other refused operation (`Storage.AccessDenied` or `Storage.OperationFailed`), not with
+`Storage.SigningNotSupported`.
 
 The identity needs **Storage Object Admin** (`roles/storage.objectAdmin`) on the bucket, or the
 `storage.objects.create`, `storage.objects.get` and `storage.objects.delete` permissions. Opening a direct upload
@@ -256,13 +258,13 @@ The configuration errors are `InternalServerErrorException`. Option errors come 
 (`AddTooarkStorageGcp`); credential errors come **on first use**, when it is loaded. The common operation errors are in
 the [`Tooark.Storage` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#️-error-codes-and-solutions).
 
-| Message                                          | When         | Description                                         | Solution                                                         |
-| ------------------------------------------------ | ------------ | --------------------------------------------------- | ---------------------------------------------------------------- |
-| `Options.Storage.Gcp.CredentialsAmbiguous`       | Registration | `CredentialsJson` and `CredentialsPath` together    | Provide only one of them                                         |
-| `Options.Storage.Gcp.CredentialsNotFound;{path}` | Registration | The `CredentialsPath` file does not exist           | Check the path and the mounted volume                            |
-| `Options.Storage.Gcp.CredentialsInvalid`         | First use    | The JSON is not a valid service account key         | Use the JSON key generated for the service account               |
-| `Options.Storage.Gcp.CredentialsUnavailable`     | First use    | No key in the options and no ADC in the environment | Provide the key or configure Application Default Credentials     |
-| `Storage.SigningNotSupported`                    | Signing      | The credential cannot sign URLs                     | Use a service account key or grant Service Account Token Creator |
+| Message                                          | When         | Description                                         | Solution                                                       |
+| ------------------------------------------------ | ------------ | --------------------------------------------------- | -------------------------------------------------------------- |
+| `Options.Storage.Gcp.CredentialsAmbiguous`       | Registration | `CredentialsJson` and `CredentialsPath` together    | Provide only one of them                                       |
+| `Options.Storage.Gcp.CredentialsNotFound;{path}` | Registration | The `CredentialsPath` file does not exist           | Check the path and the mounted volume                          |
+| `Options.Storage.Gcp.CredentialsInvalid`         | First use    | The JSON is not a valid service account key         | Use the JSON key generated for the service account             |
+| `Options.Storage.Gcp.CredentialsUnavailable`     | First use    | No key in the options and no ADC in the environment | Provide the key or configure Application Default Credentials   |
+| `Storage.SigningNotSupported`                    | Signing      | The credential type cannot sign (a user credential) | Use a service account key or the environment's service account |
 
 ---
 

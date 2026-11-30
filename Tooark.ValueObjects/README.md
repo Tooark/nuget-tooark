@@ -46,7 +46,7 @@ cpf.Notifications // the messages of what failed
 An invalid object **never returns null**: it returns the empty value of its own type — an empty string in
 the 29 text objects, `Guid.Empty` in the four audit ones. That also holds for `ToString()`, which returns
 an empty string or the `Guid.Empty` text (`00000000-0000-0000-0000-000000000000`), so interpolation,
-concatenation and serialization are safe without a prior check.
+concatenation and serialization do not fail on an invalid object.
 
 ---
 
@@ -162,8 +162,9 @@ the standard format, with hyphens.
 | `Value`                                                                                                                         | The plain-text value                                                |
 | `Mask`                                                                                                                          | The `********` mask, returned by `ToString()` when there is a value |
 
-`Password` **does not leak the value**. `ToString()` returns the mask, and there is no implicit
-conversion to text — the value only comes out through `Value`, explicitly:
+`Password` **does not leak the value in logs and interpolation**. `ToString()` returns the mask, and there is no
+implicit conversion to text — the value only comes out through `Value`, explicitly. A JSON serializer reads the
+public properties, so it writes `Value` in plain text: do not serialize a `Password`.
 
 ```csharp
 var password = new Password("Password@123");

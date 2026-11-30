@@ -29,7 +29,8 @@ public partial class Validation
   /// </summary>
   /// <remarks>
   /// O tempo limite protege contra padrões suscetíveis a backtracking excessivo. Ao ser atingido, o valor
-  /// é tratado como não correspondente: uma validação reprova a entrada, não interrompe o fluxo com exceção.
+  /// é tratado como não correspondente, sem exceção: o <c>Match</c> reprova a entrada, e o <c>NotMatch</c> a
+  /// aprova.
   /// </remarks>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="pattern">Padrão a ser comparado.</param>

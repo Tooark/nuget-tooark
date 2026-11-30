@@ -9,8 +9,9 @@ namespace Tooark.ValueObjects;
 /// </summary>
 /// <remarks>
 /// O valor só é alcançável por <see cref="Value"/>. Não existe conversão implícita para texto, e
-/// <see cref="ToString"/> devolve uma máscara: um tipo que guarda senha não pode vazar o conteúdo em um
-/// log, em uma interpolação ou em uma serialização acidental.
+/// <see cref="ToString"/> devolve uma máscara: o conteúdo não vaza num log nem numa interpolação. Um serializador
+/// de JSON lê as propriedades públicas, e por isso grava o <see cref="Value"/> em texto puro: não serialize o
+/// objeto.
 /// </remarks>
 public sealed class Password : ValueObject
 {

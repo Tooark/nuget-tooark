@@ -417,7 +417,8 @@ framework. With the validation failure conversion, which is on by default, docum
 ### Results for minimal APIs
 
 - `TooarkResults.Problem(TooarkException)`: answers an exception without throwing it, with the body the handler
-  writes.
+  writes. The results always translate with the Tooark.Extensions localizer; the handler uses the container's
+  `IStringLocalizer` when the application registers one, so the texts differ only in that case.
 - `TooarkResults.ValidationProblem(Notification, int statusCode = 400)`: answers the notifications of an entity
   or a value object, 400 by default.
 - `TooarkResults.ValidationProblem(IEnumerable<NotificationItem>, int statusCode = 400)`: the same, from a list

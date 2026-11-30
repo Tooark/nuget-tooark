@@ -46,7 +46,7 @@ cpf.Notifications // as mensagens do que falhou
 Objeto inválido **nunca devolve nulo**: devolve o vazio do próprio tipo — string vazia nos 29 objetos de
 texto, `Guid.Empty` nos quatro de auditoria. Vale também para `ToString()`, que devolve string vazia ou o
 texto do `Guid.Empty` (`00000000-0000-0000-0000-000000000000`), então interpolação, concatenação e
-serialização são seguras sem verificação prévia.
+serialização não falham num objeto inválido.
 
 ---
 
@@ -162,8 +162,9 @@ formato padrão, com hífens.
 | `Value`                                                                                                                         | O valor em texto puro                                            |
 | `Mask`                                                                                                                          | A máscara `********`, devolvida por `ToString()` quando há valor |
 
-O `Password` **não vaza o valor**. `ToString()` devolve a máscara, e não existe conversão implícita para
-texto — o valor só sai por `Value`, explicitamente:
+O `Password` **não vaza o valor em logs e interpolações**. `ToString()` devolve a máscara, e não existe conversão
+implícita para texto — o valor só sai por `Value`, explicitamente. Um serializador de JSON lê as propriedades
+públicas, e por isso grava o `Value` em texto puro: não serialize um `Password`.
 
 ```csharp
 var senha = new Password("Senha@123");

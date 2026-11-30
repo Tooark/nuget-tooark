@@ -209,7 +209,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `EnsureNotDeleted()` — lança exception se estiver deletada
   - `SetUpdatedBy(UpdatedBy updatedById)` — atualiza e incrementa a versão
   - `SetDeleted(DeletedBy deletedById)` — marca como deletada, registra o usuário e a data da exclusão, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se já estiver deletada
-  - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se não estiver deletada
+  - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se não estiver deletada. `DeletedById` e `DeletedAt` guardam a última exclusão
 - **Observações**
   - Herda de `DetailedEntity`.
   - Em caso de dados inválidos, lança `BadRequestException`.

@@ -208,7 +208,7 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - `EnsureNotDeleted()` — throws an exception if it is deleted
   - `SetUpdatedBy(UpdatedBy updatedById)` — updates and increments the version
   - `SetDeleted(DeletedBy deletedById)` — marks as deleted, records the user and date of the deletion, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if already deleted
-  - `SetRestored(RestoredBy restoredById)` — restores, records the user and date of the restoration, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if not deleted
+  - `SetRestored(RestoredBy restoredById)` — restores, records the user and date of the restoration, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if not deleted. `DeletedById` and `DeletedAt` keep the last deletion
 - **Notes**
   - Inherits from `DetailedEntity`.
   - On invalid data, throws `BadRequestException`.
