@@ -1,9 +1,48 @@
+using System.Text.Json;
 using Tooark.ValueObjects;
 
 namespace Tooark.Tests.ValueObjects;
 
 public class PasswordTests
 {
+  // DTO de cadastro com a senha num Password
+  private sealed record Cadastro(string Email, Password Senha);
+
+  // O System.Text.Json grava a máscara, e não a senha, sozinha ou dentro de um DTO; a senha inválida grava texto vazio
+  [Fact]
+  public void Serialize_ShouldWriteTheMask_AndNeverThePassword()
+  {
+    // Arrange
+    var senha = new Password("Senha@123");
+    var cadastro = new Cadastro("ana@ex.com", senha);
+
+    // Act
+    var sozinha = JsonSerializer.Serialize(senha);
+    var dto = JsonSerializer.Serialize(cadastro);
+    var invalida = JsonSerializer.Serialize(new Password("123"));
+
+    // Assert
+    Assert.Equal("\"********\"", sozinha);
+    Assert.Equal("{\"Email\":\"ana@ex.com\",\"Senha\":\"********\"}", dto);
+    Assert.Equal("\"\"", invalida);
+    Assert.DoesNotContain("Senha@123", dto);
+  }
+
+  // Na leitura, um texto vira a senha com os critérios padrão; outro tipo de valor é recusado
+  [Fact]
+  public void Deserialize_ShouldCreateThePasswordFromText()
+  {
+    // Act
+    var cadastro = JsonSerializer.Deserialize<Cadastro>("{\"Email\":\"ana@ex.com\",\"Senha\":\"Senha@123\"}")!;
+    var mascara = JsonSerializer.Deserialize<Password>("\"********\"")!;
+
+    // Assert
+    Assert.True(cadastro.Senha.IsValid);
+    Assert.Equal("Senha@123", cadastro.Senha.Value);
+    Assert.False(mascara.IsValid);
+    Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Password>("123"));
+  }
+
   // Testa se a senha é válida a partir de uma senha válida
   [Theory]
   [InlineData("zzZZ11##")]

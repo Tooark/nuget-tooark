@@ -162,9 +162,12 @@ the standard format, with hyphens.
 | `Value`                                                                                                                         | The plain-text value                                                |
 | `Mask`                                                                                                                          | The `********` mask, returned by `ToString()` when there is a value |
 
-`Password` **does not leak the value in logs and interpolation**. `ToString()` returns the mask, and there is no
-implicit conversion to text — the value only comes out through `Value`, explicitly. A JSON serializer reads the
-public properties, so it writes `Value` in plain text: do not serialize a `Password`.
+`Password` **does not leak the value in logs, interpolation and JSON**. `ToString()` returns the mask, and there is
+no implicit conversion to text — the value only comes out through `Value`, explicitly. With System.Text.Json (the
+serializer of ASP.NET Core), a `Password` is written as the same mask, and an empty text when it is invalid, so an
+API response or a queue message with the object never carries the password; reading a JSON text creates the password
+with the default criteria, so a request DTO can receive it. A serializer that reads the public properties without
+that converter (Newtonsoft.Json, or the `{@Object}` destructuring of some loggers) still writes `Value`.
 
 ```csharp
 var password = new Password("Password@123");

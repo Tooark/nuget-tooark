@@ -162,9 +162,12 @@ formato padrão, com hífens.
 | `Value`                                                                                                                         | O valor em texto puro                                            |
 | `Mask`                                                                                                                          | A máscara `********`, devolvida por `ToString()` quando há valor |
 
-O `Password` **não vaza o valor em logs e interpolações**. `ToString()` devolve a máscara, e não existe conversão
-implícita para texto — o valor só sai por `Value`, explicitamente. Um serializador de JSON lê as propriedades
-públicas, e por isso grava o `Value` em texto puro: não serialize um `Password`.
+O `Password` **não vaza o valor em logs, interpolações e JSON**. `ToString()` devolve a máscara, e não existe
+conversão implícita para texto — o valor só sai por `Value`, explicitamente. Com o System.Text.Json (o serializador do
+ASP.NET Core), o `Password` é gravado como a mesma máscara, e como texto vazio quando é inválido, então uma resposta da
+API ou uma mensagem numa fila com o objeto nunca leva a senha; a leitura de um texto JSON cria a senha com os critérios
+padrão, e um DTO de entrada pode recebê-la. Um serializador que lê as propriedades públicas sem esse conversor (o
+Newtonsoft.Json, ou a desestruturação `{@Objeto}` de alguns loggers) ainda grava o `Value`.
 
 ```csharp
 var senha = new Password("Senha@123");
