@@ -46,7 +46,7 @@ nunca num rollback.
   o tempo acabar ou um comando remover a chave. Chamadas simultâneas pela mesma chave rodam o handler uma vez.
 - **"Não existe":** uma resposta `null` fica guardada como "não existe", pelo tempo curto do cache negativo.
 - **Comandos:** as chaves e as tags são removidas uma vez, depois do commit do comando mais externo. Comandos
-  aninhados somam as próprias; uma falha em qualquer nível não remove nada.
+  aninhados somam as próprias; quando o comando mais externo falha, nada é removido.
 - **Consultas dentro de um comando** não usam o cache: podem enxergar alterações do comando ainda não confirmadas.
 
 O pacote **não** faz parte do agregador `Tooark`, como o `Tooark.Caching`, de que depende. Instale-o à parte.
@@ -183,7 +183,9 @@ Como roda:
 3. Quando o comando mais externo volta sem exceção, a unidade de trabalho já confirmou (ela roda por dentro deste
    behavior), e as chaves e as tags são removidas uma vez — na memória, no nível distribuído e, com o backplane, nas
    demais instâncias.
-4. Quando qualquer nível falha, nada é removido: o rollback não mudou os dados.
+4. Quando o comando mais externo falha, nada é removido: o rollback não mudou os dados. Um comando aninhado que falha
+   e é capturado pelo externo mantém as chaves pendentes: a unidade de trabalho do externo ainda grava o que o aninhado
+   alterou.
 
 A remoção não usa cancelamento: o dado foi confirmado, e o cache precisa acompanhá-lo mesmo que quem chamou desista.
 Os comandos sem `ICacheInvalidatingCommand` também passam pelo behavior, que precisa saber quando o comando mais externo

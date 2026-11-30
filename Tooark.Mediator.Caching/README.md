@@ -46,7 +46,7 @@ never before, and never on a rollback.
   until the duration ends or a command removes the key. Simultaneous calls for the same key run the handler once.
 - **"Not found":** a `null` response is cached as "not found", for the short negative duration.
 - **Commands:** the keys and tags are removed once, after the outermost command is committed. Nested commands add
-  their own; a failure at any level removes nothing.
+  their own; when the outermost command fails, nothing is removed.
 - **Queries inside a command** do not use the cache: they may see changes of the command not yet committed.
 
 The package is **not** part of the `Tooark` aggregator, like `Tooark.Caching`, which it depends on. Install it on its own.
@@ -183,7 +183,9 @@ How it runs:
 3. When the outermost command returns without an exception, the unit of work has already committed (it runs inside
    this behavior), and the keys and tags are removed once — in memory, in the distributed level and, with the backplane,
    in the other instances.
-4. When any level fails, nothing is removed: the rollback did not change the data.
+4. When the outermost command fails, nothing is removed: the rollback did not change the data. A nested command that
+   fails and is caught by the outer one keeps its keys pending: the unit of work of the outer command still saves what
+   the nested one changed.
 
 The removal uses no cancellation: the data is committed, and the cache must follow it even if the caller gives up.
 Commands without `ICacheInvalidatingCommand` also go through the behavior, which needs to know when the outermost

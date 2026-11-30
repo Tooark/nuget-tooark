@@ -64,7 +64,8 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
     }
     finally
     {
-      // Uma falha em qualquer nível descarta o que estava pendente: nada mudou
+      // A falha do comando mais externo descarta o que estava pendente: o rollback não mudou nada. A falha de um
+      // aninhado que o externo captura não descarta: a unidade de trabalho do externo ainda grava o que ele alterou
       if (isOutermost)
       {
         scope.Clear();

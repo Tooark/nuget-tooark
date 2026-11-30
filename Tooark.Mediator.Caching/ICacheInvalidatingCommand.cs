@@ -11,8 +11,9 @@ namespace Tooark.Mediator.Caching;
 /// Com o <c>AddTooarkMediatorCaching</c> registrado, as chaves e as tags são lidas quando o comando começa e removidas
 /// uma vez só, quando o comando mais externo termina sem exceção: depois do commit da unidade de trabalho do
 /// <c>Tooark.Mediator.EntityFrameworkCore</c>, que precisa estar registrada depois do cache. Comandos aninhados somam
-/// as próprias chaves às do externo. Um comando que falha, ou dentro de um externo que falha, não remove nada: o
-/// rollback não mudou os dados.
+/// as próprias chaves às do externo. Quando o comando mais externo falha, nada é removido: o rollback não mudou os
+/// dados. A falha de um aninhado que o externo captura não descarta as chaves dele, porque a unidade de trabalho do
+/// externo ainda grava o que ele alterou.
 /// </para>
 /// <para>
 /// No escopo do tenant, sem tenant corrente, o comando falha com <c>Cache.Tenant.NotResolved</c> antes de o handler

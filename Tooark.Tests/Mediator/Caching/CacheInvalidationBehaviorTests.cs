@@ -118,6 +118,28 @@ public class CacheInvalidationBehaviorTests
     Assert.Equal("Caneta", await NomeNoBancoAsync(host, id));
   }
 
+  // Testa se a falha de um comando aninhado que o externo captura não descarta as chaves dele: o externo termina bem, a
+  // unidade de trabalho grava o que o aninhado alterou, e a chave precisa sair do cache depois do commit
+  [Theory]
+  [InlineData(EUnitOfWorkStrategy.SaveChanges)]
+  [InlineData(EUnitOfWorkStrategy.Transaction)]
+  public async Task CaughtNestedFailure_ShouldStillRemoveItsKeys(EUnitOfWorkStrategy strategy)
+  {
+    // Arrange
+    using var host = new MediatorCachingHost(strategy);
+    var id = await host.SeedAsync("Caneta");
+    await host.SendAsync(new GetProductName(id));
+
+    // Act
+    await host.SendAsync(new RenameCatchingFailure(id, "Caneta azul"));
+    var lido = await host.SendAsync(new GetProductName(id));
+
+    // Assert
+    Assert.Equal("Caneta azul", await NomeNoBancoAsync(host, id));
+    Assert.Equal(1, host.Log.Count($"remove:produto:{id}"));
+    Assert.Equal("Caneta azul", lido);
+  }
+
   // Testa se a consulta despachada dentro de um comando lê o banco e não guarda nada: ela enxerga a alteração ainda
   // não confirmada, que um rollback desfaria
   [Fact]
@@ -206,6 +228,21 @@ public class CacheInvalidationBehaviorTests
     // Assert
     Assert.Equal("Cache.KeyRequired", exception.Message);
     Assert.Equal(0, host.Log.Count("handler:BlankKeyCommand"));
+  }
+
+  // Testa se uma tag em branco falha antes do handler
+  [Fact]
+  public async Task Command_ShouldRejectBlankTagBeforeHandler()
+  {
+    // Arrange
+    using var host = new MediatorCachingHost();
+
+    // Act
+    var exception = await Assert.ThrowsAsync<InternalServerErrorException>(() => host.SendAsync(new BlankTagCommand()));
+
+    // Assert
+    Assert.Equal("Cache.TagRequired", exception.Message);
+    Assert.Equal(0, host.Log.Count("handler:BlankTagCommand"));
   }
 
   // Testa o controle do escopo: o comando mais externo começa sem nada pendente, mesmo depois de um que falhou, e a

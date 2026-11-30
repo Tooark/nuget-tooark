@@ -260,9 +260,45 @@ public sealed class RenameTwiceHandler(IMediator mediator, MediatorCachingLog lo
   }
 }
 
+// Comando externo que captura a falha do aninhado e termina bem: a unidade de trabalho ainda grava o que o aninhado
+// alterou antes de falhar
+public sealed record RenameCatchingFailure(Guid Id, string Name) : ICacheInvalidatingCommand;
+
+public sealed class RenameCatchingFailureHandler(IMediator mediator) : IRequestHandler<RenameCatchingFailure, Unit>
+{
+  public async Task<Unit> HandleAsync(RenameCatchingFailure request, CancellationToken cancellationToken = default)
+  {
+    try
+    {
+      await mediator.SendAsync(new RenameProduct(request.Id, request.Name, Fail: true), cancellationToken);
+    }
+    catch (InvalidOperationException)
+    {
+      // A aplicação decidiu seguir sem o resultado do aninhado
+    }
+
+    return Unit.Value;
+  }
+}
+
 public sealed record BlankKeyCommand : ICacheInvalidatingCommand
 {
   public IReadOnlyCollection<string>? InvalidatedCacheKeys => ["ok", " "];
+}
+
+public sealed record BlankTagCommand : ICacheInvalidatingCommand
+{
+  public IReadOnlyCollection<string>? InvalidatedCacheTags => [""];
+}
+
+public sealed class BlankTagCommandHandler(MediatorCachingLog log) : IRequestHandler<BlankTagCommand, Unit>
+{
+  public Task<Unit> HandleAsync(BlankTagCommand request, CancellationToken cancellationToken = default)
+  {
+    log.Add("handler:BlankTagCommand");
+
+    return Unit.Task;
+  }
 }
 
 public sealed class BlankKeyCommandHandler(MediatorCachingLog log) : IRequestHandler<BlankKeyCommand, Unit>
@@ -319,6 +355,8 @@ public sealed class MediatorCachingHost : IDisposable
     services.AddTransient<IRequestHandler<CreateCachedProduct, Guid>, CreateCachedProductHandler>();
     services.AddTransient<IRequestHandler<RenameTwice, Unit>, RenameTwiceHandler>();
     services.AddTransient<IRequestHandler<BlankKeyCommand, Unit>, BlankKeyCommandHandler>();
+    services.AddTransient<IRequestHandler<RenameCatchingFailure, Unit>, RenameCatchingFailureHandler>();
+    services.AddTransient<IRequestHandler<BlankTagCommand, Unit>, BlankTagCommandHandler>();
 
     beforeCaching?.Invoke(services);
     services.AddTooarkMediatorCaching();
