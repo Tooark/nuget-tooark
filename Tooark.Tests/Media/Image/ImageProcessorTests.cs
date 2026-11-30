@@ -192,6 +192,17 @@ public class ImageProcessorTests
     Assert.NotEqual(Cor(saidaMantida, 10, 10), Cor(saidaConvertida, 10, 10));
   }
 
+  // O PNG sai sem as datas de criação e de alteração que o ImageMagick grava em texto ao codificar de novo
+  [Fact]
+  public async Task ProcessAsync_ShouldWritePngWithoutDateChunks()
+  {
+    // Act
+    var resultado = await Servico().ProcessAsync(Fluxo(Gerar(20, 20, MagickFormat.Png)), [Variante("png", EImageFormat.Png)], Token);
+
+    // Assert
+    Assert.DoesNotContain("date:", Encoding.Latin1.GetString(resultado.Variants[0].Content.Span), StringComparison.Ordinal);
+  }
+
   // A transparência vira fundo branco no JPEG
   [Fact]
   public async Task ProcessAsync_ShouldFlattenTransparencyOnWhite_ForJpeg()
