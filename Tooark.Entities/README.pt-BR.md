@@ -208,8 +208,8 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `ValidateNotDeleted()` — valida se não está deletada e adiciona notificação
   - `EnsureNotDeleted()` — lança exception se estiver deletada
   - `SetUpdatedBy(UpdatedBy updatedById)` — atualiza e incrementa a versão
-  - `SetDeleted(DeletedBy deletedById)` — marca como deletada, registra o usuário e a data da exclusão, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão
-  - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão
+  - `SetDeleted(DeletedBy deletedById)` — marca como deletada, registra o usuário e a data da exclusão, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se já estiver deletada
+  - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se não estiver deletada
 - **Observações**
   - Herda de `DetailedEntity`.
   - Em caso de dados inválidos, lança `BadRequestException`.
@@ -225,6 +225,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `Type` (EFileType) — coluna `type` (`int`)
   - `Size` (long) — coluna `size` (`bigint`)
 - **Construtores (para classes derivadas)**
+  - `FileEntity()` — gera `Id`, sem arquivo nem criador (Entity Framework)
   - `FileEntity(FileStorage file, Title title, CreatedBy createdById)`
   - `FileEntity(FileStorage file, Title title, string fileFormat, EFileType type, long size, CreatedBy createdById)`
   - `FileEntity(Guid id, FileStorage file, Title title, CreatedBy createdById)`
@@ -550,11 +551,11 @@ public sealed class TenantDoJob : ITenantProvider
 
 | Pacote                                                                        | Versão | Descrição                                                 |
 | ----------------------------------------------------------------------------- | ------ | --------------------------------------------------------- |
-| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 4.x    | Tipos compartilhados, como o `EFileType`                  |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 4.x    | `BadRequestException`, lançada pelas operações de escrita |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x    | Base de notificações das entidades                        |
-| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 4.x    | Regras usadas na validação do `FileEntity`                |
-| [`Tooark.ValueObjects`](https://www.nuget.org/packages/Tooark.ValueObjects)   | 4.x    | Objetos de valor recebidos pelos construtores e métodos   |
+| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 5.x    | Tipos compartilhados, como o `EFileType`                  |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 5.x    | `BadRequestException`, lançada pelas operações de escrita |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x    | Base de notificações das entidades                        |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 5.x    | Regras usadas na validação do `FileEntity`                |
+| [`Tooark.ValueObjects`](https://www.nuget.org/packages/Tooark.ValueObjects)   | 5.x    | Objetos de valor recebidos pelos construtores e métodos   |
 
 ---
 
@@ -564,13 +565,13 @@ Os códigos de erro para notificações seguem o padrão `T.ENT.<SIGLA><N>` (ex.
 
 Códigos emitidos pelas entidades:
 
-| Código       | Emissor                                       | Situação                            |
-| ------------ | --------------------------------------------- | ----------------------------------- |
-| `T.ENT.BAS1` | `BaseEntity.SetId` e os construtores com `id` | Identificador vazio                 |
-| `T.ENT.BAS2` | `BaseEntity.SetId`                            | Tentativa de trocar o identificador |
-| `T.ENT.INI1` | `InitialEntity.SetCreatedBy`                  | Autoria da criação já registrada    |
-| `T.ENT.SOF1` | `SoftDeletableEntity.ValidateNotDeleted`      | Registro excluído logicamente       |
-| `T.ENT.AUD1` | `AuditableEntity.ValidateNotDeleted`          | Registro excluído logicamente       |
+| Código       | Emissor                                                       | Situação                            |
+| ------------ | ------------------------------------------------------------- | ----------------------------------- |
+| `T.ENT.BAS1` | `BaseEntity.SetId` e os construtores com `id`                 | Identificador vazio                 |
+| `T.ENT.BAS2` | `BaseEntity.SetId`                                            | Tentativa de trocar o identificador |
+| `T.ENT.INI1` | `InitialEntity.SetCreatedBy`                                  | Autoria da criação já registrada    |
+| `T.ENT.SOF1` | `SoftDeletableEntity.ValidateNotDeleted` e `EnsureNotDeleted` | Registro excluído logicamente       |
+| `T.ENT.AUD1` | `AuditableEntity.ValidateNotDeleted` e `EnsureNotDeleted`     | Registro excluído logicamente       |
 
 O código acompanha a notificação, esteja ela registrada na entidade ou transportada pela exceção. As
 mensagens que vêm dos objetos de valor — `Field.Invalid;CreatedBy` e as demais — são emitidas pelo

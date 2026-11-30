@@ -170,7 +170,8 @@ The interceptor runs inside `SaveChanges` and `SaveChangesAsync`, before the com
 | `SoftDeletableEntity`         | same as `DetailedEntity`                               | `UpdatedById`, `UpdatedAt`               | update: `Deleted`, `UpdatedById`, `UpdatedAt`                                           |
 | `AuditableEntity`             | same as `DetailedEntity`; `Version` stays at 1         | `UpdatedById`, `UpdatedAt`, `Version` +1 | update: `Deleted`, `DeletedById`, `DeletedAt`, `UpdatedById`, `UpdatedAt`, `Version` +1 |
 
-Entities that do not derive from the Tooark base classes pass through untouched.
+Entities that do not derive from the Tooark base classes pass through untouched, except for the
+[tenant rules](#write-rules) when they implement `ITenantEntity`.
 
 ### Who the author is
 
@@ -822,8 +823,8 @@ catch (DbUpdateConcurrencyException)
 
 | Package                                                                                                                                         | Version | Usage                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------- |
-| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 4.x     | Base entities, audit methods, tenant contracts |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x     | Configuration and missing author errors        |
+| [`Tooark.Entities`](https://www.nuget.org/packages/Tooark.Entities)                                                                             | 5.x     | Base entities, audit methods, tenant contracts |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Configuration and missing author errors        |
 | [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x    | Interceptor, change tracking and the model     |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                         |
 

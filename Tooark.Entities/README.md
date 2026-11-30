@@ -207,8 +207,8 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - `ValidateNotDeleted()` — validates that it is not deleted and adds a notification
   - `EnsureNotDeleted()` — throws an exception if it is deleted
   - `SetUpdatedBy(UpdatedBy updatedById)` — updates and increments the version
-  - `SetDeleted(DeletedBy deletedById)` — marks as deleted, records the user and date of the deletion, updates `UpdatedById`/`UpdatedAt` and increments the version
-  - `SetRestored(RestoredBy restoredById)` — restores, records the user and date of the restoration, updates `UpdatedById`/`UpdatedAt` and increments the version
+  - `SetDeleted(DeletedBy deletedById)` — marks as deleted, records the user and date of the deletion, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if already deleted
+  - `SetRestored(RestoredBy restoredById)` — restores, records the user and date of the restoration, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if not deleted
 - **Notes**
   - Inherits from `DetailedEntity`.
   - On invalid data, throws `BadRequestException`.
@@ -224,6 +224,7 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - `Type` (EFileType) — column `type` (`int`)
   - `Size` (long) — column `size` (`bigint`)
 - **Constructors (for derived classes)**
+  - `FileEntity()` — generates `Id`, without file or creator (Entity Framework)
   - `FileEntity(FileStorage file, Title title, CreatedBy createdById)`
   - `FileEntity(FileStorage file, Title title, string fileFormat, EFileType type, long size, CreatedBy createdById)`
   - `FileEntity(Guid id, FileStorage file, Title title, CreatedBy createdById)`
@@ -549,11 +550,11 @@ public sealed class JobTenantProvider : ITenantProvider
 
 | Package                                                                       | Version | Description                                            |
 | ----------------------------------------------------------------------------- | ------- | ------------------------------------------------------ |
-| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 4.x     | Shared types, such as `EFileType`                      |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 4.x     | `BadRequestException`, thrown by the write operations  |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x     | Notification base of the entities                      |
-| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 4.x     | Rules used in the `FileEntity` validation              |
-| [`Tooark.ValueObjects`](https://www.nuget.org/packages/Tooark.ValueObjects)   | 4.x     | Value objects received by the constructors and methods |
+| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 5.x     | Shared types, such as `EFileType`                      |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 5.x     | `BadRequestException`, thrown by the write operations  |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x     | Notification base of the entities                      |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 5.x     | Rules used in the `FileEntity` validation              |
+| [`Tooark.ValueObjects`](https://www.nuget.org/packages/Tooark.ValueObjects)   | 5.x     | Value objects received by the constructors and methods |
 
 ---
 
@@ -563,13 +564,13 @@ Notification error codes follow the `T.ENT.<ABBR><N>` pattern (e.g. `T.ENT.BAS1`
 
 Codes emitted by the entities:
 
-| Code         | Emitter                                      | Situation                            |
-| ------------ | -------------------------------------------- | ------------------------------------ |
-| `T.ENT.BAS1` | `BaseEntity.SetId` and the `id` constructors | Empty identifier                     |
-| `T.ENT.BAS2` | `BaseEntity.SetId`                           | Attempt to change the identifier     |
-| `T.ENT.INI1` | `InitialEntity.SetCreatedBy`                 | Creation authorship already recorded |
-| `T.ENT.SOF1` | `SoftDeletableEntity.ValidateNotDeleted`     | Record soft deleted                  |
-| `T.ENT.AUD1` | `AuditableEntity.ValidateNotDeleted`         | Record soft deleted                  |
+| Code         | Emitter                                                         | Situation                            |
+| ------------ | --------------------------------------------------------------- | ------------------------------------ |
+| `T.ENT.BAS1` | `BaseEntity.SetId` and the `id` constructors                    | Empty identifier                     |
+| `T.ENT.BAS2` | `BaseEntity.SetId`                                              | Attempt to change the identifier     |
+| `T.ENT.INI1` | `InitialEntity.SetCreatedBy`                                    | Creation authorship already recorded |
+| `T.ENT.SOF1` | `SoftDeletableEntity.ValidateNotDeleted` and `EnsureNotDeleted` | Record soft deleted                  |
+| `T.ENT.AUD1` | `AuditableEntity.ValidateNotDeleted` and `EnsureNotDeleted`     | Record soft deleted                  |
 
 The code travels with the notification, whether it is recorded on the entity or carried by the exception.
 Messages coming from the value objects — `Field.Invalid;CreatedBy` and the others — are emitted by

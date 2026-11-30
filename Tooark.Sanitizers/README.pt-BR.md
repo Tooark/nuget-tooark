@@ -105,6 +105,11 @@ builder.Services.AddTooarkSanitizers(options => options.Url.AllowRelative = true
 Com configuração e ajuste no código, o ajuste vale por cima da seção. Chamar o registro mais de uma vez não duplica
 os serviços.
 
+A seção é lida com a
+[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita),
+ligada por padrão: uma chave desconhecida em `Sanitizers` (um erro de digitação como `AllowedTag`) impede a aplicação
+de subir, com `Options.Configuration.UnknownKey;Sanitizers;{chave}`.
+
 ### Opções de HTML — `Sanitizers:Html`
 
 Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale o padrão da tabela. A lista do
@@ -148,8 +153,10 @@ Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale
   impedem a aplicação de subir, mesmo com o `SafeMode` desligado.
 - **`AllowedSchemes`**: vale para `href`, `src`, `action`, `formaction`, `poster`, `cite` e os demais atributos de
   URL. Uma URL com outro esquema perde o atributo, e a tag fica: com `["https", "mailto"]`,
-  `<a href="http://exemplo.com">` vira `<a>`. A lista informada substitui `http` e `https`; com `[]`, nenhum esquema
-  é aceito e só as URLs sem esquema ficam. Uma URL **sem esquema** não é conferida e passa como está: `/a.png`,
+  `<a href="http://exemplo.com">` vira `<a>`. No `srcset`, quando está em `AllowedAttributes`, cada entrada é
+  conferida sozinha: a entrada com outro esquema sai, as demais ficam, e o atributo só sai quando não sobra nenhuma
+  entrada. A lista informada substitui `http` e `https`; com `[]`, nenhum esquema é aceito e só as URLs sem esquema
+  ficam. Uma URL **sem esquema** não é conferida e passa como está: `/a.png`,
   `uploads/b.png` e também `//outro-site.com/c.png`, que o navegador busca em outro host. O esquema é aceito com ou
   sem os dois-pontos e sem diferenciar maiúsculas. `javascript`, `vbscript` e `data` impedem a aplicação de subir.
 - **`AllowedCssProperties`**: uma declaração com propriedade fora da lista sai do `style`, e as demais ficam: com
@@ -294,11 +301,16 @@ As regras:
 
 - **nó ou marca fora do schema** cai; o nó cai com os filhos;
 - **URLs** (`href`, `src`, `poster`) seguem a regra de URL acima com `http`, `https`, `mailto`, `tel` e relativas
-  com prefixo, como no componente. O link recusado sai da marca e o texto fica; a imagem ou o vídeo recusado sai do
+  com prefixo, como no componente, e usuário e senha na URL não são recusados (o `AllowCredentials` não vale aqui). O
+  link recusado sai da marca e o texto fica; a imagem ou o vídeo recusado sai do
   documento; o `poster` recusado sai sozinho;
 - **cores** só em hex, nome CSS ou `rgb()`/`hsl()` sem `;`. As demais (`oklch()`, `var()`) caem, como no componente;
 - **`textAlign`** só em `left`, `center`, `right` e `justify`; o **`level`** do título vira inteiro entre 1 e 4, e 1
   quando não é inteiro;
+- **`target`** só em `_blank`, `_self`, `_parent` e `_top`; **`rel`** só com até cinco palavras feitas de letras;
+  **`language`** só com até 32 letras, dígitos, `_`, `+`, `#`, `.` ou `-`; **`width`** e **`height`** só como número
+  positivo até 100000, ou como texto com um número seguido ou não de `px` ou `%`. Outro valor tira o atributo, e o nó
+  ou a marca fica;
 - **nó de texto vazio** cai, porque o ProseMirror o recusa e o documento inteiro deixaria de abrir;
 - **documento que perde todos os blocos** vira o documento vazio do componente (um parágrafo);
 - **aninhamento** além de 64 níveis é cortado.
@@ -401,7 +413,7 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
 
 | Pacote                                                                                                                                          | Versão | Descrição                                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x    | Exceções (`InternalServerErrorException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Exceções (`InternalServerErrorException`) |
 | [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x   | Sanitização de HTML, sobre o AngleSharp   |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x   | Leitura das opções da configuração        |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container                     |
@@ -440,6 +452,7 @@ na criação do serviço sem injeção de dependência. A sanitização em si n�
 | `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` junto de outras classes em `AllowedClasses`                        | Deixe só `["*"]` para aceitar qualquer classe, ou liste só as classes         |
 | `Options.Sanitizers.Html.ItemEmpty;{opção}`                   | Item vazio ou só com espaços numa das listas de HTML                   | Remova o item; para ficar com o padrão, omita a chave; para nenhum item, `[]` |
 | `Options.Sanitizers.Url.ItemEmpty;AllowedSchemes`             | Item vazio ou só com espaços em `Url:AllowedSchemes`                   | Remova o item; para ficar com o padrão, omita a chave; para nenhum item, `[]` |
+| `Options.Configuration.UnknownKey;Sanitizers;{chave}`         | Chave desconhecida em `Sanitizers`, com a configuração estrita         | Corrija o nome da chave, ou remova-a da seção                                 |
 
 ---
 

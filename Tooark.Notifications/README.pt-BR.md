@@ -63,7 +63,7 @@ Representa a estrutura de um item de notificação com mensagem, chave e código
 - `NotificationItem(string? message, string? key, string? code)`: Cria uma nova instância com a chave e o código informados.
 
 Os três parâmetros aceitam ausência de valor porque o construtor já a tratava: mensagem em branco vira
-`Notifications.MessageUnknown`, chave em branco vira `Unknown` e código em branco vira `T.ERR`. A
+`Notifications.MessageNullEmpty`, chave em branco vira `Unknown` e código em branco vira `T.ERR`. A
 assinatura declarava não anulável e o corpo verificava nulo — quem passava um `string?` recebia aviso do
 compilador para um caminho que sempre funcionou.
 
@@ -116,11 +116,11 @@ A criação e a limpeza de notificações são protegidas: apenas o próprio obj
 
 **Tratamento de valores nulos:**
 
-| Situação                                                  | Comportamento                                           |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| Argumento nulo em `AddNotification` ou `AddNotifications` | Adiciona a notificação `Notifications.NotificationNull` |
-| Item nulo dentro de uma coleção                           | Ignorado, sem alterar a lista                           |
-| Adicionar a própria instância em `AddNotifications`       | Sem efeito, a lista não é alterada                      |
+| Situação                                                                              | Comportamento                                           |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `NotificationItem` nulo em `AddNotification`, ou argumento nulo em `AddNotifications` | Adiciona a notificação `Notifications.NotificationNull` |
+| Item nulo dentro de uma coleção                                                       | Ignorado, sem alterar a lista                           |
+| Adicionar a própria instância em `AddNotifications`                                   | Sem efeito, a lista não é alterada                      |
 
 [**Exemplo de Uso**](#notificação)
 

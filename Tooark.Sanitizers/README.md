@@ -105,6 +105,11 @@ builder.Services.AddTooarkSanitizers(options => options.Url.AllowRelative = true
 With both configuration and code, the code adjustment applies on top of the section. Calling the registration more
 than once does not duplicate the services.
 
+The section is read with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), on by
+default: an unknown key in `Sanitizers` (a typo such as `AllowedTag`) stops the application from starting, with
+`Options.Configuration.UnknownKey;Sanitizers;{key}`.
+
 ### HTML options — `Sanitizers:Html`
 
 Each list provided is **everything that passes** in that group; a missing (null) list keeps the default in the
@@ -148,8 +153,10 @@ spaces at the ends. What is not accepted during sanitization is removed from the
   attributes (`on*`) stop the application from starting, even with `SafeMode` off.
 - **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite` and the other URL
   attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
-  `<a href="http://example.com">` becomes `<a>`. The list provided replaces `http` and `https`; with `[]`, no scheme
-  is accepted and only URLs without a scheme stay. A URL **without a scheme** is not checked and passes as is:
+  `<a href="http://example.com">` becomes `<a>`. In `srcset`, when it is in `AllowedAttributes`, each entry is
+  checked on its own: an entry with another scheme leaves, the others stay, and the attribute goes only when no entry
+  is left. The list provided replaces `http` and `https`; with `[]`, no scheme is accepted and only URLs without a
+  scheme stay. A URL **without a scheme** is not checked and passes as is:
   `/a.png`, `uploads/b.png` and also `//other-site.com/c.png`, which the browser fetches from another host. The
   scheme is accepted with or without the colon and in any case. `javascript`, `vbscript` and `data` stop the
   application from starting.
@@ -297,12 +304,17 @@ The rules:
 
 - **a node or mark outside the schema** is dropped; a node goes with its children;
 - **URLs** (`href`, `src`, `poster`) follow the URL rule above with `http`, `https`, `mailto`, `tel` and prefixed
-  relative URLs, as in the component. A rejected link leaves the mark and the text stays; a rejected image or video
+  relative URLs, as in the component, and a user and password in the URL are not rejected (`AllowCredentials` does
+  not apply). A rejected link leaves the mark and the text stays; a rejected image or video
   leaves the document; a rejected `poster` leaves alone;
 - **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`. Others (`oklch()`, `var()`) are dropped, as in
   the component;
 - **`textAlign`** only in `left`, `center`, `right` and `justify`; the heading **`level`** becomes an integer between
   1 and 4, and 1 when it is not an integer;
+- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of
+  letters; **`language`** only with up to 32 letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and **`height`**
+  only as a positive number up to 100000, or as text with a number optionally followed by `px` or `%`. Another value
+  drops the attribute, and the node or mark stays;
 - **an empty text node** is dropped, because ProseMirror rejects it and the whole document would no longer open;
 - **a document that loses all its blocks** becomes the component's empty document (one paragraph);
 - **nesting** beyond 64 levels is cut.
@@ -405,7 +417,7 @@ var wysiwyg = new WysiwygSanitizerService(options);
 
 | Package                                                                                                                                         | Version | Description                                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x     | Exceptions (`InternalServerErrorException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Exceptions (`InternalServerErrorException`) |
 | [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x    | HTML sanitization, on top of AngleSharp     |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x    | Reading the options from configuration      |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                      |
@@ -445,6 +457,7 @@ throw: what is not accepted is removed.
 | `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` next to other classes in `AllowedClasses`              | Keep only `["*"]` to accept any class, or list only the classes                 |
 | `Options.Sanitizers.Html.ItemEmpty;{option}`                  | Empty or whitespace-only item in one of the HTML lists     | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
 | `Options.Sanitizers.Url.ItemEmpty;AllowedSchemes`             | Empty or whitespace-only item in `Url:AllowedSchemes`      | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
+| `Options.Configuration.UnknownKey;Sanitizers;{key}`           | Unknown key in `Sanitizers`, with strict configuration on  | Fix the key name, or remove it from the section                                 |
 
 ---
 

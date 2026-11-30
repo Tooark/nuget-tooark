@@ -115,11 +115,11 @@ Creating and clearing notifications is protected: only the object itself decides
 
 **Null handling:**
 
-| Situation                                                | Behavior                                               |
-| -------------------------------------------------------- | ------------------------------------------------------ |
-| Null argument in `AddNotification` or `AddNotifications` | Adds the `Notifications.NotificationNull` notification |
-| Null item inside a collection                            | Ignored, without changing the list                     |
-| Adding the instance itself in `AddNotifications`         | No effect, the list is not changed                     |
+| Situation                                                                            | Behavior                                               |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Null `NotificationItem` in `AddNotification`, or null argument in `AddNotifications` | Adds the `Notifications.NotificationNull` notification |
+| Null item inside a collection                                                        | Ignored, without changing the list                     |
+| Adding the instance itself in `AddNotifications`                                     | No effect, the list is not changed                     |
 
 [**Usage Example**](#notification)
 
