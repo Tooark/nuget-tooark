@@ -206,6 +206,23 @@ public class CacheServiceTests
     Assert.Equal(2, valor);
   }
 
+  // Testa se uma entrada com o tempo perto do máximo do TimeSpan é guardada sem estourar a soma com o tempo do
+  // fail-safe nem o acréscimo aleatório
+  [Fact]
+  public async Task SetAsync_ShouldAcceptHugeDuration()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create();
+    using var scope = provider.CreateScope();
+    var cache = scope.Cache();
+
+    // Act
+    await cache.SetAsync("eterno", 1, new CacheEntryOptions { Duration = TimeSpan.MaxValue }, TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal(1, (await cache.TryGetAsync<int>("eterno", cancellationToken: TestContext.Current.CancellationToken)).Value);
+  }
+
   // Testa se a mesma chave com outro tipo falha com a chave de mensagem, em vez da InvalidCastException do motor
   [Fact]
   public async Task GetOrSetAsync_ShouldFailWithTypeMismatch_WhenKeyHoldsAnotherType()

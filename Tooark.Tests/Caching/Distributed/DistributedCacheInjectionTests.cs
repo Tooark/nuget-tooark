@@ -214,6 +214,46 @@ public class DistributedCacheInjectionTests
     Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(10), $"Demorou {relogio.Elapsed}");
   }
 
+  // Testa, sem servidor, o nome da instância aplicado pelas opções nomeadas: um nível distribuído em memória no lugar
+  // do Redis, compartilhado por três instâncias, duas da mesma aplicação e uma de outra
+  [Fact]
+  public async Task InstanceName_ShouldSeparateApplicationsInSharedLevel()
+  {
+    // Arrange
+    var compartilhado = new MemoryDistributedCache(Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions()));
+
+    ServiceProvider Instancia(string nome)
+    {
+      var services = Registrar(options =>
+      {
+        options.InstanceName = nome;
+        options.Backplane = false;
+        options.DistributedLock = false;
+      });
+
+      // O último registro com a chave do motor prevalece: o nível em memória no lugar do Redis
+      services.AddKeyedSingleton<IDistributedCache>(CacheEngine.Name, compartilhado);
+
+      return services.BuildServiceProvider();
+    }
+
+    using var pedidos1 = Instancia("pedidos");
+    using var pedidos2 = Instancia("pedidos");
+    using var estoque = Instancia("estoque");
+    using var escopo1 = pedidos1.CreateScope();
+    using var escopo2 = pedidos2.CreateScope();
+    using var escopo3 = estoque.CreateScope();
+
+    // Act
+    await escopo1.Cache().SetAsync("produto:1", "Caneta", cancellationToken: TestContext.Current.CancellationToken);
+    var mesmaAplicacao = await escopo2.Cache().TryGetAsync<string>("produto:1", cancellationToken: TestContext.Current.CancellationToken);
+    var outraAplicacao = await escopo3.Cache().TryGetAsync<string>("produto:1", cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("Caneta", mesmaAplicacao.Value);
+    Assert.True(outraAplicacao.IsMiss);
+  }
+
   // Testa se o descarte do contêiner, com a conexão compartilhada entre o cache, o backplane e a trava, não falha
   [Fact]
   public async Task Dispose_ShouldReleaseSharedConnection()

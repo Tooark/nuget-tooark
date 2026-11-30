@@ -131,6 +131,34 @@ public class CacheSharedLevelTests
     Assert.True(lido.IsMiss);
   }
 
+  // Testa se a resposta 4xx da origem, com um valor vencido guardado também no nível distribuído, não grava nada lá e
+  // apaga o valor vencido: outra instância não encontra nem o valor excluído nem um "não existe"
+  [Fact]
+  public async Task ClientError_ShouldNotStoreAndShouldDropStaleValueInSharedLevel()
+  {
+    // Arrange
+    var compartilhado = Compartilhado();
+    using var instancia1 = Instancia(compartilhado);
+    using var instancia2 = Instancia(compartilhado);
+    using var escopo1 = instancia1.CreateScope();
+    using var escopo2 = instancia2.CreateScope();
+    var curta = new CacheEntryOptions { Duration = TimeSpan.FromMilliseconds(100) };
+    await escopo1.Cache().GetOrSetAsync("produto:1", _ => Task.FromResult("Caneta"), curta, TestContext.Current.CancellationToken);
+    await Task.Delay(300, TestContext.Current.CancellationToken);
+    Func<CancellationToken, Task<string>> naoExiste = _ => throw new Tooark.Exceptions.NotFoundException("NotFound.Record;Produto");
+    Func<CancellationToken, Task<string>> foraDoAr = _ => throw new InvalidOperationException("fora do ar");
+
+    // Act
+    await Assert.ThrowsAsync<Tooark.Exceptions.NotFoundException>(
+      () => escopo1.Cache().GetOrSetAsync("produto:1", naoExiste, curta, TestContext.Current.CancellationToken).AsTask());
+    var lido = await escopo2.Cache().TryGetAsync<string>("produto:1", cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert: sem o valor vencido no nível distribuído, a queda da origem chega a quem chamou na outra instância
+    Assert.True(lido.IsMiss);
+    await Assert.ThrowsAsync<InvalidOperationException>(
+      () => escopo2.Cache().GetOrSetAsync("produto:1", foraDoAr, curta, TestContext.Current.CancellationToken).AsTask());
+  }
+
   // Testa se o isolamento por tenant vale no nível distribuído: o tenant B de outra instância não lê a entrada do A
   [Fact]
   public async Task TenantScope_ShouldHoldAcrossInstances()

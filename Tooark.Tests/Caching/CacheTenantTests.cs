@@ -123,6 +123,24 @@ public class CacheTenantTests
     Assert.True(cache.IsScopeAvailable(ECacheScope.Shared));
   }
 
+  // Testa se, sem tenant corrente, o factory do cache negativo que devolve Miss ainda falha: a regra do resultado não
+  // depende de o cache estar disponível
+  [Fact]
+  public async Task TenantScope_ShouldRejectMissWithoutTenant()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create(tenant: true);
+    using var semTenant = provider.CreateScope();
+    var cache = semTenant.Cache();
+
+    // Act
+    var exception = await Assert.ThrowsAsync<InternalServerErrorException>(
+      () => cache.GetOrSetAsync("k", _ => Task.FromResult(CacheResult<int>.Miss), cancellationToken: TestContext.Current.CancellationToken).AsTask());
+
+    // Assert
+    Assert.Equal("Cache.Factory.ResultInvalid", exception.Message);
+  }
+
   // Testa se a remoção sem tenant corrente falha, em vez de deixar em silêncio o valor antigo no cache de um tenant
   [Fact]
   public async Task Remove_ShouldFail_WhenThereIsNoTenant()

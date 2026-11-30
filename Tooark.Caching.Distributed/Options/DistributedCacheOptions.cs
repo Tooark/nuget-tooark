@@ -220,9 +220,9 @@ public sealed partial class DistributedCacheOptions
     {
       configuration = ConfigurationOptions.Parse(ConnectionString!);
     }
-    catch (Exception exception) when (exception is ArgumentException or FormatException or RedisConnectionException)
+    catch (Exception)
     {
-      // A exceção original fica de fora: a mensagem dela pode citar o trecho com a senha
+      // Qualquer falha da leitura, e a exceção original fica de fora: a mensagem dela pode citar o trecho com a senha
       throw new InternalServerErrorException("Options.Cache.Distributed.ConnectionStringInvalid");
     }
 

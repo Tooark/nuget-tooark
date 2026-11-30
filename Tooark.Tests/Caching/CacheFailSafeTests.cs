@@ -91,6 +91,29 @@ public class CacheFailSafeTests
     Assert.Equal("5,10", valor);
   }
 
+  // Exceção do Tooark com o status 408, que o pacote de exceções não traz pronta
+  private sealed class TempoEsgotadoException() : TooarkException("RequestTimeout")
+  {
+    public override System.Net.HttpStatusCode GetStatusCode() => System.Net.HttpStatusCode.RequestTimeout;
+  }
+
+  // Testa se o 408 é uma falha passageira, como o 429 e os 5xx: liga o fail-safe, apesar de ser 4xx
+  [Fact]
+  public async Task GetOrSetAsync_ShouldReturnStaleValue_WhenFactoryThrowsRequestTimeout()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create();
+    using var scope = provider.CreateScope();
+    var cache = scope.Cache();
+    await GuardarVencidoAsync(cache, "cotacao", "5,10");
+
+    // Act
+    var valor = await cache.GetOrSetAsync("cotacao", Lanca(new TempoEsgotadoException()), Curta, TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("5,10", valor);
+  }
+
   // Testa se uma resposta 4xx da origem chega a quem chamou mesmo com um valor vencido, e se o valor vencido sai do
   // cache: com o fail-safe, um registro excluído seria servido no lugar da NotFoundException
   [Fact]
@@ -168,6 +191,45 @@ public class CacheFailSafeTests
 
     // Assert
     Assert.True(resultado.IsNotFound);
+  }
+
+  // Testa se o cancelamento de quem chamou chega como cancelamento, mesmo com um valor vencido: não é falha da origem
+  [Fact]
+  public async Task GetOrSetAsync_ShouldThrowCanceled_WhenCallerCancels()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create();
+    using var scope = provider.CreateScope();
+    var cache = scope.Cache();
+    await GuardarVencidoAsync(cache, "cotacao", "5,10");
+    using var cancelamento = new CancellationTokenSource();
+    await cancelamento.CancelAsync();
+
+    // Act & Assert
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(
+      () => cache.GetOrSetAsync("cotacao", _ => Task.FromResult("6,00"), Curta, cancelamento.Token).AsTask());
+  }
+
+  // Testa se o tempo limite dentro do factory (a TaskCanceledException do HttpClient, com o token de quem chamou
+  // ativo) é uma falha da origem: liga o fail-safe e, sem valor vencido, chega a quem chamou como foi lançada
+  [Fact]
+  public async Task GetOrSetAsync_ShouldTreatFactoryTimeoutAsFailure()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create();
+    using var scope = provider.CreateScope();
+    var cache = scope.Cache();
+    await GuardarVencidoAsync(cache, "cotacao", "5,10");
+    var tempoLimite = new TaskCanceledException("tempo limite do serviço chamado");
+
+    // Act
+    var comVencido = await cache.GetOrSetAsync("cotacao", Lanca(tempoLimite), Curta, TestContext.Current.CancellationToken);
+    var semVencido = await Assert.ThrowsAsync<TaskCanceledException>(
+      () => cache.GetOrSetAsync("outra", Lanca(tempoLimite), Curta, TestContext.Current.CancellationToken).AsTask());
+
+    // Assert
+    Assert.Equal("5,10", comVencido);
+    Assert.Same(tempoLimite, semVencido);
   }
 
   // Testa se a leitura sem factory não devolve o valor vencido guardado para o fail-safe

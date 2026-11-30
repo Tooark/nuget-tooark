@@ -10,6 +10,24 @@ namespace Tooark.Tests.Caching;
 /// </summary>
 public class CacheExpirationTests
 {
+  // Espera a condição valer, até três segundos
+  private static async Task<bool> EsperarAsync(Func<Task<bool>> condicao)
+  {
+    var fim = DateTime.UtcNow.AddSeconds(3);
+
+    while (DateTime.UtcNow < fim)
+    {
+      if (await condicao())
+      {
+        return true;
+      }
+
+      await Task.Delay(50, TestContext.Current.CancellationToken);
+    }
+
+    return await condicao();
+  }
+
   // Testa se o acréscimo aleatório fica entre zero e a fração configurada do tempo, e se varia entre gravações
   [Fact]
   public void Jitter_ShouldStayWithinRatio()
@@ -52,23 +70,62 @@ public class CacheExpirationTests
     // Arrange
     using var provider = CacheTestHost.Create(options =>
     {
-      options.EagerRefreshThreshold = 0.5;
+      options.EagerRefreshThreshold = 0.25;
       options.JitterRatio = 0;
     });
     using var escopo = provider.CreateScope();
     var cache = escopo.Cache();
-    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromMilliseconds(800), EagerRefresh = true };
+    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromSeconds(6), EagerRefresh = true };
     await cache.GetOrSetAsync("cotacao", _ => Task.FromResult(1), opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(500, TestContext.Current.CancellationToken);
+    await Task.Delay(2_000, TestContext.Current.CancellationToken);
 
     // Act
     var durante = await cache.GetOrSetAsync("cotacao", _ => Task.FromResult(2), opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(150, TestContext.Current.CancellationToken);
+    var renovada = await EsperarAsync(async () => (await cache.TryGetAsync<int>("cotacao", cancellationToken: TestContext.Current.CancellationToken)).Value == 2);
     var depois = await cache.TryGetAsync<int>("cotacao", cancellationToken: TestContext.Current.CancellationToken);
 
     // Assert: a leitura não esperou a origem, e a entrada já está renovada antes de o tempo original acabar
     Assert.Equal(1, durante);
+    Assert.True(renovada);
     Assert.Equal(2, depois.Value);
+  }
+
+  // Testa se a atualização em segundo plano que recebe uma resposta 4xx da origem não grava nada: o pedido de pular a
+  // gravação vale também fora da chamada, e a entrada nunca vira um "não existe" nem outro tipo
+  [Fact]
+  public async Task EagerRefresh_ShouldNotStoreAnything_WhenBackgroundFactoryThrowsClientError()
+  {
+    // Arrange
+    using var provider = CacheTestHost.Create(options =>
+    {
+      options.EagerRefreshThreshold = 0.25;
+      options.JitterRatio = 0;
+    });
+    using var escopo = provider.CreateScope();
+    var cache = escopo.Cache();
+    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromSeconds(6), EagerRefresh = true };
+    var chamadas = 0;
+    await cache.GetOrSetAsync("cotacao", _ => Task.FromResult(1), opcoes, TestContext.Current.CancellationToken);
+    await Task.Delay(2_000, TestContext.Current.CancellationToken);
+
+    Func<CancellationToken, Task<int>> naoExiste = _ =>
+    {
+      Interlocked.Increment(ref chamadas);
+
+      throw new Tooark.Exceptions.NotFoundException("NotFound.Record;Cotacao");
+    };
+
+    // Act
+    var durante = await cache.GetOrSetAsync("cotacao", naoExiste, opcoes, TestContext.Current.CancellationToken);
+    await EsperarAsync(() => Task.FromResult(Volatile.Read(ref chamadas) == 1));
+    await Task.Delay(100, TestContext.Current.CancellationToken);
+    var depois = await cache.TryGetAsync<int>("cotacao", cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert: a renovação rodou em segundo plano, e a entrada continua com o valor antigo (ou vazia), nunca "não existe"
+    Assert.Equal(1, durante);
+    Assert.Equal(1, chamadas);
+    Assert.False(depois.IsNotFound);
+    Assert.True(depois.IsMiss || depois.Value == 1);
   }
 
   // Testa se, sem a atualização antecipada (o padrão), a leitura perto do vencimento não renova a entrada
@@ -78,15 +135,15 @@ public class CacheExpirationTests
     // Arrange
     using var provider = CacheTestHost.Create(options =>
     {
-      options.EagerRefreshThreshold = 0.5;
+      options.EagerRefreshThreshold = 0.25;
       options.JitterRatio = 0;
     });
     using var escopo = provider.CreateScope();
     var cache = escopo.Cache();
-    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromMilliseconds(800) };
+    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromSeconds(6) };
     var chamadas = 0;
     await cache.GetOrSetAsync("cotacao", _ => Task.FromResult(1), opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(500, TestContext.Current.CancellationToken);
+    await Task.Delay(2_000, TestContext.Current.CancellationToken);
 
     // Act
     await cache.GetOrSetAsync("cotacao", _ =>
@@ -95,7 +152,7 @@ public class CacheExpirationTests
 
       return Task.FromResult(2);
     }, opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(150, TestContext.Current.CancellationToken);
+    await Task.Delay(300, TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(0, chamadas);
@@ -110,15 +167,15 @@ public class CacheExpirationTests
     using var provider = CacheTestHost.Create(options =>
     {
       options.EagerRefresh = true;
-      options.EagerRefreshThreshold = 0.5;
+      options.EagerRefreshThreshold = 0.25;
       options.JitterRatio = 0;
     });
     using var escopo = provider.CreateScope();
     var cache = escopo.Cache();
-    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromMilliseconds(800), EagerRefresh = false };
+    var opcoes = new CacheEntryOptions { Duration = TimeSpan.FromSeconds(6), EagerRefresh = false };
     var chamadas = 0;
     await cache.GetOrSetAsync("cotacao", _ => Task.FromResult(1), opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(500, TestContext.Current.CancellationToken);
+    await Task.Delay(2_000, TestContext.Current.CancellationToken);
 
     // Act
     await cache.GetOrSetAsync("cotacao", _ =>
@@ -127,7 +184,7 @@ public class CacheExpirationTests
 
       return Task.FromResult(2);
     }, opcoes, TestContext.Current.CancellationToken);
-    await Task.Delay(150, TestContext.Current.CancellationToken);
+    await Task.Delay(300, TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(0, chamadas);

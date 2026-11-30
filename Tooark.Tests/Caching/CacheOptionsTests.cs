@@ -217,6 +217,37 @@ public class CacheOptionsTests
     Assert.Equal("Options.Configuration.UnknownKey;Cache;MaxStale", exception.Message);
   }
 
+  // Testa se a visão da configuração repassa à original tudo o que não é a subseção escondida: leitura, gravação,
+  // filhos, caminho e aviso de recarga
+  [Fact]
+  public void ConfigurationView_ShouldPassThroughToOriginal()
+  {
+    // Arrange
+    var original = Configuracao(("Cache:DefaultDurationSeconds", "300"), ("Cache:Distributed:InstanceName", "pedidos"), ("Outra:Chave", "1"));
+    var visao = new Tooark.Caching.Internal.CacheConfigurationView(original);
+
+    // Act
+    visao["Outra:Chave"] = "2";
+    var secao = visao.GetSection("Cache");
+    secao["DefaultDurationSeconds"] = "120";
+    secao.Value = null;
+
+    // Assert
+    Assert.Equal("2", original["Outra:Chave"]);
+    Assert.Equal("2", visao["Outra:Chave"]);
+    Assert.Equal("120", original["Cache:DefaultDurationSeconds"]);
+    Assert.Equal("120", secao["DefaultDurationSeconds"]);
+    Assert.Equal("Cache", secao.Key);
+    Assert.Equal("Cache", secao.Path);
+    Assert.Null(secao.Value);
+    Assert.Equal(["DefaultDurationSeconds"], secao.GetChildren().Select(filho => filho.Key));
+    Assert.Equal("pedidos", secao.GetSection("Distributed")["InstanceName"]);
+    Assert.Equal(original.GetChildren().Select(filho => filho.Key), visao.GetChildren().Select(filho => filho.Key));
+    Assert.NotNull(visao.GetReloadToken());
+    Assert.NotNull(secao.GetReloadToken());
+    Assert.Equal("2", visao.GetSection("Outra")["Chave"]);
+  }
+
   // Testa se uma opção alterada depois do registro, por services.Configure, também é conferida quando o motor é criado
   [Fact]
   public void Engine_ShouldValidateOptionsChangedAfterRegistration()
