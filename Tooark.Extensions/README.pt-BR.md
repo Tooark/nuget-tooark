@@ -62,8 +62,9 @@ As extensões disponíveis são:
 Ordenação de coleções de objetos por propriedades específicas e propriedades de sub classes. Suporta ordenação ascendente e descendente de coleções de objetos.
 
 O nome aceita propriedades e campos públicos e atravessa objetos aninhados com ponto (`Address.City`). Um objeto
-nulo no meio do caminho ordena como o valor padrão do tipo. Nome nulo, vazio ou inexistente devolve a sequência sem
-ordenar.
+nulo no meio do caminho ordena como o valor padrão do tipo. Um passo que é uma coleção (qualquer `IEnumerable<T>`:
+uma lista, um array ou um conjunto, mas não um texto) usa o primeiro elemento dela (`Itens.Preco`). Nome nulo, vazio
+ou inexistente devolve a sequência sem ordenar.
 
 **Métodos:**
 

@@ -219,13 +219,10 @@ internal static class InternalEnumerableExtensions
     lambdaNull = LambdaNull(expression, propertyOrField) ?? lambdaNull;
 
     // Verifica se o tipo é uma coleção
-    if (IsCollectionType(propertyOrField.Type))
+    if (ElementType(propertyOrField.Type) is { } elementType)
     {
       // Pega a expressão padrão
       Expression defaultExpression = propertyOrField;
-
-      // Pega a propriedade ou campo do elemento da coleção
-      var elementType = propertyOrField.Type.GetGenericArguments()[0];
 
       // Cria uma expressão de parâmetro para a coleção
       ParameterExpression collectionParameterExpression = Expression.Parameter(elementType, GenerateString.Sequential(index + 1));
@@ -258,18 +255,35 @@ internal static class InternalEnumerableExtensions
   }
 
   /// <summary>
-  /// Verifica se o tipo é uma coleção.
+  /// Obtém o tipo do elemento quando o tipo é uma coleção.
   /// </summary>
   /// <param name="type">Tipo a ser verificado.</param>
-  /// <returns>Retorna verdadeiro se o tipo for uma coleção.</returns>
-  private static bool IsCollectionType(Type type) => type.IsGenericType && new[]
+  /// <remarks>
+  /// Vale qualquer tipo que implementa <see cref="IEnumerable{T}"/>: as interfaces de coleção, <c>List&lt;T&gt;</c>,
+  /// <c>HashSet&lt;T&gt;</c> e os arrays. O <see cref="string"/>, que é uma sequência de caracteres, não é coleção aqui.
+  /// </remarks>
+  /// <returns>O tipo do elemento da coleção, ou nulo quando o tipo não é uma coleção.</returns>
+  private static Type? ElementType(Type type)
+  {
+    if (type == typeof(string))
     {
-      typeof(IList<>),              // IList<T> é uma interface que representa uma lista de objetos do tipo T que pode ser acessada por índice.
-      typeof(IReadOnlyList<>),      // IReadOnlyList<T> é uma interface que representa uma lista somente leitura de objetos do tipo T.
-      typeof(IEnumerable<>),        // IEnumerable<T> é uma interface que expõe um enumerador, que dá suporte a uma iteração simples sobre uma coleção de objetos.
-      typeof(ICollection<>),        // ICollection<T> é uma interface que representa uma coleção de objetos do tipo T que podem ser acessados por índice e cujo tamanho é mutável.
-      typeof(IReadOnlyCollection<>) // IReadOnlyCollection<T> é uma interface que representa uma coleção somente leitura de objetos do tipo T.
-    }.Contains(type.GetGenericTypeDefinition());
+      return null;
+    }
+
+    if (type.IsArray)
+    {
+      return type.GetElementType();
+    }
+
+    if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+    {
+      return type.GetGenericArguments()[0];
+    }
+
+    return type.GetInterfaces()
+      .FirstOrDefault(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+      ?.GetGenericArguments()[0];
+  }
 
   /// <summary>
   /// Confirma se a propriedade existe no tipo de objeto.
@@ -295,11 +309,10 @@ internal static class InternalEnumerableExtensions
     // Itera sobre as propriedades a serem ordenadas
     foreach (var property in properties)
     {
-      // Verifica se a propriedade é uma coleção
-      if (IsCollectionType(type))
+      // Verifica se a propriedade é uma coleção, e passa ao tipo do elemento
+      if (ElementType(type) is { } element)
       {
-        // Pega o tipo do elemento da coleção
-        type = type.GetGenericArguments()[0];
+        type = element;
       }
 
       // Verifica se a propriedade ou campo existe no tipo de objeto
