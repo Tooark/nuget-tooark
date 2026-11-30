@@ -15,21 +15,47 @@ namespace Tooark.Secrets.Gcp.Clients;
 /// Os clientes são criados no primeiro uso, com o Application Default Credentials. Um cliente do Secret Manager
 /// informado pela aplicação é usado no lugar do criado.
 /// </remarks>
-/// <param name="secretManager">O cliente do Secret Manager. Opcional.</param>
-internal sealed class GcpSecretsClient(SecretManagerServiceClient? secretManager = null) : IGcpSecretsClient
+internal sealed class GcpSecretsClient : IGcpSecretsClient
 {
   #region Private Fields
 
   /// <summary>
   /// Cliente do Secret Manager, criado no primeiro uso.
   /// </summary>
-  private readonly Lazy<SecretManagerServiceClient> _secretManager =
-    new(() => secretManager ?? Create(() => SecretManagerServiceClient.Create()));
+  private readonly Lazy<SecretManagerServiceClient> _secretManager;
 
   /// <summary>
   /// Cliente do Parameter Manager, criado no primeiro uso.
   /// </summary>
-  private readonly Lazy<ParameterManagerClient> _parameterManager = new(() => Create(() => ParameterManagerClient.Create()));
+  private readonly Lazy<ParameterManagerClient> _parameterManager;
+
+  #endregion
+
+  #region Constructors
+
+  /// <summary>
+  /// Cria as operações com o cliente do Secret Manager informado, ou com os clientes criados no primeiro uso.
+  /// </summary>
+  /// <param name="secretManager">O cliente do Secret Manager. Opcional.</param>
+  public GcpSecretsClient(SecretManagerServiceClient? secretManager = null)
+    : this(secretManager is null ? () => SecretManagerServiceClient.Create() : () => secretManager, () => ParameterManagerClient.Create())
+  {
+  }
+
+  /// <summary>
+  /// Cria as operações com as fábricas dos clientes.
+  /// </summary>
+  /// <remarks>
+  /// Uma falha da criação (sem credencial no ambiente) não fica guardada: a chamada seguinte tenta criar de novo, e uma
+  /// credencial que aparece depois passa a valer sem reiniciar a aplicação.
+  /// </remarks>
+  /// <param name="secretManager">Cria o cliente do Secret Manager.</param>
+  /// <param name="parameterManager">Cria o cliente do Parameter Manager.</param>
+  internal GcpSecretsClient(Func<SecretManagerServiceClient> secretManager, Func<ParameterManagerClient> parameterManager)
+  {
+    _secretManager = new(() => Create(secretManager), LazyThreadSafetyMode.PublicationOnly);
+    _parameterManager = new(() => Create(parameterManager), LazyThreadSafetyMode.PublicationOnly);
+  }
 
   #endregion
 
