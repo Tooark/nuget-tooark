@@ -301,9 +301,9 @@ As regras:
 
 - **nó ou marca fora do schema** cai; o nó cai com os filhos;
 - **URLs** (`href`, `src`, `poster`) seguem a regra de URL acima com `http`, `https`, `mailto`, `tel` e relativas
-  com prefixo, como no componente, e usuário e senha na URL não são recusados (o `AllowCredentials` não vale aqui). O
-  link recusado sai da marca e o texto fica; a imagem ou o vídeo recusado sai do
-  documento; o `poster` recusado sai sozinho;
+  com prefixo, como no componente. Usuário e senha na URL são sempre recusados, como com `AllowCredentials` em
+  `false` (a opção não vale aqui): `https://banco.com@golpe.com` leva a `golpe.com`. O link recusado sai da marca e o
+  texto fica; a imagem ou o vídeo recusado sai do documento; o `poster` recusado sai sozinho;
 - **cores** só em hex, nome CSS ou `rgb()`/`hsl()` sem `;`. As demais (`oklch()`, `var()`) caem, como no componente;
 - **`textAlign`** só em `left`, `center`, `right` e `justify`; o **`level`** do título vira inteiro entre 1 e 4, e 1
   quando não é inteiro;

@@ -304,9 +304,10 @@ The rules:
 
 - **a node or mark outside the schema** is dropped; a node goes with its children;
 - **URLs** (`href`, `src`, `poster`) follow the URL rule above with `http`, `https`, `mailto`, `tel` and prefixed
-  relative URLs, as in the component, and a user and password in the URL are not rejected (`AllowCredentials` does
-  not apply). A rejected link leaves the mark and the text stays; a rejected image or video
-  leaves the document; a rejected `poster` leaves alone;
+  relative URLs, as in the component. A user and password in the URL are always rejected, as with
+  `AllowCredentials` set to `false` (the option does not apply here): `https://bank.com@scam.com` goes to `scam.com`.
+  A rejected link leaves the mark and the text stays; a rejected image or video leaves the document; a rejected
+  `poster` leaves alone;
 - **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`. Others (`oklch()`, `var()`) are dropped, as in
   the component;
 - **`textAlign`** only in `left`, `center`, `right` and `justify`; the heading **`level`** becomes an integer between

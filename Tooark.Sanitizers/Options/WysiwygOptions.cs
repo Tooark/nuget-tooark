@@ -7,7 +7,8 @@ namespace Tooark.Sanitizers.Options;
 /// <remarks>
 /// As regras de URL, cor e estrutura são as do componente e não são configuráveis: o conteúdo aceito aqui precisa ser
 /// o mesmo que o editor e o viewer aceitam. As URLs de links, imagens e vídeos seguem a regra do componente
-/// (<c>http</c>, <c>https</c>, <c>mailto</c>, <c>tel</c> ou relativa com prefixo), e não <see cref="UrlOptions"/>.
+/// (<c>http</c>, <c>https</c>, <c>mailto</c>, <c>tel</c> ou relativa com prefixo), e não <see cref="UrlOptions"/>; usuário
+/// e senha na URL são sempre recusados.
 /// </remarks>
 public class WysiwygOptions
 {
