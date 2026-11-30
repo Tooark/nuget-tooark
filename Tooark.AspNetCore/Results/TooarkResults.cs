@@ -14,8 +14,9 @@ namespace Tooark.AspNetCore.Results;
 /// <remarks>
 /// O corpo é o mesmo que o <see cref="TooarkExceptionHandler"/> escreve: <c>status</c>, <c>title</c>,
 /// <c>detail</c> com a primeira mensagem, <c>instance</c> com o caminho da requisição e a lista <c>errors</c>
-/// com código, chave e mensagem traduzida de cada item. As mensagens são traduzidas pelo localizador JSON do
-/// <c>Tooark.Extensions</c>, no idioma do fluxo de execução, sem depender de registro no container.
+/// com código, chave e mensagem traduzida de cada item. As mensagens são traduzidas na execução, no idioma do fluxo,
+/// pelo <c>IStringLocalizer</c> da aplicação quando ela registra um, como no manipulador, e senão pelo localizador
+/// JSON do <c>Tooark.Extensions</c>, que também traduz o valor lido antes da execução.
 /// </remarks>
 public static class TooarkResults
 {
@@ -90,7 +91,7 @@ public static class TooarkResults
   /// <param name="notifications">Itens que viram a lista <c>errors</c>.</param>
   /// <returns>O resultado com o Problem Details.</returns>
   private static IResult Create(int statusCode, IEnumerable<NotificationItem> notifications) =>
-    new TooarkProblemResult(TooarkProblemDetailsBuilder.Build(statusCode, notifications, Localizer, instance: null));
+    new TooarkProblemResult(statusCode, [.. notifications], Localizer);
 
   #endregion
 }

@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
+using Tooark.AspNetCore.ExceptionHandling;
+using Tooark.Notifications;
 
 namespace Tooark.AspNetCore.Results;
 
@@ -9,18 +13,22 @@ namespace Tooark.AspNetCore.Results;
 /// <remarks>
 /// Completa o <c>instance</c> com o caminho da requisição no momento da execução, quando ele ainda não foi
 /// informado, e delega a escrita ao <c>TypedResults.Problem</c>, que aplica o <c>type</c> padrão do status e as
-/// opções de JSON da aplicação. Assim o corpo é o mesmo que o <c>TooarkExceptionHandler</c> escreve.
+/// opções de JSON da aplicação. Na execução, traduz as mensagens com o <see cref="IStringLocalizer"/> da aplicação,
+/// quando ela registra um, como o <c>TooarkExceptionHandler</c>: o corpo é o mesmo que o manipulador escreve.
 /// </remarks>
-/// <param name="problemDetails">Problem Details a escrever.</param>
-internal sealed class TooarkProblemResult(ProblemDetails problemDetails)
+/// <param name="statusCode">Status da resposta.</param>
+/// <param name="notifications">Itens da resposta, ainda sem tradução.</param>
+/// <param name="defaultLocalizer">Localizador usado antes da execução e quando a aplicação não registra um.</param>
+internal sealed class TooarkProblemResult(int statusCode, IReadOnlyList<NotificationItem> notifications, IStringLocalizer defaultLocalizer)
   : IResult, IStatusCodeHttpResult, IContentTypeHttpResult, IValueHttpResult, IValueHttpResult<ProblemDetails>
 {
   #region Properties
 
   /// <summary>
-  /// Problem Details que será escrito na resposta.
+  /// Problem Details que será escrito na resposta: antes da execução, traduzido pelo localizador padrão.
   /// </summary>
-  public ProblemDetails ProblemDetails { get; } = problemDetails;
+  public ProblemDetails ProblemDetails { get; private set; } =
+    TooarkProblemDetailsBuilder.Build(statusCode, notifications, defaultLocalizer, instance: null);
 
   /// <inheritdoc />
   public int? StatusCode => ProblemDetails.Status;
@@ -42,6 +50,20 @@ internal sealed class TooarkProblemResult(ProblemDetails problemDetails)
   public Task ExecuteAsync(HttpContext httpContext)
   {
     ArgumentNullException.ThrowIfNull(httpContext);
+
+    // O localizador da aplicação, quando registrado, traduz como no manipulador; o instance e as extensões que quem
+    // chamou acrescentou ficam
+    if (httpContext.RequestServices?.GetService<IStringLocalizer>() is { } localizer && !ReferenceEquals(localizer, defaultLocalizer))
+    {
+      var translated = TooarkProblemDetailsBuilder.Build(statusCode, notifications, localizer, ProblemDetails.Instance);
+
+      foreach (var (key, value) in ProblemDetails.Extensions)
+      {
+        translated.Extensions.TryAdd(key, value);
+      }
+
+      ProblemDetails = translated;
+    }
 
     // O caminho só é conhecido na execução; um instance já informado é respeitado
     if (string.IsNullOrEmpty(ProblemDetails.Instance) && httpContext.Request.Path.HasValue)

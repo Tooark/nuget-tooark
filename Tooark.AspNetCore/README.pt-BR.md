@@ -417,8 +417,9 @@ conversão das falhas de validação, que vem ligada, documente a falha de valid
 ### Resultados para minimal APIs
 
 - `TooarkResults.Problem(TooarkException)`: responde uma exceção sem lançá-la, com o corpo que o manipulador
-  escreve. Os resultados sempre traduzem com o localizador do Tooark.Extensions; o manipulador usa o
-  `IStringLocalizer` do container quando a aplicação registra um, e os textos só diferem nesse caso.
+  escreve. Na execução do resultado, as mensagens são traduzidas pelo `IStringLocalizer` da aplicação, quando ela
+  registra um, como no manipulador, e senão pelo localizador do Tooark.Extensions, que também traduz o valor lido
+  antes da execução (`IValueHttpResult`).
 - `TooarkResults.ValidationProblem(Notification, int statusCode = 400)`: responde as notificações de uma entidade
   ou de um objeto de valor, 400 por padrão.
 - `TooarkResults.ValidationProblem(IEnumerable<NotificationItem>, int statusCode = 400)`: o mesmo, a partir de uma

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Tooark.AspNetCore.Results;
 using Tooark.Exceptions;
 using Tooark.Notifications;
@@ -52,6 +53,38 @@ public class TooarkResultsTests
     Assert.Equal("T.ERR", error.GetProperty("code").GetString());
     Assert.Equal("Unknown", error.GetProperty("key").GetString());
     Assert.Equal("User.NotFound", error.GetProperty("message").GetString());
+  }
+
+  // Localizador da aplicação, que marca cada texto traduzido por ele
+  private sealed class LocalizadorDaAplicacao : Microsoft.Extensions.Localization.IStringLocalizer
+  {
+    public Microsoft.Extensions.Localization.LocalizedString this[string name] => new(name, $"app:{name}");
+
+    public Microsoft.Extensions.Localization.LocalizedString this[string name, params object[] arguments] => new(name, $"app:{name}");
+
+    public IEnumerable<Microsoft.Extensions.Localization.LocalizedString> GetAllStrings(bool includeParentCultures) => [];
+  }
+
+  // Com o IStringLocalizer da aplicação registrado, o resultado traduz com ele na execução, como o manipulador
+  [Fact]
+  public async Task Problem_ShouldTranslateWithTheApplicationLocalizer()
+  {
+    // Arrange
+    Language.SetCulture("en-US");
+    using var provider = ProblemDetailsTestHelper.CreateProvider(services =>
+      services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizer, LocalizadorDaAplicacao>());
+    var context = ProblemDetailsTestHelper.CreateContext(provider, "/users/1");
+
+    // Act
+    var result = TooarkResults.Problem(new NotFoundException("User.NotFound"));
+    await result.ExecuteAsync(context);
+
+    // Assert
+    using var body = await ProblemDetailsTestHelper.ReadBodyAsync(context);
+    var root = body.RootElement;
+    Assert.StartsWith("app:", root.GetProperty("detail").GetString());
+    Assert.StartsWith("app:", Assert.Single(root.GetProperty("errors").EnumerateArray()).GetProperty("message").GetString());
+    Assert.Equal("/users/1", root.GetProperty("instance").GetString());
   }
 
   // Testa se os itens da notificação viram a lista de erros, traduzidos no idioma corrente
