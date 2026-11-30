@@ -105,7 +105,8 @@ Two rules apply to all three:
 > `false`.
 
 The digit calculation comes from `DocumentDigit`, in `Tooark.Validations`, the same one used by that package's
-validations — so `new Validation().IsCpf(...)` and `EDocumentType.CPF.IsValid(...)` always agree.
+validations — so `new Validation().IsCpf(...)` and `EDocumentType.CPF.IsValid(...)` always agree on the check
+digits. `IsCpf` also requires the mask, which `IsValid` does not.
 
 [**Usage Example**](#document-type)
 
@@ -193,8 +194,8 @@ EFileType unknown = "spreadsheet";      // Unknown
 
 | Dependency                                                                | Version | Usage                                   |
 | ------------------------------------------------------------------------- | ------- | --------------------------------------- |
-| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 4.x     | `DocumentDigit` and the format patterns |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 4.x     | Null-instance conversion error          |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 5.x     | `DocumentDigit` and the format patterns |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 5.x     | Null-instance conversion error          |
 
 ---
 

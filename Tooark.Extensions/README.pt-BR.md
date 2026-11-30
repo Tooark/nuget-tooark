@@ -125,7 +125,7 @@ using Tooark.Extensions;
 
 List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
 
-var sortedList = list.OrderByProperty("Name").toList();
+var sortedList = list.OrderByProperty("Name").ToList();
 // [{"Name": "A", "Age": 30}, {"Name": "B", "Age": 20}, {"Name": "C", "Age": 10}]
 ```
 
@@ -136,11 +136,11 @@ using Tooark.Extensions;
 
 List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
 
-var sortedList = list.OrderByPropertyDescending("Name").toList();
+var sortedList = list.OrderByPropertyDescending("Name").ToList();
 // [{"Name": "C", "Age": 10}, {"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}]
 ```
 
-**OrderByPropertyDescending com Parâmetro Complexo:**
+**OrderByProperty com Parâmetro Complexo:**
 
 ```csharp
 using Tooark.Extensions;
@@ -151,7 +151,7 @@ List<MyObject> list = [
   {"Name": "C", "Age": 10, "Address": {"City": "City A"}}
 ];
 
-var sortedList = list.OrderByProperty("Address.City").toList();
+var sortedList = list.OrderByProperty("Address.City").ToList();
 // [
 //  {"Name": "C", "Age": 10, "Address": {"City": "City A"}},
 //  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
@@ -163,7 +163,6 @@ var sortedList = list.OrderByProperty("Address.City").toList();
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
-using Tooark.Extensions.Options;
 using Tooark.Extensions.Injections;
 
 var services = new ServiceCollection();
@@ -291,8 +290,9 @@ string snakeCaseValue = value.FromKebabToSnakeCase(); // hello_world
 ## 🌐 Catálogo de mensagens
 
 Os arquivos de recurso cobrem **todas as mensagens emitidas pelos pacotes Tooark**: validações, atributos,
-exceções, notificações, mediador, unidade de trabalho, criptografia, JWT, OpenID Connect, observabilidade,
-enumeradores e utilitários. São 148 chaves, com o mesmo conjunto nos três idiomas.
+exceções, notificações, entidades e tenant, mediador, unidade de trabalho, cache, cliente HTTP, storage,
+segredos, sanitizadores, mídia, criptografia, JWT, OpenID Connect, observabilidade, enumeradores e
+utilitários. São 366 chaves, com o mesmo conjunto nos três idiomas.
 
 | Idioma    | Arquivo                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -302,7 +302,7 @@ enumeradores e utilitários. São 148 chaves, com o mesmo conjunto nos três idi
 
 O idioma padrão da aplicação é o `en-US`, e é para ele que a busca cai quando o idioma atual não tem
 tradução para a chave. Um idioma sem arquivo próprio — o `pt-PT`, por exemplo, que deixou de ser
-distribuído nesta versão — funciona pelo mesmo caminho, respondendo em inglês.
+distribuído na v4.0.0 — funciona pelo mesmo caminho, respondendo em inglês.
 
 ### Formato das chaves
 
@@ -340,7 +340,7 @@ O arquivo do consumidor **não** leva o `.default` no nome — esse sufixo ident
 
 | Dependência                                                                                             | Versão   | Uso                                          |
 | ------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------- |
-| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 4.x      | Normalização e idioma                        |
+| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 5.x      | Normalização e idioma                        |
 | [`Microsoft.Extensions.Localization`](https://www.nuget.org/packages/Microsoft.Extensions.Localization) | 10.x     | `IStringLocalizer` e o registro no container |
 
 > **O pacote não exige o runtime do ASP.NET Core.** Até a v3 ele declarava o framework compartilhado por

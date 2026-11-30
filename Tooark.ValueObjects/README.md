@@ -115,26 +115,27 @@ and sorting. `LanguageCode` normalizes to the `xx-XX` format (e.g. `pt-BR`) and 
 
 ### Addresses and protocols
 
-| Type                    | Constructor                                                                      | Properties     | Accepts                                              |
-| ----------------------- | -------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- |
-| `Email`                 | `(string value)`                                                                 | `Value`        | Email address                                        |
-| `EmailDomain`           | `(string value)`                                                                 | `Value`        | Email domain                                         |
-| `Url`                   | `(string value)`                                                                 | `Value`        | FTP, SFTP, HTTP, HTTPS, IMAP, POP3, SMTP, WS and WSS |
-| `ProtocolHttp`          | `(string value)`                                                                 | `Value`        | HTTP and HTTPS                                       |
-| `ProtocolFtp`           | `(string value)`                                                                 | `Value`        | FTP and SFTP                                         |
-| `ProtocolWs`            | `(string value)`                                                                 | `Value`        | WS and WSS                                           |
-| `ProtocolEmailSender`   | `(string value)`                                                                 | `Value`        | SMTP                                                 |
-| `ProtocolEmailReceiver` | `(string value)`                                                                 | `Value`        | IMAP and POP3                                        |
-| `LinkVideo`             | `(string link, bool youtube = true, bool vimeo = true, bool dailymotion = true)` | `Link`         | YouTube, Vimeo and Dailymotion                       |
-| `FileStorage`           | `(ProtocolHttp link, string? name = null)`                                       | `Link`, `Name` | File link and name                                   |
+| Type                    | Constructor                                                                       | Properties     | Accepts                                              |
+| ----------------------- | --------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- |
+| `Email`                 | `(string? value)`                                                                 | `Value`        | Email address                                        |
+| `EmailDomain`           | `(string value)`                                                                  | `Value`        | Email domain                                         |
+| `Url`                   | `(string value)`                                                                  | `Value`        | FTP, SFTP, HTTP, HTTPS, IMAP, POP3, SMTP, WS and WSS |
+| `ProtocolHttp`          | `(string value)`                                                                  | `Value`        | HTTP and HTTPS                                       |
+| `ProtocolFtp`           | `(string value)`                                                                  | `Value`        | FTP and SFTP                                         |
+| `ProtocolWs`            | `(string value)`                                                                  | `Value`        | WS and WSS                                           |
+| `ProtocolEmailSender`   | `(string value)`                                                                  | `Value`        | SMTP                                                 |
+| `ProtocolEmailReceiver` | `(string value)`                                                                  | `Value`        | IMAP and POP3                                        |
+| `LinkVideo`             | `(string? link, bool youtube = true, bool vimeo = true, bool dailymotion = true)` | `Link`         | YouTube, Vimeo and Dailymotion                       |
+| `FileStorage`           | `(ProtocolHttp link, string? name = null)`                                        | `Link`, `Name` | File link and name                                   |
 
 Note that `LinkVideo` and `FileStorage` expose `Link`, not `Value`. A `FileStorage` built without a name
 uses the link itself as `Name`. `Email` also has the constants `Email.MinLength` (6) and
 `Email.MaxLength` (255).
 
-`Email` keeps the value in lowercase. The required format is stricter than RFC 5322: the local part and
-the domain need at least two characters, `+` is not accepted and leading/trailing spaces reject the value
-instead of being trimmed.
+`Email` keeps the value in lowercase. The required format is stricter than RFC 5322: `+` is not accepted
+and leading/trailing spaces reject the value instead of being trimmed. A single character is enough in the
+local part and in each domain label (`x@google.com`), as long as the address has at least
+`Email.MinLength` characters.
 
 ### Auditing
 
@@ -189,7 +190,7 @@ the object.
 ### Implicit conversions
 
 Every object converts in both directions with the type it represents — `DelimitedString` converts with
-three: `string`, `string[]` and `List<string>`:
+three: `string`, `string[]` and `List<string>`, and `Password` only inbound, from `string`:
 
 ```csharp
 Cpf cpf = "529.982.247-25";   // string -> value object
@@ -231,7 +232,7 @@ resolves the consumer's language:
 ```csharp
 var notifications = cpf.Notifications.Concat(email.Notifications).ToList();
 
-// {"Errors": ["The Document field is invalid", "The E-mail field is invalid"], ...}
+// {"errors": ["Field Document is invalid", "Field Email is invalid"], ...}
 return BadRequest(new ResponseDto<string>(notifications));
 ```
 
@@ -310,11 +311,11 @@ string text = others;   // "a;b"
 
 | Package                                                                       | Version | Description                           |
 | ----------------------------------------------------------------------------- | ------- | ------------------------------------- |
-| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 4.x     | Document types                        |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 4.x     | Error of conversions without instance |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)       | 4.x     | Text normalization                    |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x     | Notification base                     |
-| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 4.x     | Validation rules                      |
+| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)                 | 5.x     | Document types                        |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)       | 5.x     | Error of conversions without instance |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)       | 5.x     | Text normalization                    |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x     | Notification base                     |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)     | 5.x     | Validation rules                      |
 
 ---
 

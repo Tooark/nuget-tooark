@@ -125,7 +125,7 @@ using Tooark.Extensions;
 
 List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
 
-var sortedList = list.OrderByProperty("Name").toList();
+var sortedList = list.OrderByProperty("Name").ToList();
 // [{"Name": "A", "Age": 30}, {"Name": "B", "Age": 20}, {"Name": "C", "Age": 10}]
 ```
 
@@ -136,11 +136,11 @@ using Tooark.Extensions;
 
 List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
 
-var sortedList = list.OrderByPropertyDescending("Name").toList();
+var sortedList = list.OrderByPropertyDescending("Name").ToList();
 // [{"Name": "C", "Age": 10}, {"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}]
 ```
 
-**OrderByPropertyDescending with a nested parameter:**
+**OrderByProperty with a nested parameter:**
 
 ```csharp
 using Tooark.Extensions;
@@ -151,7 +151,7 @@ List<MyObject> list = [
   {"Name": "C", "Age": 10, "Address": {"City": "City A"}}
 ];
 
-var sortedList = list.OrderByProperty("Address.City").toList();
+var sortedList = list.OrderByProperty("Address.City").ToList();
 // [
 //  {"Name": "C", "Age": 10, "Address": {"City": "City A"}},
 //  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
@@ -163,7 +163,6 @@ var sortedList = list.OrderByProperty("Address.City").toList();
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
-using Tooark.Extensions.Options;
 using Tooark.Extensions.Injections;
 
 var services = new ServiceCollection();
@@ -186,7 +185,7 @@ var localizedString = _localizer["Field"]; // "Field"
 ```csharp
 using Tooark.Extensions;
 
-var localizedString = _localizer["Field.Empty;Name"]; // "The Name field is empty"
+var localizedString = _localizer["Field.Empty;Name"]; // "Field Name is empty"
 ```
 
 **Get a localized value with arguments:**
@@ -194,7 +193,7 @@ var localizedString = _localizer["Field.Empty;Name"]; // "The Name field is empt
 ```csharp
 using Tooark.Extensions;
 
-var localizedString = _localizer["Field.Empty", "Name"]; // "The Name field is empty"
+var localizedString = _localizer["Field.Empty", "Name"]; // "Field Name is empty"
 ```
 
 ### String Extensions
@@ -291,8 +290,9 @@ string snakeCaseValue = value.FromKebabToSnakeCase(); // hello_world
 ## 🌐 Message catalog
 
 The resource files cover **every message emitted by the Tooark packages**: validations, attributes,
-exceptions, notifications, mediator, unit of work, cryptography, JWT, OpenID Connect, observability,
-enumerators and utilities. There are 148 keys, with the same set in the three languages.
+exceptions, notifications, entities and tenancy, mediator, unit of work, cache, HTTP client, storage, secrets,
+sanitizers, media, cryptography, JWT, OpenID Connect, observability, enumerators and utilities. There are 366
+keys, with the same set in the three languages.
 
 | Language   | File                                                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -302,7 +302,7 @@ enumerators and utilities. There are 148 keys, with the same set in the three la
 
 The application's default language is `en-US`, and that is where the lookup falls back to when the current
 language has no translation for the key. A language without its own file — `pt-PT`, for instance, which is
-no longer shipped in this version — works through the same path, answering in English.
+no longer shipped since v4.0.0 — works through the same path, answering in English.
 
 ### Key format
 
@@ -311,7 +311,7 @@ parameters replace the `{0}`, `{1}` and so on placeholders, and are themselves t
 existing key:
 
 ```csharp
-localizer["Field.Required;Email"]              // en-US: "The E-mail field is required"
+localizer["Field.Required;Email"]              // en-US: "Field Email is required"
 localizer["Validation.IsBetween;Age;18;65"]    // en-US: "The value of property Age is between 18 and 65."
 ```
 
@@ -341,7 +341,7 @@ package.
 
 | Dependency                                                                                              | Version  | Usage                                             |
 | ------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
-| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 4.x      | Normalization and language                        |
+| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 5.x      | Normalization and language                        |
 | [`Microsoft.Extensions.Localization`](https://www.nuget.org/packages/Microsoft.Extensions.Localization) | 10.x     | `IStringLocalizer` and the container registration |
 
 > **The package does not require the ASP.NET Core runtime.** Until v3 it declared the shared framework

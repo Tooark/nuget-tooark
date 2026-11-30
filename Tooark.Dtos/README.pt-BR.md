@@ -137,13 +137,13 @@ public sealed class RelatorioSearchDto : SearchDto
 }
 ```
 
-Use a forma de expressão. Uma propriedade automática com inicializador não serve: o limite é consultado pelo
-construtor da classe base, que roda antes dos inicializadores da classe derivada.
+Um `PageSize` acima do limite assume o próprio limite, sem erro.
 
 ### Links de paginação
 
-Os links reaproveitam a query string da requisição, trocando apenas o `PageIndex`, para que os filtros do
-endpoint sigam valendo na navegação.
+Os links reaproveitam a query string da requisição, trocando o `PageIndex` (e o `PageSize`, nas sobrecargas
+que o recebem; com o `SearchDto`, é o valor já limitado pelo teto), para que os filtros do endpoint sigam
+valendo na navegação.
 
 Duas consequências que valem conhecer:
 
@@ -215,6 +215,7 @@ A resposta:
 
 ```csharp
 using Tooark.Dtos;
+using Tooark.Extensions;
 
 [HttpGet]
 public IActionResult Listar([FromQuery] SearchOrderDto filtro)
@@ -244,7 +245,7 @@ Com o código do erro na frente da mensagem:
 
 ```csharp
 // ["T.VLD.STR5: O campo Nome é obrigatório"]
-return BadRequest(new ResponseDto<Pessoa>(pessoa.Notification, withCode: true));
+return BadRequest(new ResponseDto<Pessoa>(pessoa, withCode: true));
 ```
 
 As falhas de ModelState dos controllers com `[ApiController]` podem responder com este mesmo corpo: é o que faz
@@ -288,8 +289,8 @@ resposta.SetMetadata([new MetadataDto("origem", "cache")]);
 
 | Pacote                                                                                                          | Versão   | Descrição                                         |
 | --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 4.x      | Localização das mensagens e normalização da busca |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 4.x      | Notificações que viram os erros da resposta       |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 5.x      | Localização das mensagens e normalização da busca |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 5.x      | Notificações que viram os erros da resposta       |
 | [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x     | `HttpRequest`, `QueryHelpers` e `BindNever`       |
 
 ---

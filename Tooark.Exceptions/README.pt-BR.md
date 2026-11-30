@@ -308,7 +308,7 @@ O `catch (TooarkException ex)` do tratamento padronizado passa a capturá-la jun
 
 | Pacote                                                                        | Versão | Uso                                 |
 | ----------------------------------------------------------------------------- | ------ | ----------------------------------- |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x    | `Notification` e `NotificationItem` |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x    | `Notification` e `NotificationItem` |
 
 O pacote não depende de ASP.NET Core: o código HTTP é exposto como `System.Net.HttpStatusCode`, do próprio
 runtime, e a tradução para a resposta fica a cargo da aplicação.

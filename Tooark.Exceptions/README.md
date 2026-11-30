@@ -308,7 +308,7 @@ The `catch (TooarkException ex)` of the standardized handling now catches it tog
 
 | Package                                                                       | Version | Usage                                 |
 | ----------------------------------------------------------------------------- | ------- | ------------------------------------- |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x     | `Notification` and `NotificationItem` |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x     | `Notification` and `NotificationItem` |
 
 The package does not depend on ASP.NET Core: the HTTP status code is exposed as `System.Net.HttpStatusCode`,
 from the runtime itself, and translating it into the response is up to the application.

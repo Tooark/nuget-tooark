@@ -50,7 +50,7 @@ dotnet add package Tooark.Validations
 ```
 
 O pacote não tem configuração: `Validation` é usada por composição, criando uma instância e encadeando as
-verificações, ou por herança, em classes que já derivam de `Notification` — como as entidades e os value
+verificações, sozinha ou dentro de classes que derivam de `Notification` — como as entidades e os value
 objects do Tooark.
 
 ---
@@ -91,20 +91,20 @@ Validações para documentos.
 | ---------------- | ---------------------------------------- |
 | `CPF`            | Formato e dígitos verificadores          |
 | `CNPJ`           | Formato e dígitos verificadores          |
-| `RG`             | Apenas formato                           |
-| `CNH`            | Apenas formato                           |
-| `CPF ou RG`      | CPF com dígitos, ou RG por formato       |
-| `CPF, RG ou CNH` | CPF com dígitos, ou RG e CNH por formato |
+| `RG`             | Formato e dígito, quando informado       |
+| `CNH`            | Formato e dígitos verificadores          |
+| `CPF ou RG`      | Cada um com os dígitos verificadores     |
+| `CPF, RG ou CNH` | Cada um com os dígitos verificadores     |
 | `CPF ou CNPJ`    | Ambos com dígitos verificadores          |
 
-CPF e CNPJ são validados por formato **e** por dígitos verificadores. Sequências de um único caractere repetido (`111.111.111-11`, `00.000.000/0000-00`) satisfazem o módulo 11 e são rejeitadas por regra própria. RG e CNH não possuem dígito verificador de padrão nacional e seguem apenas por formato.
+CPF e CNPJ são validados por formato **e** por dígitos verificadores. Sequências de um único caractere repetido (`111.111.111-11`, `00.000.000/0000-00`) satisfazem o módulo 11 e são rejeitadas por regra própria. RG e CNH também têm os dígitos verificadores conferidos. O dígito do RG é opcional: o RG informado sem ele, como `12.345.678`, é aceito só pelo formato.
 
 **CNPJ alfanumérico:**
 O cálculo segue o material publicado pelo Serpro, vigente desde julho de 2026: os doze primeiros caracteres admitem letras e dígitos, e os dois verificadores permanecem numéricos. O valor de cada caractere é o código ASCII menos 48 — dígitos mantêm o próprio valor e letras assumem de 17 (`A`) a 42 (`Z`) —, com pesos de 2 a 9 distribuídos da direita para a esquerda, recomeçando após o oitavo caractere. Como os dígitos preservam o valor, o mesmo cálculo atende aos CNPJ numéricos anteriores.
 
 A caixa das letras é normalizada antes do cálculo, então `12.abc.345/01DE-35` e `12.ABC.345/01DE-35` são o mesmo CNPJ.
 
-A verificação também está disponível fora da validação, por `DocumentDigit.IsCpf` e `DocumentDigit.IsCnpj`.
+A verificação também está disponível fora da validação, por `DocumentDigit.IsCpf`, `DocumentDigit.IsCnpj`, `DocumentDigit.IsRg` e `DocumentDigit.IsCnh`.
 
 [**Exemplo de Uso**](#documentos)
 
@@ -357,7 +357,7 @@ var validation = new Validation()
     .IsCpfRg(document, property, "Tem que ser um CPF ou RG válido")
     .IsCpfRgCnh(document, property, "Tem que ser um CPF, RG ou CNH válido")
     .IsCnpj(document, property, "Tem que ser um CNPJ válido")
-    .IsCpfCnpj(document, property, "Tem que ser um CPF ou CNPJ válido").
+    .IsCpfCnpj(document, property, "Tem que ser um CPF ou CNPJ válido");
 ```
 
 ### Double
@@ -514,11 +514,11 @@ var validation = new Validation()
     .IsLower(list, Value, property, "A lista tem que ser menor que o valor permitido.")
     .IsLowerOrEquals(list, Value, property, "A lista tem que ser menor ou igual que o valor permitido.")
     .AreEquals(list, ListComparer, property, "As listas tem que ser iguais.")
-    .AreNotEquals(list, value, property, "As listas não podem ser iguais.")
+    .AreNotEquals(list, ListComparer, property, "As listas não podem ser iguais.")
     .IsNull(list, property, "A lista tem que ser nula.")
     .IsNotNull(list, property, "A lista não pode ser nula.")
-    .IsEmpty(list, value, property, "A lista tem que ser vazia.")
-    .IsNotEmpty(list, value, property, "A lista não pode ser vazia.");
+    .IsEmpty(list, property, "A lista tem que ser vazia.")
+    .IsNotEmpty(list, property, "A lista não pode ser vazia.");
 ```
 
 ### Long
@@ -629,14 +629,12 @@ var validation = new Validation()
     .AreNotEquals(value, Comparer, property, "Os valores não devem ser iguais.")
     .Contains(value, string[], property, "O valor deve estar na lista.")
     .NotContains(value, string[], property, "O valor não deve estar na lista.")
-    .All(value, string[], property, "Todos os valores da lista devem ser iguais o valor.")
-    .NotAll(value, string[], property, "Nenhum valor da lista deve ser igual o valor.")
     .IsNull(value, property, "O valor deve ser nulo.")
     .IsNotNull(value, property, "O valor não deve ser nulo.")
     .IsNullOrEmpty(value, property, "O valor deve ser nulo ou vazio.")
     .IsNotNullOrEmpty(value, property, "O valor não deve ser nulo ou vazio.")
     .IsNullOrWhiteSpace(value, property, "O valor deve ser nulo, vazio ou espaço em branco.")
-    .IsNotNull(value, property, "O valor não deve ser nulo, vazio ou espaço em branco.");
+    .IsNotNullOrWhiteSpace(value, property, "O valor não deve ser nulo, vazio ou espaço em branco.");
 ```
 
 ### TimeSpan
@@ -699,8 +697,8 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `AreEquals`: Validação de valores iguais.
 - `AreNotEquals`: Validação de valores diferentes.
 - `Contains`: Validação de valor contido em uma lista ou em uma string.
-- `IsBase64`: Validação de Base64.
-- `IsBetween`: Validação de valor entre dois valores ou tamanho da lista está entre dois tamanhos.
+- `IsBase64`: Validação de data URL em Base64 (`data:{mime};base64,{dados}`).
+- `IsBetween`: Validação de valor entre dois valores ou tamanho da string está entre dois tamanhos.
 - `IsCnh`: Validação de CNH.
 - `IsCnpj`: Validação de CNPJ.
 - `IsCpf`: Validação de CPF.
@@ -739,7 +737,7 @@ A biblioteca `Tooark.Validations` oferece uma ampla gama de métodos de validaç
 - `IsMacAddress`: Validação de endereço MAC.
 - `IsMax`: Validação de valor máximo.
 - `IsMin`: Validação de valor mínimo.
-- `IsNotBetween`: Validação de valor não está entre dois valores ou tamanho da lista não está entre dois tamanhos.
+- `IsNotBetween`: Validação de valor não está entre dois valores ou tamanho da string não está entre dois tamanhos.
 - `IsNotEmpty`: Validação se não é vazia.
 - `IsNotMax`: Validação de valor não máximo.
 - `IsNotMin`: Validação de valor não mínimo.
@@ -825,10 +823,10 @@ Cada notificação carrega um código que identifica a família da validação. 
 
 Duas observações importantes para quem filtra notificações por código:
 
-- **As validações baseadas em expressão regular compartilham o `T.VLD.RGX1`**: Email, Rede, Protocolo, Tipos,
-  Link de Vídeo, e também `IsRg` e `IsCnh`, que são validações apenas de formato.
-- **`T.VLD.DOC1` cobre somente os documentos com dígito verificador**: `IsCpf`, `IsCnpj`, `IsCpfCnpj`,
-  `IsCpfRg` e `IsCpfRgCnh`. Na v3.3.4 essas validações usavam `T.VLD.RGX1`.
+- **As validações baseadas em expressão regular compartilham o `T.VLD.RGX1`**: Email, Rede, Protocolo, Tipos
+  e Link de Vídeo.
+- **`T.VLD.DOC1` cobre todas as validações de documento**, todas com dígito verificador: `IsCpf`, `IsCnpj`,
+  `IsRg`, `IsCnh`, `IsCpfCnpj`, `IsCpfRg` e `IsCpfRgCnh`. Na v3.3.4 essas validações usavam `T.VLD.RGX1`.
 
 ---
 
@@ -836,7 +834,7 @@ Duas observações importantes para quem filtra notificações por código:
 
 | Dependência                                                                   | Versão | Uso                                  |
 | ----------------------------------------------------------------------------- | ------ | ------------------------------------ |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 4.x    | `Notification`, base de `Validation` |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications) | 5.x    | `Notification`, base de `Validation` |
 
 ---
 

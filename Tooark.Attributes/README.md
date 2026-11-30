@@ -52,7 +52,7 @@ Validates the document by format, with a regular expression, and by check digits
 
 The type is received as **text** because attribute arguments accept constants only — a parameter of type `EDocumentType` would prevent the attribute from being applied (`CS0181`). Accepted values, case-insensitive: `CPF`, `RG`, `CNH`, `CNPJ`, `CPF_CNPJ`, `CPF_RG`, `CPF_RG_CNH` and `None`.
 
-An unrecognized type is a configuration error and makes the attribute throw `InternalServerErrorException` on the first validation, with the message `Attributes.DocumentTypeUnknown;{type}`.
+An unrecognized type is a configuration error and makes the attribute throw `InternalServerErrorException` on the first validation of a filled value, with the message `Attributes.DocumentTypeUnknown;{type}`.
 
 [**Usage Example**](#document-validation)
 
@@ -153,7 +153,7 @@ If you configure `ErrorMessage` or `ErrorMessageResourceName` on the attribute, 
 
 **Regular expression timeout.** Every regular expression runs with a 300 ms limit. Input that causes excessive backtracking is **rejected**, and the exception does not escape the attribute.
 
-**Configuration error.** An impossible configuration — unknown document type, video link with no provider — throws `InternalServerErrorException` on the first validation. It is not a failure of the data but of the attribute applied in code; the keys are in `Tooark.Attributes.Messages.AttributeErrorMessages`.
+**Configuration error.** An impossible configuration — unknown document type, video link with no provider — throws `InternalServerErrorException` on the first validation of a filled value (a missing value is reported as `Field.Required` before the configuration is checked). It is not a failure of the data but of the attribute applied in code; the keys are in `Tooark.Attributes.Messages.AttributeErrorMessages`.
 
 ---
 
