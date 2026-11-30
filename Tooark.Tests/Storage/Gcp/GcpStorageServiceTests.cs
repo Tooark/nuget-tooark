@@ -253,7 +253,9 @@ public class GcpStorageServiceTests
     var cliente = new Mock<StorageClient>();
     Baixar(cliente, async (destino, _, token) =>
     {
-      using var registro = token.Register(() => cancelado.TrySetResult());
+      // Sem using: o cancelamento chama os callbacks do último para o primeiro, e o do pipe faz este download terminar;
+      // um registro desfeito no fim do download podia sair antes da vez dele, e o aviso nunca chegava
+      token.Register(() => cancelado.TrySetResult());
       var bloco = new byte[64 * 1024];
 
       // Escreve até alguém parar o download: com o pipe cheio e ninguém lendo, a escrita espera
@@ -267,9 +269,8 @@ public class GcpStorageServiceTests
     var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
     await resultado.DisposeAsync();
 
-    // Assert: o prazo só protege contra um download que nunca para; com a CI ocupada (o FFmpeg roda junto), 10 segundos
-    // já passaram sem o cancelamento chegar
-    await cancelado.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    // Assert
+    await cancelado.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     Assert.False(resultado.CanRead);
   }
 
