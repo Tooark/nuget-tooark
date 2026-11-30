@@ -58,7 +58,14 @@ internal sealed class UrlPolicy(IEnumerable<string> schemes, bool allowRelative,
     // Relativa não tem esquema para conferir: vale a configuração
     if (RelativePrefixes.Any(prefix => cleaned.StartsWith(prefix, StringComparison.Ordinal)))
     {
-      return allowRelative ? cleaned : null;
+      if (!allowRelative)
+      {
+        return null;
+      }
+
+      // `//host` herda só o esquema da página e leva a outro host: usuário e senha antes do @ disfarçam esse host como
+      // numa URL absoluta
+      return !allowCredentials && HasNetworkPathCredentials(cleaned) ? null : cleaned;
     }
 
     // Absoluta: o esquema precisa estar na lista, e o que não é URL absoluta é recusado
@@ -80,6 +87,30 @@ internal sealed class UrlPolicy(IEnumerable<string> schemes, bool allowRelative,
   #endregion
 
   #region Private Methods
+
+  /// <summary>
+  /// Indica se uma URL relativa ao esquema (<c>//host</c>) tem usuário ou senha antes do host.
+  /// </summary>
+  /// <remarks>
+  /// O navegador lê a barra invertida como barra e ignora as barras a mais no início de uma URL http(s):
+  /// <c>/\banco.com@golpe.com</c> e <c>///banco.com@golpe.com</c> levam a <c>golpe.com</c> como <c>//banco.com@golpe.com</c>.
+  /// </remarks>
+  /// <param name="url">A URL relativa, já limpa.</param>
+  /// <returns>Verdadeiro quando a autoridade da URL tem um <c>@</c>.</returns>
+  private static bool HasNetworkPathCredentials(string url)
+  {
+    var normalized = url.Replace('\\', '/');
+
+    if (!normalized.StartsWith("//", StringComparison.Ordinal))
+    {
+      return false;
+    }
+
+    var authority = normalized.TrimStart('/');
+    var end = authority.IndexOfAny(['/', '?', '#']);
+
+    return (end < 0 ? authority : authority[..end]).Contains('@');
+  }
 
   /// <summary>
   /// Remove caracteres de controle (C0, DEL e C1) e espaços de toda a URL.
