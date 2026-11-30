@@ -82,8 +82,8 @@ publicação copia todos, cerca de 240 MB. Nada precisa ser instalado no contêi
 Dois requisitos do ambiente:
 
 - **Diretório temporário com escrita.** No startup, o Magick.NET grava os arquivos de configuração do ImageMagick (entre
-  eles a política de segurança) numa pasta nova dentro do diretório temporário, e o HEIC e o AVIF são decodificados por
-  um arquivo temporário. Um sistema de arquivos raiz somente leitura precisa de um `/tmp` com escrita (um `emptyDir` no
+  eles a política de segurança) numa pasta nova dentro do diretório temporário, apagada quando o processo termina, e o
+  HEIC e o AVIF são decodificados por um arquivo temporário. Um sistema de arquivos raiz somente leitura precisa de um `/tmp` com escrita (um `emptyDir` no
   Kubernetes).
 - **Registre antes de qualquer outro uso do Magick.NET.** Veja [Segurança](#-segurança).
 

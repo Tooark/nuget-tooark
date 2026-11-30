@@ -82,8 +82,8 @@ copies all of them, about 240 MB. Nothing has to be installed in the container, 
 Two requirements of the environment:
 
 - **Temporary directory with write access.** At startup, Magick.NET writes the ImageMagick configuration files (the
-  security policy among them) to a new folder under the temporary directory, and HEIC and AVIF are decoded through a
-  temporary file. A read-only root file system needs a writable `/tmp` (an `emptyDir` in Kubernetes).
+  security policy among them) to a new folder under the temporary directory, deleted when the process exits, and HEIC
+  and AVIF are decoded through a temporary file. A read-only root file system needs a writable `/tmp` (an `emptyDir` in Kubernetes).
 - **Register before any other use of Magick.NET.** See [Security](#-security).
 
 ---

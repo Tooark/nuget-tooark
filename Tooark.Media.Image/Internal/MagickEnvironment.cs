@@ -108,6 +108,19 @@ internal static class MagickEnvironment
 
   #endregion
 
+  #region Internal Properties
+
+  /// <summary>
+  /// A pasta onde os arquivos de configuração do ImageMagick foram gravados, ou nulo antes da preparação.
+  /// </summary>
+  /// <remarks>
+  /// É nova a cada processo e é apagada quando o processo termina. Antes disso, não: o ImageMagick lê parte da
+  /// configuração só quando precisa dela (as cores, os limiares), e a pasta tem de continuar lá.
+  /// </remarks>
+  internal static string? ConfigurationDirectory { get; private set; }
+
+  #endregion
+
   #region Internal Methods
 
   /// <summary>
@@ -153,7 +166,35 @@ internal static class MagickEnvironment
   #region Private Methods
 
   /// <summary>
-  /// Grava a política num diretório novo, aponta o ImageMagick para ele e confere que ela está valendo.
+  /// Apaga a pasta de configuração, sem lançar.
+  /// </summary>
+  /// <remarks>
+  /// Roda no fim do processo, quando uma falha não tem mais a quem ser informada: uma pasta que não pôde ser apagada
+  /// fica para a limpeza do diretório temporário.
+  /// </remarks>
+  /// <param name="path">A pasta a apagar.</param>
+  internal static void DeleteDirectory(string path)
+  {
+    try
+    {
+      if (Directory.Exists(path))
+      {
+        Directory.Delete(path, recursive: true);
+      }
+    }
+    catch (IOException)
+    {
+      // Um arquivo ainda aberto: fica para a limpeza do diretório temporário
+    }
+    catch (UnauthorizedAccessException)
+    {
+      // Sem permissão para apagar: fica para a limpeza do diretório temporário
+    }
+  }
+
+  /// <summary>
+  /// Grava a política num diretório novo, aponta o ImageMagick para ele, confere que ela está valendo e agenda a
+  /// remoção do diretório para o fim do processo.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando o Magick.NET não carrega ou a política não está valendo.</exception>
   private static void Initialize()
@@ -166,7 +207,11 @@ internal static class MagickEnvironment
       var files = ConfigurationFiles.Default;
       files.Policy.Data = Policy;
 
-      MagickNET.Initialize(files);
+      var directory = MagickNET.Initialize(files);
+      ConfigurationDirectory = directory;
+
+      // Sem a remoção, uma máquina que reinicia a aplicação acumularia uma pasta por início no diretório temporário
+      AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteDirectory(directory);
 
       enforced = IsPolicyEnforced();
     }

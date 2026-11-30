@@ -181,6 +181,37 @@ public class MediaImageOptionsTests
     Assert.Throws<MagickPolicyErrorException>(() => gif.ToByteArray(MagickFormat.Bmp));
   }
 
+  // A configuração fica numa pasta própria do processo, que existe enquanto ele roda
+  [Fact]
+  public void ConfigurationDirectory_ShouldHoldThePolicyWhileTheProcessRuns()
+  {
+    // Arrange: o registro do pacote prepara o ImageMagick, se ainda não foi preparado
+    new ServiceCollection().AddTooarkMediaImage();
+
+    // Assert
+    var pasta = MagickEnvironment.ConfigurationDirectory;
+    Assert.NotNull(pasta);
+    Assert.True(File.Exists(Path.Combine(pasta, "policy.xml")));
+    Assert.StartsWith(Path.GetFullPath(Path.GetTempPath()), Path.GetFullPath(pasta), StringComparison.OrdinalIgnoreCase);
+  }
+
+  // A remoção do fim do processo apaga a pasta com o conteúdo e não lança quando ela já não existe
+  [Fact]
+  public void DeleteDirectory_ShouldRemoveTheFolderAndIgnoreAMissingOne()
+  {
+    // Arrange: uma pasta à parte, para não apagar a configuração que o processo de testes ainda usa
+    var pasta = Path.Combine(Path.GetTempPath(), $"tooark-magick-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(Path.Combine(pasta, "sub"));
+    File.WriteAllText(Path.Combine(pasta, "policy.xml"), "<policymap />");
+
+    // Act
+    MagickEnvironment.DeleteDirectory(pasta);
+    MagickEnvironment.DeleteDirectory(pasta);
+
+    // Assert
+    Assert.False(Directory.Exists(pasta));
+  }
+
   // A política nega por padrão e libera só os formatos do pacote
   [Fact]
   public void Policy_ShouldDenyByDefault()
