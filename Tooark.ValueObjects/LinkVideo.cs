@@ -31,8 +31,18 @@ public sealed class LinkVideo : ValueObject
   /// <param name="dailymotion">Validar link do Dailymotion. Padrão: true.</param>
   public LinkVideo(string? link, bool youtube = true, bool vimeo = true, bool dailymotion = true)
   {
-    // Método de validação de expressão regular.
-    static bool RegexValidation(string link, string pattern) => Regex.IsMatch(link, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(Validation.DefaultTimeout));
+    // Método de validação de expressão regular: o tempo esgotado conta como link inválido, e o objeto de valor não lança
+    static bool RegexValidation(string link, string pattern)
+    {
+      try
+      {
+        return Regex.IsMatch(link, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(Validation.DefaultTimeout));
+      }
+      catch (RegexMatchTimeoutException)
+      {
+        return false;
+      }
+    }
 
     // Link ausente é tratado como vazio, que nenhum provedor aceita
     var value = link ?? string.Empty;

@@ -255,8 +255,12 @@ public static class RegexPattern
   public readonly static string Dailymotion = @"^(?:https?:\/\/)?(www\.)?(dailymotion\.com\/video\/|dai\.ly\/|geo\.dailymotion\.com\/player\.html\?video=)([a-zA-Z0-9]{7})";
 
   /// <summary>
-  /// Padrão de Link de Vídeo.
+  /// Padrão de Link de Vídeo: o de YouTube, Vimeo ou Dailymotion, cada um a partir do início do valor.
   /// </summary>
-  public readonly static string LinkVideo = $"^({YouTube[1..]})|({Vimeo[1..]})|({Dailymotion[1..]})$";
+  /// <remarks>
+  /// As três alternativas ficam sob o mesmo <c>^</c>: sem o grupo, o <c>^</c> valia só para a primeira, e um texto
+  /// qualquer antes de um link do Vimeo passava.
+  /// </remarks>
+  public readonly static string LinkVideo = $"^(?:{YouTube[1..]}|{Vimeo[1..]}|{Dailymotion[1..]})";
   #endregion
 }
