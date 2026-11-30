@@ -683,7 +683,9 @@ public static partial class TooarkDependencyInjection
       var param = part.Split('=', 2, StringSplitOptions.TrimEntries);
       if (param.Length != 2 || string.IsNullOrWhiteSpace(param[0]) || string.IsNullOrWhiteSpace(param[1]))
       {
-        throw new InternalServerErrorException($"Options.Otlp.Headers.Invalid;{part}");
+        // A mensagem leva a posição do par, e não o texto: sem o '=', o par inteiro pode ser a credencial
+        // ("Authorization Basic dXNlcjpzZW5oYQ==")
+        throw new InternalServerErrorException($"Options.Otlp.Headers.Invalid;{normalized.Count + 1}");
       }
 
       // Valida chave
@@ -691,7 +693,8 @@ public static partial class TooarkDependencyInjection
       var value = param[1];
       if (!HeaderKeyRegex().IsMatch(key))
       {
-        throw new InternalServerErrorException($"Options.Otlp.Headers.InvalidKey;{key}");
+        // Também pela posição: com um '=' no valor ("Authorization Basic dXNlcjpzZW5oYQ=="), a chave é a credencial
+        throw new InternalServerErrorException($"Options.Otlp.Headers.InvalidKey;{normalized.Count + 1}");
       }
 
       // Adiciona ao resultado normalizado

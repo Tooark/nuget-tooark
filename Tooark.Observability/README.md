@@ -531,14 +531,15 @@ background thread sends them in batches.
 - **`MaxQueueSize`**: the queue fills up when the collector is slow or down. New items are dropped until there is
   room; the application neither waits nor fails. Increase it to absorb peaks, at the cost of more memory.
 - **`ScheduledDelayMilliseconds`**: shorter makes data show up sooner in the backend and reduces what is lost on an
-  abrupt shutdown, with more sends.
+  abrupt shutdown, with more sends. Zero or a negative value applies the default, since the batch processor needs at
+  least 1 millisecond.
 - **`ExporterTimeoutMilliseconds`**: once this time passes, the send is canceled and counts as a failure, and the items
   of that batch are not sent again. The time includes building the batch and waiting for the collector's response.
   Increase it for a distant or slow collector; decrease it so the send thread is not stuck when the collector does not
   answer.
 
-Values less than or equal to zero (less than zero, for `ScheduledDelayMilliseconds`) apply the default. With
-`ServerlessOptimized`, the fields not given follow the serverless values.
+Values less than or equal to zero apply the default. With `ServerlessOptimized`, the fields not given follow the
+serverless values.
 
 ### OtlpOverrideOptions and OtlpBatchOverrideOptions
 

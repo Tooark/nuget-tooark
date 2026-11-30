@@ -108,6 +108,25 @@ public class TooarkDependencyInjectionTracingTests
     Assert.False(filter(ctx));
   }
 
+  // Um prefixo só de espaços ou só de barras vale como sem prefixo: os caminhos ignorados continuam valendo
+  [Theory]
+  [InlineData("   ")]
+  [InlineData("/")]
+  [InlineData(" // ")]
+  public void BuildAspNetCoreFilter_ShouldIgnoreTheBlankPrefix(string prefixo)
+  {
+    // Arrange
+    var options = CreateOptions(ignorePrefix: prefixo);
+    var ctx = new DefaultHttpContext();
+    ctx.Request.Path = "/health";
+
+    // Act
+    var filter = TooarkDependencyInjection.BuildAspNetCoreFilter(options);
+
+    // Assert
+    Assert.False(filter(ctx));
+  }
+
   // Teste para garantir que paths não ignorados retornam true
   [Fact]
   public void BuildAspNetCoreFilter_WithPrefix_AllowsNonIgnoredPaths()

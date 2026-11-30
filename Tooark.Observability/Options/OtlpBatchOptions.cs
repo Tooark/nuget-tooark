@@ -99,12 +99,12 @@ public class OtlpBatchOptions
   /// <remarks>
   /// A fila também é enviada antes do intervalo quando junta <see cref="MaxExportBatchSize"/> itens. Um intervalo
   /// menor faz os dados aparecerem antes no backend e reduz o que se perde num encerramento abrupto, com mais
-  /// envios. Valores menores que zero aplicam o padrão.
+  /// envios. Zero e valores negativos aplicam o padrão: o intervalo mínimo do processador em lote é 1.
   /// </remarks>
   public int ScheduledDelayMilliseconds
   {
     get => _scheduledDelayMilliseconds ?? DefaultScheduledDelayMilliseconds;
-    set => _scheduledDelayMilliseconds = (value >= 0) ? value : null;
+    set => _scheduledDelayMilliseconds = (value > 0) ? value : null;
   }
 
   /// <summary>

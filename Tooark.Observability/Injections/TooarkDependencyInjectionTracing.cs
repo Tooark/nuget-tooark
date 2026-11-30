@@ -139,13 +139,10 @@ public static partial class TooarkDependencyInjection
   /// <returns>Função de filtro.</returns>
   internal static Func<HttpContext, bool> BuildAspNetCoreFilter(ObservabilityOptions options)
   {
-    var prefix = options.Tracing.IgnorePathPrefix ?? string.Empty;
-
-    // Normaliza o prefixo: adiciona '/' no início se necessário e remove '/' do inicio e final
-    if (!string.IsNullOrWhiteSpace(prefix))
-    {
-      prefix = "/" + prefix.TrimStart('/').TrimEnd('/');
-    }
+    // Normaliza o prefixo: sem espaços e sem as barras das pontas, com uma barra no início; só espaços ou só barras
+    // valem como sem prefixo, e não como um prefixo que nenhum caminho tem
+    var prefix = (options.Tracing.IgnorePathPrefix ?? string.Empty).Trim().Trim('/');
+    prefix = prefix.Length == 0 ? string.Empty : "/" + prefix;
 
     // Pré-computa os paths completos a serem ignorados (uma única vez, não a cada requisição). Entradas em branco
     // são descartadas: virariam "/" e não representam caminho nenhum

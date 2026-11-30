@@ -1489,6 +1489,21 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Contains("Options.Otlp.Headers.Invalid", ex.Message);
   }
 
+  // A mensagem do par inválido leva a posição dele, e nunca o texto: sem o '=', o par pode ser a própria credencial
+  [Theory]
+  [InlineData("Authorization Basic dXNlcjpzZW5oYQ", "Options.Otlp.Headers.Invalid;1")]
+  [InlineData("Authorization Basic dXNlcjpzZW5oYQ==", "Options.Otlp.Headers.InvalidKey;1")]
+  [InlineData("api-key=abc,Authorization Basic dXNlcjpzZW5oYQ==", "Options.Otlp.Headers.InvalidKey;2")]
+  public void ValidateAndNormalizeOtlpHeaders_ShouldNotPutThePairInTheMessage(string input, string mensagem)
+  {
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => TooarkDependencyInjection.ValidateAndNormalizeOtlpHeaders(input));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
+    Assert.DoesNotContain("dXNlcjpzZW5oYQ", ex.Message);
+  }
+
   // Teste para ValidateAndNormalizeOtlpHeaders com chaves inválidas.
   [Theory]
   [InlineData("k 1=v1")]  // espaço na chave

@@ -44,7 +44,7 @@ public class OtlpBatchOptionsTests
 
   // Teste para definir ScheduledDelayMilliseconds.
   [Theory]
-  [InlineData(0)]
+  [InlineData(1)]
   [InlineData(2500)]
   [InlineData(5000)]
   [InlineData(10000)]
@@ -58,6 +58,22 @@ public class OtlpBatchOptionsTests
 
     // Assert
     Assert.Equal(value, options.ScheduledDelayMilliseconds);
+  }
+
+  // Zero ou negativo aplica o padrão: o processador em lote do OpenTelemetry recusa intervalo menor que 1 no startup
+  [Theory]
+  [InlineData(0)]
+  [InlineData(-1)]
+  public void OtlpBatchOptions_ShouldApplyTheDefaultDelay_WhenNotPositive(int value)
+  {
+    // Arrange
+    OtlpBatchOptions options = new();
+
+    // Act
+    options.ScheduledDelayMilliseconds = value;
+
+    // Assert
+    Assert.Equal(OtlpBatchOptions.DefaultScheduledDelayMilliseconds, options.ScheduledDelayMilliseconds);
   }
 
   // Teste para definir ExporterTimeoutMilliseconds.

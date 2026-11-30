@@ -530,13 +530,14 @@ thread de fundo os envia em lotes.
 - **`MaxQueueSize`**: a fila enche quando o coletor está lento ou fora do ar. Os itens novos são descartados até
   abrir espaço; a aplicação não espera nem falha. Aumente para absorver picos, ao custo de mais memória.
 - **`ScheduledDelayMilliseconds`**: menor faz os dados aparecerem antes no backend e reduz o que se perde num
-  encerramento abrupto, com mais envios.
+  encerramento abrupto, com mais envios. Zero ou um valor negativo aplica o padrão, porque o processador em lote precisa
+  de ao menos 1 milissegundo.
 - **`ExporterTimeoutMilliseconds`**: passado esse tempo, o envio é cancelado e conta como falha, e os itens daquele
   lote não são reenviados. O tempo inclui montar o lote e esperar a resposta do coletor. Aumente para um coletor
   distante ou lento; diminua para a thread de envio não ficar presa quando o coletor não responde.
 
-Valores menores ou iguais a zero (menores que zero, no `ScheduledDelayMilliseconds`) aplicam o padrão. Com
-`ServerlessOptimized`, os campos não informados seguem os valores serverless.
+Valores menores ou iguais a zero aplicam o padrão. Com `ServerlessOptimized`, os campos não informados seguem os
+valores serverless.
 
 ### OtlpOverrideOptions e OtlpBatchOverrideOptions
 
