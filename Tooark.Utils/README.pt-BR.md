@@ -155,11 +155,11 @@ confiar no nome nem no tipo declarado.
 - Texto puro é o conteúdo sem o byte nulo e sem caracteres de controle além de tabulação, quebras de linha e avanço de página, em qualquer codificação de 8 bits (inclusive o Windows-1252 dos CSVs exportados pelo Excel), ou que começa com a marca de ordem do UTF-16.
 - A assinatura confirma o formato, e não que o arquivo está íntegro ou é seguro: um JPEG truncado continua sendo `Jpeg`, e só o decodificador descobre o defeito.
 
-| Grupo                          | Formatos                                                                          |
-| ------------------------------ | --------------------------------------------------------------------------------- |
-| Imagens                        | `Jpeg`, `Png`, `Gif`, `WebP`, `Bmp`, `Tiff`, `Heic`, `Heif`, `Avif`               |
-| Documentos e conteúdo ativo    | `Pdf`, `PostScript`, `Svg`, `Xml`, `Html`, `Zip`, `CompoundFile`, `Text`          |
-| Vídeo                          | `Mp4`, `QuickTime`, `ThreeGpp`, `WebM`, `Matroska`, `Avi`, `Mpeg`, `Asf`          |
+| Grupo                       | Formatos                                                                 |
+| --------------------------- | ------------------------------------------------------------------------ |
+| Imagens                     | `Jpeg`, `Png`, `Gif`, `WebP`, `Bmp`, `Tiff`, `Heic`, `Heif`, `Avif`      |
+| Documentos e conteúdo ativo | `Pdf`, `PostScript`, `Svg`, `Xml`, `Html`, `Zip`, `CompoundFile`, `Text` |
+| Vídeo                       | `Mp4`, `QuickTime`, `ThreeGpp`, `WebM`, `Matroska`, `Avi`, `Mpeg`, `Asf` |
 
 [**Exemplo de Uso**](#assinatura-de-arquivos)
 

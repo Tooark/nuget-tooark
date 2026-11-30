@@ -155,11 +155,11 @@ trusting the name or the declared type.
 - Plain text is content without the null byte and without control characters other than tab, line breaks and form feed, in any 8-bit encoding (including the Windows-1252 of the CSVs Excel exports), or starting with the UTF-16 byte order mark.
 - The signature confirms the format, not that the file is intact or safe: a truncated JPEG is still `Jpeg`, and only the decoder finds the defect.
 
-| Group                        | Formats                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------- |
-| Images                       | `Jpeg`, `Png`, `Gif`, `WebP`, `Bmp`, `Tiff`, `Heic`, `Heif`, `Avif`               |
-| Documents and active content | `Pdf`, `PostScript`, `Svg`, `Xml`, `Html`, `Zip`, `CompoundFile`, `Text`          |
-| Video                        | `Mp4`, `QuickTime`, `ThreeGpp`, `WebM`, `Matroska`, `Avi`, `Mpeg`, `Asf`          |
+| Group                        | Formats                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| Images                       | `Jpeg`, `Png`, `Gif`, `WebP`, `Bmp`, `Tiff`, `Heic`, `Heif`, `Avif`      |
+| Documents and active content | `Pdf`, `PostScript`, `Svg`, `Xml`, `Html`, `Zip`, `CompoundFile`, `Text` |
+| Video                        | `Mp4`, `QuickTime`, `ThreeGpp`, `WebM`, `Matroska`, `Avi`, `Mpeg`, `Asf` |
 
 [**Usage Example**](#file-signature)
 

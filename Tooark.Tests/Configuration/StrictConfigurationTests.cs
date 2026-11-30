@@ -5,6 +5,7 @@ using Tooark.Caching.Distributed.Injections;
 using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Http.Injections;
+using Tooark.Media.Image.Injections;
 using Tooark.Observability.Injections;
 using Tooark.Sanitizers.Injections;
 using Tooark.Secrets.Aws.Options;
@@ -123,6 +124,19 @@ public class StrictConfigurationTests
       },
       "Cache:Distributed:ConnectionStrng", "ConnectionStrng",
       (services, configuration) => services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration)),
+
+    new Site(
+      "Media.Image", "Media:Image",
+      new()
+      {
+        ["Media:Image:MaxInputBytes"] = "10485760",
+        ["Media:Image:AllowedFormats:0"] = "Jpeg",
+        ["Media:Image:AllowedFormats:1"] = "heic",
+        ["Media:Image:StripMetadata"] = "true",
+        ["Media:Image:TimeoutSeconds"] = "30"
+      },
+      "Media:Image:MaxInputByte", "MaxInputByte",
+      (services, configuration) => services.AddTooarkMediaImage(configuration)),
 
     new Site(
       "JwtToken", "Jwt",
