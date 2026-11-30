@@ -1,0 +1,249 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Tooark.Media.Video.Internal;
+
+/// <summary>
+/// O que interessa da saída do ffprobe.
+/// </summary>
+/// <param name="Width">Largura guardada do vídeo.</param>
+/// <param name="Height">Altura guardada do vídeo.</param>
+/// <param name="Rotation">Rotação de exibição, em graus: 0, 90, 180 ou 270.</param>
+/// <param name="VideoCodec">Codec do vídeo.</param>
+/// <param name="AudioCodec">Codec do áudio, ou nulo sem áudio.</param>
+/// <param name="Duration">Duração declarada, ou nula.</param>
+/// <param name="FrameRate">Quadros por segundo, ou nulo.</param>
+/// <param name="Bitrate">Taxa de bits total, ou nula.</param>
+internal sealed record ProbeData(
+  int Width,
+  int Height,
+  int Rotation,
+  string VideoCodec,
+  string? AudioCodec,
+  TimeSpan? Duration,
+  double? FrameRate,
+  long? Bitrate
+)
+{
+  /// <summary>
+  /// Indica se a rotação troca a largura pela altura.
+  /// </summary>
+  internal bool Swaps => Rotation is 90 or 270;
+
+  /// <summary>
+  /// Largura de exibição.
+  /// </summary>
+  internal int DisplayWidth => Swaps ? Height : Width;
+
+  /// <summary>
+  /// Altura de exibição.
+  /// </summary>
+  internal int DisplayHeight => Swaps ? Width : Height;
+}
+
+/// <summary>
+/// Resultado da leitura da saída do ffprobe.
+/// </summary>
+internal enum ProbeOutcome
+{
+  /// <summary>
+  /// A saída é ilegível, ou o fluxo de vídeo não tem dimensões.
+  /// </summary>
+  Unreadable,
+
+  /// <summary>
+  /// A saída é legível, mas não traz fluxo de vídeo (um áudio, por exemplo).
+  /// </summary>
+  NoVideo,
+
+  /// <summary>
+  /// A saída traz um fluxo de vídeo.
+  /// </summary>
+  Video,
+}
+
+/// <summary>
+/// Leitura da saída JSON do ffprobe (<c>-show_format -show_streams</c>).
+/// </summary>
+internal static class FFprobeParser
+{
+  /// <summary>
+  /// Lê a saída do ffprobe.
+  /// </summary>
+  /// <param name="json">A saída, em JSON.</param>
+  /// <param name="data">O que foi lido, quando há um fluxo de vídeo.</param>
+  /// <returns>Se a saída é ilegível, legível sem vídeo, ou traz um fluxo de vídeo.</returns>
+  internal static ProbeOutcome Parse(string json, out ProbeData? data)
+  {
+    data = null;
+
+    JsonDocument document;
+
+    try
+    {
+      document = JsonDocument.Parse(json);
+    }
+    catch (JsonException)
+    {
+      return ProbeOutcome.Unreadable;
+    }
+
+    using (document)
+    {
+      var root = document.RootElement;
+
+      if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("streams", out var streams) || streams.ValueKind != JsonValueKind.Array)
+      {
+        return ProbeOutcome.Unreadable;
+      }
+
+      // O primeiro vídeo de verdade: a capa embutida (attached_pic) de um áudio não é vídeo
+      var video = streams.EnumerateArray().FirstOrDefault(stream => Type(stream) == "video" && !IsAttachedPicture(stream));
+      var audio = streams.EnumerateArray().FirstOrDefault(stream => Type(stream) == "audio");
+
+      if (video.ValueKind != JsonValueKind.Object)
+      {
+        return ProbeOutcome.NoVideo;
+      }
+
+      var width = Integer(video, "width");
+      var height = Integer(video, "height");
+
+      // Um vídeo sem dimensões não tem o que codificar
+      if (width is not > 0 || height is not > 0)
+      {
+        return ProbeOutcome.Unreadable;
+      }
+
+      root.TryGetProperty("format", out var format);
+
+      data = new ProbeData(
+        width.Value,
+        height.Value,
+        Rotation(video),
+        Text(video, "codec_name") ?? "unknown",
+        audio.ValueKind == JsonValueKind.Object ? Text(audio, "codec_name") ?? "unknown" : null,
+        Seconds(format, "duration") ?? Seconds(video, "duration"),
+        Rate(video, "avg_frame_rate") ?? Rate(video, "r_frame_rate"),
+        Long(format, "bit_rate")
+      );
+
+      return ProbeOutcome.Video;
+    }
+  }
+
+  /// <summary>
+  /// Normaliza a rotação de exibição para 0, 90, 180 ou 270.
+  /// </summary>
+  /// <remarks>
+  /// O ffprobe atual informa a rotação na matriz de exibição (<c>side_data_list</c>), em graus no sentido anti-horário
+  /// e às vezes negativa (o iPhone em pé grava -90); as versões antigas, na tag <c>rotate</c>. Para as dimensões, só
+  /// importa se o quadro deita.
+  /// </remarks>
+  /// <param name="degrees">A rotação informada.</param>
+  /// <returns>A rotação normalizada.</returns>
+  internal static int NormalizeRotation(double degrees)
+  {
+    var quarter = (int)Math.Round(degrees / 90, MidpointRounding.AwayFromZero);
+
+    return ((quarter % 4) + 4) % 4 * 90;
+  }
+
+  /// <summary>
+  /// Tipo do fluxo.
+  /// </summary>
+  private static string? Type(JsonElement stream) => Text(stream, "codec_type");
+
+  /// <summary>
+  /// Indica se o fluxo de vídeo é uma capa embutida.
+  /// </summary>
+  private static bool IsAttachedPicture(JsonElement stream) =>
+    stream.TryGetProperty("disposition", out var disposition) && Integer(disposition, "attached_pic") == 1;
+
+  /// <summary>
+  /// Rotação do fluxo de vídeo, pela matriz de exibição ou pela tag antiga.
+  /// </summary>
+  private static int Rotation(JsonElement video)
+  {
+    if (video.TryGetProperty("side_data_list", out var sideData) && sideData.ValueKind == JsonValueKind.Array)
+    {
+      foreach (var item in sideData.EnumerateArray())
+      {
+        if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("rotation", out var rotation) && rotation.TryGetDouble(out var degrees))
+        {
+          return NormalizeRotation(degrees);
+        }
+      }
+    }
+
+    if (video.TryGetProperty("tags", out var tags) && Seconds(tags, "rotate") is { } legacy)
+    {
+      return NormalizeRotation(legacy.TotalSeconds);
+    }
+
+    return 0;
+  }
+
+  /// <summary>
+  /// Texto de uma propriedade.
+  /// </summary>
+  private static string? Text(JsonElement element, string name) =>
+    element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+      ? value.GetString()
+      : null;
+
+  /// <summary>
+  /// Inteiro de uma propriedade, em número ou em texto.
+  /// </summary>
+  private static int? Integer(JsonElement element, string name)
+  {
+    if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
+    {
+      return null;
+    }
+
+    return value.ValueKind switch
+    {
+      JsonValueKind.Number when value.TryGetInt32(out var number) => number,
+      JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+      _ => null,
+    };
+  }
+
+  /// <summary>
+  /// Inteiro longo de uma propriedade em texto, como o <c>bit_rate</c>.
+  /// </summary>
+  private static long? Long(JsonElement element, string name) =>
+    long.TryParse(Text(element, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : null;
+
+  /// <summary>
+  /// Segundos de uma propriedade em texto, como a <c>duration</c> (<c>"12.345000"</c>); <c>N/A</c> fica nulo.
+  /// </summary>
+  private static TimeSpan? Seconds(JsonElement element, string name)
+  {
+    var text = Text(element, name);
+
+    return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+      && double.IsFinite(seconds) && Math.Abs(seconds) < TimeSpan.MaxValue.TotalSeconds
+      ? TimeSpan.FromSeconds(seconds)
+      : null;
+  }
+
+  /// <summary>
+  /// Quadros por segundo de uma fração em texto, como <c>"30000/1001"</c>; <c>0/0</c> fica nulo.
+  /// </summary>
+  private static double? Rate(JsonElement element, string name)
+  {
+    var parts = Text(element, name)?.Split('/');
+
+    if (parts is not { Length: 2 }
+      || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator)
+      || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator)
+      || denominator <= 0 || numerator <= 0)
+    {
+      return null;
+    }
+
+    return numerator / denominator;
+  }
+}

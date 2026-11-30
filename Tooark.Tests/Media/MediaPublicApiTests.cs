@@ -4,20 +4,22 @@ using Tooark.Media.Image.Interfaces;
 namespace Tooark.Tests.Media;
 
 /// <summary>
-/// Testes da superfície pública dos pacotes de mídia: nenhum tipo do Magick.NET aparece numa assinatura.
+/// Testes da superfície pública dos pacotes de mídia: nenhum tipo do Magick.NET nem do processo do FFmpeg aparece numa
+/// assinatura.
 /// </summary>
 /// <remarks>
 /// A aplicação depende só dos tipos do Tooark: trocar o motor, ou a versão major do Magick.NET, não muda o código dela.
 /// </remarks>
 public class MediaPublicApiTests
 {
-  // Namespaces de terceiros que os pacotes de mídia usam por dentro
-  private static readonly string[] Proibidos = ["ImageMagick"];
+  // Tipos de terceiros e do processo do FFmpeg que os pacotes de mídia usam por dentro
+  private static readonly string[] Proibidos = ["ImageMagick", "System.Diagnostics.Process"];
 
   // Assemblies dos pacotes de mídia
   public static TheoryData<string> Assemblies() =>
   [
     typeof(IImageProcessor).Assembly.GetName().Name!,
+    typeof(Tooark.Media.Video.Interfaces.IVideoProcessor).Assembly.GetName().Name!,
   ];
 
   // Tipos citados por um tipo, com os argumentos genéricos e os elementos de vetor

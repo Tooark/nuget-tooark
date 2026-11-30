@@ -6,6 +6,7 @@ using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Http.Injections;
 using Tooark.Media.Image.Injections;
+using Tooark.Media.Video.Injections;
 using Tooark.Observability.Injections;
 using Tooark.Sanitizers.Injections;
 using Tooark.Secrets.Aws.Options;
@@ -137,6 +138,19 @@ public class StrictConfigurationTests
       },
       "Media:Image:MaxInputByte", "MaxInputByte",
       (services, configuration) => services.AddTooarkMediaImage(configuration)),
+
+    new Site(
+      "Media.Video", "Media:Video",
+      new()
+      {
+        ["Media:Video:MaxDurationSeconds"] = "600",
+        ["Media:Video:AllowedContainers:0"] = "mp4",
+        ["Media:Video:AllowedContainers:1"] = "MOV",
+        ["Media:Video:SegmentDurationSeconds"] = "4",
+        ["Media:Video:Preset"] = "fast"
+      },
+      "Media:Video:SegmentDuration", "SegmentDuration",
+      (services, configuration) => services.AddTooarkMediaVideo(configuration)),
 
     new Site(
       "JwtToken", "Jwt",
