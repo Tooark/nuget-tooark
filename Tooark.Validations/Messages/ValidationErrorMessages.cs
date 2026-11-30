@@ -272,7 +272,7 @@ public static class ValidationErrorMessages
   /// O valor da propriedade {0} não corresponde ao padrão {1}.
   /// </remarks>
   /// <param name="property">Propriedade da validação.</param>
-  /// <param name="value">Valor buscado.</param>
+  /// <param name="value">O padrão da validação, que vai no lugar de {1}.</param>
   /// <returns>Mensagem de erro.</returns>
   public static string Match(string property, string value) => $"Validation.NotMatch;{PropertyNormalize(property)};{value}";
 
@@ -283,7 +283,7 @@ public static class ValidationErrorMessages
   /// O valor da propriedade {0} corresponde ao padrão {1}.
   /// </remarks>
   /// <param name="property">Propriedade da validação.</param>
-  /// <param name="value">Valor buscado.</param>
+  /// <param name="value">O padrão da validação, que vai no lugar de {1}.</param>
   /// <returns>Mensagem de erro.</returns>
   public static string NotMatch(string property, string value) => $"Validation.Match;{PropertyNormalize(property)};{value}";
 

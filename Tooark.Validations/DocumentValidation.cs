@@ -40,9 +40,9 @@ public partial class Validation
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="pattern">Padrão a ser comparado.</param>
-  /// <returns>True quando o valor corresponde ao padrão.</returns>
+  /// <returns>True quando o valor corresponde ao padrão; o tempo esgotado conta como formato inválido.</returns>
   private static bool HasFormat(string value, string pattern) =>
-    MatchFunc(value, pattern, RegexOptions.None, DefaultTimeout);
+    MatchFunc(value, pattern, RegexOptions.None, DefaultTimeout) == true;
 
   /// <summary>
   /// Verifica se o valor é um CPF válido, por formato e por dígitos verificadores.

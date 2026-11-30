@@ -155,6 +155,41 @@ public class RegexValidationTests
     Assert.Empty(validation.Notifications);
   }
 
+  // Com o tempo esgotado não há resposta, e as duas validações reprovam: o NotMatch não aprova uma entrada patológica
+  [Fact]
+  public void MatchAndNotMatch_ShouldReject_WhenTheTimeRunsOut()
+  {
+    // Arrange: um padrão com backtracking catastrófico e uma entrada que não termina a tempo
+    var valor = new string('a', 40) + "!";
+    var match = new Validation();
+    var notMatch = new Validation();
+
+    // Act
+    match.Match(valor, @"^(a+)+$", "P", "Validation.Mensagem", RegexOptions.None, 1);
+    notMatch.NotMatch(valor, @"^(a+)+$", "P", "Validation.Mensagem", RegexOptions.None, 1);
+
+    // Assert
+    Assert.Single(match.Notifications);
+    Assert.Single(notMatch.Notifications);
+  }
+
+  // A mensagem padrão leva o padrão no lugar de {1}, como o texto diz, e não o valor digitado
+  [Fact]
+  public void DefaultMessages_ShouldCarryThePattern()
+  {
+    // Arrange
+    var match = new Validation();
+    var notMatch = new Validation();
+
+    // Act
+    match.Match("abc", @"^[0-9]*$", "Codigo");
+    notMatch.NotMatch("123", @"^[0-9]*$", "Codigo");
+
+    // Assert
+    Assert.Equal(@"Validation.NotMatch;Codigo;^[0-9]*$", match.Notifications.First().Message);
+    Assert.Equal(@"Validation.Match;Codigo;^[0-9]*$", notMatch.Notifications.First().Message);
+  }
+
   // Teste se a constante pública do tempo limite padrão está disponível para consulta externa com o valor esperado
   [Fact]
   public void DefaultTimeout_ShouldBePubliclyConsultable()
