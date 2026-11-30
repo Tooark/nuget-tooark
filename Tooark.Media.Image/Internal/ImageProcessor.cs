@@ -110,6 +110,9 @@ internal sealed class ImageProcessor : IImageProcessor
       results.Add(Render(image, variant, quality, cancellationToken));
     }
 
+    // Um cancelamento que chegou durante a última variante não devolve um resultado que parece completo
+    cancellationToken.ThrowIfCancellationRequested();
+
     return new ImageProcessResult
     {
       SourceFormat = header.Format,
@@ -271,11 +274,24 @@ internal sealed class ImageProcessor : IImageProcessor
 
     CheckLimits(first.Width, first.Height);
 
-    var animated = frames.Count > 1;
+    // O WebP conta os quadros pelo contêiner: a leitura do cabeçalho do ImageMagick não informa todos
+    var frameCount = format == EFileFormat.WebP ? WebPFrameCount(data) : frames.Count;
+    var animated = frameCount > 1;
 
     if (animated && _options.RejectAnimated)
     {
       throw new UnprocessableEntityException("Media.Image.AnimatedNotAllowed");
+    }
+
+    // O WebP animado é decodificado inteiro, cada quadro no tamanho da tela: os pixels somados passam pelo limite
+    if (format == EFileFormat.WebP && animated)
+    {
+      var total = (ulong)frameCount * first.Width * first.Height;
+
+      if (total > (ulong)_options.MaxPixels)
+      {
+        throw new UnprocessableEntityException($"Media.Image.PixelsExceeded;{total};{_options.MaxPixels}");
+      }
     }
 
     // As orientações de 5 a 8 giram a imagem em 90 graus: a largura de exibição é a altura guardada
@@ -287,6 +303,38 @@ internal sealed class ImageProcessor : IImageProcessor
       (int)(swap ? first.Width : first.Height),
       animated
     );
+  }
+
+  /// <summary>
+  /// Conta os quadros de um WebP pelos blocos <c>ANMF</c> do contêiner RIFF.
+  /// </summary>
+  /// <remarks>
+  /// O decodificador do WebP do ImageMagick lê todos os quadros de um WebP animado, mesmo quando só o primeiro é pedido,
+  /// e a leitura do cabeçalho não informa quantos são. Os blocos ficam no primeiro nível do RIFF, um por quadro; um
+  /// tamanho de bloco que passa do conteúdo encerra a contagem.
+  /// </remarks>
+  /// <param name="data">O conteúdo do WebP.</param>
+  /// <returns>O número de quadros, no mínimo 1.</returns>
+  internal static int WebPFrameCount(ReadOnlySpan<byte> data)
+  {
+    var count = 0;
+    long offset = 12;
+
+    while (offset + 8 <= data.Length)
+    {
+      var chunk = data.Slice((int)offset, 8);
+      var size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
+
+      if (chunk[..4].SequenceEqual("ANMF"u8))
+      {
+        count++;
+      }
+
+      // Cada bloco ocupa o cabeçalho, o tamanho declarado e um byte de preenchimento quando o tamanho é ímpar
+      offset += 8 + (long)size + (size & 1);
+    }
+
+    return Math.Max(count, 1);
   }
 
   /// <summary>
@@ -320,9 +368,9 @@ internal sealed class ImageProcessor : IImageProcessor
   /// Monta a leitura com o formato encontrado pela assinatura e o número de quadros.
   /// </summary>
   /// <param name="format">O formato real.</param>
-  /// <param name="frames">Quantos quadros ler, a partir do primeiro.</param>
+  /// <param name="frames">Quantos quadros ler, a partir do primeiro, ou nulo para todos.</param>
   /// <returns>As configurações da leitura.</returns>
-  private static MagickReadSettings ReadSettings(EFileFormat format, uint frames)
+  private static MagickReadSettings ReadSettings(EFileFormat format, uint? frames)
   {
     var settings = new MagickReadSettings
     {
@@ -387,10 +435,16 @@ internal sealed class ImageProcessor : IImageProcessor
 
       return image;
     }
+    catch (Exception) when (cancellationToken.IsCancellationRequested)
+    {
+      // O cancelamento pelo progresso interrompe o ImageMagick com uma falha qualquer, inclusive a do objeto descartado
+      image.Dispose();
+
+      throw new OperationCanceledException(cancellationToken);
+    }
     catch (MagickException exception)
     {
       image.Dispose();
-      cancellationToken.ThrowIfCancellationRequested();
 
       throw Unreadable(exception);
     }
@@ -488,11 +542,14 @@ internal sealed class ImageProcessor : IImageProcessor
         Content = content,
       };
     }
+    catch (Exception) when (cancellationToken.IsCancellationRequested)
+    {
+      // O cancelamento pelo progresso interrompe o ImageMagick com uma falha qualquer, inclusive a do objeto descartado
+      throw new OperationCanceledException(cancellationToken);
+    }
     catch (MagickException exception)
     {
-      cancellationToken.ThrowIfCancellationRequested();
-
-      throw exception is MagickResourceLimitErrorException
+      throw IsResourceFailure(exception)
         ? new UnprocessableEntityException("Media.Image.ResourceLimitExceeded", exception)
         : new InternalServerErrorException("Media.Image.ProcessingFailed", exception);
     }
@@ -561,10 +618,19 @@ internal sealed class ImageProcessor : IImageProcessor
   /// <returns>A exceção a lançar.</returns>
   private static UnprocessableEntityException Unreadable(MagickException exception)
   {
-    return exception is MagickResourceLimitErrorException
+    return IsResourceFailure(exception)
       ? new UnprocessableEntityException("Media.Image.ResourceLimitExceeded", exception)
       : new UnprocessableEntityException("Media.Image.Invalid", exception);
   }
+
+  /// <summary>
+  /// Indica se a falha do ImageMagick é um limite de recursos: o tempo e a lista de quadros saem como limite, e a
+  /// memória e a área esgotadas, como cache sem recursos (sem disco, não há para onde transbordar).
+  /// </summary>
+  /// <param name="exception">A falha do Magick.NET.</param>
+  /// <returns>Verdadeiro para um limite de recursos.</returns>
+  private static bool IsResourceFailure(MagickException exception) =>
+    exception is MagickResourceLimitErrorException or MagickCacheErrorException;
 
   /// <summary>
   /// Tipo MIME do formato de saída.

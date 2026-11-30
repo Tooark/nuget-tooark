@@ -77,7 +77,7 @@ dotnet add package Tooark.Media.Video
 
 O FFmpeg é instalado à parte, com o `ffmpeg` e o `ffprobe` no `PATH` ou nos caminhos das opções. A versão precisa dos
 codificadores `libx264` e `aac`, e do `libwebp` para o pôster em WebP; os pacotes do Debian, do Ubuntu e do Alpine têm os
-três. O pacote foi testado com o FFmpeg 9.0.2 e usa só opções que existem desde o FFmpeg 5.1.
+três. O pacote foi testado com o FFmpeg 9.0.2; o repositório só roda os testes com o FFmpeg na versão 6.1 ou mais nova.
 
 ### Contêiner (Debian ou Ubuntu)
 

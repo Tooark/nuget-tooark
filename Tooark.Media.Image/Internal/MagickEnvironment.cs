@@ -78,10 +78,14 @@ internal static class MagickEnvironment
   internal const ulong MaxProfileSize = 16UL * 1024 * 1024;
 
   /// <summary>
-  /// Número máximo de imagens numa lista: dois, o suficiente para saber se a imagem é animada.
+  /// Número máximo de imagens numa lista: 1000 quadros.
   /// </summary>
-  /// <remarks>O pacote nunca decodifica além do primeiro quadro.</remarks>
-  internal const ulong ListLength = 2;
+  /// <remarks>
+  /// Do GIF, o pacote lê só o primeiro quadro. O decodificador do WebP lê todos os quadros de um WebP animado, e a
+  /// leitura do cabeçalho os conta para o limite de pixels; acima de 1000 quadros, a leitura falha como limite de
+  /// recursos.
+  /// </remarks>
+  internal const ulong ListLength = 1_000;
 
   #endregion
 

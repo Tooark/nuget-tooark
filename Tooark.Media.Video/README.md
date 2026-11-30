@@ -77,7 +77,7 @@ dotnet add package Tooark.Media.Video
 
 FFmpeg is installed apart, with `ffmpeg` and `ffprobe` in the `PATH` or at the paths in the options. The build needs the
 `libx264` and `aac` encoders, and `libwebp` for the WebP poster; the packages of Debian, Ubuntu and Alpine have all three.
-The package was tested with FFmpeg 9.0.2 and uses only options that exist since FFmpeg 5.1.
+The package was tested with FFmpeg 9.0.2; the repository runs its FFmpeg tests only with FFmpeg 6.1 or newer.
 
 ### Container (Debian or Ubuntu)
 

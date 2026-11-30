@@ -3,7 +3,7 @@ using Tooark.Media.Image.Internal;
 namespace Tooark.Tests.Media.Image;
 
 /// <summary>
-/// Testes do cálculo do tamanho das variantes, sem o ImageMagick.
+/// Testes do cálculo do tamanho das variantes e da contagem dos quadros do WebP, sem o ImageMagick.
 /// </summary>
 public class ImageGeometryTests
 {
@@ -60,5 +60,17 @@ public class ImageGeometryTests
     // Assert
     Assert.False(plano.Resizes(largura, altura));
     Assert.Equal((x, y, corteLargura, corteAltura), (plano.CropX, plano.CropY, plano.Width, plano.Height));
+  }
+
+  // A contagem dos quadros do WebP pelo contêiner: sem ANMF é um quadro só, e um tamanho de bloco falso encerra a
+  // contagem sem estourar
+  [Theory]
+  [InlineData("52494646000000005745425056503820", 1)]
+  [InlineData("5249464600000000574542505650385800000000414E4D4600000000414E4D460000000000", 2)]
+  [InlineData("5249464600000000574542505650385800000000414E4D46FFFFFFFF414E4D4600000000", 1)]
+  [InlineData("52494646", 1)]
+  public void WebPFrameCount_ShouldCountAnimationFrames(string hex, int esperado)
+  {
+    Assert.Equal(esperado, Tooark.Media.Image.Internal.ImageProcessor.WebPFrameCount(Convert.FromHexString(hex)));
   }
 }

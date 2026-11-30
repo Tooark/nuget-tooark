@@ -238,28 +238,64 @@ public class ImageProcessorTests
     Assert.True(Cor(saida, 4, 4).R > 200);
   }
 
-  // Com RejectAnimated, a imagem animada é recusada, inclusive o WebP animado
-  [Fact]
-  public async Task ProcessAsync_ShouldRejectAnimatedImages_WhenConfigured()
+  // Com RejectAnimated, a imagem animada é recusada pelo cabeçalho, com dois ou com muitos quadros
+  [Theory]
+  [InlineData("gif", 2)]
+  [InlineData("gif", 200)]
+  [InlineData("webp", 2)]
+  [InlineData("webp", 200)]
+  public async Task ProcessAsync_ShouldRejectAnimatedImages_WhenConfigured(string formato, int quadros)
   {
     // Arrange
     var servico = Servico(options => options.RejectAnimated = true);
-    byte[] webpAnimado;
-
-    using (var quadros = new MagickImageCollection())
-    {
-      quadros.Add(Ler(Gerar(8, 8, MagickFormat.Png), MagickFormat.Png));
-      quadros.Add(Ler(Gerar(8, 8, MagickFormat.Png, null, [0, 255, 0, 255], [0, 255, 0, 255]), MagickFormat.Png));
-      webpAnimado = quadros.ToByteArray(MagickFormat.WebP);
-    }
+    var entrada = formato == "gif" ? GifComQuadros(quadros) : WebPAnimado(quadros);
 
     // Act
-    var gif = await Assert.ThrowsAsync<UnprocessableEntityException>(() => servico.ProcessAsync(Fluxo(GifAnimado), [Variante("a")], Token));
-    var webp = await Assert.ThrowsAsync<UnprocessableEntityException>(() => servico.ProcessAsync(Fluxo(webpAnimado), [Variante("a")], Token));
+    var excecao = await Assert.ThrowsAsync<UnprocessableEntityException>(() => servico.ProcessAsync(Fluxo(entrada), [Variante("a")], Token));
 
     // Assert
-    Assert.Equal("Media.Image.AnimatedNotAllowed", gif.Message);
-    Assert.Equal("Media.Image.AnimatedNotAllowed", webp.Message);
+    Assert.Equal("Media.Image.AnimatedNotAllowed", excecao.Message);
+  }
+
+  // Sem RejectAnimated, um GIF ou WebP com muitos quadros gera as variantes do primeiro, como imagem parada
+  [Theory]
+  [InlineData("gif", 3)]
+  [InlineData("gif", 200)]
+  [InlineData("webp", 3)]
+  [InlineData("webp", 200)]
+  public async Task ProcessAsync_ShouldUseTheFirstFrame_OfLongAnimations(string formato, int quadros)
+  {
+    // Arrange
+    var entrada = formato == "gif" ? GifComQuadros(quadros) : WebPAnimado(quadros);
+
+    // Act
+    var info = await Servico().ProbeAsync(Fluxo(entrada), Token);
+    var resultado = await Servico().ProcessAsync(Fluxo(entrada), [Variante("quadro", EImageFormat.Png)], Token);
+
+    // Assert
+    Assert.True(info.Animated);
+    Assert.True(resultado.SourceAnimated);
+
+    using var saida = Ler(resultado.Variants[0].Content, MagickFormat.Png);
+    Assert.True(Cor(saida, 4, 4).R > 200);
+    Assert.True(Cor(saida, 4, 4).G < 50);
+  }
+
+  // O decodificador do WebP lê todos os quadros: o limite de pixels vale para os quadros somados
+  [Fact]
+  public async Task ProcessAsync_ShouldCountEveryFrame_OfAnimatedWebP()
+  {
+    // Arrange: cada quadro tem 256 pixels, abaixo do limite; os três juntos, 768
+    var servico = Servico(options => options.MaxPixels = 500);
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<UnprocessableEntityException>(
+      () => servico.ProcessAsync(Fluxo(WebPAnimado(3)), [Variante("a")], Token));
+    var gif = await servico.ProcessAsync(Fluxo(GifComQuadros(20)), [Variante("a")], Token);
+
+    // Assert: o GIF só tem o primeiro quadro decodificado, então passa
+    Assert.Equal("Media.Image.PixelsExceeded;768;500", excecao.Message);
+    Assert.True(gif.SourceAnimated);
   }
 
   // O formato é o real, pelos bytes: SVG, HTML, PDF, BMP e conteúdo desconhecido são recusados antes de decodificar

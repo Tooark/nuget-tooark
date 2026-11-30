@@ -37,6 +37,42 @@ internal static class AmostrasDeImagem
     "R0lGODlhCAAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAACAAIAAACB4SPqcvtXQAAIfkEADIAAAAsAAAAAAgACACAAAD/AAAAAgeEj6nL7V0AADs=");
 
   /// <summary>
+  /// Monta um GIF animado com o número de quadros pedido, repetindo o primeiro quadro do <see cref="GifAnimado"/>.
+  /// </summary>
+  /// <remarks>
+  /// O GIF não é formato de saída da política, então os quadros são montados em bytes: o cabeçalho, a paleta e o laço
+  /// do <see cref="GifAnimado"/> (38 bytes) e, por quadro, o controle gráfico, o descritor e os dados LZW (28 bytes).
+  /// </remarks>
+  /// <param name="quadros">Número de quadros.</param>
+  /// <returns>O GIF.</returns>
+  internal static byte[] GifComQuadros(int quadros)
+  {
+    var quadro = Convert.FromHexString("21F90400320000002C0000000008000800000207848FA9CBED5D0000");
+
+    return [.. GifAnimado[..38], .. Enumerable.Repeat(quadro, quadros).SelectMany(bytes => bytes), 0x3B];
+  }
+
+  /// <summary>
+  /// Gera um WebP animado com o número de quadros pedido, o primeiro vermelho e os demais verdes, cada um num tom.
+  /// </summary>
+  /// <remarks>Os quadros precisam ser diferentes: o codificador do WebP junta quadros iguais seguidos num só.</remarks>
+  /// <param name="quadros">Número de quadros.</param>
+  /// <param name="lado">Largura e altura de cada quadro.</param>
+  /// <returns>O WebP.</returns>
+  internal static byte[] WebPAnimado(int quadros, int lado = 16)
+  {
+    using var colecao = new MagickImageCollection();
+
+    for (var indice = 0; indice < quadros; indice++)
+    {
+      byte[] cor = indice == 0 ? [255, 0, 0, 255] : [0, (byte)(255 - (indice % 2 * 120)), (byte)(indice * 53 % 256), 255];
+      colecao.Add(Ler(Gerar(lado, lado, MagickFormat.Png, null, cor, cor), MagickFormat.Png));
+    }
+
+    return colecao.ToByteArray(MagickFormat.WebP);
+  }
+
+  /// <summary>
   /// HEIC sintético (709 bytes): guardado com 64x32, metade esquerda vermelha e direita azul, com rotação de 90 graus
   /// no sentido horário (caixa <c>irot</c>), exibido com 32x64, e EXIF com a orientação 6 e uma coordenada de GPS.
   /// </summary>

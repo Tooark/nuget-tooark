@@ -119,7 +119,8 @@ public sealed class MediaImageOptions
   /// É o limite que mais pesa na memória: cada pixel ocupa 4 bytes depois de decodificado, então 50 MP são cerca de
   /// 200 MB por imagem em processamento. Cabe uma foto de 48 MP de um iPhone; para panoramas maiores, aumente este
   /// valor e o <see cref="MemoryLimitMegabytes"/> juntos. Conferido no cabeçalho, antes de decodificar, com
-  /// <c>Media.Image.PixelsExceeded</c> (422).
+  /// <c>Media.Image.PixelsExceeded</c> (422). Num WebP animado, que o decodificador lê inteiro, vale para os pixels de
+  /// todos os quadros somados.
   /// </remarks>
   public long MaxPixels { get; set; } = 50_000_000;
 
@@ -172,8 +173,10 @@ public sealed class MediaImageOptions
   /// </summary>
   /// <remarks>
   /// Desligado, as variantes de uma imagem animada saem do primeiro quadro, como imagem parada, e o resultado informa
-  /// <c>SourceAnimated</c>. Ligado, a imagem animada é recusada com <c>Media.Image.AnimatedNotAllowed</c> (422), para a
-  /// aplicação que não quer mostrar uma animação como foto parada. Os quadros seguintes nunca são decodificados.
+  /// <c>SourceAnimated</c>. Ligado, a imagem animada é recusada com <c>Media.Image.AnimatedNotAllowed</c> (422), pelo
+  /// cabeçalho, para a aplicação que não quer mostrar uma animação como foto parada. Do GIF, os quadros seguintes nunca
+  /// são decodificados; o decodificador do WebP lê todos, e por isso o <see cref="MaxPixels"/> de um WebP animado vale
+  /// para os quadros somados.
   /// </remarks>
   public bool RejectAnimated { get; set; }
 
@@ -185,7 +188,9 @@ public sealed class MediaImageOptions
   /// <para>
   /// Passado o limite, o processamento falha com <c>Media.Image.ResourceLimitExceeded</c> (422), em vez de crescer até
   /// a memória da máquina acabar: o pacote também proíbe o ImageMagick de continuar em disco, o que transformaria o
-  /// excesso numa lentidão difícil de enxergar. 1 GiB processa cinco imagens de 50 MP ao mesmo tempo.
+  /// excesso numa lentidão difícil de enxergar. Cada imagem de 50 MP ocupa cerca de 200 MB de pixels enquanto é
+  /// processada (uma foto de 48 MP com três variantes passou com o padrão): dimensione o limite para as imagens
+  /// processadas ao mesmo tempo.
   /// </para>
   /// <para>
   /// É um limite do processo inteiro, como a política de segurança: com mais de um registro do pacote, vale o maior
