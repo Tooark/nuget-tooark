@@ -53,6 +53,16 @@ jobs:
       - name: Pack (package validation)
         run: dotnet pack --configuration Release --no-build --output artifacts/packages
 
+      # Os testes do Tooark.Media.Video chamam o FFmpeg e o ffprobe da máquina; sem eles, aparecem como ignorados.
+      # As duas últimas linhas registram no log se o build tem os filtros de HDR e quais decodificadores de AV1 e VP9 traz.
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -version | head -n 1
+          ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap|colorspace) ' || true
+          ffmpeg -hide_banner -decoders | grep -E ' (av1|libdav1d|libaom-av1|vp9|libvpx-vp9|hevc|h264) ' || true
+
       - name: Test (with coverage)
         run: >-
           dotnet test --project Tooark.Tests/Tooark.Tests.csproj --configuration Release --no-build
