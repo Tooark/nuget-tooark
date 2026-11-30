@@ -77,7 +77,8 @@ dotnet add package Tooark.Media.Video
 
 FFmpeg is installed apart, with `ffmpeg` and `ffprobe` in the `PATH` or at the paths in the options. The build needs the
 `libx264` and `aac` encoders, and `libwebp` for the WebP poster; the packages of Debian, Ubuntu and Alpine have all three.
-The package was tested with FFmpeg 9.0.2; the repository runs its FFmpeg tests only with FFmpeg 6.1 or newer.
+The package was tested with FFmpeg 9.0.2 and 8.0.1; the repository runs its FFmpeg tests only with FFmpeg 6.1 or
+newer.
 
 ### Container (Debian or Ubuntu)
 
@@ -213,7 +214,7 @@ What each option changes in practice:
   more requests.
 - **`Preset`:** trades CPU time for file size: at the same quality, a slower preset makes a smaller file. `veryfast` is
   much faster than `medium`, with slightly larger files, which suits a worker processing user uploads. A name outside the
-  list fails at startup with `Options.Media.Video.PresetNotSupported`.
+  list, or not in lowercase, fails at startup with `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** lower is better and larger; about every 6 points double or halve the size. At 23 the loss does not show on a
   phone. The bitrate also has a cap per resolution, so the HLS never goes above the bandwidth its playlist declares.
 - **`MaxFrameRate`:** a video with more frames, like the 240 fps slow motion of a phone, comes out at 60: above that the
@@ -241,7 +242,8 @@ public interface IVideoProcessor
 
 - **`EnsureAvailableAsync`** resolves `ffmpeg` and `ffprobe`, runs them once and checks the `libx264` and `aac` encoders.
   It runs by itself on first use; call it when the worker starts or in a health check to see a missing FFmpeg early.
-  Only success is remembered: FFmpeg installed after a failure is found on the next call.
+  Only success is remembered: FFmpeg installed after a failure is found on the next call. `libwebp`, for the WebP
+  poster, is checked by `ProcessAsync`, only when that poster is requested.
 - **`ProbeAsync`** checks the path, the size, the container by its bytes and, after ffprobe, the video stream, the
   dimensions and the duration. It takes less than a second.
 - **`ProcessAsync`** takes local file paths (download the upload to a temporary file first) and writes into an
@@ -269,12 +271,14 @@ public interface IVideoProcessor
 - **One decode:** all renditions come from one ffmpeg process that decodes the original once; the HLS is then packaged by
   copying the MP4s, in seconds. With `Mp4 = false`, the MP4s are written to a work folder and deleted after packaging.
 - **Bitrate cap:** CRF with a ceiling of about 0.1 bit per pixel per frame at 30 fps (6.2 Mbit/s in 1080p, 2.8 in 720p,
-  1.2 in 480p, 0.7 in 360p), up to 1.5× for 60 fps. AAC stereo at 128 kbit/s.
+  1.2 in 480p, 0.7 in 360p), following the frame rate from 0.5× (15 fps or less) to 1.5× (45 fps or more). AAC stereo
+  at 128 kbit/s.
+- **Poster position:** without a declared duration (WebM recorded by a browser), the default is the start of the video.
 
 ### Progress
 
 `IProgress<VideoProgress>` receives the stage (`Encoding`, `Packaging`, `Poster`, `Completed`) and, while encoding, the
-percentage of the duration and the position, about twice a second. Without a declared duration, the percentage is null.
+percentage of the duration and the position. Without a declared duration, the percentage is null.
 
 ---
 
@@ -295,6 +299,9 @@ percentage of the duration and the position, about twice a second. Without a dec
     └── 720p/
         └── ...
 ```
+
+The initialization segment is numbered by the position of the rendition, from the largest (`init_0.mp4`, `init_1.mp4`,
+...); with a single rendition it is `init.mp4`.
 
 `VideoProcessResult.Files` lists every file with its path relative to the folder (with `/`), its content type and its
 length, ready to upload the whole folder under a prefix:
@@ -383,7 +390,7 @@ public sealed class VideoWorker(IJobQueue queue, IStorageService storage, IVideo
       }
       catch (TooarkException exception) when ((int)exception.GetStatusCode() < 500)
       {
-        // The video itself is the problem (format, limits, damaged, too slow): trying again does not help
+        // The video itself is the problem (format, limits, damaged): trying again does not help
         await repository.MarkRejectedAsync(job.Id, exception.Message, stoppingToken);
       }
       finally
@@ -479,8 +486,8 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 
 ## 📋 Dependencies
 
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) (container recognition by the bytes)
+- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
+- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (container recognition by the bytes)
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
 - FFmpeg (`ffmpeg` and `ffprobe`), installed by the application, with `libx264`, `aac` and, for the WebP poster, `libwebp`
 
@@ -511,7 +518,7 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 | `Media.Video.DimensionsExceeded`            | `UnprocessableEntityException` (422)  | Displayed width or height above `MaxWidth` or `MaxHeight`.                                                  |
 | `Media.Video.DurationExceeded`              | `UnprocessableEntityException` (422)  | Declared duration above `MaxDurationSeconds`.                                                               |
 | `Media.Video.Timeout;{seconds}`             | `GatewayTimeoutException` (504)       | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                       |
-| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed while encoding or packaging (disk full, for example); the stderr tail is in `InnerException`. |
+| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed: encoding, HLS or poster (disk full, for example); the stderr tail is in `InnerException`.    |
 | `Media.Video.BinaryNotFound;{binary}`       | `InternalServerErrorException` (500)  | ffmpeg or ffprobe was not found or does not run: install FFmpeg or set the paths.                           |
 | `Media.Video.EncoderNotAvailable;{encoder}` | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `libx264`, `aac` or `libwebp`: install a full build, or use the JPEG poster.     |
 | `Media.Video.InputNotFound`                 | `InternalServerErrorException` (500)  | The input path does not exist.                                                                              |

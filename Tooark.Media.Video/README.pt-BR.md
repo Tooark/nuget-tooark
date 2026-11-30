@@ -77,7 +77,8 @@ dotnet add package Tooark.Media.Video
 
 O FFmpeg é instalado à parte, com o `ffmpeg` e o `ffprobe` no `PATH` ou nos caminhos das opções. A versão precisa dos
 codificadores `libx264` e `aac`, e do `libwebp` para o pôster em WebP; os pacotes do Debian, do Ubuntu e do Alpine têm os
-três. O pacote foi testado com o FFmpeg 9.0.2; o repositório só roda os testes com o FFmpeg na versão 6.1 ou mais nova.
+três. O pacote foi testado com o FFmpeg 9.0.2 e 8.0.1; o repositório só roda os testes com o FFmpeg na versão 6.1 ou
+mais nova.
 
 ### Contêiner (Debian ou Ubuntu)
 
@@ -214,7 +215,8 @@ O que cada opção muda na prática:
   rápido, com mais arquivos e mais requisições.
 - **`Preset`:** troca tempo de CPU por tamanho de arquivo: com a mesma qualidade, um preset mais lento gera um arquivo
   menor. O `veryfast` é bem mais rápido que o `medium`, com arquivos um pouco maiores, o que cabe num worker que processa
-  os envios dos usuários. Um nome fora da lista falha no startup com `Options.Media.Video.PresetNotSupported`.
+  os envios dos usuários. Um nome fora da lista, ou que não esteja em minúsculas, falha no startup com
+  `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** menor é melhor e maior; cada 6 pontos dobram ou dividem o tamanho, aproximadamente. Com 23, a perda não
   aparece no celular. A taxa de bits também tem um teto por resolução, para o HLS nunca passar da banda que a playlist
   declara.
@@ -244,6 +246,7 @@ public interface IVideoProcessor
 - **`EnsureAvailableAsync`** resolve o `ffmpeg` e o `ffprobe`, executa os dois uma vez e confere os codificadores
   `libx264` e `aac`. Roda sozinho no primeiro uso; chame ao iniciar o worker ou numa verificação de saúde para ver cedo a
   falta do FFmpeg. Só o sucesso fica guardado: um FFmpeg instalado depois de uma falha é encontrado na chamada seguinte.
+  O `libwebp`, do pôster em WebP, é conferido pelo `ProcessAsync`, só quando esse pôster é pedido.
 - **`ProbeAsync`** confere o caminho, o tamanho, o contêiner pelos bytes e, depois do ffprobe, o fluxo de vídeo, as
   dimensões e a duração. Leva menos de um segundo.
 - **`ProcessAsync`** recebe caminhos de arquivos locais (baixe o envio para um arquivo temporário antes) e grava numa
@@ -272,12 +275,14 @@ public interface IVideoProcessor
   montado em seguida por cópia dos MP4, em segundos. Com `Mp4 = false`, os MP4 ficam numa pasta de trabalho, apagada
   depois do empacotamento.
 - **Teto da taxa de bits:** CRF com um teto de cerca de 0,1 bit por pixel por quadro a 30 fps (6,2 Mbit/s em 1080p, 2,8
-  em 720p, 1,2 em 480p e 0,7 em 360p), até 1,5 vez para 60 fps. AAC estéreo a 128 kbit/s.
+  em 720p, 1,2 em 480p e 0,7 em 360p), que acompanha os quadros por segundo de 0,5 vez (15 fps ou menos) a 1,5 vez
+  (45 fps ou mais). AAC estéreo a 128 kbit/s.
+- **Momento do pôster:** sem duração declarada (WebM gravado pelo navegador), o padrão é o início do vídeo.
 
 ### Progresso
 
 O `IProgress<VideoProgress>` recebe a etapa (`Encoding`, `Packaging`, `Poster`, `Completed`) e, durante a codificação, o
-percentual da duração e a posição, cerca de duas vezes por segundo. Sem duração declarada, o percentual fica nulo.
+percentual da duração e a posição. Sem duração declarada, o percentual fica nulo.
 
 ---
 
@@ -298,6 +303,9 @@ percentual da duração e a posição, cerca de duas vezes por segundo. Sem dura
     └── 720p/
         └── ...
 ```
+
+O segmento de inicialização é numerado pela posição da versão, a partir da maior (`init_0.mp4`, `init_1.mp4`, ...); com
+uma versão só, ele é `init.mp4`.
 
 O `VideoProcessResult.Files` lista cada arquivo com o caminho relativo à pasta (com `/`), o tipo do conteúdo e o tamanho,
 pronto para enviar a pasta inteira com um prefixo:
@@ -387,7 +395,7 @@ public sealed class VideoWorker(IFilaDeTrabalho fila, IStorageService storage, I
       }
       catch (TooarkException excecao) when ((int)excecao.GetStatusCode() < 500)
       {
-        // O problema é o próprio vídeo (formato, limites, danificado, lento demais): tentar de novo não adianta
+        // O problema é o próprio vídeo (formato, limites, danificado): tentar de novo não adianta
         await repositorio.MarcarRecusadoAsync(trabalho.Id, excecao.Message, stoppingToken);
       }
       finally
@@ -484,8 +492,8 @@ Esta seção descreve as licenças; não é aconselhamento jurídico. O Tooark e
 
 ## 📋 Dependências
 
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) (reconhecimento do contêiner pelos bytes)
+- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
+- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (reconhecimento do contêiner pelos bytes)
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
 - FFmpeg (`ffmpeg` e `ffprobe`), instalado pela aplicação, com `libx264`, `aac` e, para o pôster em WebP, `libwebp`
 
@@ -516,7 +524,7 @@ Esta seção descreve as licenças; não é aconselhamento jurídico. O Tooark e
 | `Media.Video.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Largura ou altura de exibição acima do `MaxWidth` ou do `MaxHeight`.                                                            |
 | `Media.Video.DurationExceeded`                  | `UnprocessableEntityException` (422)  | Duração declarada acima do `MaxDurationSeconds`.                                                                                |
 | `Media.Video.Timeout;{segundos}`                | `GatewayTimeoutException` (504)       | O ffmpeg ou o ffprobe passou do limite e foi encerrado; a saída foi apagada.                                                    |
-| `Media.Video.ProcessingFailed`                  | `InternalServerErrorException` (500)  | O ffmpeg falhou na codificação ou no empacotamento (disco cheio, por exemplo); o fim da saída de erro fica no `InnerException`. |
+| `Media.Video.ProcessingFailed`                  | `InternalServerErrorException` (500)  | O ffmpeg falhou: codificação, HLS ou pôster (disco cheio, por exemplo); o fim da saída de erro fica no `InnerException`.        |
 | `Media.Video.BinaryNotFound;{binário}`          | `InternalServerErrorException` (500)  | O ffmpeg ou o ffprobe não foi encontrado ou não executa: instale o FFmpeg ou informe os caminhos.                               |
 | `Media.Video.EncoderNotAvailable;{codificador}` | `InternalServerErrorException` (500)  | O FFmpeg instalado não tem o `libx264`, o `aac` ou o `libwebp`: instale uma versão completa, ou use o pôster em JPEG.           |
 | `Media.Video.InputNotFound`                     | `InternalServerErrorException` (500)  | O caminho da entrada não existe.                                                                                                |

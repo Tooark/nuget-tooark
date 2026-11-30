@@ -232,8 +232,8 @@ Neither fit ever upscales, and both keep the aspect ratio:
 | `Jpeg` | Progressive JPEG for the widest compatibility (e-mail, old systems); transparency becomes white |
 | `Png`  | Lossless, for exact pixels; the file is much larger                                             |
 
-A request with no variant, more than 16, an invalid or repeated name, a size out of range, `Cover` without both limits
-or a quality out of range is refused with `BadRequestException` before the image is read.
+A request with no variant, more than 16, an invalid or repeated name (compared ignoring case), a size out of range,
+`Cover` without both limits or a quality out of range is refused with `BadRequestException` before the image is read.
 
 ---
 
@@ -246,8 +246,8 @@ or a quality out of range is refused with `BadRequestException` before the image
   colors. When the image has a color profile, it is converted to sRGB with it; a CMYK image without a profile is
   converted from the US Web Coated (SWOP) profile. Only then is the profile removed: browsers treat an image without a
   profile as sRGB.
-- **Metadata:** with `StripMetadata`, EXIF, XMP, IPTC, comments and profiles leave, and PNG variants also go without the
-  creation and modification dates ImageMagick writes as text.
+- **Metadata:** with `StripMetadata`, EXIF, XMP, IPTC, comments and profiles leave. PNG variants also go without the
+  creation and modification dates ImageMagick writes as text, with `StripMetadata` on or off.
 - **Animation:** an animated GIF or WebP gives its first frame; HEIF sequences and AVIF animations give their primary
   image. A GIF is read only up to the first frame; an animated WebP is decoded whole by its decoder, up to 1000 frames,
   under `MaxPixels` for all of them.
@@ -427,8 +427,8 @@ section describes the licenses; it is not legal advice. Tooark itself is BSD-3-C
 
 ## 📋 Dependencies
 
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) (format recognition by the bytes)
+- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
+- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (format recognition by the bytes)
 - [`Magick.NET-Q8-AnyCPU`](https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU) 15.1.1, with `Magick.NET.Core`
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
 

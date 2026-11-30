@@ -235,8 +235,9 @@ Nenhum dos encaixes amplia a imagem, e os dois mantêm a proporção:
 | `Jpeg`  | JPEG progressivo, para a maior compatibilidade (e-mail, sistemas antigos); a transparência vira branco  |
 | `Png`   | Sem perda, para os pixels exatos; o arquivo fica bem maior                                              |
 
-Um pedido sem variante, com mais de 16, com nome inválido ou repetido, tamanho fora da faixa, `Cover` sem os dois limites
-ou qualidade fora da faixa é recusado com `BadRequestException` antes de a imagem ser lida.
+Um pedido sem variante, com mais de 16, com nome inválido ou repetido (sem diferenciar maiúsculas), tamanho fora da
+faixa, `Cover` sem os dois limites ou qualidade fora da faixa é recusado com `BadRequestException` antes de a imagem ser
+lida.
 
 ---
 
@@ -250,8 +251,9 @@ ou qualidade fora da faixa é recusado com `BadRequestException` antes de a imag
   CMYK sai com as cores erradas. Quando a imagem traz um perfil de cor, ela é convertida para sRGB com ele; uma imagem em
   CMYK sem perfil é convertida a partir do perfil US Web Coated (SWOP). Só depois o perfil sai: os navegadores tratam
   uma imagem sem perfil como sRGB.
-- **Metadados:** com `StripMetadata`, saem o EXIF, o XMP, o IPTC, os comentários e os perfis, e as variantes em PNG
-  também saem sem as datas de criação e de alteração que o ImageMagick grava em texto.
+- **Metadados:** com `StripMetadata`, saem o EXIF, o XMP, o IPTC, os comentários e os perfis. As variantes em PNG
+  também saem sem as datas de criação e de alteração que o ImageMagick grava em texto, com o `StripMetadata` ligado ou
+  desligado.
 - **Animação:** um GIF ou WebP animado dá o primeiro quadro; sequências HEIF e animações AVIF dão a imagem principal.
   O GIF é lido só até o primeiro quadro; o WebP animado é decodificado inteiro pelo decodificador dele, até 1000 quadros,
   com o `MaxPixels` valendo para todos.
@@ -432,8 +434,8 @@ descreve as licenças; não é aconselhamento jurídico. O Tooark em si é BSD-3
 
 ## 📋 Dependências
 
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) (reconhecimento do formato pelos bytes)
+- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
+- [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (reconhecimento do formato pelos bytes)
 - [`Magick.NET-Q8-AnyCPU`](https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU) 15.1.1, com o `Magick.NET.Core`
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
 
