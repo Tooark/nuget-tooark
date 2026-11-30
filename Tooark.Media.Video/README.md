@@ -238,9 +238,11 @@ What each option changes in practice:
   supported ones fails at startup with `Options.Media.Video.CodecNotSupported`, and an empty list with
   `Options.Media.Video.CodecsRequired`. A video without audio passes with any list; the accepted audio becomes AAC.
 - **`TimeoutSeconds`:** past it, the ffmpeg process is stopped with its children and the processing fails with
-  `Media.Video.Timeout` (504), deleting what was written. Two hours are plenty for 30 minutes of video on a slow
-  machine; raise it together with `MaxDurationSeconds`. It applies to each run: with the HDR series, the SDR and the
-  HDR encodings have the limit each.
+  `Media.Video.Timeout` (504), deleting what was written. It applies to each run: with the HDR series, the SDR and the
+  HDR encodings have the limit each. Two hours cover 30 minutes of 1080p video in H.264 with room to spare; the HDR
+  series and a 4K original take much longer (in the measurement of the [HDR](#-hdr) section, 30 minutes of 4K would
+  take about 96 minutes in the HDR run, on 12 threads). Measure on the worker machine and raise it together with
+  `MaxDurationSeconds`.
 - **`ProbeTimeoutSeconds`:** the probe reads only the start of the file and takes less than a second; a file made to
   hang ffprobe does not hold the worker longer than this. Past it, the probe fails with the same
   `Media.Video.Timeout` (504).
@@ -396,9 +398,9 @@ PQ (HDR10). `VideoInfo.DynamicRange` tells which one, by the transfer the video 
   four renditions took 16 seconds with the conversion and 12 without. The poster is converted the same way.
 - **With `HdrOutput`: an HDR series.** The HDR video also comes out in HEVC Main 10 (`libx265`), with the `hvc1` tag that
   Safari and Apple devices need, the PQ or HLG transfer and the BT.2020 colors of the original, the main tier, and
-  keyframes at the same instants as the SDR series, so both have segments that start together. The HDR10 metadata that
-  FFmpeg reads from the original (mastering display, content light level) goes along; Dolby Vision does not: what comes
-  out is its HDR base. In the same measurement, the HDR series took about twice the SDR one; the two series in the same
+  keyframes at the same instants as the SDR series, so both have segments that start together. In the tests with FFmpeg
+  9.0.2, the HDR10 metadata of the original (mastering display, content light level) went along to the HDR series;
+  Dolby Vision does not: what comes out is its HDR base. In the same measurement, the HDR series took about twice the SDR one; the two series in the same
   ffmpeg process took longer than the sum, which is why each has its own run.
 - **The master playlist tells the player which series it can play.** FFmpeg writes no `CODECS` for HEVC nor any
   `VIDEO-RANGE`; the package adds `VIDEO-RANGE=SDR`, `PQ` or `HLG` to every rendition and the `CODECS` of the HEVC

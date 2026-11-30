@@ -238,9 +238,10 @@ O que cada opção muda na prática:
   suportados falha no startup com `Options.Media.Video.CodecNotSupported`, e a lista vazia, com
   `Options.Media.Video.CodecsRequired`. O vídeo sem áudio passa com qualquer lista; o áudio aceito vira AAC.
 - **`TimeoutSeconds`:** passado o tempo, o processo do ffmpeg é encerrado com os filhos e o processamento falha com
-  `Media.Video.Timeout` (504), apagando o que foi gravado. Duas horas sobram para 30 minutos de vídeo numa máquina lenta;
-  aumente junto com o `MaxDurationSeconds`. Vale para cada execução: com a série HDR, a codificação SDR e a HDR têm o
-  limite cada uma.
+  `Media.Video.Timeout` (504), apagando o que foi gravado. Vale para cada execução: com a série HDR, a codificação SDR e
+  a HDR têm o limite cada uma. Duas horas cobrem com folga 30 minutos de vídeo em 1080p no H.264; a série HDR e um
+  original em 4K levam bem mais (na medição da seção [HDR](#-hdr), 30 minutos de 4K levariam cerca de 96 minutos na
+  execução HDR, com 12 threads). Meça na máquina do worker e aumente junto com o `MaxDurationSeconds`.
 - **`ProbeTimeoutSeconds`:** a análise lê só o começo do arquivo e leva menos de um segundo; um arquivo feito para travar
   o ffprobe não segura o worker além deste tempo. Passado o tempo, a análise falha com o mesmo
   `Media.Video.Timeout` (504).
@@ -397,9 +398,9 @@ HLG ou PQ (HDR10). O `VideoInfo.DynamicRange` diz qual, pela transferência que 
   levaram 16 segundos com a conversão e 12 sem ela. O pôster é convertido do mesmo jeito.
 - **Com o `HdrOutput`: uma série HDR.** O vídeo em HDR sai também em HEVC Main 10 (`libx265`), com a tag `hvc1` que o
   Safari e os aparelhos da Apple exigem, a transferência PQ ou HLG e as cores BT.2020 do original, o tier principal, e os
-  quadros-chave nos mesmos instantes da série SDR, para as duas terem segmentos que começam juntos. Os metadados do HDR10
-  que o FFmpeg lê do original (a tela de masterização e o nível de luz do conteúdo) vão junto; o Dolby Vision não: sai o
-  HDR de base dele. Na mesma medição, a série HDR levou cerca de duas vezes a SDR; as duas séries no mesmo processo do
+  quadros-chave nos mesmos instantes da série SDR, para as duas terem segmentos que começam juntos. Nos testes com o FFmpeg
+  9.0.2, os metadados do HDR10 do original (a tela de masterização e o nível de luz do conteúdo) foram junto para a
+  série HDR; o Dolby Vision não: sai o HDR de base dele. Na mesma medição, a série HDR levou cerca de duas vezes a SDR; as duas séries no mesmo processo do
   ffmpeg levaram mais que a soma, e por isso cada uma tem a sua execução.
 - **A playlist principal diz ao player qual série ele consegue tocar.** O FFmpeg não escreve o `CODECS` do HEVC nem o
   `VIDEO-RANGE`; o pacote acrescenta `VIDEO-RANGE=SDR`, `PQ` ou `HLG` a cada versão e o `CODECS` das versões em HEVC,

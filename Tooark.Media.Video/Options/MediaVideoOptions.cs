@@ -201,8 +201,9 @@ public sealed class MediaVideoOptions
   /// <remarks>
   /// Passado o tempo, o processo do ffmpeg é encerrado (com os filhos) e o processamento falha com
   /// <c>Media.Video.Timeout</c> (<see cref="Tooark.Exceptions.GatewayTimeoutException"/>, 504), apagando o que já tinha
-  /// sido gravado. Duas horas sobram para 30 minutos de vídeo numa máquina lenta; aumente junto com o
-  /// <see cref="MaxDurationSeconds"/>.
+  /// sido gravado. Vale para cada execução: com a série HDR, a SDR e a HDR têm o limite cada uma. Duas horas cobrem
+  /// com folga 30 minutos de 1080p no H.264; a série HDR e um original em 4K levam bem mais. Meça na máquina do worker e
+  /// aumente junto com o <see cref="MaxDurationSeconds"/>.
   /// </remarks>
   public int TimeoutSeconds { get; set; } = 7_200;
 
