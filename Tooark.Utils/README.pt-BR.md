@@ -14,11 +14,12 @@ Biblioteca de funções utilitárias gerais que auxiliam no desenvolvimento, inc
 - [Utilitários](#-utilitários)
   - [FileConvert](#1-conversão-de-arquivos-e-extração-de-extensões)
   - [FileValid](#2-validação-de-arquivos)
-  - [GenerateString](#3-geração-de-strings)
-  - [GetInfo](#4-busca-de-informações)
-  - [Language](#5-idiomas)
-  - [Normalize](#6-normalização)
-  - [UtilErrorMessages](#7-mensagens-de-erro)
+  - [FileSignature](#3-assinatura-de-arquivos)
+  - [GenerateString](#4-geração-de-strings)
+  - [GetInfo](#5-busca-de-informações)
+  - [Language](#6-idiomas)
+  - [Normalize](#7-normalização)
+  - [UtilErrorMessages](#8-mensagens-de-erro)
 - [Exemplos de Uso](#-exemplos-de-uso)
 - [Dependências](#-dependências)
 - [Contribuindo](#-contribuindo)
@@ -59,7 +60,7 @@ Conversão de arquivos e extração de extensões.
 
 - `DefaultMaxBytes`: Tamanho máximo padrão do conteúdo convertido. 5242880 bytes (5MB).
 
-A chave da mensagem de erro do limite está em [`UtilErrorMessages`](#7-mensagens-de-erro).
+A chave da mensagem de erro do limite está em [`UtilErrorMessages`](#8-mensagens-de-erro).
 
 **Comportamento:**
 
@@ -97,12 +98,18 @@ Verificação da validade de arquivos.
 - `IsDocumentFile(string? fileName, long length, long maxBytes = 0)`: Verifica, pelo nome e pelo tamanho, se o arquivo é um documento válido.
 - `IsVideoFile(string? fileName, long length, long maxBytes = 0)`: Verifica, pelo nome e pelo tamanho, se o arquivo é um vídeo válido.
 - `IsCustomFile(string? fileName, long length, long maxBytes = 0, string[]? permittedExtensions = null)`: Verifica, pelo nome e pelo tamanho, se o arquivo é válido para extensões personalizadas.
+- `IsImageFile(string? fileName, Stream content, long maxBytes = 0)`: Verifica, pelo nome, pelo tamanho e pelo **conteúdo**, se o arquivo é uma imagem válida.
+- `IsDocumentFile(string? fileName, Stream content, long maxBytes = 0)`: Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é um documento válido.
+- `IsVideoFile(string? fileName, Stream content, long maxBytes = 0)`: Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é um vídeo válido.
+- `IsCustomFile(string? fileName, Stream content, IReadOnlyCollection<EFileFormat> permittedFormats, long maxBytes = 0)`: Verifica, pelo nome, pelo tamanho e pelo conteúdo, se o arquivo é de um dos formatos informados.
 
-Os quatro existem desde a v4.11.0. `fileName` é o nome do arquivo, de onde sai a extensão, `length` é o tamanho dele em bytes e `maxBytes` é o tamanho máximo aceito.
+Os quatro com `length` existem desde a v4.11.0; os quatro com `Stream`, desde a v5. `fileName` é o nome do arquivo, de onde sai a extensão, `length` é o tamanho dele em bytes, `content` é o conteúdo e `maxBytes` é o tamanho máximo aceito.
 
 **Comportamento:**
 
-- A verificação considera o **tamanho** e a **extensão declarada no nome do arquivo**. Ela não inspeciona o conteúdo, portanto não substitui a checagem do tipo real do arquivo quando o conteúdo enviado não é confiável.
+- As versões com `length` consideram o **tamanho** e a **extensão declarada no nome do arquivo**. Não inspecionam o conteúdo: um `foto.jpg` que é um HTML passa por elas.
+- As versões com `Stream` também conferem o **conteúdo** pela assinatura ([`FileSignature`](#3-assinatura-de-arquivos)): o formato real precisa ser um dos da categoria, e a extensão do nome precisa ser uma das desse formato. A imagem precisa ser JPEG, PNG, GIF, BMP ou WebP; o documento, PDF, ZIP (o contêiner do `.DOCX`, do `.XLSX` e do `.PPTX`), Compound File (o do `.DOC`, do `.XLS` e do `.PPT`) ou texto puro (`.TXT`, `.CSV`, `.LOG`); o vídeo, AVI, MP4, MPEG ou ASF (o contêiner do `.WMV`). Um PNG chamado `foto.jpg`, um SVG chamado `foto.png` e um texto que começa como HTML chamado `notas.txt` são recusados. Use estas quando o arquivo vem de quem não é confiável.
+- Com `Stream`, o tamanho é o que resta a partir da posição atual, e o fluxo volta para essa posição depois da conferência. O fluxo precisa permitir busca (senão, `ArgumentException`): copie antes o corpo de uma requisição com o `FileConvert.CopyToMemoryStream`, que também limita o tamanho. A assinatura confirma o formato, e não que o arquivo está íntegro ou é seguro de abrir.
 - As extensões de imagem são `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` e `.WEBP`; as de documento, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` e `.PPTX`; as de vídeo, `.AVI`, `.MP4`, `.MPG`, `.MPEG` e `.WMV`.
 - O `.SVG` não está na lista de imagens desde a v5: é um XML que pode carregar script. Para aceitá-lo, informe a lista no `IsCustomFile`, com o `.svg` e as demais extensões aceitas.
 - O tamanho máximo padrão é 5242880 bytes (5MB), aplicado quando `maxBytes` é zero ou negativo. Um arquivo com `length` zero ou negativo é inválido.
@@ -124,7 +131,39 @@ O parâmetro do tamanho máximo, que nos métodos removidos se chamava `fileSize
 
 [**Exemplo de Uso**](#validação-de-arquivos)
 
-### 3. Geração de Strings
+### 3. Assinatura de Arquivos
+
+**Funcionalidade:**
+Reconhece o formato real de um arquivo pelos primeiros bytes do conteúdo (a assinatura, ou "magic bytes"), sem
+confiar no nome nem no tipo declarado.
+
+**Métodos:**
+
+- `Detect(ReadOnlySpan<byte> header)`: Reconhece o formato pelo início do conteúdo.
+- `Detect(Stream stream)` / `DetectAsync(Stream stream, CancellationToken cancellationToken = default)`: Reconhece o formato pelos primeiros bytes de um fluxo, sem consumi-lo.
+- `GetMimeType(EFileFormat format)`: O tipo MIME do formato, como `image/jpeg`, para o `Content-Type` de quem serve o arquivo.
+- `GetExtension(EFileFormat format)`: A extensão usual do formato, como `.jpg`, para nomear o arquivo guardado pelo formato real.
+- `MatchesExtension(EFileFormat format, string? fileName)`: Se a extensão do nome é uma das usadas pelo formato, sem diferenciar maiúsculas de minúsculas.
+
+**Comportamento:**
+
+- **Por quê:** a extensão e o `Content-Type` vêm de quem envia o arquivo e podem ser qualquer coisa. Um `foto.jpg` pode ser um SVG com script, um HTML ou um PDF, e um decodificador que adivinha o formato pelo conteúdo (o ImageMagick, o FFmpeg, um navegador sem `X-Content-Type-Options: nosniff`) interpreta o que os bytes são, e não o que o nome diz. Conferir a assinatura antes de decodificar fecha essa porta.
+- Só os primeiros 512 bytes (`FileSignature.HeaderLength`) são lidos. As versões com fluxo começam na posição atual e devolvem o fluxo para ela, então quem chamou continua a leitura do mesmo ponto; o fluxo precisa permitir busca (senão, `ArgumentException`).
+- O resultado é um `EFileFormat` (`Tooark.Utils.Enums`), ou `EFileFormat.Unknown` quando nenhuma assinatura confere ou o conteúdo está vazio.
+- Os contêineres ISO são separados pelas marcas da caixa `ftyp`: HEIC (HEIF com HEVC, as fotos do iPhone), HEIF genérico, AVIF, MP4, QuickTime e 3GPP. O contêiner RIFF é WebP ou AVI; o cabeçalho EBML é WebM ou Matroska, pelo DocType.
+- O HTML é reconhecido pelas mesmas marcas que os navegadores usam (`<!DOCTYPE html`, `<html`, `<script`, `<iframe`, entre outras), e o SVG pelo elemento `<svg` no início, depois de um prólogo XML, de um comentário ou de um doctype. Os dois vêm antes do texto puro e nunca saem como texto.
+- Texto puro é o conteúdo sem o byte nulo e sem caracteres de controle além de tabulação, quebras de linha e avanço de página, em qualquer codificação de 8 bits (inclusive o Windows-1252 dos CSVs exportados pelo Excel), ou que começa com a marca de ordem do UTF-16.
+- A assinatura confirma o formato, e não que o arquivo está íntegro ou é seguro: um JPEG truncado continua sendo `Jpeg`, e só o decodificador descobre o defeito.
+
+| Grupo                          | Formatos                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| Imagens                        | `Jpeg`, `Png`, `Gif`, `WebP`, `Bmp`, `Tiff`, `Heic`, `Heif`, `Avif`               |
+| Documentos e conteúdo ativo    | `Pdf`, `PostScript`, `Svg`, `Xml`, `Html`, `Zip`, `CompoundFile`, `Text`          |
+| Vídeo                          | `Mp4`, `QuickTime`, `ThreeGpp`, `WebM`, `Matroska`, `Avi`, `Mpeg`, `Asf`          |
+
+[**Exemplo de Uso**](#assinatura-de-arquivos)
+
+### 4. Geração de Strings
 
 **Funcionalidade:**
 Geração de strings segundo critérios específicos e aleatórios.
@@ -148,7 +187,7 @@ Geração de strings segundo critérios específicos e aleatórios.
 
 [**Exemplo de Uso**](#geração-de-strings)
 
-### 4. Busca de Informações
+### 5. Busca de Informações
 
 **Funcionalidade:**
 Obtenção de informações localizadas de uma lista de objetos. O tipo da lista precisa ter a propriedade `LanguageCode` e a propriedade buscada.
@@ -171,7 +210,7 @@ Obtenção de informações localizadas de uma lista de objetos. O tipo da lista
 
 [**Exemplo de Uso**](#busca-de-informações)
 
-### 5. Idiomas
+### 6. Idiomas
 
 **Funcionalidade:**
 Gerenciamento de idiomas.
@@ -196,7 +235,7 @@ A interface `Tooark.Utils.Interfaces.ILanguage` expõe `DefaultLanguage`, `Curre
 
 [**Exemplo de Uso**](#idiomas)
 
-### 6. Normalização
+### 7. Normalização
 
 **Funcionalidade:**
 Normalização de strings. Remove espaços e pontuação, converte para maiúscula e translitera caracteres especiais.
@@ -207,7 +246,7 @@ Normalização de strings. Remove espaços e pontuação, converte para maiúscu
 
 [**Exemplo de Uso**](#normalização)
 
-### 7. Mensagens de Erro
+### 8. Mensagens de Erro
 
 **Funcionalidade:**
 Chaves de tradução das mensagens de erro geradas pelo próprio pacote, em `Tooark.Utils.Messages.UtilErrorMessages`.
@@ -271,6 +310,33 @@ bool isVideo = FileValid.IsVideoFile("aula.mp4", 4194304);
 
 // Com ou sem o ponto inicial, o resultado é o mesmo
 bool isCustom = FileValid.IsCustomFile("dados.csv", 1024, permittedExtensions: ["txt", ".csv"]);
+
+// Com o conteúdo: o formato é confirmado pelos bytes, e o nome precisa ter uma das extensões dele
+using var stream = File.OpenRead("foto.png");
+
+bool isRealImage = FileValid.IsImageFile("foto.png", stream);
+bool isPhoto = FileValid.IsCustomFile("IMG_0001.HEIC", stream, [EFileFormat.Heic, EFileFormat.Avif]);
+```
+
+### Assinatura de Arquivos
+
+```csharp
+using Tooark.Utils;
+using Tooark.Utils.Enums;
+
+// O corpo de uma requisição não tem busca: copie antes, com limite de tamanho (10MB aqui)
+using var content = await FileConvert.CopyToMemoryStreamAsync(request.Body, 10485760);
+
+var format = FileSignature.Detect(content!);
+
+if (format is not (EFileFormat.Jpeg or EFileFormat.Png or EFileFormat.WebP))
+{
+  // Recuse: o conteúdo não é uma das imagens aceitas, diga o nome o que disser
+}
+
+// Nomeie e sirva o arquivo pelo formato real, e não pelo nome enviado
+var key = $"uploads/{Guid.NewGuid():N}{FileSignature.GetExtension(format)}"; // .jpg, .png ou .webp
+var contentType = FileSignature.GetMimeType(format);                        // image/jpeg, image/png ou image/webp
 ```
 
 ### Geração de Strings
