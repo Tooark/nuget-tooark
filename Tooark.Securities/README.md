@@ -211,7 +211,7 @@ need more explanation.
   created, the first time it is injected. The messages are in
   [Error Codes and Solutions](#️-error-codes-and-solutions).
 - **`Algorithm`**: case-insensitive, and the spaces at the ends are ignored (`" rs256 "` means `RS256`). Validation
-  accepts only the configured key: changing the key invalidates the tokens already issued. Absent from the
+  accepts only the configured algorithm and key: changing either invalidates the tokens already issued. Absent from the
   configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
   `Options.Jwt.AlgorithmNotSupported;{value}` when the configuration is read: at registration with
   `AddTooarkJwtBearer`, or with `AddTooarkJwtToken` under strict configuration (on by default); otherwise, when the
@@ -524,7 +524,7 @@ app.UseAuthorization();
 
 `AddTooarkJwtBearer` registers the ASP.NET Core `Bearer` authentication scheme for the tokens that
 `JwtTokenService` issues. It reads the same `Jwt` section and builds the handler's `TokenValidationParameters`
-with the same rules as `Validate`: same key (HMAC secret or public key), issuer(s), audience(s),
+with the same rules as `Validate`: same algorithm and key (HMAC secret or public key), issuer(s), audience(s),
 required expiration and signature, zero clock skew. A token accepted by one is accepted by the other, and
 nobody repeats the key, issuer and audience in a hand-written `AddJwtBearer`.
 

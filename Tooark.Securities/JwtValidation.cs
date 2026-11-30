@@ -49,6 +49,9 @@ internal static class JwtValidation
     {
       ClockSkew = TimeSpan.Zero,
       IssuerSigningKey = validationKey,
+      // Só o algoritmo configurado: outro da mesma família de chave (PS256 com uma chave do RS256, HS512 com um segredo
+      // do HS256) é recusado
+      ValidAlgorithms = [options.Algorithm],
       RequireExpirationTime = true,
       RequireSignedTokens = true,
       ValidateIssuerSigningKey = true,

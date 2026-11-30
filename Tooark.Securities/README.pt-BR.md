@@ -211,8 +211,8 @@ pedem mais explicação.
   `JwtTokenService`, na primeira vez em que ele é injetado. As mensagens estão em
   [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
-  A validação aceita só a chave configurada: trocar a chave invalida os tokens já emitidos. Ausente da
-  configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
+  A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
+  Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
   `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração: no registro, com o `AddTooarkJwtBearer` ou com
   o `AddTooarkJwtToken` sob a configuração estrita (ligada por padrão); fora disso, na criação do
   `JwtTokenService`.
@@ -521,7 +521,7 @@ app.UseAuthorization();
 
 O `AddTooarkJwtBearer` registra o esquema de autenticação `Bearer` do ASP.NET Core para os tokens que o
 `JwtTokenService` emite. Ele lê a mesma seção `Jwt` e monta os `TokenValidationParameters` do handler com as
-mesmas regras do `Validate`: mesma chave (segredo HMAC ou chave pública), emissor(es),
+mesmas regras do `Validate`: mesmo algoritmo e chave (segredo HMAC ou chave pública), emissor(es),
 destinatário(s), expiração e assinatura obrigatórias, tolerância de relógio zero. Um token aceito por um é
 aceito pelo outro, e ninguém repete chave, emissor e destinatário em um `AddJwtBearer` escrito à mão.
 

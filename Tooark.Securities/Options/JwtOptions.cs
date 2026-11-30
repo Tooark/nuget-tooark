@@ -64,8 +64,8 @@ public class JwtOptions
   ///   <item><description><c>ES256</c>, <c>ES384</c> e <c>ES512</c>: ECDSA com <see cref="PrivateKey"/> e <see cref="PublicKey"/> nas curvas P-256, P-384 e P-521.</description></item>
   /// </list>
   /// <para>
-  /// A validação aceita só a chave configurada: trocar a chave invalida os tokens já emitidos. Sem o valor na
-  /// configuração, vale <c>ES256</c>. Um valor fora da lista, ou em branco (vazio ou só com espaços, como
+  /// A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos. Sem
+  /// o valor na configuração, vale <c>ES256</c>. Um valor fora da lista, ou em branco (vazio ou só com espaços, como
   /// <c>"Algorithm": ""</c>), lança <see cref="InternalServerErrorException"/>
   /// (<c>Options.Jwt.AlgorithmNotSupported;{valor}</c>) ao ler a configuração.
   /// </para>

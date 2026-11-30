@@ -105,6 +105,29 @@ public class JwtTokenServiceTests
     public JwtOptions Value => null!;
   }
 
+  // Só o algoritmo configurado é aceito: outro da mesma família, com a mesma chave, é recusado
+  [Fact]
+  public void Validate_ShouldRejectAnotherAlgorithmOfTheSameKey()
+  {
+    // Arrange: RS256 e PS256 com o mesmo par RSA; HS256 e HS512 com o mesmo segredo de 64 bytes
+    var rs = GetAsymmetricRSOptions();
+    var ps = new JwtOptions { Algorithm = "PS256", PrivateKey = rs.PrivateKey, PublicKey = rs.PublicKey, Issuer = rs.Issuer, Audience = rs.Audience, ExpirationTime = 10 };
+    var segredo = new string('k', 64);
+    var hs256 = new JwtOptions { Algorithm = "HS256", Secret = segredo, Issuer = "TestIssuer", Audience = "TestAudience", ExpirationTime = 10 };
+    var hs512 = new JwtOptions { Algorithm = "HS512", Secret = segredo, Issuer = "TestIssuer", Audience = "TestAudience", ExpirationTime = 10 };
+    JwtTokenService Servico(JwtOptions opcoes) => new(MEOptions.Options.Create(opcoes), GetMockLogger());
+
+    // Act
+    var tokenPs = Servico(ps).Create(GetTokenDto());
+    var tokenHs512 = Servico(hs512).Create(GetTokenDto());
+
+    // Assert
+    Assert.Equal("Token.InvalidSignature", Servico(rs).Validate(tokenPs).ErrorToken);
+    Assert.Equal("Token.InvalidSignature", Servico(hs256).Validate(tokenHs512).ErrorToken);
+    Assert.Equal("", Servico(ps).Validate(tokenPs).ErrorToken);
+    Assert.Equal("", Servico(hs512).Validate(tokenHs512).ErrorToken);
+  }
+
   // Teste de criação e validação de token JWT simétrico
   [Fact]
   public void Create_And_Validate_Token_Symmetric_Should_Succeed()
