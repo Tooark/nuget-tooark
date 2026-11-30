@@ -15,7 +15,7 @@ Library that manages extensions and utilities, easing the development and mainte
 - [Extensions](#-extensions)
   - [EnumerableExtensions](#1-enumerable-extension)
   - [AddJsonStringLocalizer](#2-jsonstringlocalizer-configuration-json-string-localization-extension)
-  - [JsonStringLocalizerExtensions](#3-json-string-localization-extension-extension-for-istringlocalizer)
+  - [JsonStringLocalizerExtension](#3-json-string-localization-extension-extension-for-istringlocalizer)
   - [StringExtensions](#4-string-extensions)
 - [Usage Examples](#-usage-examples)
 - [Message catalog](#-message-catalog)
@@ -61,6 +61,10 @@ The available extensions are:
 **Purpose:**
 Sorts collections of objects by specific properties and by properties of nested classes. Supports ascending and descending ordering of object collections.
 
+The name accepts public properties and fields and crosses nested objects with a dot (`Address.City`). A null
+object in the middle of the path sorts as the default value of the type. A null, empty or unknown name returns the
+sequence unsorted.
+
 **Methods:**
 
 - `OrderByProperty<T>(string sortProperty)`: Sorts a collection of objects in ascending order by a specific property.
@@ -76,6 +80,8 @@ Adds the dependency injection of the string localization service based on JSON f
 **Methods:**
 
 - `AddJsonStringLocalizer`: Adds the dependency injection of the string localization service based on JSON files.
+  It calls `AddLocalization` and registers `JsonStringLocalizerFactory` as `IStringLocalizerFactory` (singleton)
+  and `JsonStringLocalizerExtension` as `IStringLocalizer` (transient). `AddTooarkExtensions` calls it.
 
 [**Usage Example**](#jsonstringlocalizer-configuration)
 
@@ -88,7 +94,7 @@ Uses the default multicultural resource files for string localization.
 
 - `LocalizedString this[string name]`: Represents a localized value.
 - `LocalizedString this[string name, params object[] arguments]`: Represents a localized value with arguments.
-- `GetAllStrings(bool includeParentCultures)`: Gets every localized value. `includeParentCultures` selects the `default` culture values when `true` or the `current` ones when `false`.
+- `GetAllStrings(bool includeParentCultures)`: Gets every localized value of one language. `includeParentCultures` selects the `default` language values when `true` or the `current` ones when `false`. There is no fallback to the default language: a language without its own file returns an empty sequence.
 
 [**Usage Example**](#json-string-localization-extension-extensions-for-istringlocalizer)
 
@@ -99,16 +105,18 @@ Extensions for string manipulation.
 
 **Methods:**
 
-- `ToBase64`: Converts a string to Base64.
-- `FromBase64`: Converts a Base64 string back to a regular string.
-- `ToSlug`: Converts a string to a slug format.
-- `ToNormalize`: Normalizes a string by removing spaces, converting to uppercase and replacing special characters.
+- `ToBase64`: Converts a string to Base64 (UTF-8).
+- `FromBase64`: Converts a Base64 string back to a regular string (UTF-8). An invalid Base64 value throws `FormatException`.
+- `ToSlug`: Converts a string to a slug format: lowercase, without accents, with some symbols transliterated (`&` becomes `and`) and every other run of characters turned into a single hyphen, with no hyphen at the start or end.
+- `ToNormalize`: Normalizes a string with `Normalize.Value` from Tooark.Utils: removes accents, transliterates some symbols (`&` becomes `AND`), drops every character that is not a letter from A to Z or a digit, spaces and punctuation included, and converts to uppercase.
 - `FromSnakeToPascalCase`: Converts a string from snake_case to PascalCase.
 - `FromSnakeToCamelCase`: Converts a string from snake_case to camelCase.
 - `FromSnakeToKebabCase`: Converts a string from snake_case to kebab-case.
 - `FromPascalToSnakeCase`: Converts a string from PascalCase to snake_case.
 - `FromCamelToSnakeCase`: Converts a string from camelCase to snake_case.
 - `FromKebabToSnakeCase`: Converts a string from kebab-case to snake_case.
+
+Every method accepts `null` and returns an empty string when the value is null or empty.
 
 [**Usage Examples**](#string-extensions)
 
@@ -123,10 +131,12 @@ Extensions for string manipulation.
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
+List<MyObject> list = [new("B", 20), new("A", 30), new("C", 10)];
 
 var sortedList = list.OrderByProperty("Name").ToList();
-// [{"Name": "A", "Age": 30}, {"Name": "B", "Age": 20}, {"Name": "C", "Age": 10}]
+// [{ Name = A, Age = 30 }, { Name = B, Age = 20 }, { Name = C, Age = 10 }]
+
+record MyObject(string Name, int Age);
 ```
 
 **OrderByPropertyDescending with a simple parameter:**
@@ -134,10 +144,12 @@ var sortedList = list.OrderByProperty("Name").ToList();
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
+List<MyObject> list = [new("B", 20), new("A", 30), new("C", 10)];
 
 var sortedList = list.OrderByPropertyDescending("Name").ToList();
-// [{"Name": "C", "Age": 10}, {"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}]
+// [{ Name = C, Age = 10 }, { Name = B, Age = 20 }, { Name = A, Age = 30 }]
+
+record MyObject(string Name, int Age);
 ```
 
 **OrderByProperty with a nested parameter:**
@@ -145,18 +157,22 @@ var sortedList = list.OrderByPropertyDescending("Name").ToList();
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [
-  {"Name": "B", "Age": 20, "Address": {"City": "City C"}},
-  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
-  {"Name": "C", "Age": 10, "Address": {"City": "City A"}}
+List<MyObject> list =
+[
+  new("B", 20, new("City C")),
+  new("A", 30, new("City B")),
+  new("C", 10, new("City A"))
 ];
 
 var sortedList = list.OrderByProperty("Address.City").ToList();
 // [
-//  {"Name": "C", "Age": 10, "Address": {"City": "City A"}},
-//  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
-//  {"Name": "B", "Age": 20, "Address": {"City": "City C"}}
-//]
+//   { Name = C, Age = 10, Address = { City = City A } },
+//   { Name = A, Age = 30, Address = { City = City B } },
+//   { Name = B, Age = 20, Address = { City = City C } }
+// ]
+
+record Address(string City);
+record MyObject(string Name, int Age, Address Address);
 ```
 
 ### JsonStringLocalizer Configuration
@@ -172,10 +188,12 @@ services.AddJsonStringLocalizer();
 
 ### JSON String Localization Extension (Extensions for IStringLocalizer)
 
+`_localizer` is the `IStringLocalizer` received by dependency injection.
+
 **Get a localized value:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field"]; // "Field"
 ```
@@ -183,7 +201,7 @@ var localizedString = _localizer["Field"]; // "Field"
 **Get a localized value with inline arguments:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field.Empty;Name"]; // "Field Name is empty"
 ```
@@ -191,7 +209,7 @@ var localizedString = _localizer["Field.Empty;Name"]; // "Field Name is empty"
 **Get a localized value with arguments:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field.Empty", "Name"]; // "Field Name is empty"
 ```
@@ -291,7 +309,7 @@ string snakeCaseValue = value.FromKebabToSnakeCase(); // hello_world
 
 The resource files cover **every message emitted by the Tooark packages**: validations, attributes,
 exceptions, notifications, entities and tenancy, mediator, unit of work, cache, HTTP client, storage, secrets,
-sanitizers, media, cryptography, JWT, OpenID Connect, observability, enumerators and utilities. There are 366
+sanitizers, media, cryptography, JWT, OpenID Connect, observability, enumerators and utilities. There are 371
 keys, with the same set in the three languages.
 
 | Language   | File                                                                                                                  |
@@ -300,9 +318,11 @@ keys, with the same set in the three languages.
 | Spanish    | [es-ES.default.json](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/Resources/es-ES.default.json) |
 | Portuguese | [pt-BR.default.json](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/Resources/pt-BR.default.json) |
 
-The application's default language is `en-US`, and that is where the lookup falls back to when the current
-language has no translation for the key. A language without its own file — `pt-PT`, for instance, which is
-no longer shipped since v4.0.0 — works through the same path, answering in English.
+The current language is the culture of the execution flow (`CultureInfo.CurrentCulture`, read through
+`Language.Current` from Tooark.Utils). The application's default language is `en-US`, and that is where the
+lookup falls back to when the current language has no translation for the key. A language without its own
+file — `pt-PT`, for instance, which is no longer shipped since v4.0.0 — works through the same path,
+answering in English.
 
 ### Key format
 
@@ -324,7 +344,8 @@ without being altered.
 
 Place a `Resources/{language}.json` file in your application output. It is merged over the
 `{language}.default.json` embedded in the package, **key by key**: you override only what you want and can
-add your own keys. The translations are read once per language, on first use.
+add your own keys. The translations are read once per language, on first use, and stay in memory: a file
+changed on disk only takes effect when the process restarts.
 
 ```xml
 <ItemGroup>

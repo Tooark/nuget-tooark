@@ -29,7 +29,8 @@ public static class FileSignature
   /// </summary>
   /// <remarks>
   /// Cabe a caixa <c>ftyp</c> dos contêineres ISO com a lista de marcas, o cabeçalho EBML do WebM e do Matroska e o
-  /// prólogo de um SVG. Um <c>&lt;svg</c> que só aparece depois disso deixa o conteúdo como <see cref="EFileFormat.Xml"/>.
+  /// prólogo de um SVG. Um <c>&lt;svg</c> que só aparece depois disso não é reconhecido: com um prólogo XML, o
+  /// conteúdo sai como <see cref="EFileFormat.Xml"/>.
   /// </remarks>
   public const int HeaderLength = 512;
 
@@ -56,8 +57,8 @@ public static class FileSignature
   /// </summary>
   /// <remarks>
   /// Lê até <see cref="HeaderLength"/> bytes a partir da posição atual e volta o fluxo para ela, então quem chamou
-  /// continua a leitura do mesmo ponto. O fluxo precisa permitir busca: o corpo de uma requisição não permite, e
-  /// precisa antes ser copiado, por exemplo com <see cref="FileConvert.CopyToMemoryStream(Stream?, long)"/>, que
+  /// continua a leitura do mesmo ponto. O fluxo precisa permitir leitura e busca: o corpo de uma requisição não permite
+  /// busca, e precisa antes ser copiado, por exemplo com <see cref="FileConvert.CopyToMemoryStream(Stream?, long)"/>, que
   /// também limita o tamanho.
   /// </remarks>
   /// <param name="stream">O fluxo do conteúdo. Não é fechado.</param>

@@ -6,7 +6,7 @@ using Tooark.Validations.Patterns;
 namespace Tooark.Utils;
 
 /// <summary>
-/// Classe estática Language que contém constantes e propriedades para gerenciamento de idiomas.
+/// Classe estática Language que contém propriedades e métodos para gerenciamento de idiomas.
 /// </summary>
 /// <remarks>
 /// O idioma atual acompanha a cultura do fluxo de execução (<see cref="CultureInfo.CurrentCulture"/>), e não um
@@ -55,11 +55,12 @@ public static class Language
   #region Methods
 
   /// <summary>
-  /// Função para definir a cultura atual para a aplicação.
+  /// Define a cultura atual (<see cref="CultureInfo.CurrentCulture"/> e <see cref="CultureInfo.CurrentUICulture"/>).
   /// </summary>
   /// <remarks>
-  /// A cultura vale apenas para o fluxo de execução atual. Se o nome for nulo, vazio ou não corresponder ao
-  /// formato <c>xx-XX</c>, a cultura padrão da aplicação é aplicada.
+  /// A cultura vale apenas para o fluxo de execução atual. O nome é aceito sem diferenciar maiúsculas de minúsculas.
+  /// Se o nome for nulo, estiver em branco, não corresponder ao formato <c>xx-XX</c> ou não for reconhecido pelo .NET,
+  /// a cultura padrão da aplicação é aplicada.
   /// </remarks>
   /// <param name="culture">O nome da cultura a ser definida. Exemplo: "en-US" ou "pt-BR".</param>
   public static void SetCulture(string? culture)
@@ -68,7 +69,7 @@ public static class Language
   }
 
   /// <summary>
-  /// Função para definir a cultura atual para a aplicação.
+  /// Define a cultura atual (<see cref="CultureInfo.CurrentCulture"/> e <see cref="CultureInfo.CurrentUICulture"/>).
   /// </summary>
   /// <remarks>
   /// A cultura vale apenas para o fluxo de execução atual. Se a cultura for nula, a cultura padrão da aplicação

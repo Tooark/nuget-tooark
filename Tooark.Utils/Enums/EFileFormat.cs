@@ -48,7 +48,8 @@ public enum EFileFormat
   Bmp = 5,
 
   /// <summary>
-  /// TIFF, inclusive o BigTIFF (<c>II*</c> ou <c>MM*</c>). Extensões <c>.tif</c> e <c>.tiff</c>.
+  /// TIFF (<c>II*</c> ou <c>MM*</c>), inclusive o BigTIFF (<c>II+</c> ou <c>MM+</c>). Extensões <c>.tif</c> e
+  /// <c>.tiff</c>.
   /// </summary>
   /// <remarks>
   /// Vários formatos RAW de câmera (DNG, CR2, NEF, ARW) são TIFF por dentro e também são reconhecidos como TIFF.
@@ -115,12 +116,12 @@ public enum EFileFormat
 
   /// <summary>
   /// Texto puro, sem assinatura binária: os primeiros bytes não têm o byte nulo nem caracteres de controle além de
-  /// tabulação, quebra de linha e avanço de página (ou começam com a marca do UTF-16). Extensões <c>.txt</c>,
-  /// <c>.csv</c>, <c>.tsv</c> e <c>.log</c>.
+  /// tabulação, tabulação vertical, quebras de linha e avanço de página (ou começam com a marca do UTF-16).
+  /// Extensões <c>.txt</c>, <c>.csv</c>, <c>.tsv</c> e <c>.log</c>.
   /// </summary>
   /// <remarks>
   /// Qualquer codificação de 8 bits passa, inclusive o Windows-1252 dos CSVs exportados pelo Excel. HTML, SVG e XML
-  /// são reconhecidos antes e nunca saem como texto.
+  /// são conferidos antes do texto puro.
   /// </remarks>
   Text = 17,
 
@@ -138,8 +139,8 @@ public enum EFileFormat
   QuickTime = 19,
 
   /// <summary>
-  /// 3GPP e 3GPP2: caixa <c>ftyp</c> com as marcas <c>3gp*</c>, <c>3ge*</c>, <c>3gg*</c> ou <c>3g2*</c>. Extensões
-  /// <c>.3gp</c> e <c>.3g2</c>.
+  /// 3GPP e 3GPP2: caixa <c>ftyp</c> com a marca principal <c>3gp*</c>, <c>3ge*</c>, <c>3gg*</c> ou <c>3g2*</c>.
+  /// Extensões <c>.3gp</c> e <c>.3g2</c>.
   /// </summary>
   ThreeGpp = 20,
 

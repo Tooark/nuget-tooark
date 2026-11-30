@@ -38,13 +38,14 @@ public class TooarkTenantOptions
   /// provedores usam claims próprias. A comparação do tipo é a do <c>ClaimsIdentity</c>, sem diferenciar maiúsculas.
   /// </para>
   /// <para>
-  /// Com o mapeamento das claims de entrada ligado (<c>MapInboundClaims</c>, padrão do <c>AddJwtBearer</c> e do
+  /// Com o mapeamento das claims de entrada ligado (<c>MapInboundClaims</c> no <c>AddJwtBearer</c> ou no
   /// <c>AddOpenIdConnect</c> do ASP.NET Core), o handler troca <c>tid</c> por
   /// <c>http://schemas.microsoft.com/identity/claims/tenantid</c>: informe esse tipo aqui, ou desligue o mapeamento. O
   /// <c>AddTooarkJwtBearer</c> e os provedores do <c>Tooark.Securities.OpenId</c> já o deixam desligado.
   /// </para>
   /// <para>
-  /// Usuário sem a claim, ou com valores diferentes dela, fica sem tenant. Vazio ou só com espaços falha no registro com
+  /// Usuário sem a claim, ou com valores diferentes dela, fica sem tenant. Vazio ou só com espaços falha no registro,
+  /// no próprio <c>AddTooarkTenant</c>, com uma <see cref="InternalServerErrorException"/> de chave
   /// <c>Options.Tenant.ClaimTypeRequired</c>.
   /// </para>
   /// </remarks>

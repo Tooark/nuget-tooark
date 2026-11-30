@@ -5,8 +5,13 @@ using Tooark.Exceptions;
 namespace Tooark.Utils;
 
 /// <summary>
-/// Classe estática que fornece métodos buscar campo name, title e description.
+/// Classe estática que fornece métodos para buscar, em uma lista de objetos, o valor localizado de Name, Title,
+/// Description, Keywords ou de outra propriedade.
 /// </summary>
+/// <remarks>
+/// O tipo precisa ter a propriedade <c>LanguageCode</c>, comparada de forma exata (diferencia maiúsculas de
+/// minúsculas) com o código de idioma.
+/// </remarks>
 public static class GetInfo
 {
   #region Methods
@@ -16,7 +21,7 @@ public static class GetInfo
   /// </summary>
   /// <remarks>
   /// O método tenta obter o nome no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da aplicação.
-  /// Se não encontrar, retorna o primeiro item da lista.
+  /// Se não encontrar, usa o primeiro item da lista.
   /// </remarks>
   /// <param name="list">A lista de objetos.</param>
   /// <param name="languageCode">O código de idioma. Parâmetro opcional. Padrão é o idioma atual.</param>
@@ -31,8 +36,8 @@ public static class GetInfo
   /// Obtém o título localizado de uma lista de objetos.
   /// </summary>
   /// <remarks>
-  /// O método tenta obter o nome no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da aplicação.
-  /// Se não encontrar, retorna o primeiro item da lista.
+  /// O método tenta obter o título no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da aplicação.
+  /// Se não encontrar, usa o primeiro item da lista.
   /// </remarks>
   /// <param name="list">A lista de objetos.</param>
   /// <param name="languageCode">O código de idioma. Parâmetro opcional. Padrão é o idioma atual.</param>
@@ -44,11 +49,11 @@ public static class GetInfo
   }
 
   /// <summary>
-  /// Obtém a descrição localizado de uma lista de objetos.
+  /// Obtém a descrição localizada de uma lista de objetos.
   /// </summary>
   /// <remarks>
-  /// O método tenta obter o nome no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da aplicação.
-  /// Se não encontrar, retorna o primeiro item da lista.
+  /// O método tenta obter a descrição no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da
+  /// aplicação. Se não encontrar, usa o primeiro item da lista.
   /// </remarks>
   /// <param name="list">A lista de objetos.</param>
   /// <param name="languageCode">O código de idioma. Parâmetro opcional. Padrão é o idioma atual.</param>
@@ -64,7 +69,7 @@ public static class GetInfo
   /// </summary>
   /// <remarks>
   /// O método tenta obter as palavras-chave no idioma solicitado. Se não encontrar, tenta obter no idioma padrão da aplicação.
-  /// Se não encontrar, retorna o primeiro item da lista.
+  /// Se não encontrar, usa o primeiro item da lista.
   /// </remarks>
   /// <param name="list">A lista de objetos.</param>
   /// <param name="languageCode">O código de idioma. Parâmetro opcional. Padrão é o idioma atual.</param>
@@ -84,10 +89,12 @@ public static class GetInfo
   /// <param name="languageCode">O código de idioma. Parâmetro opcional. Padrão é o idioma atual.</param>
   /// <returns>
   /// O valor da propriedade localizada como uma string. Se o item correspondente ao idioma solicitado não for
-  /// encontrado, tenta retornar o valor no idioma padrão. Se nenhum item for encontrado, retorna uma string vazia.
+  /// encontrado, tenta retornar o valor no idioma padrão e, depois, o do primeiro item da lista. Se a lista for nula
+  /// ou vazia, retorna uma string vazia.
   /// </returns>
   /// <exception cref="GetInfoException">
-  /// Lança uma exceção se a propriedade 'LanguageCode' ou a propriedade especificada não existir no tipo T.
+  /// Lança uma exceção se o nome da propriedade estiver em branco ou se a propriedade 'LanguageCode' ou a propriedade
+  /// especificada não existir no tipo T, mesmo com a lista nula ou vazia.
   /// </exception>
   public static string Custom<T>(IList<T>? list, string property, string? languageCode = null)
   {

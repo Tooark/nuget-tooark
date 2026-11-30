@@ -96,7 +96,7 @@ public static class FileValid
   /// </para>
   /// <para>
   /// O tamanho é o que resta do fluxo a partir da posição atual, e a leitura do início do conteúdo não muda essa
-  /// posição. O fluxo precisa permitir busca.
+  /// posição. O fluxo precisa permitir leitura e busca.
   /// </para>
   /// </remarks>
   /// <param name="fileName">Nome do arquivo, de onde sai a extensão.</param>
@@ -116,9 +116,10 @@ public static class FileValid
   /// <remarks>
   /// Além das regras de <see cref="IsDocumentFile(string?, long, long)"/>, o conteúdo precisa ser PDF, ZIP (o contêiner
   /// do .DOCX, do .XLSX e do .PPTX), Compound File (o do .DOC, do .XLS e do .PPT) ou texto puro (.TXT, .CSV e .LOG), e
-  /// a extensão precisa ser uma das do formato encontrado. Um texto que começa como HTML, SVG ou XML não é texto puro e
-  /// é recusado. A assinatura confirma o contêiner, e não o documento: qualquer ZIP chamado <c>planilha.xlsx</c> passa.
-  /// O fluxo precisa permitir busca, e a posição não muda.
+  /// a extensão precisa ser uma das do formato encontrado. HTML, SVG e XML são conferidos antes do texto puro e não
+  /// estão na lista: um HTML chamado <c>notas.txt</c> é recusado. A assinatura confirma o contêiner, e não o
+  /// documento: qualquer ZIP chamado <c>planilha.xlsx</c> passa. O fluxo precisa permitir leitura e busca, e a posição
+  /// não muda.
   /// </remarks>
   /// <param name="fileName">Nome do arquivo, de onde sai a extensão.</param>
   /// <param name="content">Conteúdo do arquivo. Não é fechado.</param>
@@ -137,7 +138,7 @@ public static class FileValid
   /// <remarks>
   /// Além das regras de <see cref="IsVideoFile(string?, long, long)"/> (extensões .AVI, .MP4, .MPG, .MPEG e .WMV), o
   /// conteúdo precisa ser AVI, MP4, MPEG ou ASF (o contêiner do WMV) pela assinatura, e a extensão precisa ser uma das
-  /// do formato encontrado. O fluxo precisa permitir busca, e a posição não muda.
+  /// do formato encontrado. O fluxo precisa permitir leitura e busca, e a posição não muda.
   /// </remarks>
   /// <param name="fileName">Nome do arquivo, de onde sai a extensão.</param>
   /// <param name="content">Conteúdo do arquivo. Não é fechado.</param>
@@ -157,7 +158,8 @@ public static class FileValid
   /// O conteúdo precisa ser de um dos formatos pela assinatura, e a extensão do nome precisa ser uma das do formato
   /// encontrado (<see cref="FileSignature.MatchesExtension(EFileFormat, string?)"/>): com <c>[EFileFormat.Heic,
   /// EFileFormat.Avif]</c>, uma foto do iPhone chamada <c>IMG_0001.HEIC</c> passa, e um JPEG com o mesmo nome não.
-  /// <see cref="EFileFormat.Unknown"/> na lista não tem efeito. O fluxo precisa permitir busca, e a posição não muda.
+  /// <see cref="EFileFormat.Unknown"/> na lista não tem efeito. O fluxo precisa permitir leitura e busca, e a posição
+  /// não muda.
   /// </remarks>
   /// <param name="fileName">Nome do arquivo, de onde sai a extensão.</param>
   /// <param name="content">Conteúdo do arquivo. Não é fechado.</param>

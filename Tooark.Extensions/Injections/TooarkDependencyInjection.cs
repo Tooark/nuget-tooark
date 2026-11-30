@@ -10,6 +10,10 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Adiciona os serviços de extensões ao container de injeção de dependência.
   /// </summary>
+  /// <remarks>
+  /// Registra o localizador de strings baseado em arquivos JSON, com
+  /// <see cref="TooarkJsonStringLocalizerDependencyInjection.AddJsonStringLocalizer"/>.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <returns>A coleção de serviços com os serviços de extensões adicionados.</returns>
   public static IServiceCollection AddTooarkExtensions(this IServiceCollection services)

@@ -102,6 +102,8 @@ translation keys, not final texts.
 | `null` or notification without items    | Records `Exceptions.ErrorsNullOrEmpty`                        |
 | Null item inside the list               | Becomes `Exceptions.MessageNullEmpty` in **both** collections |
 
+Messages are stored without leading and trailing whitespace.
+
 ---
 
 ## 🚨 Available Exceptions

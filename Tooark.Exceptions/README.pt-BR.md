@@ -102,6 +102,8 @@ tradução, e não textos finais.
 | `null` ou notificação sem itens          | Registra `Exceptions.ErrorsNullOrEmpty`                  |
 | Item nulo dentro da lista                | Vira `Exceptions.MessageNullEmpty` nas **duas** coleções |
 
+As mensagens são guardadas sem os espaços das extremidades.
+
 ---
 
 ## 🚨 Exceções Disponíveis

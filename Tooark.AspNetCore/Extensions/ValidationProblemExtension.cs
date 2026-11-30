@@ -12,8 +12,9 @@ namespace Tooark.AspNetCore.Extensions;
 /// <remarks>
 /// A conversão é explícita, nos dois sentidos, e não um operador implícito: um campo com várias mensagens vira
 /// vários itens, e o caminho de volta perde o código de cada item. Uma conversão implícita esconderia essa perda.
-/// Para responder as falhas de validação do ASP.NET Core na lista do Tooark sem chamar estes métodos, ligue
-/// <c>TooarkProblemDetailsOptions.ConvertValidationProblems</c>.
+/// Para responder as falhas de validação do ASP.NET Core na lista do Tooark sem chamar estes métodos, registre o
+/// <c>AddTooarkProblemDetails</c>: a conversão vem ligada por padrão
+/// (<c>TooarkProblemDetailsOptions.ConvertValidationProblems</c>).
 /// </remarks>
 public static class ValidationProblemExtension
 {
@@ -82,7 +83,8 @@ public static class ValidationProblemExtension
   /// Os itens são agrupados pela chave, na ordem em que cada chave aparece, com as mensagens traduzidas pelo
   /// localizador JSON do <c>Tooark.Extensions</c>, no idioma do fluxo de execução. O código de cada item se perde:
   /// o formato do ASP.NET Core não tem onde guardá-lo. Serve para quem precisa responder no formato do ASP.NET
-  /// Core, como <c>Results.ValidationProblem(notification.ToValidationErrors())</c> com a conversão desligada.
+  /// Core, como <c>Results.ValidationProblem(notification.Notifications.ToValidationErrors())</c> com a conversão
+  /// desligada.
   /// </remarks>
   /// <param name="notifications">Os itens de notificação.</param>
   /// <returns>As mensagens traduzidas, por chave.</returns>

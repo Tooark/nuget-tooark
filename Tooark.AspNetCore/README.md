@@ -237,9 +237,9 @@ they reach the client.
 Without it, a `NotFoundException` thrown in an endpoint is an exception like any other: ASP.NET Core answers 500,
 and the status and the message the exception carries are lost. The registration adds the `AddProblemDetails` of
 ASP.NET Core and an `IExceptionHandler` that recognizes the `TooarkException` family: the status comes from
-`GetStatusCode()` and the body from `GetNotifications()`, with the messages translated by the
-[`Tooark.Extensions`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Extensions) localizer in the language
-of the request.
+`GetStatusCode()` and the body from `GetNotifications()`, with the messages translated in the language of the
+request by the `IStringLocalizer` registered in the container or, when none is registered, by the
+[`Tooark.Extensions`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Extensions) localizer.
 
 `GET /users/1` throwing `new NotFoundException("NotFound.User")`, in `en-US`:
 
@@ -555,14 +555,19 @@ The `IsCustom` extensions are compared case-insensitively and may be given with 
 and `".PDF"` have the same effect. `.SVG` is not in the image list since v5, because it can carry script; to accept
 it, pass the list to `IsCustom`, with `.svg` and the other extensions.
 
-**Validation by content.** `IsImageContent`, `IsDocumentContent`, `IsVideoContent` and `IsCustomContent` apply the
-same name and size rules and read the start of the content to recognize the real format by its signature. The
-format must be one of the category (image: JPEG, PNG, GIF, BMP, WebP; document: PDF, ZIP, Compound File, plain text;
-video: AVI, MP4, MPEG, ASF), and the extension of the name one of that format: a PNG named `photo.jpg`, an SVG named
-`photo.png` and an HTML named `notes.txt` are refused. They are the `Stream` versions of `FileValid` over the
-uploaded content, which is opened and closed again. `IsCustomContent` takes the formats (`EFileFormat`, in
-`Tooark.Utils.Enums`), not extensions: with `[EFileFormat.Heic, EFileFormat.Avif]`, an iPhone photo named
-`IMG_0001.HEIC` passes. The signature confirms the container, not the document: any ZIP named `sheet.xlsx` passes.
+**Validation by content.** `IsImageContent`, `IsDocumentContent` and `IsVideoContent` apply the name and size rules
+of `IsImage`, `IsDocument` and `IsVideo`, and then read the start of the content to recognize the real format by its
+signature. The format must be one of the category (image: JPEG, PNG, GIF, BMP, WebP; document: PDF, ZIP, Compound
+File, plain text; video: AVI, MP4, MPEG, ASF), and the extension of the name one of that format: a PNG named
+`photo.jpg`, an SVG named `photo.png` and an HTML named `notes.txt` are refused. They are the `Stream` versions of
+`FileValid` over the uploaded content, which is opened and closed again. The signature confirms the container, not
+the document: any ZIP named `sheet.xlsx` passes.
+
+`IsCustomContent` takes the formats (`EFileFormat`, in `Tooark.Utils.Enums`), not extensions, and has no category
+list of extensions: it checks the size, that the real format is in the list and that the extension of the name is one
+of that format. With `[EFileFormat.Heic, EFileFormat.Avif]`, an iPhone photo named `IMG_0001.HEIC` passes, and a JPEG
+with the same name does not. An empty list refuses every file, `EFileFormat.Unknown` in the list has no effect, and a
+null list throws `ArgumentNullException`.
 
 ```csharp
 using Tooark.AspNetCore.Files;
@@ -636,12 +641,12 @@ application.
 
 The options are set in code only, through the `Action<TooarkTenantOptions>` of `AddTooarkTenant`: the claim depends on
 the identity provider that the application integrates in code, not on the environment, so there is no configuration
-section. An empty `ClaimType` fails at startup with `Options.Tenant.ClaimTypeRequired`.
+section. An empty or whitespace `ClaimType` fails at registration, in `AddTooarkTenant` itself, with an
+`InternalServerErrorException` carrying `Options.Tenant.ClaimTypeRequired`.
 
-> **Claim mapping.** With `MapInboundClaims` on — the default of `AddJwtBearer` and `AddOpenIdConnect` in ASP.NET
-> Core — the handler renames `tid` to `http://schemas.microsoft.com/identity/claims/tenantid`. Set `ClaimType` to that
-> name, or turn the mapping off. `AddTooarkJwtBearer` and the providers of `Tooark.Securities.OpenId` already keep it
-> off.
+> **Claim mapping.** With `MapInboundClaims` on in `AddJwtBearer` or `AddOpenIdConnect` of ASP.NET Core, the handler
+> renames `tid` to `http://schemas.microsoft.com/identity/claims/tenantid`. Set `ClaimType` to that name, or turn the
+> mapping off. `AddTooarkJwtBearer` and the providers of `Tooark.Securities.OpenId` already keep it off.
 
 #### Mapping an external identifier
 
@@ -705,7 +710,7 @@ shows.
 The first middleware is the [tenant resolution](#tenant-resolution), under the `Middlewares/` folder: the tenant has
 to be resolved before the endpoint, and asynchronously, which only a middleware does. The validation response is not a
 filter: ASP.NET Core already calls a factory at the point where it decides the body of a validation failure, and
-replacing that factory was enough. The exception handling is not a middleware either: ASP.NET Core 8 has the
+replacing that factory was enough. The exception handling is not a middleware either: ASP.NET Core has the
 `IExceptionHandler` contract, which the `UseExceptionHandler` middleware already calls, and implementing it was enough.
 New filters and middlewares go in this package, under the `Filters/` and `Middlewares/` folders.
 The family only splits a package when the **dependency profile** differs — that is what motivated separating
@@ -1082,6 +1087,7 @@ The entity implements `ITenantEntity` and the context implements `ITenantDbConte
 the `tid` claim of Microsoft Entra ID:
 
 ```csharp
+using Microsoft.EntityFrameworkCore;
 using Tooark.AspNetCore.Injections;
 using Tooark.AspNetCore.Middlewares;
 using Tooark.Entities.EntityFrameworkCore.Extensions;

@@ -10,8 +10,13 @@ namespace Tooark.Extensions.Injections;
 public static class TooarkJsonStringLocalizerDependencyInjection
 {
   /// <summary>
-  /// Adiciona o serviço JsonStringLocalizer ao container de injeção de dependência.
+  /// Adiciona o localizador de strings baseado em arquivos JSON ao container de injeção de dependência.
   /// </summary>
+  /// <remarks>
+  /// Chama <c>AddLocalization</c> e registra o <see cref="JsonStringLocalizerFactory"/> como
+  /// <see cref="IStringLocalizerFactory"/> (singleton) e o <see cref="JsonStringLocalizerExtension"/> como
+  /// <see cref="IStringLocalizer"/> (transitório).
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <returns>A coleção de serviços com o serviço de localização de recursos adicionado.</returns>
   public static IServiceCollection AddJsonStringLocalizer(this IServiceCollection services)

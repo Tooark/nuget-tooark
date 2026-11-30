@@ -109,7 +109,8 @@ The four with `length` exist since v4.11.0; the four with `Stream`, since v5. `f
 
 - The versions with `length` consider the **size** and the **extension declared in the file name**. They do not inspect the content: a `photo.jpg` that is an HTML page passes them.
 - The versions with `Stream` also check the **content** by its signature ([`FileSignature`](#3-file-signature)): the real format has to be one of the category, and the extension of the name has to be one of that format. An image has to be JPEG, PNG, GIF, BMP or WebP; a document, PDF, ZIP (the container of `.DOCX`, `.XLSX` and `.PPTX`), Compound File (the one of `.DOC`, `.XLS` and `.PPT`) or plain text (`.TXT`, `.CSV`, `.LOG`); a video, AVI, MP4, MPEG or ASF (the container of `.WMV`). A PNG named `photo.jpg`, an SVG named `photo.png` and a text that starts as HTML named `notes.txt` are refused. Use these when the file comes from someone you do not trust.
-- With `Stream`, the size is what is left from the current position, and the stream goes back to that position after the check. The stream must allow seeking (`ArgumentException` otherwise): copy a request body first with `FileConvert.CopyToMemoryStream`, which also limits the size. The signature confirms the format, not that the file is intact or safe to open.
+- With `Stream`, the size is what is left from the current position, and the stream goes back to that position after the check. The stream must allow reading and seeking (`ArgumentException` otherwise; a null stream throws `ArgumentNullException`): copy a request body first with `FileConvert.CopyToMemoryStream`, which also limits the size. The signature confirms the format, not that the file is intact or safe to open.
+- `IsCustomFile` with `Stream` checks only the given formats: the extension of the name has to be one of the detected format, and there is no category list. An empty `permittedFormats` refuses every file, a null one throws `ArgumentNullException`, and `EFileFormat.Unknown` in the list has no effect.
 - The image extensions are `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.BMP` and `.WEBP`; the document ones, `.TXT`, `.CSV`, `.LOG`, `.PDF`, `.DOC`, `.DOCX`, `.XLS`, `.XLSX`, `.PPT` and `.PPTX`; the video ones, `.AVI`, `.MP4`, `.MPG`, `.MPEG` and `.WMV`.
 - `.SVG` is not in the image list since v5: it is XML that can carry script. To accept it, pass the list to `IsCustomFile`, with `.svg` and the other accepted extensions.
 - The default maximum size is 5242880 bytes (5MB), applied when `maxBytes` is zero or negative. A file with a zero or negative `length` is invalid.
@@ -129,6 +130,8 @@ The four `FileValid` methods that took an `IFormFile` **were removed in v5**, fo
 
 The maximum size parameter, called `fileSize` in the removed methods, is called `maxBytes` in the replacements: whoever passes it by name (`fileSize: ...`) has to rename it when migrating.
 
+To check the content of an `IFormFile`, `Tooark.AspNetCore.Files` has `IsImageContent()`, `IsDocumentContent()`, `IsVideoContent()` and `IsCustomContent(formats)`, which apply the versions with `Stream` to the uploaded content.
+
 [**Usage Example**](#file-validation)
 
 ### 3. File Signature
@@ -141,17 +144,17 @@ trusting the name or the declared type.
 
 - `Detect(ReadOnlySpan<byte> header)`: Recognizes the format from the start of the content.
 - `Detect(Stream stream)` / `DetectAsync(Stream stream, CancellationToken cancellationToken = default)`: Recognizes the format from the first bytes of a stream, without consuming it.
-- `GetMimeType(EFileFormat format)`: The MIME type of the format, such as `image/jpeg`, for the `Content-Type` of whoever serves the file.
-- `GetExtension(EFileFormat format)`: The usual extension of the format, such as `.jpg`, to name the stored file by its real format.
+- `GetMimeType(EFileFormat format)`: The MIME type of the format, such as `image/jpeg`, for the `Content-Type` of whoever serves the file. `null` for `Unknown`.
+- `GetExtension(EFileFormat format)`: The usual extension of the format, in lowercase and with the leading dot, such as `.jpg`, to name the stored file by its real format. For `Zip` and `CompoundFile`, which hold several document types, it is the container one (`.zip` and `.cfb`). `null` for `Unknown`.
 - `MatchesExtension(EFileFormat format, string? fileName)`: Whether the extension of the name is one used by the format, case-insensitively.
 
 **Behavior:**
 
 - **Why:** the extension and the `Content-Type` come from whoever sends the file and can be anything. A `photo.jpg` can be an SVG with script, an HTML page or a PDF, and a decoder that guesses the format from the content (ImageMagick, FFmpeg, a browser without `X-Content-Type-Options: nosniff`) interprets what the bytes are, not what the name says. Checking the signature before decoding closes that door.
-- Only the first 512 bytes (`FileSignature.HeaderLength`) are read. The stream versions start at the current position and put the stream back there, so the caller keeps reading from the same point; the stream must allow seeking (`ArgumentException` otherwise).
+- Only the first 512 bytes (`FileSignature.HeaderLength`) are read. The stream versions start at the current position and put the stream back there, so the caller keeps reading from the same point; the stream must allow reading and seeking (`ArgumentException` otherwise).
 - The result is an `EFileFormat` (`Tooark.Utils.Enums`), or `EFileFormat.Unknown` when no signature matches or the content is empty.
 - The ISO containers are told apart by the brands of the `ftyp` box: HEIC (HEIF with HEVC, the iPhone photos), generic HEIF, AVIF, MP4, QuickTime and 3GPP. The RIFF container is WebP or AVI; the EBML header is WebM or Matroska, by its DocType.
-- HTML is recognized by the same markers browsers use (`<!DOCTYPE html`, `<html`, `<script`, `<iframe`, among others), and SVG by the `<svg` element at the start, after an XML prolog, a comment or a doctype. Both come before plain text and never come out as text.
+- HTML is recognized by the same markers browsers use (`<!DOCTYPE html`, `<html`, `<script`, `<iframe`, among others), and SVG by the `<svg` element at the start, after an XML prolog, a comment or a doctype, within the first 512 bytes. Both are checked before plain text.
 - Plain text is content without the null byte and without control characters other than tab, vertical tab, line breaks and form feed, in any 8-bit encoding (including the Windows-1252 of the CSVs Excel exports), or starting with the UTF-16 byte order mark.
 - The signature confirms the format, not that the file is intact or safe: a truncated JPEG is still `Jpeg`, and only the decoder finds the defect.
 
@@ -173,7 +176,7 @@ Generation of strings by specific and random criteria.
 - `Sequential(int number)`: Converts an integer into its equivalent alphabetic representation.
 - `Password(int len = 12, bool upper = true, bool lower = true, bool number = true, bool special = true, bool similarity = false)`: Generates a string with specific criteria.
 - `Hexadecimal(int sizeToken = 128)`: Generates a random hexadecimal string.
-- `GuidCode()`: Generates a Guid string without hyphens, with 32 characters.
+- `GuidCode()`: Generates a Guid string without hyphens, in uppercase, with 32 characters.
 
 > **Changed in v5:** `Token(int length = 256)` of the 4.x line was removed. It only generated the text, with no
 > hash or verification. Use `SecureToken.Create()` from `Tooark.Securities`, which comes with `Hash` and
@@ -183,7 +186,8 @@ Generation of strings by specific and random criteria.
 
 - `Sequential` returns **uppercase letters**, and an empty string when the number is not positive.
 - `Password` uses a cryptographic generator and guarantees at least one character of each enabled type. Lengths below 8 are raised to 8, and if every type is disabled, all of them are re-enabled.
-- `Hexadecimal` returns **exactly** the requested size, including odd sizes. Values below 2 are raised to 2.
+- With `similarity` set to `false` (the default), `Password` leaves out the characters that look alike (`I`, `O`, `l` and `0`) and uses the reduced special set `@#$%&*_`. With `true`, it uses the full sets, with the special characters `@#$%&*!()[]{},.;<>:_-|`.
+- `Hexadecimal` returns **exactly** the requested size, in uppercase, including odd sizes. Values below 2 are raised to 2.
 
 [**Usage Example**](#string-generation)
 
@@ -204,9 +208,10 @@ Retrieval of localized information from a list of objects. The list type must ha
 
 - When `languageCode` is not provided, the **current language** is used.
 - The lookup tries the requested language, then the application's default language, and finally the first item of the list.
+- The `LanguageCode` comparison is exact and case-sensitive: `pt-br` does not match an item with `pt-BR`.
 - A null or empty list, and a property with a null value, result in an empty string.
 - Properties that are not `string` are converted with `ToString()`.
-- If `LanguageCode` or the requested property does not exist on the type, a `GetInfoException` is thrown.
+- If `LanguageCode` or the requested property does not exist on the type, or the `property` of `Custom` is blank, a `GetInfoException` is thrown, with the message `NotFound.Property;{name}` (`null` as the name when it is blank). The type is checked before the list, so this happens even with a null or empty list.
 
 [**Usage Example**](#information-lookup)
 
@@ -230,7 +235,7 @@ The `Tooark.Utils.Interfaces.ILanguage` interface exposes `DefaultLanguage`, `Cu
 
 - The current language follows the culture of the **execution flow** (`CultureInfo.CurrentCulture`), not a process-wide global state. In a web application, each request sees only its own culture.
 - The culture name is accepted case-insensitively: `"pt-br"` is normalized to `"pt-BR"`.
-- A null or empty name, one outside the `xx-XX` format, or one of a non-existent culture results in the application's default culture.
+- A null or blank name, one outside the `xx-XX` format (two letters, a hyphen, two letters), one that .NET does not recognize (`CultureNotFoundException`) and a null `CultureInfo` result in the application's default culture. Whether a well-formed name that is not a real culture, such as `jp-JP`, is recognized depends on the culture data of the runtime: with ICU it is accepted as is.
 - `SetCulture` also sets `CultureInfo.CurrentUICulture`.
 
 [**Usage Example**](#languages)
@@ -243,6 +248,11 @@ String normalization. Removes spaces and punctuation, converts to uppercase and 
 **Methods:**
 
 - `Value(string? value)`: Normalizes a value by removing spaces, converting to uppercase and replacing special characters.
+
+**Behavior:**
+
+- Only the ASCII letters `A` to `Z` and the digits `0` to `9` remain. Accents are removed (`á` becomes `A`), some symbols and letters are transliterated (`&` → `AND`, `@` → `AT`, `$` → `DOLLAR`, `€` → `EURO`, `£` → `POUND`, `¥` → `YEN`, `©` → `C`, `®` → `R`, `™` → `TM`, `º` → `O`, `ª` → `A`, `ß` → `SS`, `æ` → `AE`, `œ` → `OE`, `ø` → `O`, `đ` and `ð` → `D`, `ł` → `L`, `þ` → `TH`), and any other character is dropped.
+- A null value results in an empty string.
 
 [**Usage Example**](#normalization)
 

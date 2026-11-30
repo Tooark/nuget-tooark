@@ -165,7 +165,7 @@ public static class FormFileExtension
   /// <param name="file">Arquivo enviado.</param>
   /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
   /// <returns>Retorna verdadeiro se o arquivo for uma imagem válida.</returns>
-  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite leitura ou busca.</exception>
   public static bool IsImageContent(this IFormFile? file, long maxBytes = 0) =>
     CheckContent(file, (fileName, content) => FileValid.IsImageFile(fileName, content, maxBytes));
 
@@ -175,13 +175,14 @@ public static class FormFileExtension
   /// <remarks>
   /// Além das regras de <see cref="IsDocument"/>, o conteúdo precisa ser PDF, ZIP (o contêiner do .DOCX, do .XLSX e do
   /// .PPTX), Compound File (o do .DOC, do .XLS e do .PPT) ou texto puro (.TXT, .CSV e .LOG), e a extensão precisa ser
-  /// uma das do formato encontrado. Um texto que começa como HTML, SVG ou XML não é texto puro e é recusado. A assinatura
-  /// confirma o contêiner, e não o documento: qualquer ZIP chamado <c>planilha.xlsx</c> passa.
+  /// uma das do formato encontrado. HTML, SVG e XML são conferidos antes do texto puro e não estão na lista: um HTML
+  /// chamado <c>notas.txt</c> é recusado. A assinatura confirma o contêiner, e não o documento: qualquer ZIP chamado
+  /// <c>planilha.xlsx</c> passa.
   /// </remarks>
   /// <param name="file">Arquivo enviado.</param>
   /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
   /// <returns>Retorna verdadeiro se o arquivo for um documento válido.</returns>
-  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite leitura ou busca.</exception>
   public static bool IsDocumentContent(this IFormFile? file, long maxBytes = 0) =>
     CheckContent(file, (fileName, content) => FileValid.IsDocumentFile(fileName, content, maxBytes));
 
@@ -195,7 +196,7 @@ public static class FormFileExtension
   /// <param name="file">Arquivo enviado.</param>
   /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
   /// <returns>Retorna verdadeiro se o arquivo for um vídeo válido.</returns>
-  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite leitura ou busca.</exception>
   public static bool IsVideoContent(this IFormFile? file, long maxBytes = 0) =>
     CheckContent(file, (fileName, content) => FileValid.IsVideoFile(fileName, content, maxBytes));
 
@@ -205,14 +206,16 @@ public static class FormFileExtension
   /// <remarks>
   /// O conteúdo precisa ser de um dos formatos pela assinatura, e a extensão do nome precisa ser uma das do formato
   /// encontrado: com <c>[EFileFormat.Heic, EFileFormat.Avif]</c>, uma foto do iPhone chamada <c>IMG_0001.HEIC</c>
-  /// passa, e um JPEG com o mesmo nome não. <see cref="EFileFormat.Unknown"/> na lista não tem efeito.
+  /// passa, e um JPEG com o mesmo nome não. <see cref="EFileFormat.Unknown"/> na lista não tem efeito. Não há lista
+  /// de extensões da categoria: vale qualquer extensão do formato encontrado. Um arquivo nulo, vazio ou acima do
+  /// limite resulta em falso.
   /// </remarks>
   /// <param name="file">Arquivo enviado.</param>
   /// <param name="permittedFormats">Formatos aceitos. Vazio recusa tudo.</param>
   /// <param name="maxBytes">Tamanho máximo do arquivo em bytes. Valor não positivo aplica o padrão de 5242880 bytes (5MB).</param>
   /// <returns>Retorna verdadeiro se o arquivo for de um dos formatos.</returns>
-  /// <exception cref="ArgumentNullException">Quando a lista de formatos é nula.</exception>
-  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite busca.</exception>
+  /// <exception cref="ArgumentNullException">Quando a lista de formatos é nula, mesmo com o arquivo nulo.</exception>
+  /// <exception cref="ArgumentException">Quando o conteúdo do arquivo não permite leitura ou busca.</exception>
   public static bool IsCustomContent(this IFormFile? file, IReadOnlyCollection<EFileFormat> permittedFormats, long maxBytes = 0)
   {
     ArgumentNullException.ThrowIfNull(permittedFormats);

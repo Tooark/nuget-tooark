@@ -5,8 +5,12 @@ using Tooark.Utils;
 namespace Tooark.Extensions;
 
 /// <summary>
-/// Método de extensão para Enumerable.
+/// Métodos de extensão para <see cref="IEnumerable{T}"/>.
 /// </summary>
+/// <remarks>
+/// O nome da propriedade pode atravessar objetos aninhados com ponto (<c>Endereco.Cidade</c>) e aceita
+/// propriedades e campos públicos. Um objeto nulo no meio do caminho ordena como o valor padrão do tipo.
+/// </remarks>
 public static class EnumerableExtensions
 {
   /// <summary>
@@ -15,7 +19,10 @@ public static class EnumerableExtensions
   /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
   /// <param name="source">Sequência de objetos a ser ordenada.</param>
   /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
-  /// <returns>Retorna a sequência de objetos ordenados de forma ascendente.</returns>
+  /// <returns>
+  /// Retorna a sequência de objetos ordenados de forma ascendente. Propriedade nula, vazia ou inexistente
+  /// devolve a sequência original, sem ordenar.
+  /// </returns>
   public static IEnumerable<T> OrderByProperty<T>(this IEnumerable<T> source, string sortProperty)
   {
     return InternalEnumerableExtensions.OrderByProperty(source, sortProperty, true);
@@ -27,7 +34,10 @@ public static class EnumerableExtensions
   /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
   /// <param name="source">Sequência de objetos a ser ordenada.</param>
   /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
-  /// <returns>Retorna a sequência de objetos ordenados de forma descendente.</returns>
+  /// <returns>
+  /// Retorna a sequência de objetos ordenados de forma descendente. Propriedade nula, vazia ou inexistente
+  /// devolve a sequência original, sem ordenar.
+  /// </returns>
   public static IEnumerable<T> OrderByPropertyDescending<T>(this IEnumerable<T> source, string sortProperty)
   {
     return InternalEnumerableExtensions.OrderByProperty(source, sortProperty, false);
