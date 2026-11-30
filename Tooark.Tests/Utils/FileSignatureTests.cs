@@ -207,6 +207,37 @@ public class FileSignatureTests
     Assert.Equal(EFileFormat.Html, result);
   }
 
+  // A marcação em UTF-16 com marca de ordem é reconhecida como em 8 bits: um HTML chamado notas.txt não passa por texto
+  [Theory]
+  [InlineData("<html><body><script>alert(1)</script></body></html>", true, EFileFormat.Html)]
+  [InlineData("<html><body><script>alert(1)</script></body></html>", false, EFileFormat.Html)]
+  [InlineData("  <svg xmlns=\"http://www.w3.org/2000/svg\"/>", true, EFileFormat.Svg)]
+  [InlineData("<?xml version=\"1.0\"?><nota/>", false, EFileFormat.Xml)]
+  [InlineData("nome;cidade\r\nJoão;São Paulo", true, EFileFormat.Text)]
+  public void Detect_ShouldRecognizeMarkupInUtf16(string text, bool littleEndian, EFileFormat expected)
+  {
+    // Arrange
+    var encoding = new UnicodeEncoding(bigEndian: !littleEndian, byteOrderMark: true);
+    byte[] content = [.. encoding.GetPreamble(), .. encoding.GetBytes(text)];
+
+    // Act & Assert
+    Assert.Equal(expected, FileSignature.Detect(content));
+  }
+
+  // O doctype do SVG basta, mesmo com o elemento svg depois dos bytes lidos; um comentário sem svg é HTML, como no WHATWG
+  [Theory]
+  [InlineData("<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x\">", EFileFormat.Svg)]
+  [InlineData("<!--x", EFileFormat.Html)]
+  [InlineData("<!--", EFileFormat.Html)]
+  public void Detect_ShouldNotLetLongMarkupPassAsText(string start, EFileFormat expected)
+  {
+    // Arrange: o começo e um comentário longo empurram o elemento svg para depois dos 512 bytes lidos
+    var content = Encoding.UTF8.GetBytes($"{start}<!-- {new string('x', 600)} --><svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+
+    // Act & Assert
+    Assert.Equal(expected, FileSignature.Detect(content));
+  }
+
   // Um XML sem o elemento svg é XML; uma tag que não é das marcas de HTML não é HTML
   [Theory]
   [InlineData("<?xml version=\"1.0\"?><nota><para>Ana</para></nota>", EFileFormat.Xml)]

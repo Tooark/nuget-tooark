@@ -121,7 +121,7 @@ public enum EFileFormat
   /// </summary>
   /// <remarks>
   /// Qualquer codificação de 8 bits passa, inclusive o Windows-1252 dos CSVs exportados pelo Excel. HTML, SVG e XML
-  /// são conferidos antes do texto puro.
+  /// são conferidos antes do texto puro, também em UTF-16 com a marca de ordem.
   /// </remarks>
   Text = 17,
 

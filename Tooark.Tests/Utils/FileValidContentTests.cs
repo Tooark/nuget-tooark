@@ -92,6 +92,7 @@ public class FileValidContentTests
   [InlineData("planilha.xlsx", "cfb", false)]
   [InlineData("notas.txt", "html", false)]
   [InlineData("notas.txt", "svg", false)]
+  [InlineData("notas.txt", "html-utf16", false)]
   [InlineData("foto.png", "png", false)]
   public void IsDocumentFile_ShouldCheckTheContent(string fileName, string content, bool expected)
   {
@@ -170,6 +171,7 @@ public class FileValidContentTests
     "svg" => Svg,
     "html" => Html,
     "text" => Encoding.Latin1.GetBytes("nome;cidade\r\nJoão;São Paulo\r\n"),
+    "html-utf16" => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<html><script>alert(1)</script></html>")],
     "heic" => Ftyp("heic", "mif1", "heic"),
     "avif" => Ftyp("avif", "mif1", "miaf"),
     "mp4" => Ftyp("isom", "isom", "avc1"),

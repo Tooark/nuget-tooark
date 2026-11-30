@@ -718,6 +718,13 @@ internal static class InternalFileSignature
   /// <returns>O formato, ou nulo quando o conteúdo não começa por uma marcação.</returns>
   private static EFileFormat? DetectMarkup(ReadOnlySpan<byte> data)
   {
+    // O UTF-16 com marca de ordem também é texto que o navegador lê como marcação: cada caractere ASCII vira um byte,
+    // para a mesma conferência
+    if (data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || data.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
+    {
+      data = NarrowUtf16(data);
+    }
+
     // A marca de ordem do UTF-8 e os espaços do começo não mudam o que o texto é
     if (data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
     {
@@ -735,10 +742,17 @@ internal static class InternalFileSignature
     if (StartsWithIgnoreCase(data, "<svg") || StartsWithIgnoreCase(data, "<?xml") || StartsWithIgnoreCase(data, "<!--")
       || StartsWithIgnoreCase(data, "<!DOCTYPE svg"))
     {
-      if (IndexOfIgnoreCase(data, "<svg") >= 0)
+      // O doctype do SVG basta, mesmo com o elemento svg depois dos bytes lidos
+      if (IndexOfIgnoreCase(data, "<svg") >= 0 || StartsWithIgnoreCase(data, "<!DOCTYPE svg"))
       {
         return EFileFormat.Svg;
       }
+    }
+
+    // O comentário é marca de HTML no WHATWG sem o byte que encerra a tag: "<!--x" também é HTML
+    if (StartsWithIgnoreCase(data, "<!--"))
+    {
+      return EFileFormat.Html;
     }
 
     // As marcas do WHATWG valem quando seguidas de espaço ou de '>' (o "tag-terminating byte")
@@ -753,6 +767,32 @@ internal static class InternalFileSignature
     }
 
     return StartsWithIgnoreCase(data, "<?xml") ? EFileFormat.Xml : null;
+  }
+
+  /// <summary>
+  /// Converte o UTF-16 com marca de ordem num byte por caractere, para a conferência da marcação.
+  /// </summary>
+  /// <remarks>
+  /// A marcação é ASCII: um caractere fora dele vira <c>?</c>, que não forma nenhuma das marcas conferidas. A marca de
+  /// ordem sai, e um último byte sem par fica de fora.
+  /// </remarks>
+  /// <param name="data">O início do conteúdo, com a marca de ordem do UTF-16.</param>
+  /// <returns>Os caracteres, um byte cada.</returns>
+  private static byte[] NarrowUtf16(ReadOnlySpan<byte> data)
+  {
+    var littleEndian = data[0] == 0xFF;
+    var narrow = new byte[(data.Length - 2) / 2];
+
+    for (var index = 0; index < narrow.Length; index++)
+    {
+      var first = data[2 + (index * 2)];
+      var second = data[3 + (index * 2)];
+      var (low, high) = littleEndian ? (first, second) : (second, first);
+
+      narrow[index] = high == 0 && low < 0x80 ? low : (byte)'?';
+    }
+
+    return narrow;
   }
 
   /// <summary>
