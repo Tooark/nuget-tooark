@@ -277,7 +277,8 @@ public interface IVideoProcessor
 - **Teto da taxa de bits:** CRF com um teto de cerca de 0,1 bit por pixel por quadro a 30 fps (6,2 Mbit/s em 1080p, 2,8
   em 720p, 1,2 em 480p e 0,7 em 360p), que acompanha os quadros por segundo de 0,5 vez (15 fps ou menos) a 1,5 vez
   (45 fps ou mais). AAC estéreo a 128 kbit/s.
-- **Momento do pôster:** sem duração declarada (WebM gravado pelo navegador), o padrão é o início do vídeo.
+- **Momento do pôster:** sem duração declarada (WebM gravado pelo navegador), o padrão é o início do vídeo, e um
+  momento depois do fim real também volta para o início, em vez de um pôster vazio.
 
 ### Progresso
 

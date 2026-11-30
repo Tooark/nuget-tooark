@@ -295,6 +295,27 @@ public sealed class VideoProcessorFFmpegTests : IDisposable
     Assert.Equal("Media.Video.NoVideoStream", semVideo.Message);
   }
 
+  // Sem duração declarada (um vídeo gravado ao vivo), um pôster pedido depois do fim volta para o início, e não sai vazio
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProcessAsync_ShouldUseTheStart_WhenThePosterIsPastTheEndOfAVideoWithoutDuration()
+  {
+    // Arrange: um Matroska gravado como transmissão ao vivo não declara a duração
+    var entrada = Path.Combine(_pasta, "aovivo.mkv");
+    FFmpegDeTeste.Executar(
+      "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30", "-t", "2",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-f", "matroska", "-live", "1", entrada);
+    var saida = Path.Combine(_pasta, "saida");
+
+    // Act
+    var resultado = await Servico().ProcessAsync(
+      entrada, saida, new VideoProcessRequest { Hls = false, PosterPosition = TimeSpan.FromSeconds(30) }, cancellationToken: Token);
+
+    // Assert
+    Assert.Null(resultado.Source.Duration);
+    Assert.NotNull(resultado.Poster);
+    Assert.True(new FileInfo(Path.Combine(saida, resultado.Poster.Path)).Length > 0);
+  }
+
   // O tempo esgotado encerra o ffmpeg e apaga o que foi gravado
   [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
   public async Task ProcessAsync_ShouldStopAndClean_WhenTheTimeoutExpires()

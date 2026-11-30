@@ -149,8 +149,9 @@ public sealed class MediaVideoOptions
   /// </summary>
   /// <remarks>
   /// Passado o tempo, o processo do ffmpeg é encerrado (com os filhos) e o processamento falha com
-  /// <c>Media.Video.Timeout</c> (422), apagando o que já tinha sido gravado. Duas horas sobram para 30 minutos de vídeo
-  /// numa máquina lenta; aumente junto com o <see cref="MaxDurationSeconds"/>.
+  /// <c>Media.Video.Timeout</c> (<see cref="Tooark.Exceptions.GatewayTimeoutException"/>, 504), apagando o que já tinha
+  /// sido gravado. Duas horas sobram para 30 minutos de vídeo numa máquina lenta; aumente junto com o
+  /// <see cref="MaxDurationSeconds"/>.
   /// </remarks>
   public int TimeoutSeconds { get; set; } = 7_200;
 

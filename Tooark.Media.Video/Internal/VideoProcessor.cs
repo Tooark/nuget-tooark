@@ -210,15 +210,30 @@ internal sealed class VideoProcessor : IVideoProcessor
 
       var name = request.Poster == EVideoPoster.Jpeg ? "poster.jpg" : "poster.webp";
       var largest = plans[0];
+      var position = PosterPosition(request.PosterPosition, info.Duration);
 
-      await RunFFmpegAsync(
+      Task RunPosterAsync(TimeSpan at) => RunFFmpegAsync(
         tools.FFmpeg,
-        FFmpegArguments.Poster(input, container, PosterPosition(request.PosterPosition, info.Duration), largest.Width, largest.Height, request.Poster, name),
+        FFmpegArguments.Poster(input, container, at, largest.Width, largest.Height, request.Poster, name),
         output,
         timeout,
         null,
         cancellationToken
-      ).ConfigureAwait(false);
+      );
+
+      await RunPosterAsync(position).ConfigureAwait(false);
+
+      // Sem duração declarada, nada limita o momento pedido, e um momento depois do fim gera um arquivo vazio, com o
+      // ffmpeg terminando sem erro: o pôster volta para o início
+      if (!HasContent(Path.Combine(output, name)) && position > TimeSpan.Zero)
+      {
+        await RunPosterAsync(TimeSpan.Zero).ConfigureAwait(false);
+      }
+
+      if (!HasContent(Path.Combine(output, name)))
+      {
+        throw new InternalServerErrorException("Media.Video.ProcessingFailed");
+      }
 
       poster = new VideoPoster { Path = name, Format = request.Poster, Width = largest.Width, Height = largest.Height };
     }
@@ -588,6 +603,18 @@ internal sealed class VideoProcessor : IVideoProcessor
     ".jpg" => "image/jpeg",
     _ => "video/mp4",
   };
+
+  /// <summary>
+  /// Indica se o arquivo existe e tem conteúdo.
+  /// </summary>
+  /// <param name="path">O caminho do arquivo.</param>
+  /// <returns>Verdadeiro quando o arquivo existe e não está vazio.</returns>
+  private static bool HasContent(string path)
+  {
+    var file = new FileInfo(path);
+
+    return file.Exists && file.Length > 0;
+  }
 
   /// <summary>
   /// Momento do pôster: o pedido, ou 10% da duração, sem passar do último meio segundo.

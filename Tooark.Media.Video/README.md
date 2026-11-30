@@ -273,7 +273,8 @@ public interface IVideoProcessor
 - **Bitrate cap:** CRF with a ceiling of about 0.1 bit per pixel per frame at 30 fps (6.2 Mbit/s in 1080p, 2.8 in 720p,
   1.2 in 480p, 0.7 in 360p), following the frame rate from 0.5× (15 fps or less) to 1.5× (45 fps or more). AAC stereo
   at 128 kbit/s.
-- **Poster position:** without a declared duration (WebM recorded by a browser), the default is the start of the video.
+- **Poster position:** without a declared duration (WebM recorded by a browser), the default is the start of the video,
+  and a position past the real end also falls back to the start, instead of an empty poster.
 
 ### Progress
 
