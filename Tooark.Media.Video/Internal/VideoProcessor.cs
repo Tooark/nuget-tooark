@@ -47,6 +47,11 @@ internal sealed class VideoProcessor : IVideoProcessor
   private readonly IReadOnlySet<EVideoContainer> _containers;
 
   /// <summary>
+  /// Codecs aceitos e decodificadores liberados, já resolvidos.
+  /// </summary>
+  private readonly CodecPolicy _codecs;
+
+  /// <summary>
   /// Executor dos processos.
   /// </summary>
   private readonly ProcessRunner _runner;
@@ -70,6 +75,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     _options = options.Value;
     _options.Validate();
     _containers = _options.ResolveContainers();
+    _codecs = _options.ResolveCodecs();
     _runner = new ProcessRunner();
     _tools = new FFmpegTools(_options, _runner);
   }
@@ -90,8 +96,9 @@ internal sealed class VideoProcessor : IVideoProcessor
     var input = ValidateInput(inputPath);
     var container = DetectContainer(input);
     var tools = await _tools.GetAsync(cancellationToken).ConfigureAwait(false);
+    var (info, _) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
 
-    return await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
+    return info;
   }
 
   /// <inheritdoc />
@@ -115,15 +122,29 @@ internal sealed class VideoProcessor : IVideoProcessor
       tools.Require("libwebp");
     }
 
-    var info = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
+    var (info, color) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
     var plans = RenditionPlanner.Plan(info.Width, info.Height, info.FrameRate, request.Resolutions, _options.MaxFrameRate);
+
+    // O vídeo em HDR sai também numa série HDR com o HdrOutput, e a série SDR fica, salvo sem o HdrSdrFallback
+    var hdr = _options.HdrOutput && color.DynamicRange != EVideoDynamicRange.Sdr;
+    var series = new List<IReadOnlyList<RenditionPlan>>();
+
+    if (!hdr || _options.HdrSdrFallback)
+    {
+      series.Add(plans);
+    }
+
+    if (hdr)
+    {
+      series.Add([.. plans.Select(plan => plan with { Name = $"{plan.Name}-hdr", DynamicRange = color.DynamicRange })]);
+    }
 
     // A pasta só é preparada depois das conferências: um vídeo recusado não deixa pasta nenhuma
     var (output, created) = PrepareOutput(outputDirectory);
 
     try
     {
-      return await RunAsync(tools, input, container, info, plans, request, output, progress, cancellationToken).ConfigureAwait(false);
+      return await RunAsync(tools, input, container, info, color, series, request, output, progress, cancellationToken).ConfigureAwait(false);
     }
     catch
     {
@@ -139,14 +160,15 @@ internal sealed class VideoProcessor : IVideoProcessor
   #region Private Methods
 
   /// <summary>
-  /// Codifica, empacota e gera o pôster.
+  /// Codifica cada série, empacota e gera o pôster.
   /// </summary>
   private async Task<VideoProcessResult> RunAsync(
     FFmpegToolSet tools,
     string input,
     EVideoContainer container,
     VideoInfo info,
-    IReadOnlyList<RenditionPlan> plans,
+    VideoColor color,
+    IReadOnlyList<IReadOnlyList<RenditionPlan>> series,
     VideoProcessRequest request,
     string output,
     IProgress<VideoProgress>? progress,
@@ -160,6 +182,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     // Os MP4 ficam na saída quando pedidos; senão, numa pasta de trabalho só até o HLS ser montado
     var mp4Folder = request.Mp4 ? string.Empty : WorkFolder;
+    var plans = series.SelectMany(plan => plan).ToList();
     var mp4Paths = plans.Select(plan => Relative(mp4Folder, $"{plan.Name}.mp4")).ToList();
 
     if (!request.Mp4)
@@ -169,14 +192,25 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     progress?.Report(new VideoProgress(EVideoStage.Encoding, info.Duration is null ? null : 0, TimeSpan.Zero));
 
-    await RunFFmpegAsync(
-      tools.FFmpeg,
-      FFmpegArguments.Encode(input, container, plans, mp4Paths, _options, limit),
-      output,
-      timeout,
-      line => ReportEncoding(line, info.Duration, progress),
-      cancellationToken
-    ).ConfigureAwait(false);
+    // Uma execução do ffmpeg por série: os codificadores das duas no mesmo processo disputam os núcleos
+    var first = 0;
+
+    for (var pass = 0; pass < series.Count; pass++)
+    {
+      var current = pass;
+      var paths = mp4Paths.GetRange(first, series[pass].Count);
+
+      await RunFFmpegAsync(
+        tools.FFmpeg,
+        FFmpegArguments.Encode(input, container, series[pass], paths, _options, limit, _codecs.Whitelist, color),
+        output,
+        timeout,
+        line => ReportEncoding(line, info.Duration, progress, current, series.Count),
+        cancellationToken
+      ).ConfigureAwait(false);
+
+      first += series[pass].Count;
+    }
 
     string? master = null;
 
@@ -200,6 +234,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       ).ConfigureAwait(false);
 
       master = $"{HlsFolder}/master.m3u8";
+      Annotate(Path.Combine(output, master), plans, mp4Paths.Select(path => Path.Combine(output, path)).ToList(), info.HasAudio);
     }
 
     VideoPoster? poster = null;
@@ -214,7 +249,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
       Task RunPosterAsync(TimeSpan at) => RunFFmpegAsync(
         tools.FFmpeg,
-        FFmpegArguments.Poster(input, container, at, largest.Width, largest.Height, request.Poster, name),
+        FFmpegArguments.Poster(input, container, at, largest.Width, largest.Height, request.Poster, name, _codecs.Whitelist, color),
         output,
         timeout,
         null,
@@ -257,6 +292,8 @@ internal sealed class VideoProcessor : IVideoProcessor
           Width = plan.Width,
           Height = plan.Height,
           MaxBitrateKbps = plan.MaxBitrateKbps,
+          DynamicRange = plan.DynamicRange,
+          VideoCodec = plan.Hdr ? "hevc" : "h264",
           Mp4 = request.Mp4 ? $"{plan.Name}.mp4" : null,
           HlsPlaylist = request.Hls ? $"{HlsFolder}/{plan.Name}/index.m3u8" : null,
         }),
@@ -268,9 +305,10 @@ internal sealed class VideoProcessor : IVideoProcessor
   }
 
   /// <summary>
-  /// Analisa o vídeo com o ffprobe e confere o fluxo de vídeo, as dimensões e a duração.
+  /// Analisa o vídeo com o ffprobe e confere os codecs, o fluxo de vídeo, as dimensões e a duração.
   /// </summary>
-  private async Task<VideoInfo> ProbeCoreAsync(FFmpegToolSet tools, string input, EVideoContainer container, CancellationToken cancellationToken)
+  /// <returns>A análise e as cores do fluxo de vídeo.</returns>
+  private async Task<(VideoInfo Info, VideoColor Color)> ProbeCoreAsync(FFmpegToolSet tools, string input, EVideoContainer container, CancellationToken cancellationToken)
   {
     var json = new StringBuilder();
     var truncated = false;
@@ -280,7 +318,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     {
       await _runner.RunAsync(
         tools.FFprobe,
-        FFmpegArguments.Probe(input, container),
+        FFmpegArguments.Probe(input, container, _codecs.Whitelist),
         null,
         TimeSpan.FromSeconds(_options.ProbeTimeoutSeconds),
         line =>
@@ -300,6 +338,12 @@ internal sealed class VideoProcessor : IVideoProcessor
     }
     catch (FFmpegProcessException exception)
     {
+      // Um fluxo num codec fora da lista: o ffprobe não abre o decodificador e falha, com ele na saída de erro
+      if (CodecPolicy.Refused(exception.Message) is { } refused)
+      {
+        throw new UnsupportedMediaTypeException($"Media.Video.CodecNotAllowed;{refused}", exception);
+      }
+
       throw new UnprocessableEntityException("Media.Video.Invalid", exception);
     }
     catch (FFmpegTimeoutException exception)
@@ -321,6 +365,17 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     var probe = data!;
 
+    // Um codec sem decodificador no FFmpeg instalado passa pela análise sem ser aberto: a lista vale também pelo nome
+    if (!_codecs.AllowsVideo(probe.VideoCodec))
+    {
+      throw new UnsupportedMediaTypeException($"Media.Video.CodecNotAllowed;{probe.VideoCodec}");
+    }
+
+    if (probe.AudioCodec is { } audio && !_codecs.AllowsAudio(audio))
+    {
+      throw new UnsupportedMediaTypeException($"Media.Video.CodecNotAllowed;{audio}");
+    }
+
     if (probe.DisplayWidth > _options.MaxWidth || probe.DisplayHeight > _options.MaxHeight)
     {
       throw new UnprocessableEntityException(
@@ -337,7 +392,9 @@ internal sealed class VideoProcessor : IVideoProcessor
       );
     }
 
-    return new VideoInfo
+    var color = probe.Color ?? VideoColor.Sdr;
+
+    var info = new VideoInfo
     {
       Container = container,
       Duration = duration,
@@ -346,10 +403,39 @@ internal sealed class VideoProcessor : IVideoProcessor
       Rotation = probe.Rotation,
       VideoCodec = probe.VideoCodec,
       AudioCodec = probe.AudioCodec,
+      DynamicRange = color.DynamicRange,
       FrameRate = probe.FrameRate,
       Bitrate = probe.Bitrate,
       Length = new FileInfo(input).Length,
     };
+
+    return (info, color);
+  }
+
+  /// <summary>
+  /// Completa a playlist principal com a faixa dinâmica de cada versão e o codec das versões em HEVC.
+  /// </summary>
+  /// <param name="master">O caminho da playlist principal.</param>
+  /// <param name="plans">As versões.</param>
+  /// <param name="mp4Paths">O caminho completo do MP4 de cada versão, na mesma ordem.</param>
+  /// <param name="hasAudio">Se o vídeo tem áudio.</param>
+  /// <exception cref="InternalServerErrorException">Quando a playlist ou um MP4 não pode ser lido.</exception>
+  private static void Annotate(string master, IReadOnlyList<RenditionPlan> plans, IReadOnlyList<string> mp4Paths, bool hasAudio)
+  {
+    try
+    {
+      var ranges = plans.ToDictionary(plan => plan.Name, plan => plan.DynamicRange, StringComparer.Ordinal);
+      var codecs = plans
+        .Select((plan, index) => (plan, index))
+        .Where(item => item.plan.Hdr)
+        .ToDictionary(item => item.plan.Name, item => HlsMaster.HevcCodecs(mp4Paths[item.index], hasAudio), StringComparer.Ordinal);
+
+      File.WriteAllText(master, HlsMaster.Annotate(File.ReadAllText(master), ranges, codecs));
+    }
+    catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+    {
+      throw new InternalServerErrorException("Media.Video.ProcessingFailed", exception);
+    }
   }
 
   /// <summary>
@@ -637,10 +723,16 @@ internal sealed class VideoProcessor : IVideoProcessor
   /// <summary>
   /// Lê uma linha do progresso do ffmpeg e informa o percentual.
   /// </summary>
+  /// <remarks>
+  /// Com a série HDR, a codificação roda em duas execuções, e cada uma ocupa a sua parte do percentual: a primeira vai
+  /// de 0 a 50, e a segunda, de 50 a 100.
+  /// </remarks>
   /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
   /// <param name="duration">A duração, quando conhecida.</param>
   /// <param name="progress">Quem recebe o progresso.</param>
-  internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress)
+  /// <param name="pass">A execução atual, a partir de zero.</param>
+  /// <param name="passes">O número de execuções.</param>
+  internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress, int pass = 0, int passes = 1)
   {
     const string Key = "out_time_us=";
 
@@ -652,7 +744,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     }
 
     var position = TimeSpan.FromMicroseconds(microseconds);
-    double? percent = duration is { } total && total > TimeSpan.Zero ? Math.Min(100, position / total * 100) : null;
+    double? percent = duration is { } total && total > TimeSpan.Zero ? (pass + Math.Min(1, position / total)) * 100 / passes : null;
 
     progress.Report(new VideoProgress(EVideoStage.Encoding, percent, position));
   }

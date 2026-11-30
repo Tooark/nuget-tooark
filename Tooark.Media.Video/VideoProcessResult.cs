@@ -24,7 +24,7 @@ public sealed class VideoProcessResult
   public required string OutputDirectory { get; init; }
 
   /// <summary>
-  /// Versões geradas, da maior para a menor.
+  /// Versões geradas, da maior para a menor: a série SDR, e depois a série HDR, quando há.
   /// </summary>
   public required IReadOnlyList<VideoRendition> Renditions { get; init; }
 
@@ -54,9 +54,20 @@ public sealed class VideoRendition
   #region Properties
 
   /// <summary>
-  /// Nome da versão, pela resolução: <c>1080p</c>, <c>720p</c>.
+  /// Nome da versão, pela resolução: <c>1080p</c>, <c>720p</c>; na série HDR, com <c>-hdr</c>: <c>1080p-hdr</c>.
   /// </summary>
   public required string Name { get; init; }
+
+  /// <summary>
+  /// Faixa dinâmica da versão: <see cref="EVideoDynamicRange.Sdr"/> na série em H.264, e a do original
+  /// (<see cref="EVideoDynamicRange.Pq"/> ou <see cref="EVideoDynamicRange.Hlg"/>) na série HDR.
+  /// </summary>
+  public EVideoDynamicRange DynamicRange { get; init; }
+
+  /// <summary>
+  /// Codec do vídeo da versão, no nome do FFmpeg: <c>h264</c> na série SDR e <c>hevc</c> na série HDR.
+  /// </summary>
+  public string VideoCodec { get; init; } = "h264";
 
   /// <summary>
   /// Largura, em pixels, sempre par.

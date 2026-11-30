@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Tooark.Exceptions;
 using Tooark.Media.Video;
 using Tooark.Media.Video.Enums;
@@ -241,6 +242,21 @@ public sealed class VideoProcessorValidationTests : IDisposable
     Assert.Equal(esperado, momento.TotalSeconds, 3);
   }
 
+  // A conferência no startup falha sem o ffmpeg, com a mensagem do Tooark
+  [Fact]
+  public async Task StartupCheck_ShouldFail_WithoutTheBinary()
+  {
+    // Arrange
+    using var provedor = new ServiceCollection().AddTooarkMediaVideo(options => options.FFmpegPath = Ausente).BuildServiceProvider();
+    var conferencia = Assert.Single(provedor.GetServices<IHostedService>());
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<InternalServerErrorException>(() => conferencia.StartAsync(Token));
+
+    // Assert
+    Assert.Equal("Media.Video.BinaryNotFound;ffmpeg", excecao.Message);
+  }
+
   // O progresso sai das linhas out_time_us do ffmpeg, com o percentual quando a duração é conhecida
   [Fact]
   public void ReportEncoding_ShouldParseTheProgressLines()
@@ -261,6 +277,23 @@ public sealed class VideoProcessorValidationTests : IDisposable
     Assert.Equal((EVideoStage.Encoding, 25.0, TimeSpan.FromSeconds(2.5)), (recebidos[0].Stage, recebidos[0].Percent!.Value, recebidos[0].Position));
     Assert.Equal(100.0, recebidos[1].Percent);
     Assert.Null(recebidos[2].Percent);
+  }
+
+  // Com a série HDR, cada execução ocupa a sua metade do percentual
+  [Fact]
+  public void ReportEncoding_ShouldSplitThePercent_BetweenThePasses()
+  {
+    // Arrange
+    var recebidos = new List<VideoProgress>();
+    var progresso = new ProgressoSincrono(recebidos.Add);
+
+    // Act
+    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 0, 2);
+    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+    VideoProcessor.ReportEncoding("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+
+    // Assert
+    Assert.Equal([25.0, 75.0, 100.0], recebidos.Select(item => item.Percent!.Value));
   }
 
   // Progresso que chama o receptor na hora, sem o contexto de sincronização do Progress<T>

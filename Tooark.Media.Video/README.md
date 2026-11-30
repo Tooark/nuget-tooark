@@ -21,6 +21,7 @@ player stay with the application. The image counterpart is
 - [Configuration](#️-configuration)
 - [Service](#-service)
 - [Output](#-output)
+- [HDR](#-hdr)
 - [Security](#-security)
 - [Usage Examples](#-usage-examples)
 - [Serving HLS](#-serving-hls)
@@ -44,7 +45,11 @@ machine or in the container image.
 
 What comes out is what a browser and a phone play:
 
-- **H.264 and AAC:** the video and audio codecs every browser and device decodes in hardware.
+- **H.264 and AAC:** the video and audio codecs every browser and device decodes in hardware. A video recorded in HDR
+  (PQ or HLG, as iPhones and most recent Android phones record) has its tones converted to SDR, so the colors do not
+  come out washed out.
+- **HDR series, optional:** with `HdrOutput`, an HDR video also comes out in HEVC (H.265) 10-bit with its PQ or HLG, in
+  the same HLS, and the player picks the series it can play (see [HDR](#-hdr)).
 - **MP4 per resolution:** one file per rendition, with the index at the start, for download or a plain `<video>` tag.
 - **HLS with CMAF segments:** a master playlist that lists the renditions, and per rendition a playlist and short fMP4
   segments. The player picks the rendition by the available bandwidth and switches in the middle of the video. Safari
@@ -55,10 +60,10 @@ What comes out is what a browser and a phone play:
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `IVideoProcessor`     | `EnsureAvailableAsync` checks FFmpeg; `ProbeAsync` analyzes a video; `ProcessAsync` makes the renditions |
 | `VideoProcessRequest` | Resolutions, outputs (HLS, MP4) and poster of one processing                                             |
-| `VideoInfo`           | What the probe found: container, duration, displayed size, rotation, codecs, frame rate                  |
+| `VideoInfo`           | What the probe found: container, duration, displayed size, rotation, codecs, dynamic range, frame rate   |
 | `VideoProcessResult`  | The renditions, the HLS master playlist, the poster and every file written, with its content type        |
 | `VideoProgress`       | Stage and percentage, reported while ffmpeg encodes                                                      |
-| `MediaVideoOptions`   | Options of the `Media:Video` section: binaries, limits, containers, encoding                             |
+| `MediaVideoOptions`   | Options of the `Media:Video` section: binaries, limits, containers, codecs, encoding, HDR, startup check |
 | `AddTooarkMediaVideo` | Registers the service                                                                                    |
 
 Processing is CPU-bound: in a measurement on an Intel i7, 30 seconds of 1080p into 1080p, 720p and 360p took about 36
@@ -75,10 +80,17 @@ does not need it.
 dotnet add package Tooark.Media.Video
 ```
 
-FFmpeg is installed apart, with `ffmpeg` and `ffprobe` in the `PATH` or at the paths in the options. The build needs the
-`libx264` and `aac` encoders, and `libwebp` for the WebP poster; the packages of Debian, Ubuntu and Alpine have all three.
-The package was tested with FFmpeg 9.0.2 and 8.0.1; the repository runs its FFmpeg tests only with FFmpeg 6.1 or
-newer.
+FFmpeg is installed apart, with `ffmpeg` and `ffprobe` in the `PATH` or at the paths in the options. The build needs:
+
+- the `libx264` and `aac` encoders;
+- the `zscale` and `tonemap` filters, which convert an HDR video to SDR (`zscale` comes from the zimg library);
+- the `libx265` encoder, only with `HdrOutput`;
+- the `libwebp` encoder, only for the WebP poster.
+
+The FFmpeg packages of Debian, Ubuntu and Alpine have all of them, and so does the gyan.dev build on Windows; on macOS,
+the regular Homebrew `ffmpeg` lacks zimg and WebP (see below). The package was tested with FFmpeg 9.0.2 and 8.0.1; the
+repository runs its FFmpeg tests only with FFmpeg 6.1 or newer. To check a build:
+`ffmpeg -hide_banner -filters | grep -E "zscale|tonemap"` and `ffmpeg -hide_banner -encoders | grep -E "libx264|libx265|libwebp"`.
 
 ### Container (Debian or Ubuntu)
 
@@ -108,11 +120,16 @@ Without the `PATH`, set `FFmpegPath` and `FFprobePath` with the full paths.
 ### macOS
 
 ```bash
-brew install ffmpeg
+brew install ffmpeg-full
 ```
 
-A missing binary does not stop the application at startup: the registration does not run anything. It fails on first
-use with `Media.Video.BinaryNotFound;ffmpeg`, or earlier if the worker calls `EnsureAvailableAsync` when it starts.
+The regular `ffmpeg` formula has no zimg (the `zscale` filter) nor WebP; `ffmpeg-full` has both, and `libx265`. It is
+installed outside the `PATH` (keg-only): set `FFmpegPath` and `FFprobePath` to `$(brew --prefix ffmpeg-full)/bin/ffmpeg`
+and `.../ffprobe`, or add that folder to the `PATH`.
+
+With `CheckOnStartup` on (the default), a missing binary, encoder or filter stops the application at startup, with
+`Media.Video.BinaryNotFound`, `Media.Video.EncoderNotAvailable` or `Media.Video.FilterNotAvailable`. With it off, or in
+an application without the generic host, the check runs on first use.
 
 ---
 
@@ -133,13 +150,19 @@ Every option has a default; the section can be left out.
       "MaxWidth": 4096,
       "MaxHeight": 4096,
       "AllowedContainers": ["mp4", "mov", "webm", "mkv"],
+      "AllowedVideoCodecs": ["h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "prores"],
+      "AllowedAudioCodecs": ["aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "pcm"],
       "TimeoutSeconds": 7200,
       "ProbeTimeoutSeconds": 30,
       "Threads": 0,
       "SegmentDurationSeconds": 6,
       "Preset": "veryfast",
       "Crf": 23,
-      "MaxFrameRate": 60
+      "MaxFrameRate": 60,
+      "HdrOutput": false,
+      "HdrSdrFallback": true,
+      "HdrCrf": 28,
+      "CheckOnStartup": true
     }
   }
 }
@@ -159,26 +182,32 @@ builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600
 The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
 and validated at registration, without running FFmpeg: a value out of range stops the application at startup with
 `Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
-registration sets the options of the service.
+registration sets the options of the service and decides the startup check.
 
 ### Options — `Media:Video`
 
-| Option                   | Default                     | What it does                                                           |
-| ------------------------ | --------------------------- | ---------------------------------------------------------------------- |
-| `FFmpegPath`             | none: `ffmpeg` in `PATH`    | Full path of the ffmpeg executable                                     |
-| `FFprobePath`            | none: `ffprobe` in `PATH`   | Full path of the ffprobe executable                                    |
-| `MaxInputBytes`          | `4294967296` (4 GiB)        | Largest video, from 1 byte to 1 TiB, checked by the file size          |
-| `MaxDurationSeconds`     | `1800` (30 minutes)         | Longest video, from 1 to 86400 seconds, checked in the probe           |
-| `MaxWidth`               | `4096`                      | Largest displayed width, from 1 to 16384 pixels, checked in the probe  |
-| `MaxHeight`              | `4096`                      | Largest displayed height, from 1 to 16384 pixels, checked in the probe |
-| `AllowedContainers`      | `mp4`, `mov`, `webm`, `mkv` | Accepted containers, by content                                        |
-| `TimeoutSeconds`         | `7200` (2 hours)            | Longest run of each ffmpeg process, from 1 to 172800 seconds           |
-| `ProbeTimeoutSeconds`    | `30`                        | Longest probe, from 1 to 3600 seconds                                  |
-| `Threads`                | `0` (ffmpeg decides)        | ffmpeg threads, from 0 to 64                                           |
-| `SegmentDurationSeconds` | `6`                         | HLS segment length and keyframe interval, from 1 to 30 seconds         |
-| `Preset`                 | `veryfast`                  | libx264 preset, from `ultrafast` to `veryslow`                         |
-| `Crf`                    | `23`                        | libx264 constant quality, from 16 to 35                                |
-| `MaxFrameRate`           | `60`                        | Highest frame rate of the renditions, from 1 to 240                    |
+| Option                   | Default                     | What it does                                                              |
+| ------------------------ | --------------------------- | ------------------------------------------------------------------------- |
+| `FFmpegPath`             | none: `ffmpeg` in `PATH`    | Full path of the ffmpeg executable                                        |
+| `FFprobePath`            | none: `ffprobe` in `PATH`   | Full path of the ffprobe executable                                       |
+| `MaxInputBytes`          | `4294967296` (4 GiB)        | Largest video, from 1 byte to 1 TiB, checked by the file size             |
+| `MaxDurationSeconds`     | `1800` (30 minutes)         | Longest video, from 1 to 86400 seconds, checked in the probe              |
+| `MaxWidth`               | `4096`                      | Largest displayed width, from 1 to 16384 pixels, checked in the probe     |
+| `MaxHeight`              | `4096`                      | Largest displayed height, from 1 to 16384 pixels, checked in the probe    |
+| `AllowedContainers`      | `mp4`, `mov`, `webm`, `mkv` | Accepted containers, by content                                           |
+| `AllowedVideoCodecs`     | the seven supported         | Accepted video codecs, and the only video decoders that open the file     |
+| `AllowedAudioCodecs`     | the nine supported          | Accepted audio codecs, and the only audio decoders that open the file     |
+| `TimeoutSeconds`         | `7200` (2 hours)            | Longest run of each ffmpeg process, from 1 to 172800 seconds              |
+| `ProbeTimeoutSeconds`    | `30`                        | Longest probe, from 1 to 3600 seconds                                     |
+| `Threads`                | `0` (ffmpeg decides)        | ffmpeg threads, from 0 to 64                                              |
+| `SegmentDurationSeconds` | `6`                         | HLS segment length and keyframe interval, from 1 to 30 seconds            |
+| `Preset`                 | `veryfast`                  | libx264 preset (and libx265 in the HDR series), `ultrafast` to `veryslow` |
+| `Crf`                    | `23`                        | libx264 constant quality, from 16 to 35                                   |
+| `MaxFrameRate`           | `60`                        | Highest frame rate of the renditions, from 1 to 240                       |
+| `HdrOutput`              | `false`                     | Also delivers an HDR video in an HEVC 10-bit series                       |
+| `HdrSdrFallback`         | `true`                      | Keeps the SDR series next to the HDR one                                  |
+| `HdrCrf`                 | `28`                        | libx265 constant quality of the HDR series, from 16 to 35                 |
+| `CheckOnStartup`         | `true`                      | Checks FFmpeg when the host starts                                        |
 
 What each option changes in practice:
 
@@ -197,9 +226,21 @@ What each option changes in practice:
   `video.mp4` is refused with `Media.Video.FormatNotAllowed` (415) before FFmpeg runs. The given list replaces the
   default; names are case-insensitive. A name outside the four fails at startup with
   `Options.Media.Video.ContainerNotSupported`, and an empty list with `Options.Media.Video.ContainersRequired`.
+- **`AllowedVideoCodecs` and `AllowedAudioCodecs`:** inside an accepted container, a video can still be in any codec
+  FFmpeg knows, and each decoder is more native code reading a file from outside. Only the decoders of these codecs open
+  the file, in the probe too (`-codec_whitelist`): a video or audio in another codec is refused with
+  `Media.Video.CodecNotAllowed;{codec}` (415) before encoding. The probe opens **every stream** of the file, not only the
+  video and audio that become renditions, so a subtitle track, an embedded cover picture or a second audio track in a
+  codec outside the lists also refuses the file, with the decoder name (`srt`, `mov_text`, `png`). A data track with no
+  decoder, such as the timecode of cameras, does not count. Supported video: `h264`, `hevc`, `vp8`, `vp9`, `av1`,
+  `mpeg4` and `prores`; audio: `aac`, `mp3`, `opus`, `vorbis`, `flac`, `alac`, `ac3`, `eac3` and `pcm` (uncompressed,
+  integer or floating point). The given list replaces the default; names are case-insensitive. A name outside the
+  supported ones fails at startup with `Options.Media.Video.CodecNotSupported`, and an empty list with
+  `Options.Media.Video.CodecsRequired`. A video without audio passes with any list; the accepted audio becomes AAC.
 - **`TimeoutSeconds`:** past it, the ffmpeg process is stopped with its children and the processing fails with
   `Media.Video.Timeout` (504), deleting what was written. Two hours are plenty for 30 minutes of video on a slow
-  machine; raise it together with `MaxDurationSeconds`.
+  machine; raise it together with `MaxDurationSeconds`. It applies to each run: with the HDR series, the SDR and the
+  HDR encodings have the limit each.
 - **`ProbeTimeoutSeconds`:** the probe reads only the start of the file and takes less than a second; a file made to
   hang ffprobe does not hold the worker longer than this. Past it, the probe fails with the same
   `Media.Video.Timeout` (504).
@@ -219,6 +260,20 @@ What each option changes in practice:
   phone. The bitrate also has a cap per resolution, so the HLS never goes above the bandwidth its playlist declares.
 - **`MaxFrameRate`:** a video with more frames, like the 240 fps slow motion of a phone, comes out at 60: above that the
   file grows and many devices do not play the H.264. A video with fewer frames keeps its own.
+- **`HdrOutput`:** off, an HDR video comes out only in SDR H.264, with the tones converted: it plays on any screen. On,
+  it also comes out in an HDR series (`1080p-hdr`, `720p-hdr`, ...) in HEVC Main 10, encoded in a second ffmpeg run that
+  takes about twice the first one, and FFmpeg needs `libx265`. An SDR video comes out only in SDR, since it has no HDR
+  to deliver. Details in [HDR](#-hdr).
+- **`HdrSdrFallback`:** on, the HDR video comes out in both series, and a player that does not play HEVC in HDR (Firefox
+  and computers without hardware decoding, for example) gets the SDR one. Off, only the HDR series comes out, and that
+  player gets no video. Without `HdrOutput`, it has no effect.
+- **`HdrCrf`:** like `Crf`, lower is better and larger. HEVC reaches the same quality with fewer bits, and 28 in libx265
+  is close to 23 in libx264. The HDR series uses the same `Preset` and the same bitrate cap per resolution.
+- **`CheckOnStartup`:** on, the registration adds a hosted service (`IHostedService`) that calls `EnsureAvailableAsync`
+  when the host starts: without the full FFmpeg (binaries, encoders, filters, and `libx265` with `HdrOutput`), the
+  application does not start. Every application that registers the package needs that FFmpeg, an API that only calls
+  `ProbeAsync` included. Turn it off in an application that registers the package but does not process videos; the
+  check then runs on first use.
 
 ---
 
@@ -240,12 +295,14 @@ public interface IVideoProcessor
 }
 ```
 
-- **`EnsureAvailableAsync`** resolves `ffmpeg` and `ffprobe`, runs them once and checks the `libx264` and `aac` encoders.
-  It runs by itself on first use; call it when the worker starts or in a health check to see a missing FFmpeg early.
-  Only success is remembered: FFmpeg installed after a failure is found on the next call. `libwebp`, for the WebP
-  poster, is checked by `ProcessAsync`, only when that poster is requested.
-- **`ProbeAsync`** checks the path, the size, the container by its bytes and, after ffprobe, the video stream, the
-  dimensions and the duration. It takes less than a second.
+- **`EnsureAvailableAsync`** resolves `ffmpeg` and `ffprobe`, runs them once and checks the `libx264` and `aac`
+  encoders, the `zscale` and `tonemap` filters and, with `HdrOutput`, the `libx265` encoder. With `CheckOnStartup`, it
+  runs when the host starts; otherwise on first use. Call it in a health check if you want. Only success is remembered:
+  FFmpeg installed after a failure is found on the next call. `libwebp`, for the WebP poster, is checked by
+  `ProcessAsync`, only when that poster is requested.
+- **`ProbeAsync`** checks the path, the size, the container by its bytes and, after ffprobe, the codecs, the video
+  stream, the dimensions and the duration, and reports the dynamic range (`Sdr`, `Pq` or `Hlg`). It takes less than a
+  second.
 - **`ProcessAsync`** takes local file paths (download the upload to a temporary file first) and writes into an
   **empty or new** output folder. On failure, timeout or cancellation, ffmpeg is stopped with its children and everything
   written to the folder is deleted: no half-done rendition is ever left looking complete.
@@ -268,8 +325,9 @@ public interface IVideoProcessor
   out upright, without rotation metadata.
 - **No metadata:** global metadata and chapters are dropped (`-map_metadata -1`), which removes the location phones
   write in the video, as `Tooark.Media.Image` does with the GPS of photos.
-- **One decode:** all renditions come from one ffmpeg process that decodes the original once; the HLS is then packaged by
-  copying the MP4s, in seconds. With `Mp4 = false`, the MP4s are written to a work folder and deleted after packaging.
+- **One decode per series:** the renditions of a series come from one ffmpeg process that decodes the original once
+  (the HDR series has its own process); the HLS is then packaged by copying the MP4s, in seconds. With `Mp4 = false`, the
+  MP4s are written to a work folder and deleted after packaging.
 - **Bitrate cap:** CRF with a ceiling of about 0.1 bit per pixel per frame at 30 fps (6.2 Mbit/s in 1080p, 2.8 in 720p,
   1.2 in 480p, 0.7 in 360p), following the frame rate from 0.5× (15 fps or less) to 1.5× (45 fps or more). AAC stereo
   at 128 kbit/s.
@@ -279,7 +337,8 @@ public interface IVideoProcessor
 ### Progress
 
 `IProgress<VideoProgress>` receives the stage (`Encoding`, `Packaging`, `Poster`, `Completed`) and, while encoding, the
-percentage of the duration and the position. Without a declared duration, the percentage is null.
+percentage of the duration and the position. Without a declared duration, the percentage is null. With the HDR series,
+each run takes half of the percentage: the SDR one goes from 0 to 50, and the HDR one from 50 to 100.
 
 ---
 
@@ -291,7 +350,7 @@ percentage of the duration and the position. Without a declared duration, the pe
 ├── 720p.mp4
 ├── poster.webp                (Poster = WebP)
 └── hls/                       (Hls = true)
-    ├── master.m3u8            master playlist: one entry per rendition, with bandwidth, resolution and codecs
+    ├── master.m3u8            master playlist: one entry per rendition, with bandwidth, resolution, codecs and VIDEO-RANGE
     ├── 1080p/
     │   ├── index.m3u8         rendition playlist (VOD)
     │   ├── init_0.mp4         initialization segment (CMAF)
@@ -302,7 +361,11 @@ percentage of the duration and the position. Without a declared duration, the pe
 ```
 
 The initialization segment is numbered by the position of the rendition, from the largest (`init_0.mp4`, `init_1.mp4`,
-...); with a single rendition it is `init.mp4`.
+...), the SDR series first and then the HDR one; with a single rendition it is `init.mp4`. With the HDR series, the
+renditions `1080p-hdr.mp4` and `hls/1080p-hdr/` and so on come next to the SDR ones.
+
+`VideoProcessResult.Renditions` lists the SDR series first and then the HDR one; each rendition has `DynamicRange`
+(`Sdr`, `Pq` or `Hlg`) and `VideoCodec` (`h264` or `hevc`).
 
 `VideoProcessResult.Files` lists every file with its path relative to the folder (with `/`), its content type and its
 length, ready to upload the whole folder under a prefix:
@@ -319,6 +382,32 @@ The playlists reference the segments by relative paths, so the folder works from
 
 ---
 
+## 🌈 HDR
+
+Most recent phones record in HDR by default: iPhones in HLG (with Dolby Vision on top), many Android phones in HLG or
+PQ (HDR10). `VideoInfo.DynamicRange` tells which one, by the transfer the video declares.
+
+- **Always: tones converted to SDR.** H.264 at 8 bits would show the PQ or HLG signal as if it were BT.709, with the
+  colors washed out. The `zscale` filter takes the video to linear light with the transfer, primaries, matrix and range of
+  the original, changes the primaries to BT.709, `tonemap` compresses the highlights with the Hable curve, and the video
+  comes back to BT.709 at 8 bits, tagged as BT.709. The video is first scaled to the largest rendition, so a 4K original
+  does not go through the floating-point step at 4K: in a measurement on a 12-thread machine, 10 seconds of 4K HLG into
+  four renditions took 16 seconds with the conversion and 12 without. The poster is converted the same way.
+- **With `HdrOutput`: an HDR series.** The HDR video also comes out in HEVC Main 10 (`libx265`), with the `hvc1` tag that
+  Safari and Apple devices need, the PQ or HLG transfer and the BT.2020 colors of the original, the main tier, and
+  keyframes at the same instants as the SDR series, so both have segments that start together. The HDR10 metadata that
+  FFmpeg reads from the original (mastering display, content light level) goes along; Dolby Vision does not: what comes
+  out is its HDR base. In the same measurement, the HDR series took about twice the SDR one; the two series in the same
+  ffmpeg process took longer than the sum, which is why each has its own run.
+- **The master playlist tells the player which series it can play.** FFmpeg writes no `CODECS` for HEVC nor any
+  `VIDEO-RANGE`; the package adds `VIDEO-RANGE=SDR`, `PQ` or `HLG` to every rendition and the `CODECS` of the HEVC
+  renditions, read from the MP4 itself (`hvc1.2.4.L123.90,mp4a.40.2`). A player that does not decode HEVC skips those
+  renditions; Apple devices with an HDR screen pick the HDR series.
+- **Where HDR plays:** Safari on macOS and iOS, the Android and iOS apps with HEVC, and Chrome and Edge on computers
+  with HEVC hardware decoding. Firefox does not play HEVC: with `HdrSdrFallback` (the default), it plays the SDR series.
+
+---
+
 ## 🔒 Security
 
 FFmpeg decodes untrusted content in native code and has a long history of vulnerabilities in its demuxers and decoders.
@@ -329,6 +418,7 @@ concat lists, image sequences, network protocols). The package narrows what a cr
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Container confirmed by the bytes     | Only MP4, MOV, WebM and MKV reach FFmpeg; a playlist, concat list, AVI or image named `video.mp4` is refused before                                 |
 | Forced demuxer                       | `-f mov` or `-f matroska` with `-format_whitelist`: ffmpeg never probes the format nor opens another demuxer                                        |
+| Decoders of the accepted codecs only | `-codec_whitelist` on every input: no other decoder opens the file, not even in the probe; a stream in another codec refuses the file (415)         |
 | File protocol only                   | `-protocol_whitelist file` and the input as `file:<full path>`: no network, no other protocol, not even from inside the file                        |
 | No shell                             | `ProcessStartInfo.ArgumentList`, one argument per item, `UseShellExecute = false`                                                                   |
 | No user text in arguments            | The input is a checked full path; outputs are fixed names relative to the process working directory, so a `%` in the folder never becomes a pattern |
@@ -360,9 +450,7 @@ public sealed class VideoWorker(IJobQueue queue, IStorageService storage, IVideo
 {
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
-    // A missing FFmpeg shows up now, and not on the first job
-    await videos.EnsureAvailableAsync(stoppingToken);
-
+    // FFmpeg was already checked when the host started (CheckOnStartup)
     await foreach (var job in queue.ReadAllAsync(stoppingToken))
     {
       var work = Path.Combine(Path.GetTempPath(), $"video-{job.Id:N}");
@@ -422,7 +510,8 @@ the browser send large videos straight to the bucket.
 ```csharp
 var info = await videos.ProbeAsync(path, cancellationToken);
 
-// info.Duration, info.Width, info.Height, info.VideoCodec: refused here when out of the limits
+// info.Duration, info.Width, info.Height, info.VideoCodec, info.DynamicRange: refused here when out of the limits or
+// in a codec outside the lists
 ```
 
 ---
@@ -488,8 +577,9 @@ segments, by **relative** paths, which the player resolves without the signature
 - The package runs FFmpeg as a separate program, through its command line, and does not link it. Distributing an image
   that contains FFmpeg is distributing FFmpeg: keep its license and the source offer that the GPL asks for, which the
   distribution packages already cover.
-- **H.264 and AAC are covered by patents** licensed through pools. Whether a license is needed depends on the use and the
-  jurisdiction; check with your legal team.
+- **H.264, HEVC and AAC are covered by patents** licensed through pools; HEVC, used only by the HDR series, has more
+  than one pool. Whether a license is needed depends on the use and the jurisdiction; check with your legal team.
+- `libx265`, needed only with `HdrOutput`, is GPL like `libx264`.
 
 This section describes the licenses; it is not legal advice. Tooark itself is BSD-3-Clause.
 
@@ -499,18 +589,20 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 
 - [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
 - [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (container recognition by the bytes)
+- [`Microsoft.Extensions.Hosting.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions) (the startup check)
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
-- FFmpeg (`ffmpeg` and `ffprobe`), installed by the application, with `libx264`, `aac` and, for the WebP poster, `libwebp`
+- FFmpeg (`ffmpeg` and `ffprobe`), installed by the application, with `libx264`, `aac`, `zscale` and `tonemap`; with
+  `HdrOutput`, `libx265`; for the WebP poster, `libwebp`
 
 ---
 
 ## 🎯 Best Practices
 
-- Process in a worker; use `ProbeAsync` before queueing and `EnsureAvailableAsync` when the worker starts.
+- Process in a worker; use `ProbeAsync` before queueing, and keep `CheckOnStartup` on where videos are processed.
 - Give each job its own temporary folder, and delete it at the end, success or not.
 - Upload the files with the content type of the result, and cache them for a long time at the CDN.
 - Size `TimeoutSeconds` and the worker CPU for the longest video accepted, and use `Threads` when one machine runs
-  several jobs.
+  several jobs. With `HdrOutput`, count on the HDR run too.
 - Retry a job that fails with a 5xx (`Media.Video.Timeout` included) a limited number of times, and refuse the file
   on a 4xx.
 - Keep FFmpeg updated and the worker isolated.
@@ -519,30 +611,34 @@ This section describes the licenses; it is not legal advice. Tooark itself is BS
 
 ## ⚠️ Error Codes and Solutions
 
-| Key                                         | Exception (status)                    | Cause and solution                                                                                          |
-| ------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `File.SizeExceeded;{limit}`                 | `PayloadTooLargeException` (413)      | The video is larger than `MaxInputBytes`.                                                                   |
-| `Media.Video.Empty`                         | `BadRequestException` (400)           | The file is empty.                                                                                          |
-| `Media.Video.FormatNotAllowed;{format}`     | `UnsupportedMediaTypeException` (415) | The real format is not an accepted container.                                                               |
-| `Media.Video.Invalid`                       | `UnprocessableEntityException` (422)  | ffprobe could not read the file; the stderr tail is in `InnerException`.                                    |
-| `Media.Video.NoVideoStream`                 | `UnprocessableEntityException` (422)  | The file has no video stream (an audio file, for example).                                                  |
-| `Media.Video.DimensionsExceeded`            | `UnprocessableEntityException` (422)  | Displayed width or height above `MaxWidth` or `MaxHeight`.                                                  |
-| `Media.Video.DurationExceeded`              | `UnprocessableEntityException` (422)  | Declared duration above `MaxDurationSeconds`.                                                               |
-| `Media.Video.Timeout;{seconds}`             | `GatewayTimeoutException` (504)       | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                       |
-| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed: encoding, HLS or poster (disk full, for example); the stderr tail is in `InnerException`.    |
-| `Media.Video.BinaryNotFound;{binary}`       | `InternalServerErrorException` (500)  | ffmpeg or ffprobe was not found or does not run: install FFmpeg or set the paths.                           |
-| `Media.Video.EncoderNotAvailable;{encoder}` | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `libx264`, `aac` or `libwebp`: install a full build, or use the JPEG poster.     |
-| `Media.Video.InputNotFound`                 | `InternalServerErrorException` (500)  | The input path does not exist.                                                                              |
-| `Media.Video.PathInvalid`                   | `InternalServerErrorException` (500)  | A path is relative, has control characters, or the output path is a file.                                   |
-| `Media.Video.OutputDirectoryNotEmpty`       | `InternalServerErrorException` (500)  | The output folder already has content: use a new or empty folder.                                           |
-| `Media.Video.OutputRequired`                | `BadRequestException` (400)           | The request turned off both HLS and MP4.                                                                    |
-| `Media.Video.Resolution*`                   | `BadRequestException` (400)           | No resolution, more than 8, or one out of 144 to 4320.                                                      |
-| `Media.Video.PosterInvalid`                 | `BadRequestException` (400)           | Poster format not supported or negative position.                                                           |
-| `Options.Media.Video.ValueInvalid`          | `InternalServerErrorException` (500)  | An option is out of range; the message has the key and the range.                                           |
-| `Options.Media.Video.PathInvalid`           | `InternalServerErrorException` (500)  | `FFmpegPath` or `FFprobePath` is not a full path.                                                           |
-| `Options.Media.Video.ContainerNotSupported` | `InternalServerErrorException` (500)  | `AllowedContainers` has a name outside `mp4`, `mov`, `webm` and `mkv`.                                      |
-| `Options.Media.Video.ContainersRequired`    | `InternalServerErrorException` (500)  | `AllowedContainers` is empty.                                                                               |
-| `Options.Media.Video.PresetNotSupported`    | `InternalServerErrorException` (500)  | `Preset` is not a libx264 preset.                                                                           |
+| Key                                         | Exception (status)                    | Cause and solution                                                                                                                      |
+| ------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `File.SizeExceeded;{limit}`                 | `PayloadTooLargeException` (413)      | The video is larger than `MaxInputBytes`.                                                                                               |
+| `Media.Video.Empty`                         | `BadRequestException` (400)           | The file is empty.                                                                                                                      |
+| `Media.Video.FormatNotAllowed;{format}`     | `UnsupportedMediaTypeException` (415) | The real format is not an accepted container.                                                                                           |
+| `Media.Video.CodecNotAllowed;{codec}`       | `UnsupportedMediaTypeException` (415) | A stream of the file (video, audio, subtitle, cover picture) is in a codec outside the lists; the message has the codec or the decoder. |
+| `Media.Video.Invalid`                       | `UnprocessableEntityException` (422)  | ffprobe could not read the file; the stderr tail is in `InnerException`.                                                                |
+| `Media.Video.NoVideoStream`                 | `UnprocessableEntityException` (422)  | The file has no video stream (an audio file, for example).                                                                              |
+| `Media.Video.DimensionsExceeded`            | `UnprocessableEntityException` (422)  | Displayed width or height above `MaxWidth` or `MaxHeight`.                                                                              |
+| `Media.Video.DurationExceeded`              | `UnprocessableEntityException` (422)  | Declared duration above `MaxDurationSeconds`.                                                                                           |
+| `Media.Video.Timeout;{seconds}`             | `GatewayTimeoutException` (504)       | ffmpeg or ffprobe took longer than the limit and was stopped; the output was deleted.                                                   |
+| `Media.Video.ProcessingFailed`              | `InternalServerErrorException` (500)  | ffmpeg failed: encoding, HLS or poster (disk full, for example); the stderr tail is in `InnerException`.                                |
+| `Media.Video.BinaryNotFound;{binary}`       | `InternalServerErrorException` (500)  | ffmpeg or ffprobe was not found or does not run: install FFmpeg or set the paths.                                                       |
+| `Media.Video.EncoderNotAvailable;{encoder}` | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `libx264`, `aac`, `libx265` (with `HdrOutput`) or `libwebp`: install a full build, or use the JPEG poster.   |
+| `Media.Video.FilterNotAvailable;{filter}`   | `InternalServerErrorException` (500)  | The installed FFmpeg lacks `zscale` or `tonemap`: install a build with zimg.                                                            |
+| `Media.Video.InputNotFound`                 | `InternalServerErrorException` (500)  | The input path does not exist.                                                                                                          |
+| `Media.Video.PathInvalid`                   | `InternalServerErrorException` (500)  | A path is relative, has control characters, or the output path is a file.                                                               |
+| `Media.Video.OutputDirectoryNotEmpty`       | `InternalServerErrorException` (500)  | The output folder already has content: use a new or empty folder.                                                                       |
+| `Media.Video.OutputRequired`                | `BadRequestException` (400)           | The request turned off both HLS and MP4.                                                                                                |
+| `Media.Video.Resolution*`                   | `BadRequestException` (400)           | No resolution, more than 8, or one out of 144 to 4320.                                                                                  |
+| `Media.Video.PosterInvalid`                 | `BadRequestException` (400)           | Poster format not supported or negative position.                                                                                       |
+| `Options.Media.Video.ValueInvalid`          | `InternalServerErrorException` (500)  | An option is out of range; the message has the key and the range.                                                                       |
+| `Options.Media.Video.PathInvalid`           | `InternalServerErrorException` (500)  | `FFmpegPath` or `FFprobePath` is not a full path.                                                                                       |
+| `Options.Media.Video.ContainerNotSupported` | `InternalServerErrorException` (500)  | `AllowedContainers` has a name outside `mp4`, `mov`, `webm` and `mkv`.                                                                  |
+| `Options.Media.Video.ContainersRequired`    | `InternalServerErrorException` (500)  | `AllowedContainers` is empty.                                                                                                           |
+| `Options.Media.Video.CodecNotSupported`     | `InternalServerErrorException` (500)  | `AllowedVideoCodecs` or `AllowedAudioCodecs` has a name outside the supported ones.                                                     |
+| `Options.Media.Video.CodecsRequired`        | `InternalServerErrorException` (500)  | `AllowedVideoCodecs` or `AllowedAudioCodecs` is empty; the message has the option.                                                      |
+| `Options.Media.Video.PresetNotSupported`    | `InternalServerErrorException` (500)  | `Preset` is not one of the presets of libx264 and libx265.                                                                              |
 
 ---
 

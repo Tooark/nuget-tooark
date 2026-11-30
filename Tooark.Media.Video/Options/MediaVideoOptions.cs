@@ -1,5 +1,6 @@
 using Tooark.Exceptions;
 using Tooark.Media.Video.Enums;
+using Tooark.Media.Video.Internal;
 
 namespace Tooark.Media.Video.Options;
 
@@ -15,8 +16,8 @@ namespace Tooark.Media.Video.Options;
 /// </para>
 /// <para>
 /// As opções são validadas no registro, sem executar o FFmpeg: um valor fora da faixa falha no startup com
-/// <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. A existência dos binários é conferida no primeiro
-/// uso, ou antes, pelo <c>EnsureAvailableAsync</c>.
+/// <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. Os binários, os codificadores e os filtros são
+/// conferidos quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
 /// </para>
 /// </remarks>
 public sealed class MediaVideoOptions
@@ -70,6 +71,24 @@ public sealed class MediaVideoOptions
   /// </summary>
   public static IReadOnlyList<string> SupportedPresets { get; } =
     ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+
+  /// <summary>
+  /// Codecs de vídeo que o pacote sabe ler: <c>h264</c>, <c>hevc</c>, <c>vp8</c>, <c>vp9</c>, <c>av1</c>, <c>mpeg4</c> e
+  /// <c>prores</c>.
+  /// </summary>
+  /// <remarks>
+  /// É o teto de <see cref="AllowedVideoCodecs"/>: cobre o que celulares, câmeras, navegadores e editores gravam, e
+  /// nenhum outro decodificador de vídeo do FFmpeg abre o arquivo.
+  /// </remarks>
+  public static IReadOnlyList<string> SupportedVideoCodecs { get; } = ["h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "prores"];
+
+  /// <summary>
+  /// Codecs de áudio que o pacote sabe ler: <c>aac</c>, <c>mp3</c>, <c>opus</c>, <c>vorbis</c>, <c>flac</c>,
+  /// <c>alac</c>, <c>ac3</c>, <c>eac3</c> e <c>pcm</c> (PCM sem compressão, inteiro ou ponto flutuante).
+  /// </summary>
+  /// <remarks>É o teto de <see cref="AllowedAudioCodecs"/>, como <see cref="SupportedVideoCodecs"/>.</remarks>
+  public static IReadOnlyList<string> SupportedAudioCodecs { get; } =
+    ["aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "pcm"];
 
   #endregion
 
@@ -145,6 +164,38 @@ public sealed class MediaVideoOptions
   public string[]? AllowedContainers { get; set; }
 
   /// <summary>
+  /// Codecs de vídeo aceitos na entrada, entre os de <see cref="SupportedVideoCodecs"/>. Padrão: os sete.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Dentro de um contêiner aceito, o vídeo ainda pode estar em qualquer codec que o FFmpeg conheça, e cada decodificador
+  /// é código a mais lendo um arquivo que veio de fora. Só os decodificadores destes codecs (e dos de
+  /// <see cref="AllowedAudioCodecs"/>) abrem o arquivo, inclusive na análise: um vídeo em outro codec é recusado com
+  /// <c>Media.Video.CodecNotAllowed;{codec}</c> (415) antes da codificação.
+  /// </para>
+  /// <para>
+  /// A análise abre todos os fluxos do arquivo, e não só o vídeo e o áudio que viram as versões: uma legenda, uma capa
+  /// embutida ou um segundo áudio em codec fora das listas também recusa o arquivo, com o nome do decodificador. Uma
+  /// trilha de dados sem decodificador (o timecode das câmeras) não conta.
+  /// </para>
+  /// <para>
+  /// A lista informada substitui a padrão; os nomes não diferenciam maiúsculas. Um nome fora da lista suportada falha
+  /// no startup com <c>Options.Media.Video.CodecNotSupported</c>, e a lista vazia, com
+  /// <c>Options.Media.Video.CodecsRequired</c>.
+  /// </para>
+  /// </remarks>
+  public string[]? AllowedVideoCodecs { get; set; }
+
+  /// <summary>
+  /// Codecs de áudio aceitos na entrada, entre os de <see cref="SupportedAudioCodecs"/>. Padrão: os nove.
+  /// </summary>
+  /// <remarks>
+  /// As mesmas regras de <see cref="AllowedVideoCodecs"/>. O vídeo sem áudio passa com qualquer lista; o áudio aceito é
+  /// convertido para AAC nas versões.
+  /// </remarks>
+  public string[]? AllowedAudioCodecs { get; set; }
+
+  /// <summary>
   /// Tempo máximo de cada execução do ffmpeg, em segundos, de 1 a 172800. Padrão: 7200 (duas horas).
   /// </summary>
   /// <remarks>
@@ -184,7 +235,7 @@ public sealed class MediaVideoOptions
   public int SegmentDurationSeconds { get; set; } = 6;
 
   /// <summary>
-  /// Preset do libx264, entre <c>ultrafast</c> e <c>veryslow</c>. Padrão: <c>veryfast</c>.
+  /// Preset do libx264, e do libx265 na série HDR, entre <c>ultrafast</c> e <c>veryslow</c>. Padrão: <c>veryfast</c>.
   /// </summary>
   /// <remarks>
   /// Troca tempo de CPU por tamanho de arquivo: com a mesma qualidade (<see cref="Crf"/>), um preset mais lento gera um
@@ -213,6 +264,67 @@ public sealed class MediaVideoOptions
   /// </remarks>
   public int MaxFrameRate { get; set; } = 60;
 
+  /// <summary>
+  /// Entrega o HDR de um vídeo gravado em HDR, numa série de versões em HEVC (H.265) de 10 bits. Padrão: false.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Desligado, um vídeo em HDR (PQ ou HLG, como os do iPhone e da maioria dos Android recentes) tem os tons convertidos
+  /// para SDR e sai em H.264 como os demais: sem a conversão, as cores sairiam lavadas. É a saída que toca em qualquer
+  /// tela.
+  /// </para>
+  /// <para>
+  /// Ligado, o vídeo em HDR sai também numa série HDR, com a transferência do original (PQ ou HLG), as cores BT.2020 e o
+  /// HEVC Main 10 com a tag <c>hvc1</c>: versões <c>1080p-hdr</c>, <c>720p-hdr</c> e assim por diante, no mesmo HLS
+  /// (com <c>VIDEO-RANGE</c> e <c>CODECS</c> na playlist principal, para o player escolher a que consegue tocar) e em
+  /// MP4. A série SDR continua junto, salvo com <see cref="HdrSdrFallback"/> desligado. O vídeo em SDR sai só em SDR,
+  /// porque não tem HDR para entregar, e o pôster é sempre SDR. O Dolby Vision não passa: sai o HDR de base dele.
+  /// </para>
+  /// <para>
+  /// A série HDR é codificada numa segunda execução do ffmpeg, que leva cerca de duas vezes o tempo da primeira, e exige
+  /// o codificador <c>libx265</c> no FFmpeg instalado (conferido como os demais, no startup ou no primeiro uso).
+  /// </para>
+  /// </remarks>
+  public bool HdrOutput { get; set; }
+
+  /// <summary>
+  /// Mantém a série SDR junto da série HDR quando <see cref="HdrOutput"/> está ligado. Padrão: true.
+  /// </summary>
+  /// <remarks>
+  /// Com true, o vídeo em HDR sai nas duas séries, e o player que não toca HEVC em HDR (o Firefox e computadores sem
+  /// decodificação por hardware, por exemplo) fica com a SDR. Com false, sai só a série HDR, e esse player fica sem
+  /// vídeo. Sem o <see cref="HdrOutput"/>, não tem efeito.
+  /// </remarks>
+  public bool HdrSdrFallback { get; set; } = true;
+
+  /// <summary>
+  /// Qualidade constante do libx265 (CRF) na série HDR, de 16 a 35. Padrão: 28.
+  /// </summary>
+  /// <remarks>
+  /// Menor é melhor e maior, como no <see cref="Crf"/>. O HEVC chega à mesma qualidade com menos bits, e 28 no libx265
+  /// fica perto de 23 no libx264. A série HDR usa o mesmo <see cref="Preset"/> e o mesmo teto de taxa de bits por
+  /// resolução da SDR.
+  /// </remarks>
+  public int HdrCrf { get; set; } = 28;
+
+  /// <summary>
+  /// Confere o FFmpeg no startup da aplicação. Padrão: true.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Com true, o registro adiciona um serviço hospedado (<c>IHostedService</c>) que chama o
+  /// <see cref="Interfaces.IVideoProcessor.EnsureAvailableAsync"/> quando o host sobe: sem o ffmpeg e o ffprobe, sem os
+  /// codificadores <c>libx264</c> e <c>aac</c>, sem os filtros <c>zscale</c> e <c>tonemap</c> (da conversão do HDR) ou,
+  /// com o <see cref="HdrOutput"/>, sem o <c>libx265</c>, a aplicação não sobe. Toda aplicação que registra o pacote
+  /// precisa do FFmpeg completo, inclusive uma API que só chama o <c>ProbeAsync</c>.
+  /// </para>
+  /// <para>
+  /// Desligue numa aplicação que registra o pacote mas não processa vídeo: a conferência fica para o primeiro uso, como
+  /// numa aplicação sem host genérico, em que o serviço hospedado não roda.
+  /// </para>
+  /// </remarks>
+  public bool CheckOnStartup { get; set; } = true;
+
   #endregion
 
   #region Validate
@@ -235,6 +347,7 @@ public sealed class MediaVideoOptions
     Range(nameof(SegmentDurationSeconds), SegmentDurationSeconds, 1, 30);
     Range(nameof(Crf), Crf, 16, 35);
     Range(nameof(MaxFrameRate), MaxFrameRate, 1, 240);
+    Range(nameof(HdrCrf), HdrCrf, 16, 35);
 
     if (!SupportedPresets.Contains(Preset?.Trim() ?? string.Empty, StringComparer.Ordinal))
     {
@@ -242,6 +355,57 @@ public sealed class MediaVideoOptions
     }
 
     _ = ResolveContainers();
+    _ = ResolveCodecs();
+  }
+
+  /// <summary>
+  /// Resolve os codecs aceitos: os informados, conferidos, ou todos os suportados.
+  /// </summary>
+  /// <returns>A política dos codecs, com a lista de decodificadores.</returns>
+  /// <exception cref="InternalServerErrorException">Quando um nome não é suportado ou uma lista está vazia.</exception>
+  internal CodecPolicy ResolveCodecs()
+  {
+    return new CodecPolicy(
+      Codecs(nameof(AllowedVideoCodecs), AllowedVideoCodecs, SupportedVideoCodecs),
+      Codecs(nameof(AllowedAudioCodecs), AllowedAudioCodecs, SupportedAudioCodecs)
+    );
+  }
+
+  /// <summary>
+  /// Confere uma lista de codecs: os informados, em minúsculas e dentro dos suportados, ou todos.
+  /// </summary>
+  /// <param name="key">Nome da opção, que vai na mensagem.</param>
+  /// <param name="names">Os nomes informados, ou nulo.</param>
+  /// <param name="supported">Os codecs suportados.</param>
+  /// <returns>Os codecs aceitos.</returns>
+  /// <exception cref="InternalServerErrorException">Quando um nome não é suportado ou a lista está vazia.</exception>
+  private static HashSet<string> Codecs(string key, string[]? names, IReadOnlyList<string> supported)
+  {
+    if (names is null)
+    {
+      return [.. supported];
+    }
+
+    if (names.Length == 0)
+    {
+      throw new InternalServerErrorException($"Options.Media.Video.CodecsRequired;{key}");
+    }
+
+    var codecs = new HashSet<string>(StringComparer.Ordinal);
+
+    foreach (var name in names)
+    {
+      var trimmed = name?.Trim().ToLowerInvariant() ?? string.Empty;
+
+      if (!supported.Contains(trimmed, StringComparer.Ordinal))
+      {
+        throw new InternalServerErrorException($"Options.Media.Video.CodecNotSupported;{name?.Trim()}");
+      }
+
+      codecs.Add(trimmed);
+    }
+
+    return codecs;
   }
 
   /// <summary>

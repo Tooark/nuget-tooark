@@ -56,6 +56,16 @@ public sealed class VideoInfo
   public bool HasAudio => AudioCodec is not null;
 
   /// <summary>
+  /// Faixa dinâmica do vídeo, pela transferência que ele declara: <see cref="EVideoDynamicRange.Pq"/> ou
+  /// <see cref="EVideoDynamicRange.Hlg"/> num vídeo em HDR, e <see cref="EVideoDynamicRange.Sdr"/> nos demais.
+  /// </summary>
+  /// <remarks>
+  /// Um vídeo em HDR tem os tons convertidos para SDR nas versões em H.264, e sai também numa série HDR quando o
+  /// <c>HdrOutput</c> das opções está ligado.
+  /// </remarks>
+  public EVideoDynamicRange DynamicRange { get; init; }
+
+  /// <summary>
   /// Quadros por segundo, ou nulo quando o contêiner não os informa.
   /// </summary>
   public double? FrameRate { get; init; }

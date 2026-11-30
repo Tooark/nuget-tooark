@@ -5,13 +5,27 @@ using Tooark.Media.Video.Options;
 namespace Tooark.Media.Video.Internal;
 
 /// <summary>
-/// Os binários do FFmpeg já localizados e conferidos, com os codificadores disponíveis.
+/// Os binários do FFmpeg já localizados e conferidos, com os codificadores e os filtros disponíveis.
 /// </summary>
 /// <param name="FFmpeg">Caminho completo do ffmpeg.</param>
 /// <param name="FFprobe">Caminho completo do ffprobe.</param>
 /// <param name="Encoders">Codificadores do ffmpeg.</param>
-internal sealed record FFmpegToolSet(string FFmpeg, string FFprobe, IReadOnlySet<string> Encoders)
+/// <param name="Filters">Filtros do ffmpeg.</param>
+internal sealed record FFmpegToolSet(string FFmpeg, string FFprobe, IReadOnlySet<string> Encoders, IReadOnlySet<string> Filters)
 {
+  /// <summary>
+  /// Exige um filtro do ffmpeg.
+  /// </summary>
+  /// <param name="filter">O nome do filtro, como <c>zscale</c>.</param>
+  /// <exception cref="InternalServerErrorException">Quando o ffmpeg instalado não tem o filtro.</exception>
+  internal void RequireFilter(string filter)
+  {
+    if (!Filters.Contains(filter))
+    {
+      throw new InternalServerErrorException($"Media.Video.FilterNotAvailable;{filter}");
+    }
+  }
+
   /// <summary>
   /// Exige um codificador do ffmpeg.
   /// </summary>
@@ -31,8 +45,8 @@ internal sealed record FFmpegToolSet(string FFmpeg, string FFprobe, IReadOnlySet
 /// </summary>
 /// <remarks>
 /// Os binários são resolvidos para o caminho completo (o configurado, ou o primeiro encontrado no <c>PATH</c>) e
-/// executados uma vez: o ffmpeg lista os codificadores, e o ffprobe mostra a versão. Só o sucesso fica guardado: um
-/// FFmpeg instalado depois da falha é encontrado na chamada seguinte, sem reiniciar a aplicação.
+/// executados uma vez: o ffmpeg lista os codificadores e os filtros, e o ffprobe mostra a versão. Só o sucesso fica
+/// guardado: um FFmpeg instalado depois da falha é encontrado na chamada seguinte, sem reiniciar a aplicação.
 /// </remarks>
 /// <param name="options">As opções, com os caminhos.</param>
 /// <param name="runner">O executor dos processos.</param>
@@ -44,6 +58,17 @@ internal sealed partial class FFmpegTools(MediaVideoOptions options, ProcessRunn
   /// Codificadores que toda versão usa.
   /// </summary>
   internal static readonly string[] RequiredEncoders = ["libx264", "aac"];
+
+  /// <summary>
+  /// Codificador da série HDR, exigido só com o <c>HdrOutput</c>.
+  /// </summary>
+  internal const string HdrEncoder = "libx265";
+
+  /// <summary>
+  /// Filtros da conversão dos tons de um vídeo em HDR para SDR, sempre exigidos: um vídeo em HDR pode chegar a qualquer
+  /// momento, e sem eles sairia com as cores lavadas.
+  /// </summary>
+  internal static readonly string[] RequiredFilters = ["zscale", "tonemap"];
 
   /// <summary>
   /// Tempo máximo das execuções de conferência.
@@ -72,8 +97,8 @@ internal sealed partial class FFmpegTools(MediaVideoOptions options, ProcessRunn
   /// Obtém os binários conferidos, conferindo no primeiro uso.
   /// </summary>
   /// <param name="cancellationToken">Token de cancelamento.</param>
-  /// <returns>Os binários e os codificadores.</returns>
-  /// <exception cref="InternalServerErrorException">Quando um binário não existe ou não executa, ou falta um codificador obrigatório.</exception>
+  /// <returns>Os binários, os codificadores e os filtros.</returns>
+  /// <exception cref="InternalServerErrorException">Quando um binário não existe ou não executa, ou falta um codificador ou um filtro obrigatório.</exception>
   internal async Task<FFmpegToolSet> GetAsync(CancellationToken cancellationToken)
   {
     if (_tools is not null)
@@ -94,15 +119,27 @@ internal sealed partial class FFmpegTools(MediaVideoOptions options, ProcessRunn
       var ffprobe = Locate(options.FFprobePath, "ffprobe");
 
       var encoders = new HashSet<string>(StringComparer.Ordinal);
+      var filters = new HashSet<string>(StringComparer.Ordinal);
 
       await RunCheckAsync(ffmpeg, "ffmpeg", FFmpegArguments.Encoders(), line => AddEncoder(encoders, line), cancellationToken).ConfigureAwait(false);
+      await RunCheckAsync(ffmpeg, "ffmpeg", FFmpegArguments.Filters(), line => AddFilter(filters, line), cancellationToken).ConfigureAwait(false);
       await RunCheckAsync(ffprobe, "ffprobe", FFmpegArguments.Version(), null, cancellationToken).ConfigureAwait(false);
 
-      var tools = new FFmpegToolSet(ffmpeg, ffprobe, encoders);
+      var tools = new FFmpegToolSet(ffmpeg, ffprobe, encoders, filters);
 
       foreach (var encoder in RequiredEncoders)
       {
         tools.Require(encoder);
+      }
+
+      if (options.HdrOutput)
+      {
+        tools.Require(HdrEncoder);
+      }
+
+      foreach (var filter in RequiredFilters)
+      {
+        tools.RequireFilter(filter);
       }
 
       return _tools = tools;
@@ -169,6 +206,21 @@ internal sealed partial class FFmpegTools(MediaVideoOptions options, ProcessRunn
     }
   }
 
+  /// <summary>
+  /// Lê o nome do filtro de uma linha do <c>ffmpeg -filters</c>, como <c> .S zscale  V->V  Apply resizing...</c>.
+  /// </summary>
+  /// <param name="filters">Onde guardar o nome.</param>
+  /// <param name="line">A linha.</param>
+  internal static void AddFilter(ISet<string> filters, string line)
+  {
+    var match = FilterLine().Match(line);
+
+    if (match.Success)
+    {
+      filters.Add(match.Groups[1].Value);
+    }
+  }
+
   #endregion
 
   #region Private Methods
@@ -198,6 +250,13 @@ internal sealed partial class FFmpegTools(MediaVideoOptions options, ProcessRunn
   /// </summary>
   [GeneratedRegex(@"^\s*[VAS][A-Z.]{5}\s+(\S+)", RegexOptions.None, matchTimeoutMilliseconds: 250)]
   private static partial Regex EncoderLine();
+
+  /// <summary>
+  /// Linha de um filtro: as capacidades (<c>T</c>, <c>S</c>, <c>C</c> ou <c>.</c>, duas nas versões novas e três nas
+  /// antigas), o nome e as entradas e saídas (<c>V->V</c>); a legenda do topo não tem a seta.
+  /// </summary>
+  [GeneratedRegex(@"^\s*[TSC.]{2,3}\s+(\S+)\s+\S*->\S*", RegexOptions.None, matchTimeoutMilliseconds: 250)]
+  private static partial Regex FilterLine();
 
   #endregion
 }

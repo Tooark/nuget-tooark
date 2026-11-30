@@ -1,11 +1,14 @@
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Moq;
 using Tooark.Exceptions;
 using Tooark.Media.Video.Enums;
 using Tooark.Media.Video.Injections;
 using Tooark.Media.Video.Interfaces;
+using Tooark.Media.Video.Internal;
 using Tooark.Media.Video.Options;
 
 namespace Tooark.Tests.Media.Video;
@@ -45,9 +48,105 @@ public class MediaVideoOptionsTests
     Assert.Equal("veryfast", opcoes.Preset);
     Assert.Equal(23, opcoes.Crf);
     Assert.Equal(60, opcoes.MaxFrameRate);
+    Assert.Null(opcoes.AllowedVideoCodecs);
+    Assert.Null(opcoes.AllowedAudioCodecs);
+    Assert.False(opcoes.HdrOutput);
+    Assert.True(opcoes.HdrSdrFallback);
+    Assert.Equal(28, opcoes.HdrCrf);
+    Assert.True(opcoes.CheckOnStartup);
     Assert.Equal(
       new HashSet<EVideoContainer> { EVideoContainer.Mp4, EVideoContainer.QuickTime, EVideoContainer.WebM, EVideoContainer.Matroska },
       opcoes.ResolveContainers());
+    Assert.Equal(["h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "prores"], MediaVideoOptions.SupportedVideoCodecs);
+    Assert.Equal(["aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "pcm"], MediaVideoOptions.SupportedAudioCodecs);
+  }
+
+  // Cada codec suportado libera os decodificadores dele, e a lista padrão libera todos
+  [Fact]
+  public void ResolveCodecs_ShouldReleaseTheDecodersOfEveryCodec()
+  {
+    // Act
+    var lista = new MediaVideoOptions().ResolveCodecs().Whitelist.Split(',');
+
+    // Assert
+    Assert.All(MediaVideoOptions.SupportedVideoCodecs, codec => Assert.True(CodecPolicy.VideoDecoders.ContainsKey(codec)));
+    Assert.All(MediaVideoOptions.SupportedAudioCodecs, codec => Assert.True(CodecPolicy.AudioDecoders.ContainsKey(codec)));
+    Assert.Contains("libdav1d", lista);
+    Assert.Contains("mp3float", lista);
+    Assert.Contains("pcm_s24le", lista);
+    Assert.DoesNotContain("png", lista);
+    Assert.DoesNotContain("mjpeg", lista);
+    Assert.Equal(lista.Length, lista.Distinct().Count());
+  }
+
+  // As listas de codecs não diferenciam maiúsculas e só liberam os decodificadores dos codecs informados
+  [Fact]
+  public void ResolveCodecs_ShouldNarrowTheLists()
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions { AllowedVideoCodecs = [" H264 ", "vp9"], AllowedAudioCodecs = ["AAC", "pcm"] };
+
+    // Act
+    var politica = opcoes.ResolveCodecs();
+
+    // Assert
+    Assert.Equal("h264,vp9,aac,aac_fixed," + string.Join(',', CodecPolicy.PcmCodecs), politica.Whitelist);
+    Assert.True(politica.AllowsVideo("h264"));
+    Assert.False(politica.AllowsVideo("hevc"));
+    Assert.True(politica.AllowsAudio("pcm_s16be"));
+    Assert.False(politica.AllowsAudio("mp3"));
+  }
+
+  // Um codec fora do teto e a lista vazia falham na validação
+  [Theory]
+  [InlineData("AllowedVideoCodecs", new[] { "h264", "wmv3" }, "Options.Media.Video.CodecNotSupported;wmv3")]
+  [InlineData("AllowedAudioCodecs", new[] { "aac", "pcm_s16le" }, "Options.Media.Video.CodecNotSupported;pcm_s16le")]
+  [InlineData("AllowedVideoCodecs", new string[0], "Options.Media.Video.CodecsRequired;AllowedVideoCodecs")]
+  [InlineData("AllowedAudioCodecs", new string[0], "Options.Media.Video.CodecsRequired;AllowedAudioCodecs")]
+  public void Validate_ShouldCheckTheCodecs(string opcao, string[] codecs, string mensagem)
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions();
+    typeof(MediaVideoOptions).GetProperty(opcao)!.SetValue(opcoes, codecs);
+
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(opcoes.Validate);
+
+    // Assert
+    Assert.Equal(mensagem, excecao.Message);
+  }
+
+  // A conferência no startup entra como serviço hospedado, salvo com a opção desligada
+  [Theory]
+  [InlineData(true, 1)]
+  [InlineData(false, 0)]
+  public void AddTooarkMediaVideo_ShouldRegisterTheStartupCheck(bool conferir, int servicos)
+  {
+    // Act
+    var colecao = new ServiceCollection().AddTooarkMediaVideo(options => options.CheckOnStartup = conferir);
+
+    // Assert
+    Assert.Equal(servicos, colecao.Count(descritor => descritor.ServiceType == typeof(IHostedService) && descritor.ImplementationType == typeof(VideoStartupCheck)));
+  }
+
+  // A conferência no startup chama o EnsureAvailableAsync, e a falha dele impede o host de subir
+  [Fact]
+  public async Task VideoStartupCheck_ShouldEnsureTheTools()
+  {
+    // Arrange
+    var processador = new Mock<IVideoProcessor>();
+    processador
+      .Setup(p => p.EnsureAvailableAsync(It.IsAny<CancellationToken>()))
+      .ThrowsAsync(new InternalServerErrorException("Media.Video.FilterNotAvailable;zscale"));
+    var conferencia = new VideoStartupCheck(processador.Object);
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<InternalServerErrorException>(() => conferencia.StartAsync(TestContext.Current.CancellationToken));
+    await conferencia.StopAsync(TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("Media.Video.FilterNotAvailable;zscale", excecao.Message);
+    processador.Verify(p => p.EnsureAvailableAsync(It.IsAny<CancellationToken>()), Times.Once);
   }
 
   // Um valor fora da faixa falha na validação, com a chave e a faixa na mensagem
@@ -62,6 +161,7 @@ public class MediaVideoOptionsTests
   [InlineData("SegmentDurationSeconds", 31L, "1;30")]
   [InlineData("Crf", 15L, "16;35")]
   [InlineData("MaxFrameRate", 241L, "1;240")]
+  [InlineData("HdrCrf", 36L, "16;35")]
   public void Validate_ShouldRejectValuesOutOfRange(string opcao, long valor, string faixa)
   {
     // Arrange
@@ -131,7 +231,11 @@ public class MediaVideoOptionsTests
     {
       ["Media:Video:AllowedContainers:0"] = "webm",
       ["Media:Video:SegmentDurationSeconds"] = "4",
-      ["Media:Video:Preset"] = "medium"
+      ["Media:Video:Preset"] = "medium",
+      ["Media:Video:AllowedVideoCodecs:0"] = "vp9",
+      ["Media:Video:HdrOutput"] = "true",
+      ["Media:Video:HdrSdrFallback"] = "false",
+      ["Media:Video:CheckOnStartup"] = "false"
     });
 
     // Act
@@ -145,6 +249,10 @@ public class MediaVideoOptionsTests
     Assert.Equal(4, opcoes.SegmentDurationSeconds);
     Assert.Equal("medium", opcoes.Preset);
     Assert.Equal(28, opcoes.Crf);
+    Assert.Equal(["vp9"], opcoes.AllowedVideoCodecs!);
+    Assert.True(opcoes.HdrOutput);
+    Assert.False(opcoes.HdrSdrFallback);
+    Assert.False(opcoes.CheckOnStartup);
   }
 
   // Uma configuração inválida falha no registro, sem executar o FFmpeg

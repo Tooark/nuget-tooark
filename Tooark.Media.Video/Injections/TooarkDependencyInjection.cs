@@ -22,8 +22,10 @@ public static class TooarkDependencyInjection
   /// registro troca as opções do serviço.
   /// </para>
   /// <para>
-  /// O registro não executa o FFmpeg: os binários são localizados e conferidos no primeiro uso. Para a falta do FFmpeg
-  /// aparecer no startup, chame o <see cref="IVideoProcessor.EnsureAvailableAsync"/> no início do worker.
+  /// O registro não executa o FFmpeg. Com o <see cref="MediaVideoOptions.CheckOnStartup"/> ligado (o padrão), registra
+  /// um serviço hospedado que chama o <see cref="IVideoProcessor.EnsureAvailableAsync"/> quando o host sobe: sem o
+  /// FFmpeg completo, a aplicação não sobe. Sem host genérico, ou com a opção desligada, a conferência fica para o
+  /// primeiro uso.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -95,6 +97,12 @@ public static class TooarkDependencyInjection
 
     services.AddOptions<MediaVideoOptions>().Configure(Apply);
     services.TryAddSingleton<IVideoProcessor, VideoProcessor>();
+
+    // A conferência no startup, com a decisão do primeiro registro, como as opções
+    if (options.CheckOnStartup)
+    {
+      services.AddHostedService<VideoStartupCheck>();
+    }
 
     return services;
   }

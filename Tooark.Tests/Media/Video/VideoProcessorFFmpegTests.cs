@@ -56,6 +56,151 @@ public sealed class VideoProcessorFFmpegTests : IDisposable
       : [];
   }
 
+  // Lê o fluxo de vídeo de um arquivo gerado: codec, tag, perfil, pixels e cores
+  private static Dictionary<string, string> FluxoDeVideo(string arquivo)
+  {
+    var json = FFmpegDeTeste.Analisar(
+      "-v", "error", "-select_streams", "v:0", "-print_format", "json",
+      "-show_entries", "stream=codec_name,codec_tag_string,profile,pix_fmt,color_transfer,color_primaries,color_space", arquivo);
+    using var documento = JsonDocument.Parse(json);
+
+    return documento.RootElement.GetProperty("streams")[0].EnumerateObject().ToDictionary(campo => campo.Name, campo => campo.Value.ToString());
+  }
+
+  // As durações dos segmentos de uma playlist de versão
+  private static string[] Segmentos(string playlist) =>
+    [.. File.ReadAllLines(playlist).Where(linha => linha.StartsWith("#EXTINF:", StringComparison.Ordinal))];
+
+  // De um vídeo em HDR, a série SDR sai em H.264 de 8 bits com os tons convertidos e marcada como BT.709
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProcessAsync_ShouldToneMapAnHdrVideo_ToSdr()
+  {
+    // Arrange
+    var entrada = Path.Combine(_pasta, "pq.mp4");
+    FFmpegDeTeste.GerarHdr(entrada, "smpte2084", 2);
+    var saida = Path.Combine(_pasta, "saida");
+
+    // Act
+    var resultado = await Servico().ProcessAsync(entrada, saida, new VideoProcessRequest { Resolutions = [240], Poster = EVideoPoster.Jpeg }, cancellationToken: Token);
+
+    // Assert
+    Assert.Equal(EVideoDynamicRange.Pq, resultado.Source.DynamicRange);
+    var versao = Assert.Single(resultado.Renditions);
+    Assert.Equal(("240p", EVideoDynamicRange.Sdr, "h264"), (versao.Name, versao.DynamicRange, versao.VideoCodec));
+
+    var fluxo = FluxoDeVideo(Path.Combine(saida, "240p.mp4"));
+    Assert.Equal(("h264", "yuv420p", "bt709", "bt709"), (fluxo["codec_name"], fluxo["pix_fmt"], fluxo["color_transfer"], fluxo["color_primaries"]));
+    Assert.Contains("VIDEO-RANGE=SDR", File.ReadAllText(Path.Combine(saida, "hls", "master.m3u8")));
+    Assert.True(new FileInfo(Path.Combine(saida, "poster.jpg")).Length > 0);
+  }
+
+  // Com o HdrOutput, o vídeo em HDR sai nas duas séries, com a HDR em HEVC Main 10 e segmentos alinhados aos da SDR
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProcessAsync_ShouldDeliverBothSeries_WithHdrOutput()
+  {
+    // Arrange
+    var entrada = Path.Combine(_pasta, "hlg.mov");
+    FFmpegDeTeste.GerarHdr(entrada, "arib-std-b67", 3);
+    var saida = Path.Combine(_pasta, "saida");
+    var progressos = new List<VideoProgress>();
+
+    // Act
+    var resultado = await Servico(options => { options.HdrOutput = true; options.SegmentDurationSeconds = 1; }).ProcessAsync(
+      entrada, saida, new VideoProcessRequest { Resolutions = [240, 144] }, new ProgressoSincrono(progressos.Add), Token);
+
+    // Assert
+    Assert.Equal(EVideoDynamicRange.Hlg, resultado.Source.DynamicRange);
+    Assert.Equal(["240p", "144p", "240p-hdr", "144p-hdr"], resultado.Renditions.Select(versao => versao.Name));
+    Assert.Equal(["h264", "h264", "hevc", "hevc"], resultado.Renditions.Select(versao => versao.VideoCodec));
+    Assert.Equal(EVideoDynamicRange.Hlg, resultado.Renditions[2].DynamicRange);
+    Assert.Equal("hls/240p-hdr/index.m3u8", resultado.Renditions[2].HlsPlaylist);
+
+    var hdr = FluxoDeVideo(Path.Combine(saida, "240p-hdr.mp4"));
+    Assert.Equal(("hevc", "hvc1", "Main 10", "yuv420p10le"), (hdr["codec_name"], hdr["codec_tag_string"], hdr["profile"], hdr["pix_fmt"]));
+    Assert.Equal(("arib-std-b67", "bt2020", "bt2020nc"), (hdr["color_transfer"], hdr["color_primaries"], hdr["color_space"]));
+    Assert.Equal("bt709", FluxoDeVideo(Path.Combine(saida, "240p.mp4"))["color_transfer"]);
+
+    var principal = File.ReadAllLines(Path.Combine(saida, "hls", "master.m3u8"));
+    var infoHdr = principal[Array.IndexOf(principal, "240p-hdr/index.m3u8") - 1];
+    var infoSdr = principal[Array.IndexOf(principal, "240p/index.m3u8") - 1];
+    Assert.Matches(@"CODECS=""hvc1\.2\.4\.L\d+\.[0-9A-F]{2}(\.[0-9A-F]{2})*,mp4a\.40\.2"",VIDEO-RANGE=HLG$", infoHdr);
+    Assert.Contains("CODECS=\"avc1.", infoSdr);
+    Assert.EndsWith(",VIDEO-RANGE=SDR", infoSdr);
+
+    // A série HDR troca de versão com a SDR no limite dos mesmos segmentos
+    Assert.Equal(Segmentos(Path.Combine(saida, "hls", "240p", "index.m3u8")), Segmentos(Path.Combine(saida, "hls", "240p-hdr", "index.m3u8")));
+    Assert.True(Segmentos(Path.Combine(saida, "hls", "240p", "index.m3u8")).Length >= 3);
+
+    // O progresso da codificação passa pelas duas execuções sem voltar
+    var percentuais = progressos.Where(item => item.Stage == EVideoStage.Encoding && item.Percent is not null).Select(item => item.Percent!.Value).ToList();
+    Assert.Equal(percentuais.Order(), percentuais);
+    Assert.Contains(percentuais, percentual => percentual > 50);
+  }
+
+  // Sem o HdrSdrFallback, sai só a série HDR; um vídeo em SDR sai só em SDR, mesmo com o HdrOutput
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProcessAsync_ShouldFollowTheHdrOptions()
+  {
+    // Arrange
+    var pq = Path.Combine(_pasta, "pq.mp4");
+    FFmpegDeTeste.GerarHdr(pq, "smpte2084", 1);
+    var sdr = Video("sdr.mp4", 320, 240, 1);
+    var servico = Servico(options => { options.HdrOutput = true; options.HdrSdrFallback = false; });
+    var pedido = new VideoProcessRequest { Resolutions = [240], Mp4 = false, Poster = EVideoPoster.None };
+
+    // Act
+    var soHdr = await servico.ProcessAsync(pq, Path.Combine(_pasta, "so-hdr"), pedido, cancellationToken: Token);
+    var soSdr = await servico.ProcessAsync(sdr, Path.Combine(_pasta, "so-sdr"), pedido, cancellationToken: Token);
+
+    // Assert
+    Assert.Equal(["240p-hdr"], soHdr.Renditions.Select(versao => versao.Name));
+    Assert.Contains("VIDEO-RANGE=PQ", File.ReadAllText(Path.Combine(_pasta, "so-hdr", "hls", "master.m3u8")));
+    Assert.DoesNotContain(soHdr.Files, arquivo => arquivo.Path.EndsWith(".mp4", StringComparison.Ordinal) && !arquivo.Path.Contains("init", StringComparison.Ordinal));
+    Assert.Equal(["240p"], soSdr.Renditions.Select(versao => versao.Name));
+    Assert.Equal(EVideoDynamicRange.Sdr, soSdr.Source.DynamicRange);
+  }
+
+  // Um vídeo, um áudio ou outro fluxo num codec fora da lista é recusado com 415, com o codec na mensagem
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProbeAsync_ShouldRefuseCodecsOutsideTheList()
+  {
+    // Arrange
+    string Gerar(string nome, params string[] codificacao)
+    {
+      var caminho = Path.Combine(_pasta, nome);
+      FFmpegDeTeste.Executar(
+      [
+        "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc=size=160x120:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+        "-t", "1", .. codificacao, caminho,
+      ]);
+
+      return caminho;
+    }
+
+    var ffv1 = Gerar("ffv1.mkv", "-c:v", "ffv1", "-c:a", "aac");
+    var mp3 = Gerar("mp3.mkv", "-c:v", "libx264", "-c:a", "libmp3lame");
+    var vp9 = Gerar("vp9.webm", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-c:a", "libopus");
+    var legenda = Path.Combine(_pasta, "legenda.srt");
+    File.WriteAllText(legenda, "1\n00:00:00,000 --> 00:00:00,900\nola\n");
+    var comLegenda = Path.Combine(_pasta, "legenda.mkv");
+    FFmpegDeTeste.Executar("-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", mp3, "-i", legenda, "-map", "0", "-map", "1", "-c:v", "copy", "-c:a", "aac", "-c:s", "srt", comLegenda);
+
+    // Act
+    var video = await Assert.ThrowsAsync<UnsupportedMediaTypeException>(() => Servico().ProbeAsync(ffv1, Token));
+    var audio = await Assert.ThrowsAsync<UnsupportedMediaTypeException>(() => Servico(options => options.AllowedAudioCodecs = ["aac"]).ProbeAsync(mp3, Token));
+    var fluxo = await Assert.ThrowsAsync<UnsupportedMediaTypeException>(() => Servico().ProbeAsync(comLegenda, Token));
+    var restrito = await Assert.ThrowsAsync<UnsupportedMediaTypeException>(() => Servico(options => options.AllowedVideoCodecs = ["h264"]).ProbeAsync(vp9, Token));
+    var aceito = await Servico().ProbeAsync(vp9, Token);
+
+    // Assert
+    Assert.Equal("Media.Video.CodecNotAllowed;ffv1", video.Message);
+    Assert.Equal("Media.Video.CodecNotAllowed;mp3", audio.Message);
+    Assert.Equal("Media.Video.CodecNotAllowed;srt", fluxo.Message);
+    Assert.Equal("Media.Video.CodecNotAllowed;vp9", restrito.Message);
+    Assert.Equal(("vp9", "opus"), (aceito.VideoCodec, aceito.AudioCodec));
+  }
+
   // A conferência dos binários passa com o FFmpeg instalado
   [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
   public async Task EnsureAvailableAsync_ShouldSucceed()

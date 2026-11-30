@@ -22,6 +22,19 @@ public class FFmpegArgumentsTests
     new("360p", 640, 360, 692),
   ];
 
+  // As mesmas versões na série HDR, com HLG
+  private static readonly RenditionPlan[] PlanosHdr =
+  [
+    new("720p-hdr", 1280, 720, 2765, EVideoDynamicRange.Hlg),
+    new("360p-hdr", 640, 360, 692, EVideoDynamicRange.Hlg),
+  ];
+
+  // Decodificadores liberados nos testes
+  private const string Lista = "h264,aac";
+
+  // Um original em HDR com HLG, como o do iPhone
+  private static readonly VideoColor Hlg = VideoColor.From("arib-std-b67", "bt2020", "bt2020nc", "tv");
+
   // O valor que vem depois de uma opção
   private static string Valor(IReadOnlyList<string> argumentos, string opcao, int ocorrencia = 0)
   {
@@ -46,9 +59,10 @@ public class FFmpegArgumentsTests
   public void Probe_ShouldForceTheDemuxerAndTheFileProtocol()
   {
     // Act
-    var argumentos = FFmpegArguments.Probe(Entrada, EVideoContainer.WebM);
+    var argumentos = FFmpegArguments.Probe(Entrada, EVideoContainer.WebM, Lista);
 
     // Assert
+    Assert.Equal(Lista, Valor(argumentos, "-codec_whitelist"));
     Assert.Equal("file", Valor(argumentos, "-protocol_whitelist"));
     Assert.Equal("matroska", Valor(argumentos, "-format_whitelist"));
     Assert.Equal("matroska", Valor(argumentos, "-f"));
@@ -59,6 +73,7 @@ public class FFmpegArgumentsTests
 
     // As opções da entrada vêm antes do -i, como o ffprobe exige
     Assert.True(argumentos.ToList().IndexOf("-format_whitelist") < argumentos.ToList().IndexOf("-i"));
+    Assert.True(argumentos.ToList().IndexOf("-codec_whitelist") < argumentos.ToList().IndexOf("-i"));
   }
 
   // A codificação decodifica uma vez, divide para cada versão e grava um MP4 por versão com as opções de cada uma
@@ -69,7 +84,7 @@ public class FFmpegArgumentsTests
     var opcoes = new MediaVideoOptions();
 
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], opcoes, TimeSpan.FromSeconds(12.5));
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], opcoes, TimeSpan.FromSeconds(12.5), Lista, VideoColor.Sdr);
 
     // Assert
     Assert.Equal("[0:v:0]split=2[s0][s1];[s0]scale=1280:720,setsar=1[v0];[s1]scale=640:360,setsar=1[v1]", Valor(argumentos, "-filter_complex"));
@@ -94,6 +109,9 @@ public class FFmpegArgumentsTests
     Assert.DoesNotContain("-threads", argumentos);
     Assert.Equal($"file:{Entrada}", Valor(argumentos, "-i"));
     Assert.Equal("mov", Valor(argumentos, "-format_whitelist"));
+    Assert.Equal(Lista, Valor(argumentos, "-codec_whitelist"));
+    Assert.Equal("libx264", Valor(argumentos, "-c:v"));
+    Assert.DoesNotContain("-color_trc", argumentos);
   }
 
   // Com uma versão só, não há divisão; com threads, a decodificação e cada versão recebem o número
@@ -104,7 +122,7 @@ public class FFmpegArgumentsTests
     var opcoes = new MediaVideoOptions { Threads = 2, Preset = "fast", Crf = 20, SegmentDurationSeconds = 4, MaxFrameRate = 30 };
 
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], opcoes, TimeSpan.FromMinutes(30));
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], opcoes, TimeSpan.FromMinutes(30), Lista, VideoColor.Sdr);
 
     // Assert
     Assert.Equal("[0:v:0]scale=1280:720,setsar=1[v0]", Valor(argumentos, "-filter_complex"));
@@ -129,6 +147,7 @@ public class FFmpegArgumentsTests
     // Assert
     Assert.Equal(["file:../720p.mp4", "file:../360p.mp4"], argumentos.Where((_, i) => i > 0 && argumentos[i - 1] == "-i"));
     Assert.Equal(2, argumentos.Count(argumento => argumento == "-protocol_whitelist"));
+    Assert.Equal([FFmpegArguments.PackageWhitelist, FFmpegArguments.PackageWhitelist], argumentos.Where((_, i) => i > 0 && argumentos[i - 1] == "-codec_whitelist"));
     Assert.Equal(mapas, argumentos.Count(argumento => argumento == "-map"));
     Assert.Equal("copy", Valor(argumentos, "-c"));
     Assert.Equal("hls", Valor(argumentos, "-f", 2));
@@ -148,7 +167,7 @@ public class FFmpegArgumentsTests
   public void Poster_ShouldExtractOneScaledFrame(EVideoPoster formato, string codificador, string muxer, string saida)
   {
     // Act
-    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.FromSeconds(1.25), 1280, 720, formato, saida);
+    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.FromSeconds(1.25), 1280, 720, formato, saida, Lista, VideoColor.Sdr);
 
     // Assert
     Assert.Equal("1.25", Valor(argumentos, "-ss"));
@@ -172,7 +191,7 @@ public class FFmpegArgumentsTests
     try
     {
       // Act
-      var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [new("2160p", 3840, 2160, 24883)], ["2160p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(1234.5));
+      var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [new("2160p", 3840, 2160, 24883)], ["2160p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(1234.5), Lista, VideoColor.Sdr);
 
       // Assert
       Assert.Equal("1234.5", Valor(argumentos, "-t"));
@@ -184,6 +203,90 @@ public class FFmpegArgumentsTests
     {
       CultureInfo.CurrentCulture = anterior;
     }
+  }
+
+  // De um original em HDR, a série SDR reduz para a maior versão, converte os tons e sai marcada como BT.709
+  [Fact]
+  public void Encode_ShouldToneMapTheSdrSeries_FromAnHdrSource()
+  {
+    // Act
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(10), Lista, Hlg);
+
+    // Assert
+    Assert.Equal(
+      $"[0:v:0]scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},split=2[s0][s1];[s0]scale=1280:720,setsar=1[v0];[s1]scale=640:360,setsar=1[v1]",
+      Valor(argumentos, "-filter_complex"));
+    Assert.Equal("libx264", Valor(argumentos, "-c:v"));
+    Assert.Equal("yuv420p", Valor(argumentos, "-pix_fmt"));
+    Assert.Equal("bt709", Valor(argumentos, "-color_primaries"));
+    Assert.Equal("bt709", Valor(argumentos, "-color_trc"));
+    Assert.Equal("bt709", Valor(argumentos, "-colorspace"));
+    Assert.DoesNotContain("libx265", argumentos);
+  }
+
+  // Com uma versão só, a conversão já reduz para o tamanho dela, sem outra escala
+  [Fact]
+  public void FilterGraph_ShouldNotScaleTwice_ForOneToneMappedRendition()
+  {
+    Assert.Equal($"[0:v:0]scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},setsar=1[v0]", FFmpegArguments.FilterGraph([Planos[0]], FFmpegArguments.ToneMap(Hlg)));
+  }
+
+  // A série HDR sai em HEVC Main 10 com hvc1, as cores do original, 10 bits e segmentos independentes
+  [Fact]
+  public void Encode_ShouldEncodeTheHdrSeriesInHevc()
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions { HdrOutput = true, HdrCrf = 26, Preset = "fast" };
+
+    // Act
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, PlanosHdr, ["720p-hdr.mp4", "360p-hdr.mp4"], opcoes, TimeSpan.FromSeconds(10), Lista, Hlg);
+
+    // Assert
+    Assert.Equal(
+      "[0:v:0]split=2[s0][s1];[s0]scale=1280:720,setsar=1,format=yuv420p10le[v0];[s1]scale=640:360,setsar=1,format=yuv420p10le[v1]",
+      Valor(argumentos, "-filter_complex"));
+    Assert.Equal(["libx265", "libx265"], argumentos.Where((_, i) => i > 0 && argumentos[i - 1] == "-c:v"));
+    Assert.Equal("fast", Valor(argumentos, "-preset"));
+    Assert.Equal("26", Valor(argumentos, "-crf"));
+    Assert.Equal("main10", Valor(argumentos, "-profile:v"));
+    Assert.Equal("yuv420p10le", Valor(argumentos, "-pix_fmt"));
+    Assert.Equal("hvc1", Valor(argumentos, "-tag:v"));
+    Assert.Equal("bt2020", Valor(argumentos, "-color_primaries"));
+    Assert.Equal("arib-std-b67", Valor(argumentos, "-color_trc"));
+    Assert.Equal("bt2020nc", Valor(argumentos, "-colorspace"));
+    Assert.Equal(FFmpegArguments.HevcParameters, Valor(argumentos, "-x265-params"));
+    Assert.Equal("expr:gte(t,n_forced*6)", Valor(argumentos, "-force_key_frames"));
+    Assert.Equal("2765k", Valor(argumentos, "-maxrate"));
+    Assert.DoesNotContain("-sc_threshold", argumentos);
+    Assert.DoesNotContain("zscale", Valor(argumentos, "-filter_complex"));
+  }
+
+  // A conversão usa a transferência, as primárias, a matriz e a faixa do original, todas de uma lista fixa
+  [Theory]
+  [InlineData("smpte2084", "bt2020", "bt2020nc", "tv", "zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:rin=tv:")]
+  [InlineData("arib-std-b67", "smpte432", "bt2020c", "pc", "zscale=tin=arib-std-b67:pin=smpte432:min=bt2020c:rin=pc:")]
+  [InlineData("smpte2084", null, null, null, "zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:rin=tv:")]
+  [InlineData("smpte2084", "bt2020,x=1", "bt2020nc:a", "tv;", "zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:rin=tv:")]
+  public void ToneMap_ShouldUseTheSourceColors(string transferencia, string? primarias, string? matriz, string? faixa, string inicio)
+  {
+    // Act
+    var cadeia = FFmpegArguments.ToneMap(VideoColor.From(transferencia, primarias, matriz, faixa));
+
+    // Assert
+    Assert.StartsWith(inicio, cadeia);
+    Assert.EndsWith("t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p", cadeia);
+  }
+
+  // O pôster de um original em HDR também tem os tons convertidos
+  [Fact]
+  public void Poster_ShouldToneMap_FromAnHdrSource()
+  {
+    // Act
+    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.Zero, 1280, 720, EVideoPoster.Jpeg, "poster.jpg", Lista, Hlg);
+
+    // Assert
+    Assert.Equal($"scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},setsar=1", Valor(argumentos, "-vf"));
+    Assert.Equal(Lista, Valor(argumentos, "-codec_whitelist"));
   }
 
   // Uma duração negativa nunca vira argumento negativo

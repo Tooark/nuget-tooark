@@ -1,3 +1,4 @@
+using Tooark.Media.Video.Enums;
 using Tooark.Media.Video.Internal;
 
 namespace Tooark.Tests.Media.Video;
@@ -35,6 +36,29 @@ public class FFprobeParserTests
     Assert.Equal(TimeSpan.FromSeconds(12.345), dados.Duration);
     Assert.Equal(29.97, dados.FrameRate!.Value, 2);
     Assert.Equal(8_123_456, dados.Bitrate);
+  }
+
+  // A transferência PQ ou HLG marca o vídeo como HDR, com as cores do fluxo; sem ela, o vídeo é SDR
+  [Theory]
+  [InlineData("smpte2084", "bt2020", "bt2020nc", "tv", EVideoDynamicRange.Pq, "bt2020", "bt2020nc", false)]
+  [InlineData("arib-std-b67", "bt2020", "bt2020nc", "pc", EVideoDynamicRange.Hlg, "bt2020", "bt2020nc", true)]
+  [InlineData("arib-std-b67", null, null, null, EVideoDynamicRange.Hlg, "bt2020", "bt2020nc", false)]
+  [InlineData("bt709", "bt709", "bt709", "tv", EVideoDynamicRange.Sdr, "bt709", "bt709", false)]
+  [InlineData(null, null, null, null, EVideoDynamicRange.Sdr, "bt709", "bt709", false)]
+  [InlineData("smpte2084", "film", "ycgco", "tv", EVideoDynamicRange.Pq, "bt2020", "bt2020nc", false)]
+  public void Parse_ShouldReadTheColors(string? transferencia, string? primarias, string? matriz, string? faixa, EVideoDynamicRange esperada, string primariasEsperadas, string matrizEsperada, bool completa)
+  {
+    // Arrange
+    string Campo(string nome, string? valor) => valor is null ? string.Empty : $", \"{nome}\": \"{valor}\"";
+    var json = $$"""
+      { "streams": [ { "codec_name": "hevc", "codec_type": "video", "width": 1920, "height": 1080{{Campo("color_transfer", transferencia)}}{{Campo("color_primaries", primarias)}}{{Campo("color_space", matriz)}}{{Campo("color_range", faixa)}} } ], "format": {} }
+      """;
+
+    // Act
+    FFprobeParser.Parse(json, out var dados);
+
+    // Assert
+    Assert.Equal(new VideoColor(esperada, primariasEsperadas, matrizEsperada, completa), dados!.Color);
   }
 
   // A rotação da matriz de exibição troca largura e altura; o iPhone em pé grava -90

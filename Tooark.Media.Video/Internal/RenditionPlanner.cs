@@ -1,3 +1,5 @@
+using Tooark.Media.Video.Enums;
+
 namespace Tooark.Media.Video.Internal;
 
 /// <summary>
@@ -7,7 +9,14 @@ namespace Tooark.Media.Video.Internal;
 /// <param name="Width">Largura, par.</param>
 /// <param name="Height">Altura, par.</param>
 /// <param name="MaxBitrateKbps">Teto da taxa de bits do vídeo, em kbit/s.</param>
-internal sealed record RenditionPlan(string Name, int Width, int Height, int MaxBitrateKbps);
+/// <param name="DynamicRange">A faixa dinâmica da versão: SDR em H.264, ou PQ e HLG na série HDR em HEVC.</param>
+internal sealed record RenditionPlan(string Name, int Width, int Height, int MaxBitrateKbps, EVideoDynamicRange DynamicRange = EVideoDynamicRange.Sdr)
+{
+  /// <summary>
+  /// Indica se a versão é da série HDR.
+  /// </summary>
+  internal bool Hdr => DynamicRange != EVideoDynamicRange.Sdr;
+}
 
 /// <summary>
 /// Cálculo das versões de um vídeo, sem ampliar, mantendo a proporção e com dimensões pares.

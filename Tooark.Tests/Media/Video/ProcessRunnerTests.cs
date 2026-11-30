@@ -140,6 +140,27 @@ public class ProcessRunnerTests
     Assert.Equal(new HashSet<string> { "libx264", "aac", "mjpeg" }, codificadores);
   }
 
+  // O nome do filtro sai de cada linha da lista do ffmpeg, nas versões com duas ou três capacidades, sem a legenda
+  [Fact]
+  public void AddFilter_ShouldReadTheFilterName()
+  {
+    // Arrange
+    var filtros = new HashSet<string>();
+
+    // Act
+    FFmpegTools.AddFilter(filtros, "Filters:");
+    FFmpegTools.AddFilter(filtros, "  T.. = Timeline support");
+    FFmpegTools.AddFilter(filtros, "  | = Source or sink filter");
+    FFmpegTools.AddFilter(filtros, "  ------");
+    FFmpegTools.AddFilter(filtros, " .S zscale            V->V       Apply resizing, colorspace and bit depth conversion.");
+    FFmpegTools.AddFilter(filtros, " .S tonemap           V->V       Conversion to/from different dynamic ranges.");
+    FFmpegTools.AddFilter(filtros, " TSC colorspace       V->V       Convert between colorspaces.");
+    FFmpegTools.AddFilter(filtros, " .. color             |->V       Provide an uniformly colored input.");
+
+    // Assert
+    Assert.Equal(new HashSet<string> { "zscale", "tonemap", "colorspace", "color" }, filtros);
+  }
+
   // O caminho configurado que existe é usado como está; o que não existe falha com o nome do binário
   [Fact]
   public void Locate_ShouldUseTheConfiguredPath()

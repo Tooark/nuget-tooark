@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Tooark.Media.Video.Enums;
 
 namespace Tooark.Media.Video.Internal;
 
@@ -14,6 +15,7 @@ namespace Tooark.Media.Video.Internal;
 /// <param name="Duration">Duração declarada, ou nula.</param>
 /// <param name="FrameRate">Quadros por segundo, ou nulo.</param>
 /// <param name="Bitrate">Taxa de bits total, ou nula.</param>
+/// <param name="Color">As cores do fluxo de vídeo.</param>
 internal sealed record ProbeData(
   int Width,
   int Height,
@@ -22,7 +24,8 @@ internal sealed record ProbeData(
   string? AudioCodec,
   TimeSpan? Duration,
   double? FrameRate,
-  long? Bitrate
+  long? Bitrate,
+  VideoColor? Color = null
 )
 {
   /// <summary>
@@ -39,6 +42,63 @@ internal sealed record ProbeData(
   /// Altura de exibição.
   /// </summary>
   internal int DisplayHeight => Swaps ? Width : Height;
+}
+
+/// <summary>
+/// As cores do fluxo de vídeo, já reduzidas aos nomes que o pacote passa ao FFmpeg.
+/// </summary>
+/// <remarks>
+/// Os valores vêm do arquivo: nenhum texto dele vai para os argumentos, só um nome de uma lista fixa, escolhido pelo
+/// que o ffprobe informou, com o padrão do BT.2020 para o que falta. A conversão do HDR e a série HDR usam estes nomes.
+/// </remarks>
+/// <param name="DynamicRange">A faixa dinâmica, pela transferência.</param>
+/// <param name="Primaries">As primárias: <c>bt2020</c>, <c>bt709</c> ou <c>smpte432</c> (P3).</param>
+/// <param name="Matrix">A matriz: <c>bt2020nc</c>, <c>bt2020c</c> ou <c>bt709</c>.</param>
+/// <param name="FullRange">Indica se a faixa é a completa (<c>pc</c>), e não a de TV.</param>
+internal sealed record VideoColor(EVideoDynamicRange DynamicRange, string Primaries, string Matrix, bool FullRange)
+{
+  /// <summary>
+  /// As cores de um vídeo SDR sem nada declarado.
+  /// </summary>
+  internal static VideoColor Sdr { get; } = new(EVideoDynamicRange.Sdr, "bt709", "bt709", false);
+
+  /// <summary>
+  /// Nome da transferência no FFmpeg: <c>smpte2084</c> no PQ, <c>arib-std-b67</c> no HLG e <c>bt709</c> no SDR.
+  /// </summary>
+  internal string Transfer => DynamicRange switch
+  {
+    EVideoDynamicRange.Pq => "smpte2084",
+    EVideoDynamicRange.Hlg => "arib-std-b67",
+    _ => "bt709",
+  };
+
+  /// <summary>
+  /// Reduz as cores informadas pelo ffprobe aos nomes da lista fixa.
+  /// </summary>
+  /// <param name="transfer">O <c>color_transfer</c>.</param>
+  /// <param name="primaries">O <c>color_primaries</c>.</param>
+  /// <param name="matrix">O <c>color_space</c>.</param>
+  /// <param name="range">O <c>color_range</c>.</param>
+  /// <returns>As cores.</returns>
+  internal static VideoColor From(string? transfer, string? primaries, string? matrix, string? range)
+  {
+    var dynamicRange = transfer switch
+    {
+      "smpte2084" => EVideoDynamicRange.Pq,
+      "arib-std-b67" => EVideoDynamicRange.Hlg,
+      _ => EVideoDynamicRange.Sdr,
+    };
+
+    // Sem primárias ou matriz declaradas, o HDR é BT.2020
+    var fallback = dynamicRange == EVideoDynamicRange.Sdr ? "bt709" : "bt2020";
+
+    return new VideoColor(
+      dynamicRange,
+      primaries is "bt2020" or "bt709" or "smpte432" ? primaries : fallback,
+      matrix is "bt2020nc" or "bt2020c" or "bt709" ? matrix : (dynamicRange == EVideoDynamicRange.Sdr ? "bt709" : "bt2020nc"),
+      range == "pc"
+    );
+  }
 }
 
 /// <summary>
@@ -125,7 +185,8 @@ internal static class FFprobeParser
         audio.ValueKind == JsonValueKind.Object ? Text(audio, "codec_name") ?? "unknown" : null,
         Seconds(format, "duration") ?? Seconds(video, "duration"),
         Rate(video, "avg_frame_rate") ?? Rate(video, "r_frame_rate"),
-        Long(format, "bit_rate")
+        Long(format, "bit_rate"),
+        VideoColor.From(Text(video, "color_transfer"), Text(video, "color_primaries"), Text(video, "color_space"), Text(video, "color_range"))
       );
 
       return ProbeOutcome.Video;

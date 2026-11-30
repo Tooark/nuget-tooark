@@ -11,8 +11,9 @@ namespace Tooark.Tests.Media.Video;
 /// <para>
 /// O pacote não distribui o FFmpeg, e o runner do CI pode não tê-lo, ou ter um muito antigo. Os testes que executam o
 /// ffmpeg só rodam com o ffmpeg e o ffprobe no <c>PATH</c>, na versão 6.1 ou mais nova (a do Ubuntu 24.04), com os
-/// codificadores <c>libx264</c>, <c>aac</c> e <c>libwebp</c>; sem isso, aparecem como ignorados, com o motivo. Os
-/// argumentos, o plano das versões e a leitura do ffprobe têm testes próprios, sem os binários.
+/// codificadores <c>libx264</c>, <c>libx265</c>, <c>aac</c> e <c>libwebp</c> e os filtros <c>zscale</c> e
+/// <c>tonemap</c>; sem isso, aparecem como ignorados, com o motivo. Os argumentos, o plano das versões e a leitura do
+/// ffprobe têm testes próprios, sem os binários.
 /// </para>
 /// <para>
 /// Os vídeos de entrada são gerados na hora com as fontes sintéticas do FFmpeg (<c>testsrc</c> e <c>sine</c>),
@@ -24,7 +25,7 @@ internal static partial class FFmpegDeTeste
   /// <summary>
   /// Motivo de os testes com o FFmpeg aparecerem como ignorados.
   /// </summary>
-  internal const string Motivo = "Precisa do ffmpeg e do ffprobe 6.1 ou mais novos no PATH, com libx264, aac e libwebp.";
+  internal const string Motivo = "Precisa do ffmpeg e do ffprobe 6.1 ou mais novos no PATH, com libx264, libx265, aac, libwebp, zscale e tonemap.";
 
   /// <summary>
   /// Conferência feita uma vez por execução.
@@ -83,6 +84,26 @@ internal static partial class FFmpegDeTeste
     argumentos.AddRange(["-metadata", "location=-23.5505-046.6333/", caminho]);
 
     Executar([.. argumentos]);
+  }
+
+  /// <summary>
+  /// Gera um vídeo de teste em HDR, em HEVC de 10 bits com BT.2020 e a transferência pedida, com áudio, como o de um
+  /// celular.
+  /// </summary>
+  /// <param name="caminho">Caminho completo do arquivo, com a extensão do contêiner.</param>
+  /// <param name="transferencia">A transferência: <c>smpte2084</c> (PQ) ou <c>arib-std-b67</c> (HLG).</param>
+  /// <param name="segundos">Duração.</param>
+  internal static void GerarHdr(string caminho, string transferencia, double segundos)
+  {
+    Executar(
+      "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+      "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+      "-t", segundos.ToString(CultureInfo.InvariantCulture),
+      "-vf", $"zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t={transferencia}:p=bt2020:m=bt2020nc:r=tv:npl=100,format=yuv420p10le",
+      "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error",
+      "-color_primaries", "bt2020", "-color_trc", transferencia, "-colorspace", "bt2020nc", "-tag:v", "hvc1",
+      "-c:a", "aac", "-shortest", caminho);
   }
 
   /// <summary>
@@ -145,8 +166,10 @@ internal static partial class FFmpegDeTeste
       }
 
       var codificadores = ExecutarBinario("ffmpeg", ["-hide_banner", "-encoders"]);
+      var filtros = ExecutarBinario("ffmpeg", ["-hide_banner", "-filters"]);
 
-      return new[] { " libx264 ", " aac ", " libwebp " }.All(nome => codificadores.Contains(nome, StringComparison.Ordinal));
+      return new[] { " libx264 ", " libx265 ", " aac ", " libwebp " }.All(nome => codificadores.Contains(nome, StringComparison.Ordinal))
+        && new[] { " zscale ", " tonemap " }.All(nome => filtros.Contains(nome, StringComparison.Ordinal));
     }
     catch (Exception excecao) when (excecao is System.ComponentModel.Win32Exception or InvalidOperationException)
     {
