@@ -94,8 +94,8 @@ Validate format **and** check digit (optional in the RG).
 
 `Document` is the generic form: without a type it assumes `EDocumentType.None`, which accepts letters,
 digits, dots and hyphens — `new Document("111")` is valid, `new Document("111", EDocumentType.CPF)` is not.
-A rejected document has an empty `Number` and `Type` equal to `None`. A value outside the format gets
-`Field.Invalid;Document`; a value in the format but with wrong check digits gets `Field.Invalid;Document.{Type}`,
+A null, empty or blank number is rejected with any type. A rejected document has an empty `Number` and `Type` equal
+to `None`. A blank value or one outside the format gets `Field.Invalid;Document`; a value in the format but with wrong check digits gets `Field.Invalid;Document.{Type}`,
 such as `Field.Invalid;Document.CPF`.
 
 ### Text

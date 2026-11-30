@@ -94,8 +94,8 @@ Validam formato **e** dígito verificador (opcional no RG).
 
 O `Document` é a forma genérica: sem tipo informado, assume `EDocumentType.None`, que aceita letras,
 dígitos, pontos e hífens — `new Document("111")` é válido, `new Document("111", EDocumentType.CPF)` não é.
-Documento reprovado fica com `Number` vazio e `Type` igual a `None`. Valor fora do formato recebe
-`Field.Invalid;Document`; valor no formato, mas com dígitos verificadores errados, recebe
+Número nulo, vazio ou em branco é recusado em qualquer tipo. Documento reprovado fica com `Number` vazio e `Type`
+igual a `None`. Valor em branco ou fora do formato recebe `Field.Invalid;Document`; valor no formato, mas com dígitos verificadores errados, recebe
 `Field.Invalid;Document.{Tipo}`, como `Field.Invalid;Document.CPF`.
 
 ### Texto

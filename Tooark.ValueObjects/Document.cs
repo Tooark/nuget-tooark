@@ -36,10 +36,17 @@ public sealed class Document : ValueObject
     // Define o tipo do documento como "None" se não for informado
     type ??= EDocumentType.None;
 
+    // Número ausente ou em branco é inválido em qualquer tipo: o padrão do None aceitaria o texto vazio
+    var validation = new Validation()
+      .IsNotNullOrWhiteSpace(number, "Document.Number", ValidationErrorMessages.FieldInvalid("Document"));
+
     // Adiciona as notificações de validação do documento
-    AddNotifications(new Validation()
-      .Match(number, type.ToRegex(), "Document.Number", ValidationErrorMessages.FieldInvalid("Document"))
-    );
+    if (validation.IsValid)
+    {
+      validation.Match(number, type.ToRegex(), "Document.Number", ValidationErrorMessages.FieldInvalid("Document"));
+    }
+
+    AddNotifications(validation);
 
     // Verifica é valido então não existe notificação
     if (IsValid)
