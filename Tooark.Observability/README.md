@@ -324,6 +324,13 @@ need more explanation. Lists (`IgnorePaths`, `SensitiveRequestHeaders`, `Additio
 given in `appsettings.json` **add to** the defaults, they do not replace them. To replace a whole list, assign the
 array through the overload with `Action<ObservabilityOptions>`.
 
+The `Observability` section is read with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), at
+registration and even with `Enabled: false`: a key the package does not know, such as
+`"Tracing": { "SampligRatio": 0.1 }`, stops the application from starting with
+`Options.Configuration.UnknownKey;Observability;SampligRatio` (`InternalServerErrorException`).
+`"Tooark": { "StrictConfiguration": false }` turns the check off.
+
 ### ObservabilityOptions
 
 | Property                          | Type                      | Default | What it is for                                                                          |
@@ -527,7 +534,6 @@ Values less than or equal to zero (less than zero, for `ScheduledDelayMillisecon
 `ServerlessOptimized`, the fields not given follow the serverless values.
 
 ### OtlpOverrideOptions and OtlpBatchOverrideOptions
-
 
 Used in `Tracing:Otlp`, `Metrics:Otlp` and `Logging:Otlp`. They have the same fields as `OtlpOptions` and `OtlpBatchOptions`, but all nullable: fields not provided (`null`) inherit the value of the global OTLP; provided fields override the global one, even when equal to the defaults (e.g. `Enabled: false` disables OTLP for that signal only).
 
@@ -872,7 +878,7 @@ public class OrderService
         catch (Exception ex)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            activity?.RecordException(ex);
+            activity?.AddException(ex);
             throw;
         }
     }
@@ -926,6 +932,7 @@ constructor, as above, instead of on every call. A static `new Meter("Tooark")` 
 | Package                                                                 | Description                            |
 | ----------------------------------------------------------------------- | -------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | Custom exceptions                      |
+| `Microsoft.AspNetCore.App` (framework reference)                        | ASP.NET Core shared framework          |
 | `OpenTelemetry`                                                         | OpenTelemetry base SDK                 |
 | `OpenTelemetry.Exporter.Console`                                        | Console exporter (development)         |
 | `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | OTLP exporter (gRPC/HTTP)              |

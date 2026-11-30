@@ -324,6 +324,13 @@ pedem mais explicação. As listas (`IgnorePaths`, `SensitiveRequestHeaders`, `A
 `AdditionalMeters`) informadas no `appsettings.json` **somam-se** aos padrões, e não os substituem. Para trocar uma
 lista inteira, atribua o array pela sobrecarga com `Action<ObservabilityOptions>`.
 
+A seção `Observability` é lida com a
+[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita), no
+registro e mesmo com `Enabled: false`: uma chave que o pacote não conhece, como
+`"Tracing": { "SampligRatio": 0.1 }`, impede a aplicação de subir, com
+`Options.Configuration.UnknownKey;Observability;SampligRatio` (`InternalServerErrorException`).
+`"Tooark": { "StrictConfiguration": false }` desliga a conferência.
+
 ### ObservabilityOptions
 
 | Propriedade                       | Tipo                      | Padrão  | Para que serve                                                                               |
@@ -868,7 +875,7 @@ public class PedidoService
         catch (Exception ex)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            activity?.RecordException(ex);
+            activity?.AddException(ex);
             throw;
         }
     }
@@ -922,6 +929,7 @@ construtor, como acima, em vez de a cada chamada. Um `new Meter("Tooark")` está
 | Pacote                                                                  | Descrição                               |
 | ----------------------------------------------------------------------- | --------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | Exceções customizadas                   |
+| `Microsoft.AspNetCore.App` (referência de framework)                    | Framework compartilhado do ASP.NET Core |
 | `OpenTelemetry`                                                         | SDK base do OpenTelemetry               |
 | `OpenTelemetry.Exporter.Console`                                        | Exporter para console (desenvolvimento) |
 | `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | Exporter OTLP (gRPC/HTTP)               |

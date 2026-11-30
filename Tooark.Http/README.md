@@ -93,7 +93,8 @@ guard lists:
     "OutboundGuard": {
       "Enabled": false,
       "AllowedHosts": [".internal.example.com"],
-      "AllowedNetworks": ["10.20.0.0/16"]
+      "AllowedNetworks": ["10.20.0.0/16"],
+      "AllowUnresolvedHostsBehindProxy": false
     }
   }
 }
@@ -956,7 +957,7 @@ When faking `IHttpClientService`:
 
 | Package                                                                                                       | Version  | Description                                               |
 | ------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                       | 4.x      | Exceptions and, through it, `NotificationItem`            |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                       | 5.x      | Exceptions and, through it, `NotificationItem`            |
 | [`Microsoft.Extensions.Http.Resilience`](https://www.nuget.org/packages/Microsoft.Extensions.Http.Resilience) | 10.x     | Standard resilience handler (Polly), `IHttpClientFactory` |
 
 `Tooark.Observability` is **not** a dependency: see [Observability](#-observability).

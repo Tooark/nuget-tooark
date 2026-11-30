@@ -92,7 +92,8 @@ Tudo é opcional. O exemplo mostra todas as opções com o valor padrão, menos 
     "OutboundGuard": {
       "Enabled": false,
       "AllowedHosts": [".interna.exemplo.com"],
-      "AllowedNetworks": ["10.20.0.0/16"]
+      "AllowedNetworks": ["10.20.0.0/16"],
+      "AllowUnresolvedHostsBehindProxy": false
     }
   }
 }
@@ -956,7 +957,7 @@ Ao simular o `IHttpClientService`:
 
 | Pacote                                                                                                        | Versão   | Descrição                                                   |
 | ------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                       | 4.x      | Exceções e, por ele, o `NotificationItem`                   |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                       | 5.x      | Exceções e, por ele, o `NotificationItem`                   |
 | [`Microsoft.Extensions.Http.Resilience`](https://www.nuget.org/packages/Microsoft.Extensions.Http.Resilience) | 10.x     | Handler padrão de resiliência (Polly), `IHttpClientFactory` |
 
 O `Tooark.Observability` **não** é uma dependência: veja [Observabilidade](#-observabilidade).
