@@ -37,6 +37,7 @@ public interface IImageProcessor
   /// <exception cref="PayloadTooLargeException">Quando a imagem passa do <c>MaxInputBytes</c> das opções.</exception>
   /// <exception cref="UnsupportedMediaTypeException">Quando o formato real não é um dos aceitos.</exception>
   /// <exception cref="UnprocessableEntityException">Quando o cabeçalho é ilegível, as dimensões passam dos limites ou a imagem é animada e as opções recusam animação.</exception>
+  /// <exception cref="ServiceUnavailableException">Quando a leitura do cabeçalho chega ao limite de memória ou de tempo das opções (<c>Media.Image.ResourceLimitExceeded</c>).</exception>
   Task<ImageInfo> ProbeAsync(Stream content, CancellationToken cancellationToken = default);
 
   /// <summary>
