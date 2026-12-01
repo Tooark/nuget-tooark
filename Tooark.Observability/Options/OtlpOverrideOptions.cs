@@ -49,7 +49,8 @@ public class OtlpOverrideOptions
   /// Headers adicionais para autenticação ou metadados. Null ou vazio herda do global.
   /// </summary>
   /// <remarks>
-  /// Formato: "key1=value1,key2=value2"
+  /// Formato: "key1=value1,key2=value2". Informado, substitui a lista global inteira, sem mesclar: repita aqui a
+  /// credencial do global quando o sinal também precisa dela.
   /// </remarks>
   public string? Headers { get; set; }
 

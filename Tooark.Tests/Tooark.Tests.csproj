@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -33,6 +33,13 @@
     <ProjectReference Include="..\Tooark.Secrets.Vault\Tooark.Secrets.Vault.csproj" />
     <ProjectReference Include="..\Tooark.Storage.Aws\Tooark.Storage.Aws.csproj" />
     <ProjectReference Include="..\Tooark.Storage.Gcp\Tooark.Storage.Gcp.csproj" />
+    <!-- Os pacotes de cache também ficam fora do agregador -->
+    <ProjectReference Include="..\Tooark.Caching\Tooark.Caching.csproj" />
+    <ProjectReference Include="..\Tooark.Caching.Distributed\Tooark.Caching.Distributed.csproj" />
+    <ProjectReference Include="..\Tooark.Mediator.Caching\Tooark.Mediator.Caching.csproj" />
+    <!-- Os pacotes de mídia também ficam fora do agregador -->
+    <ProjectReference Include="..\Tooark.Media.Image\Tooark.Media.Image.csproj" />
+    <ProjectReference Include="..\Tooark.Media.Video\Tooark.Media.Video.csproj" />
   </ItemGroup>
 
   <ItemGroup>

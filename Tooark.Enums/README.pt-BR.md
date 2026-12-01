@@ -83,7 +83,7 @@ Duas regras valem para os três:
 
 | Valor        | Id  | Verificação                                               |
 | ------------ | --- | --------------------------------------------------------- |
-| `None`       | 0   | Aceita qualquer documento                                 |
+| `None`       | 0   | Letras, dígitos, pontos e hífens, sem dígito verificador  |
 | `CPF`        | 1   | Formato e dígitos verificadores                           |
 | `RG`         | 2   | Formato e dígito verificador, quando informado            |
 | `CNH`        | 3   | Formato e dígitos verificadores                           |
@@ -103,7 +103,8 @@ Duas regras valem para os três:
 > aceita `529.982.247-25` e `52998224725` igualmente, e nunca lança para entrada inválida — devolve `false`.
 
 O cálculo dos dígitos vem de `DocumentDigit`, no `Tooark.Validations`, o mesmo usado pelas validações daquele
-pacote — então `new Validation().IsCpf(...)` e `EDocumentType.CPF.IsValid(...)` sempre concordam.
+pacote — então `new Validation().IsCpf(...)` e `EDocumentType.CPF.IsValid(...)` sempre concordam nos dígitos
+verificadores. O `IsCpf` exige também a máscara, que o `IsValid` dispensa.
 
 [**Exemplo de Uso**](#tipo-de-documento)
 
@@ -191,8 +192,8 @@ EFileType desconhecido = "planilha";    // Unknown
 
 | Dependência                                                               | Versão | Uso                                     |
 | ------------------------------------------------------------------------- | ------ | --------------------------------------- |
-| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 4.x    | `DocumentDigit` e os padrões de formato |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 4.x    | Erro de conversão de instância nula     |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 5.x    | `DocumentDigit` e os padrões de formato |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 5.x    | Erro de conversão de instância nula     |
 
 ---
 

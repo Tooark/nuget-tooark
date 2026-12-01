@@ -16,7 +16,7 @@ public class OtlpBatchOptionsTests
     // Assert
     Assert.Equal(2048, options.MaxQueueSize);
     Assert.Equal(5000, options.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
     Assert.Equal(512, options.MaxExportBatchSize);
   }
 
@@ -44,7 +44,7 @@ public class OtlpBatchOptionsTests
 
   // Teste para definir ScheduledDelayMilliseconds.
   [Theory]
-  [InlineData(0)]
+  [InlineData(1)]
   [InlineData(2500)]
   [InlineData(5000)]
   [InlineData(10000)]
@@ -58,6 +58,22 @@ public class OtlpBatchOptionsTests
 
     // Assert
     Assert.Equal(value, options.ScheduledDelayMilliseconds);
+  }
+
+  // Zero ou negativo aplica o padrão: o processador em lote do OpenTelemetry recusa intervalo menor que 1 no startup
+  [Theory]
+  [InlineData(0)]
+  [InlineData(-1)]
+  public void OtlpBatchOptions_ShouldApplyTheDefaultDelay_WhenNotPositive(int value)
+  {
+    // Arrange
+    OtlpBatchOptions options = new();
+
+    // Act
+    options.ScheduledDelayMilliseconds = value;
+
+    // Assert
+    Assert.Equal(OtlpBatchOptions.DefaultScheduledDelayMilliseconds, options.ScheduledDelayMilliseconds);
   }
 
   // Teste para definir ExporterTimeoutMilliseconds.
@@ -142,7 +158,7 @@ public class OtlpBatchOptionsTests
     options.ExporterTimeoutMilliseconds = value;
 
     // Assert
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
   }
 
   // Teste para definir MaxExportBatchSize com valor inválido.
@@ -255,7 +271,7 @@ public class OtlpBatchOptionsTests
     // Assert
     Assert.Equal(512, options.MaxQueueSize);
     Assert.Equal(5000, options.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, options.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, options.ExporterTimeoutMilliseconds);
     Assert.Equal(512, options.MaxExportBatchSize);
   }
 

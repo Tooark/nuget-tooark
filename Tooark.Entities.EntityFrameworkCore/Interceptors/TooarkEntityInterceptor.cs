@@ -6,22 +6,51 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Tooark.Entities.EntityFrameworkCore.Interfaces;
 using Tooark.Entities.EntityFrameworkCore.Options;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 using Tooark.ValueObjects;
 
 namespace Tooark.Entities.EntityFrameworkCore.Interceptors;
 
 /// <summary>
-/// Interceptor que preenche os campos de auditoria e converte a remoção em exclusão lógica ao salvar.
+/// Interceptor que preenche os campos de auditoria e o tenant, recusa a gravação em outro tenant e converte a remoção
+/// em exclusão lógica ao salvar.
 /// </summary>
 /// <remarks>
-/// O interceptor não guarda estado entre gravações: o usuário é resolvido a cada <c>SaveChanges</c>, no
+/// <para>
+/// O interceptor não guarda estado entre gravações: o usuário e o tenant são resolvidos a cada <c>SaveChanges</c>, no
 /// provedor de serviços em que o interceptor foi criado. Por isso a mesma instância pode atender todos os
 /// contextos de um pool.
 /// A decisão de carimbar parte do rastreamento de alterações: a entidade que a aplicação já carimbou nesta
 /// unidade de trabalho não é carimbada de novo, o que evita o incremento duplo da versão.
+/// </para>
+/// <para>
+/// Nas entidades que implementam <see cref="ITenantEntity"/>, as regras de tenant valem sempre, independentes das
+/// <see cref="EntityAuditOptions"/>, e são conferidas antes de qualquer outra alteração da gravação:
+/// </para>
+/// <list type="bullet">
+/// <item><description>
+/// a entidade adicionada com <c>TenantId</c> vazio recebe o tenant corrente; sem tenant corrente, a gravação falha
+/// com <c>Entities.Tenant.NotResolved</c>;
+/// </description></item>
+/// <item><description>
+/// com tenant corrente, a entidade de outro tenant (o informado na inclusão, ou o valor lido do banco na alteração e
+/// na remoção) falha com <c>Entities.Tenant.Mismatch</c>;
+/// </description></item>
+/// <item><description>
+/// a troca do <c>TenantId</c> de uma linha existente falha sempre, com <c>Entities.Tenant.Changed</c>;
+/// </description></item>
+/// <item><description>
+/// sem tenant corrente (jobs em segundo plano, código administrativo), o <c>TenantId</c> informado pela aplicação é
+/// aceito.
+/// </description></item>
+/// </list>
+/// <para>
+/// O tenant corrente é o <see cref="ITenantDbContext.CurrentTenantId"/> quando o contexto implementa a interface, o
+/// mesmo que o filtro de consulta lê; nos demais contextos, o <see cref="ITenantProvider"/> do provedor de serviços.
+/// </para>
 /// </remarks>
-/// <param name="serviceProvider">O provedor de serviços de onde o usuário atual é resolvido a cada gravação.</param>
+/// <param name="serviceProvider">O provedor de serviços de onde o usuário atual e o tenant são resolvidos a cada gravação.</param>
 /// <param name="options">As opções da auditoria e da exclusão lógica.</param>
 public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IOptions<EntityAuditOptions> options) : SaveChangesInterceptor
 {
@@ -31,6 +60,11 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   /// Nome da propriedade que marca a exclusão lógica, igual nas duas classes base que a declaram.
   /// </summary>
   private const string DeletedProperty = nameof(SoftDeletableEntity.Deleted);
+
+  /// <summary>
+  /// Nome da propriedade com o tenant da entidade.
+  /// </summary>
+  private const string TenantProperty = nameof(ITenantEntity.TenantId);
 
   /// <summary>
   /// Propriedades que o <c>SetUpdatedBy</c> altera, usadas para reconhecer a entidade já carimbada.
@@ -47,14 +81,14 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   #region Methods
 
   /// <summary>
-  /// Aplica a auditoria e a exclusão lógica antes da gravação síncrona.
+  /// Aplica o tenant, a auditoria e a exclusão lógica antes da gravação síncrona.
   /// </summary>
   /// <param name="eventData">Os dados do evento, com o contexto que está sendo salvo.</param>
   /// <param name="result">O resultado da interceptação recebido dos interceptores anteriores.</param>
   /// <returns>O resultado da interceptação, sem alteração.</returns>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, ou quando o usuário
-  /// atual não pode ser resolvido.
+  /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, quando o usuário
+  /// atual ou o tenant não pode ser resolvido, ou quando a gravação viola uma regra de tenant.
   /// </exception>
   public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
   {
@@ -64,15 +98,15 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   }
 
   /// <summary>
-  /// Aplica a auditoria e a exclusão lógica antes da gravação assíncrona.
+  /// Aplica o tenant, a auditoria e a exclusão lógica antes da gravação assíncrona.
   /// </summary>
   /// <param name="eventData">Os dados do evento, com o contexto que está sendo salvo.</param>
   /// <param name="result">O resultado da interceptação recebido dos interceptores anteriores.</param>
   /// <param name="cancellationToken">O token de cancelamento.</param>
   /// <returns>O resultado da interceptação, sem alteração.</returns>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, ou quando o usuário
-  /// atual não pode ser resolvido.
+  /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, quando o usuário
+  /// atual ou o tenant não pode ser resolvido, ou quando a gravação viola uma regra de tenant.
   /// </exception>
   public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
     DbContextEventData eventData,
@@ -90,18 +124,18 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   #region Private Methods
 
   /// <summary>
-  /// Percorre as entradas rastreadas e aplica a exclusão lógica e os carimbos de auditoria.
+  /// Percorre as entradas rastreadas e aplica o tenant, a exclusão lógica e os carimbos de auditoria.
   /// </summary>
   /// <param name="context">O contexto que está sendo salvo.</param>
   private void Apply(DbContext? context)
   {
-    var settings = options.Value;
-
-    // Sem contexto ou com os dois recursos desligados não há o que fazer
-    if (context is null || (!settings.StampAudit && !settings.SoftDelete))
+    // Sem contexto não há o que fazer
+    if (context is null)
     {
       return;
     }
+
+    var settings = options.Value;
 
     // O SaveChanges aplica a cascata logo depois do interceptor, qualquer que seja o momento configurado no
     // contexto. Antecipá-la mostra ao interceptor os dependentes e os órfãos que seriam removidos, que de
@@ -116,6 +150,16 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
     var entries = context.ChangeTracker.Entries()
       .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
       .ToList();
+
+    // As regras de tenant não dependem das opções e rodam antes da exclusão lógica, que troca o estado das entradas
+    // removidas: a conferência vê o que a aplicação pediu
+    ApplyTenant(context, entries);
+
+    // Com os dois recursos desligados não há mais o que fazer, nem usuário a resolver
+    if (!settings.StampAudit && !settings.SoftDelete)
+    {
+      return;
+    }
 
     // O usuário é resolvido uma vez por gravação e só quando alguma entrada precisa dele: salvar o que não
     // tem auditoria não exige usuário.
@@ -140,6 +184,123 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
           break;
       }
     }
+  }
+
+  /// <summary>
+  /// Confere as regras de tenant das entradas e carimba o tenant das entidades adicionadas sem um.
+  /// </summary>
+  /// <remarks>
+  /// Todas as entradas são conferidas antes de qualquer carimbo, para que uma falha não deixe parte das entidades
+  /// alterada. O tenant é resolvido uma vez por gravação e só quando há entidade com tenant: salvar o que não tem
+  /// tenant não exige tenant.
+  /// </remarks>
+  /// <param name="context">O contexto que está sendo salvo.</param>
+  /// <param name="entries">As entradas adicionadas, modificadas e removidas.</param>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando o tenant não pode ser resolvido, ou quando uma entrada viola uma regra de tenant.
+  /// </exception>
+  private void ApplyTenant(DbContext context, List<EntityEntry> entries)
+  {
+    var resolved = false;
+    Guid? current = null;
+
+    Guid? CurrentTenant()
+    {
+      if (!resolved)
+      {
+        current = ResolveTenantId(context);
+        resolved = true;
+      }
+
+      return current;
+    }
+
+    var pending = new List<PropertyEntry>();
+
+    foreach (var entry in entries)
+    {
+      // Só as entidades com o tenant mapeado como Guid têm o que conferir; as convenções recusam as demais no modelo
+      if (entry.Entity is not ITenantEntity || entry.Metadata.FindProperty(TenantProperty) is not { } metadata || metadata.ClrType != typeof(Guid))
+      {
+        continue;
+      }
+
+      var property = entry.Property(TenantProperty);
+
+      if (entry.State == EntityState.Added)
+      {
+        var informed = (Guid)property.CurrentValue!;
+
+        if (informed == Guid.Empty)
+        {
+          // A linha sem tenant não pertenceria a ninguém e ficaria invisível para todos os tenants
+          if (CurrentTenant() is null)
+          {
+            throw new InternalServerErrorException($"Entities.Tenant.NotResolved;{entry.Metadata.DisplayName()}");
+          }
+
+          pending.Add(property);
+        }
+        else if (CurrentTenant() is { } tenant && informed != tenant)
+        {
+          throw new InternalServerErrorException($"Entities.Tenant.Mismatch;{entry.Metadata.DisplayName()}");
+        }
+
+        continue;
+      }
+
+      // Na alteração e na remoção, o dono da linha é o valor original, lido do banco
+      var owner = (Guid)property.OriginalValue!;
+
+      // Trocar o dono moveria a linha para outro tenant, com ou sem tenant corrente
+      if ((Guid)property.CurrentValue! != owner)
+      {
+        throw new InternalServerErrorException($"Entities.Tenant.Changed;{entry.Metadata.DisplayName()}");
+      }
+
+      if (CurrentTenant() is { } currentTenant && owner != currentTenant)
+      {
+        throw new InternalServerErrorException($"Entities.Tenant.Mismatch;{entry.Metadata.DisplayName()}");
+      }
+    }
+
+    // A linha inserida recebe os valores atuais da entidade, sem depender de nova detecção
+    foreach (var property in pending)
+    {
+      property.CurrentValue = current!.Value;
+    }
+  }
+
+  /// <summary>
+  /// Resolve o tenant corrente da gravação.
+  /// </summary>
+  /// <param name="context">O contexto que está sendo salvo.</param>
+  /// <returns>O tenant corrente, ou <c>null</c> quando não há tenant.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o <see cref="ITenantProvider"/> não pode ser resolvido.</exception>
+  private Guid? ResolveTenantId(DbContext context)
+  {
+    // O contexto que informa o tenant ao filtro é a mesma fonte das gravações: consultas e gravações veem o mesmo
+    // tenant, também num contexto de pool que recebe o tenant por outro caminho
+    if (context is ITenantDbContext tenantContext)
+    {
+      return Normalize(tenantContext.CurrentTenantId);
+    }
+
+    ITenantProvider? provider;
+
+    try
+    {
+      // O registro é opcional: sem ele não há tenant corrente, como em um worker
+      provider = serviceProvider.GetService<ITenantProvider>();
+    }
+    catch (InvalidOperationException exception)
+    {
+      // O caso comum é o tenant com escopo pedido ao provedor raiz, que é o que o AddDbContextPool e as opções
+      // singleton entregam ao interceptor. A exceção original segue como causa.
+      throw new InternalServerErrorException("Entities.Tenant.ProviderNotResolved", exception);
+    }
+
+    return Normalize(provider?.TenantId);
   }
 
   /// <summary>

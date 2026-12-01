@@ -11,7 +11,7 @@ public static class GenerateString
   #region Methods
 
   /// <summary>
-  /// Converte um número inteiro em uma representação equivalente alfabético do número.
+  /// Converte um número inteiro em uma representação equivalente alfabética do número.
   /// </summary>
   /// <param name="number">O número inteiro maior que zero a ser convertido.</param>
   /// <returns>Uma string em maiúsculas representando o equivalente alfabético do número. Vazia se o número não for positivo.</returns>
@@ -33,12 +33,15 @@ public static class GenerateString
   /// Se todos os tipos de caractere estiverem desativados, todos são reativados. Comprimentos menores que 8 são
   /// elevados para 8. A string gerada contém ao menos um caractere de cada tipo ativado.
   /// </remarks>
-  /// <param name="len">Comprimento da string a ser gerada. Valor padrão é 12. Deve ser maior ou igual a 8.</param>
+  /// <param name="len">Comprimento da string a ser gerada. Valor padrão é 12. Valores menores que 8 são elevados para 8.</param>
   /// <param name="upper">Indica se deve incluir caracteres maiúsculos. Valor padrão é true.</param>
   /// <param name="lower">Indica se deve incluir caracteres minúsculos. Valor padrão é true.</param>
   /// <param name="number">Indica se deve incluir números. Valor padrão é true.</param>
   /// <param name="special">Indica se deve incluir caracteres especiais. Valor padrão é true.</param>
-  /// <param name="similarity">Indica se deve utilizar caracteres semelhantes. Valor padrão é false.</param>
+  /// <param name="similarity">
+  /// Indica se deve utilizar caracteres semelhantes. Valor padrão é false: deixa de fora <c>I</c>, <c>O</c>, <c>l</c> e
+  /// <c>0</c> e usa o conjunto reduzido de especiais <c>@#$%&amp;*_</c>. Com true, usa os conjuntos completos.
+  /// </param>
   /// <returns>Uma string gerada de acordo com os critérios especificados.</returns>
   public static string Password(int len = 12, bool upper = true, bool lower = true, bool number = true, bool special = true, bool similarity = false)
   {
@@ -49,7 +52,7 @@ public static class GenerateString
   ///  Gera uma string hexadecimal aleatória.
   /// </summary>
   /// <param name="sizeToken">O tamanho da string hexadecimal a ser gerada. Valores menores que 2 são elevados para 2.</param>
-  /// <returns>Uma string hexadecimal aleatória com exatamente o tamanho solicitado.</returns>
+  /// <returns>Uma string hexadecimal aleatória, em maiúsculas, com exatamente o tamanho solicitado.</returns>
   public static string Hexadecimal(int sizeToken = 128)
   {
     return InternalGenerateString.Hexadecimal(sizeToken);
@@ -58,25 +61,10 @@ public static class GenerateString
   /// <summary>
   ///  Gera uma string Guid sem hífens.
   /// </summary>
-  /// <returns>Uma string Guid sem hífens, com 32 caracteres.</returns>
+  /// <returns>Uma string Guid sem hífens, em maiúsculas, com 32 caracteres.</returns>
   public static string GuidCode()
   {
     return InternalGenerateString.GuidCode();
-  }
-
-  /// <summary>
-  /// Gera uma string de token.
-  /// </summary>
-  /// <param name="length">O comprimento da string de token a ser gerada. Valor padrão é 256. Deve ser maior ou igual a 256.</param>
-  /// <returns>Uma string de token de no mínimo 256 caracteres.</returns>
-  /// <remarks>
-  /// Obsoleto: gera só o texto, sem hash nem verificação. Use o <c>SecureToken.Create()</c> do
-  /// <c>Tooark.Securities</c>, que acompanha <c>Hash</c> e <c>Verify</c> em tempo constante. Será removido na v5.
-  /// </remarks>
-  [Obsolete("Use Tooark.Securities.SecureToken.Create(). Will be removed in v5.")]
-  public static string Token(int length = 256)
-  {
-    return InternalGenerateString.Token(length);
   }
 
   #endregion
@@ -274,13 +262,6 @@ internal static class InternalGenerateString
   /// </summary>
   /// <returns>Uma string Guid sem hífens, com 32 caracteres.</returns>
   internal static string GuidCode() => Guid.NewGuid().ToString("N").ToUpperInvariant();
-
-  /// <summary>
-  /// Gera uma string de token.
-  /// </summary>
-  /// <param name="length">O comprimento da string de token a ser gerada. Valor padrão é 256. Deve ser maior ou igual a 256.</param>
-  /// <returns>Uma string de token de no mínimo 256 caracteres.</returns>
-  internal static string Token(int length = 256) => $"{GuidCode()}{Hexadecimal(length > 256 ? length - 32 : 224)}";
 
   #endregion
 

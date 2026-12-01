@@ -242,6 +242,62 @@ public class EnumerableExtensionsTests
     Assert.Equal("Name K", result[4]);
   }
 
+  // Tipos com coleções concretas no caminho: List<T>, array e HashSet<T>
+  private sealed class Pedido
+  {
+    public List<Item> Itens { get; set; } = [];
+    public Item[] Lista { get; set; } = [];
+    public HashSet<Item> Conjunto { get; set; } = [];
+    public string Codigo { get; set; } = string.Empty;
+  }
+
+  private sealed class Item
+  {
+    public int Valor { get; set; }
+  }
+
+  // Um passo do caminho declarado como List<T>, array ou HashSet<T> usa o primeiro elemento, como as interfaces de
+  // coleção; o string não é tratado como coleção de caracteres
+  [Theory]
+  [InlineData("Itens.Valor")]
+  [InlineData("Lista.Valor")]
+  [InlineData("Conjunto.Valor")]
+  public void OrderByProperty_SortsByConcreteCollections(string caminho)
+  {
+    // Arrange
+    Pedido Novo(int valor) => new() { Itens = [new() { Valor = valor }], Lista = [new() { Valor = valor }], Conjunto = [new() { Valor = valor }] };
+    var pedidos = new[] { Novo(3), Novo(1), Novo(2) };
+
+    // Act
+    var crescente = pedidos.OrderByProperty(caminho).Select(pedido => pedido.Itens[0].Valor);
+    var decrescente = pedidos.OrderByPropertyDescending(caminho).Select(pedido => pedido.Itens[0].Valor);
+
+    // Assert
+    Assert.Equal([1, 2, 3], crescente);
+    Assert.Equal([3, 2, 1], decrescente);
+    Assert.Equal(["a", "b"], new[] { new Pedido { Codigo = "b" }, new Pedido { Codigo = "a" } }.OrderByProperty("Codigo").Select(pedido => pedido.Codigo));
+  }
+
+  // Um passo que é da própria coleção (Count, Length) ordena por ela, e não pelo elemento; e uma sequência cujo
+  // elemento já é uma coleção ordena pelos membros dele
+  [Fact]
+  public void OrderByProperty_SortsByMembersOfTheCollectionItself()
+  {
+    // Arrange
+    Pedido Com(int quantidade) => new()
+    {
+      Itens = [.. Enumerable.Range(0, quantidade).Select(valor => new Item { Valor = valor })],
+      Lista = [.. Enumerable.Range(0, quantidade).Select(valor => new Item { Valor = valor })],
+    };
+    var pedidos = new[] { Com(3), Com(1), Com(2) };
+    var grupos = new[] { "b1", "a1", "b2" }.GroupBy(texto => texto[..1]).ToList();
+
+    // Act & Assert
+    Assert.Equal([1, 2, 3], pedidos.OrderByProperty("Itens.Count").Select(pedido => pedido.Itens.Count));
+    Assert.Equal([1, 2, 3], pedidos.OrderByProperty("Lista.Length").Select(pedido => pedido.Lista.Length));
+    Assert.Equal(["a", "b"], grupos.OrderByProperty("Key").Select(grupo => grupo.Key));
+  }
+
   // Teste para ordenar por uma propriedade de uma classe dentro de uma lista
   [Fact]
   public void OrderByProperty_SortsByListDeepProperty()

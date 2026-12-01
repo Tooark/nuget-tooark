@@ -21,11 +21,11 @@ Test suite of every Tooark package. It is not published to nuget.org (`IsPackabl
 ## 📖 Overview
 
 A single project covers every package, with one folder per package. It references the `Tooark`
-aggregator, `Tooark.AspNetCore` and the storage and secrets providers, which the aggregator does not bring, so
-it reaches the whole public surface without one reference per package.
+aggregator, `Tooark.AspNetCore` (which the aggregator also brings), and the storage and secrets providers, the cache
+packages and the media packages, which the aggregator does not bring, so it reaches the whole public surface
+without one reference per package.
 
-The tests run on the repository's **two targets**, `net8.0` and `net10.0`. A test that passes on one
-and fails on the other points to a behavior difference between the runtimes, not to a flaky test.
+The tests run on the repository's single target, `net10.0`.
 
 ---
 
@@ -38,20 +38,17 @@ that mode the project is passed with `--project`, and everything after `--` goes
 old VSTest `--filter "FullyQualifiedName~..."` syntax no longer applies.
 
 ```bash
-# Every target
+# Everything
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# A single target, during development
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # A single package (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # A single class (the wildcard stands for the namespace prefix)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
 
 # A single test
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 
 # TRX report (written to the results directory)
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
@@ -59,6 +56,31 @@ dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --report-xunit-trx
 
 Several values of the same filter can be given in one switch (`--filter-class "*CpfTests" "*CnpjTests"`),
 and each filter has a `--filter-not-*` counterpart. The full list is in `dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --help`.
+
+### Tests with external dependencies
+
+Two groups of tests depend on something outside the repository. Without it they are reported as skipped, with
+the reason, and the rest of the suite runs normally:
+
+- **`Tooark.Media.Video`** (trait `Category=FFmpeg`): they call `ffmpeg` and `ffprobe` from the `PATH`, version
+  6.1 or later, with the `libx264`, `libx265`, `aac` and `libwebp` encoders and the `zscale` and `tonemap`
+  filters (the HDR to SDR conversion). CI installs them with `apt` (`sudo apt-get install ffmpeg`). The argument
+  building, the rendition plan and the `ffprobe` parsing have their own tests, which run without the binaries.
+  The group runs in the `FFmpeg` collection, without parallelism, because encoding takes the CPU.
+- **`Tooark.Caching.Distributed`** (trait `Category=Integration`): they run against a real RESP server (Redis,
+  Valkey or Garnet) only when the `TOOARK_TEST_REDIS` environment variable holds its connection string. Each test
+  uses its own instance name, and the entries expire by themselves. In CI, `ci.yml` starts a Valkey service
+  container and sets the variable, so they run on every pull request; the release workflow (`tooark.yml`) does not,
+  and there they stay skipped.
+
+```bash
+# Distributed cache integration tests, against a local Valkey
+docker run -d --name valkey -p 6379:6379 valkey/valkey:8
+TOOARK_TEST_REDIS=localhost:6379 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=Integration"
+
+# Only the FFmpeg tests
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=FFmpeg"
+```
 
 ---
 
@@ -71,7 +93,7 @@ extension, `coverlet.MTP` (the classic `coverlet.msbuild` only works under VSTes
 any run:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 
@@ -84,7 +106,7 @@ Two coverlet.MTP details that tend to confuse:
 - the report goes to the **results directory**: `TestResults/` under the directory the command runs in,
   or wherever `--results-directory` points. Use an absolute path when the destination matters;
 - a run never overwrites an existing report: when one is already there, the new file gets a timestamp
-  in its name (`coverage.cobertura.<timestamp>.xml`). Running both targets into the same directory
+  in its name (`coverage.cobertura.<timestamp>.xml`). Running the suite twice into the same directory
   therefore leaves two files — glob them (`coverage.cobertura*.xml`) and let ReportGenerator merge them.
 
 ### Summary and HTML report
@@ -131,6 +153,7 @@ One folder per package, mirroring the structure of the package under test:
 | ---------------- | ---------------------------------------------------------------------------------------------- |
 | `AspNetCore/`    | `Tooark.AspNetCore`                                                                            |
 | `Attributes/`    | `Tooark.Attributes`                                                                            |
+| `Caching/`       | `Tooark.Caching` and `Tooark.Caching.Distributed` (`Distributed/`)                             |
 | `Configuration/` | Strict configuration (`Tooark:StrictConfiguration`), across every package that reads a section |
 | `Dtos/`          | `Tooark.Dtos`                                                                                  |
 | `Entities/`      | `Tooark.Entities` and `Tooark.Entities.EntityFrameworkCore` (`EntityFrameworkCore/`)           |
@@ -139,7 +162,8 @@ One folder per package, mirroring the structure of the package under test:
 | `Extensions/`    | `Tooark.Extensions`                                                                            |
 | `Http/`          | `Tooark.Http`                                                                                  |
 | `Injections/`    | `Tooark` (the aggregator)                                                                      |
-| `Mediator/`      | `Tooark.Mediator`, `.Abstractions` and `.EntityFrameworkCore`                                  |
+| `Media/`         | `Tooark.Media.Image` (`Image/`) and `Tooark.Media.Video` (`Video/`)                            |
+| `Mediator/`      | `Tooark.Mediator`, `.Abstractions`, `.EntityFrameworkCore` and `.Caching` (`Caching/`)         |
 | `Notifications/` | `Tooark.Notifications`                                                                         |
 | `Observability/` | `Tooark.Observability`                                                                         |
 | `Sanitizers/`    | `Tooark.Sanitizers`                                                                            |
@@ -245,7 +269,6 @@ public class MyTest
 
 The collection has `DisableParallelization`, and runs in an isolated phase. Without it, a test that
 switches the culture runs in parallel with another that reads it, and the failure shows up
-intermittently — which gets worse when the two targets, `net8.0` and `net10.0`, compete for CPU on the
-same machine.
+intermittently — which gets worse when the machine is under load.
 
 The same care applies to any other shared process state that comes to be exercised.

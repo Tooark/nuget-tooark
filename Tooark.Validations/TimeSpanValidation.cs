@@ -407,7 +407,7 @@ public partial class Validation
 
   #region NotAll
   /// <summary>
-  /// Verifica se todos os valores são diferentes ao valor comparado. Com mensagem padrão.
+  /// Verifica se nem todos os valores da lista são iguais ao valor comparado. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="list">Lista de valores a ser comparado.</param>
@@ -417,7 +417,7 @@ public partial class Validation
     NotAll(value, list, property, ValidationErrorMessages.NotAll(property, TimeSpanFormat(value)));
 
   /// <summary>
-  /// Verifica se todos os valores são diferentes ao valor comparado.
+  /// Verifica se nem todos os valores da lista são iguais ao valor comparado.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="list">Lista de valores a ser comparado.</param>
@@ -460,7 +460,7 @@ public partial class Validation
     IsNotNull(value, property, ValidationErrorMessages.IsNotNull(property));
 
   /// <summary>
-  /// Valida se o valor é nulo.
+  /// Valida se o valor não é nulo.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Nome da propriedade.</param>

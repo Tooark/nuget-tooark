@@ -15,7 +15,7 @@ Biblioteca para gerenciar extensões e utilitários, facilitando o desenvolvimen
 - [Extensões](#-extensões)
   - [EnumerableExtensions](#1-extensão-de-enumeráveis)
   - [AddJsonStringLocalizer](#2-configuração-do-jsonstringlocalizer-extensão-localiza-string-dentro-de-json)
-  - [JsonStringLocalizerExtensions](#3-extensão-localiza-string-dentro-de-json-extensão-para-istringlocalizer)
+  - [JsonStringLocalizerExtension](#3-extensão-localiza-string-dentro-de-json-extensão-para-istringlocalizer)
   - [StringExtensions](#4-extensões-de-string)
 - [Exemplos de Uso](#-exemplos-de-uso)
 - [Catálogo de mensagens](#-catálogo-de-mensagens)
@@ -61,6 +61,11 @@ As extensões disponíveis são:
 **Funcionalidade:**
 Ordenação de coleções de objetos por propriedades específicas e propriedades de sub classes. Suporta ordenação ascendente e descendente de coleções de objetos.
 
+O nome aceita propriedades e campos públicos e atravessa objetos aninhados com ponto (`Address.City`). Um objeto
+nulo no meio do caminho ordena como o valor padrão do tipo. Um passo que é uma coleção (qualquer `IEnumerable<T>`:
+uma lista, um array ou um conjunto, mas não um texto) usa o primeiro elemento dela (`Itens.Preco`), salvo quando o
+próximo passo é da própria coleção (`Itens.Count`). Nome nulo, vazio ou inexistente devolve a sequência sem ordenar.
+
 **Métodos:**
 
 - `OrderByProperty<T>(string sortProperty)`: Ordena uma coleção de objetos de forma ascendente por uma propriedade específica.
@@ -76,6 +81,8 @@ Adiciona a injeção de dependência do serviço de localização de strings com
 **Métodos:**
 
 - `AddJsonStringLocalizer`: Adiciona a injeção de dependência do serviço de localização de strings com base em arquivos JSON.
+  Chama o `AddLocalization` e registra o `JsonStringLocalizerFactory` como `IStringLocalizerFactory` (singleton) e
+  o `JsonStringLocalizerExtension` como `IStringLocalizer` (transitório). O `AddTooarkExtensions` o chama.
 
 [**Exemplo de Uso**](#configuração-do-jsonstringlocalizer)
 
@@ -88,7 +95,7 @@ Utiliza os arquivos padrão de recursos multiculturais para localização de str
 
 - `LocalizedString this[string name]`: Representa um valor localizado.
 - `LocalizedString this[string name, params object[] arguments]`: Representa um valor localizado com argumentos.
-- `GetAllStrings(bool includeParentCultures)`: Obtém todos os valores localizados. Se `includeParentCultures` utilizado para valores da cultura `default` caso `true` ou `current` caso `false`.
+- `GetAllStrings(bool includeParentCultures)`: Obtém todos os valores localizados de um idioma. `includeParentCultures` seleciona os valores do idioma `default` quando `true` ou do `current` quando `false`. Não há busca no idioma padrão: um idioma sem arquivo próprio devolve uma sequência vazia.
 
 [**Exemplo de Uso**](#extensão-localiza-string-dentro-de-json-extensões-para-istringlocalizer)
 
@@ -99,16 +106,18 @@ Extensões para manipulação de strings.
 
 **Métodos:**
 
-- `ToBase64`: Converte uma string para Base64.
-- `FromBase64`: Converte uma string Base64 de volta para uma string normal.
-- `ToSlug`: Converte uma string para um formato de slug.
-- `ToNormalize`: Normaliza uma string removendo espaços, convertendo para maiúscula e substituindo caracteres especiais.
+- `ToBase64`: Converte uma string para Base64 (UTF-8).
+- `FromBase64`: Converte uma string Base64 de volta para uma string normal (UTF-8). Um valor que não é Base64 válido lança `FormatException`.
+- `ToSlug`: Converte uma string para um formato de slug: minúscula, sem acentos, com alguns símbolos transliterados (`&` vira `and`) e cada sequência de outros caracteres trocada por um único hífen, sem hífen no início nem no fim.
+- `ToNormalize`: Normaliza uma string com o `Normalize.Value` do Tooark.Utils: remove os acentos, translitera alguns símbolos (`&` vira `AND`), descarta todo caractere que não seja letra de A a Z ou dígito, incluindo espaços e pontuação, e converte para maiúscula.
 - `FromSnakeToPascalCase`: Converte uma string de snake_case para PascalCase.
 - `FromSnakeToCamelCase`: Converte uma string de snake_case para camelCase.
 - `FromSnakeToKebabCase`: Converte uma string de snake_case para kebab-case.
 - `FromPascalToSnakeCase`: Converte uma string de PascalCase para snake_case.
 - `FromCamelToSnakeCase`: Converte uma string de camelCase para snake_case.
 - `FromKebabToSnakeCase`: Converte uma string de kebab-case para snake_case.
+
+Todos os métodos aceitam `null` e devolvem uma string vazia quando o valor é nulo ou vazio.
 
 [**Exemplos de Uso**](#extensões-de-string)
 
@@ -123,10 +132,12 @@ Extensões para manipulação de strings.
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
+List<MyObject> list = [new("B", 20), new("A", 30), new("C", 10)];
 
-var sortedList = list.OrderByProperty("Name").toList();
-// [{"Name": "A", "Age": 30}, {"Name": "B", "Age": 20}, {"Name": "C", "Age": 10}]
+var sortedList = list.OrderByProperty("Name").ToList();
+// [{ Name = A, Age = 30 }, { Name = B, Age = 20 }, { Name = C, Age = 10 }]
+
+record MyObject(string Name, int Age);
 ```
 
 **OrderByPropertyDescending com Parâmetro Simples:**
@@ -134,36 +145,41 @@ var sortedList = list.OrderByProperty("Name").toList();
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [{"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}, {"Name": "C", "Age": 10}];
+List<MyObject> list = [new("B", 20), new("A", 30), new("C", 10)];
 
-var sortedList = list.OrderByPropertyDescending("Name").toList();
-// [{"Name": "C", "Age": 10}, {"Name": "B", "Age": 20}, {"Name": "A", "Age": 30}]
+var sortedList = list.OrderByPropertyDescending("Name").ToList();
+// [{ Name = C, Age = 10 }, { Name = B, Age = 20 }, { Name = A, Age = 30 }]
+
+record MyObject(string Name, int Age);
 ```
 
-**OrderByPropertyDescending com Parâmetro Complexo:**
+**OrderByProperty com Parâmetro Complexo:**
 
 ```csharp
 using Tooark.Extensions;
 
-List<MyObject> list = [
-  {"Name": "B", "Age": 20, "Address": {"City": "City C"}},
-  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
-  {"Name": "C", "Age": 10, "Address": {"City": "City A"}}
+List<MyObject> list =
+[
+  new("B", 20, new("City C")),
+  new("A", 30, new("City B")),
+  new("C", 10, new("City A"))
 ];
 
-var sortedList = list.OrderByProperty("Address.City").toList();
+var sortedList = list.OrderByProperty("Address.City").ToList();
 // [
-//  {"Name": "C", "Age": 10, "Address": {"City": "City A"}},
-//  {"Name": "A", "Age": 30, "Address": {"City": "City B"}},
-//  {"Name": "B", "Age": 20, "Address": {"City": "City C"}}
-//]
+//   { Name = C, Age = 10, Address = { City = City A } },
+//   { Name = A, Age = 30, Address = { City = City B } },
+//   { Name = B, Age = 20, Address = { City = City C } }
+// ]
+
+record Address(string City);
+record MyObject(string Name, int Age, Address Address);
 ```
 
 ### Configuração do JsonStringLocalizer
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
-using Tooark.Extensions.Options;
 using Tooark.Extensions.Injections;
 
 var services = new ServiceCollection();
@@ -173,10 +189,12 @@ services.AddJsonStringLocalizer();
 
 ### Extensão Localiza String dentro de Json (Extensões para IStringLocalizer)
 
+`_localizer` é o `IStringLocalizer` recebido por injeção de dependência.
+
 **Obter Valor Localizado:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field"]; // "Campo"
 ```
@@ -184,7 +202,7 @@ var localizedString = _localizer["Field"]; // "Campo"
 **Obter Valor Localizado com Argumentos juntos:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field.Empty;Name"]; // "O campo Name está vazio"
 ```
@@ -192,7 +210,7 @@ var localizedString = _localizer["Field.Empty;Name"]; // "O campo Name está vaz
 **Obter Valor Localizado com Argumentos:**
 
 ```csharp
-using Tooark.Extensions;
+using Microsoft.Extensions.Localization;
 
 var localizedString = _localizer["Field.Empty", "Name"]; // "O campo Name está vazio"
 ```
@@ -291,8 +309,9 @@ string snakeCaseValue = value.FromKebabToSnakeCase(); // hello_world
 ## 🌐 Catálogo de mensagens
 
 Os arquivos de recurso cobrem **todas as mensagens emitidas pelos pacotes Tooark**: validações, atributos,
-exceções, notificações, mediador, unidade de trabalho, criptografia, JWT, OpenID Connect, observabilidade,
-enumeradores e utilitários. São 148 chaves, com o mesmo conjunto nos três idiomas.
+exceções, notificações, entidades e tenant, mediador, unidade de trabalho, cache, cliente HTTP, storage,
+segredos, sanitizadores, mídia, criptografia, JWT, OpenID Connect, observabilidade, enumeradores e
+utilitários. São 371 chaves, com o mesmo conjunto nos três idiomas.
 
 | Idioma    | Arquivo                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -300,9 +319,10 @@ enumeradores e utilitários. São 148 chaves, com o mesmo conjunto nos três idi
 | Espanhol  | [es-ES.default.json](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/Resources/es-ES.default.json) |
 | Português | [pt-BR.default.json](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/Resources/pt-BR.default.json) |
 
-O idioma padrão da aplicação é o `en-US`, e é para ele que a busca cai quando o idioma atual não tem
-tradução para a chave. Um idioma sem arquivo próprio — o `pt-PT`, por exemplo, que deixou de ser
-distribuído nesta versão — funciona pelo mesmo caminho, respondendo em inglês.
+O idioma atual é a cultura do fluxo de execução (`CultureInfo.CurrentCulture`, lida pelo `Language.Current`
+do Tooark.Utils). O idioma padrão da aplicação é o `en-US`, e é para ele que a busca cai quando o idioma
+atual não tem tradução para a chave. Um idioma sem arquivo próprio — o `pt-PT`, por exemplo, que deixou de
+ser distribuído na v4.0.0 — funciona pelo mesmo caminho, respondendo em inglês.
 
 ### Formato das chaves
 
@@ -311,7 +331,7 @@ Os parâmetros substituem os marcadores `{0}`, `{1}` e assim por diante, e são 
 quando correspondem a uma chave existente:
 
 ```csharp
-localizer["Field.Required;Email"]        // pt-BR: "O campo E-mail é obrigatório"
+localizer["Field.Required;Email"]              // pt-BR: "O campo E-mail é obrigatório"
 localizer["Validation.IsBetween;Idade;18;65"]  // pt-BR: "O valor da propriedade Idade está entre 18 e 65."
 ```
 
@@ -324,7 +344,8 @@ sem que ele seja alterado.
 
 Coloque um arquivo `Resources/{idioma}.json` na saída da sua aplicação. Ele é mesclado sobre o
 `{idioma}.default.json` embutido no pacote, **chave a chave**: você sobrescreve apenas o que quiser e
-pode acrescentar chaves próprias. As traduções são lidas uma vez por idioma, no primeiro uso.
+pode acrescentar chaves próprias. As traduções são lidas uma vez por idioma, no primeiro uso, e ficam em
+memória: um arquivo alterado em disco só passa a valer quando o processo reinicia.
 
 ```xml
 <ItemGroup>
@@ -338,10 +359,10 @@ O arquivo do consumidor **não** leva o `.default` no nome — esse sufixo ident
 
 ## 📋 Dependências
 
-| Dependência                                                                                             | Versão   | Uso                                          |
-| ------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------- |
-| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 4.x      | Normalização e idioma                        |
-| [`Microsoft.Extensions.Localization`](https://www.nuget.org/packages/Microsoft.Extensions.Localization) | 8.x/10.x | `IStringLocalizer` e o registro no container |
+| Dependência                                                                                             | Versão | Uso                                          |
+| ------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------- |
+| [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils)                                           | 5.x    | Normalização e idioma                        |
+| [`Microsoft.Extensions.Localization`](https://www.nuget.org/packages/Microsoft.Extensions.Localization) | 10.x   | `IStringLocalizer` e o registro no container |
 
 > **O pacote não exige o runtime do ASP.NET Core.** Até a v3 ele declarava o framework compartilhado por
 > causa do `ModelStateExtension`, e esse requisito se propagava para o `Tooark.Dtos`, o `Tooark.ValueObjects`,

@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Tooark.Caching.Distributed.Injections;
+using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Http.Injections;
+using Tooark.Media.Image.Injections;
+using Tooark.Media.Video.Injections;
 using Tooark.Observability.Injections;
 using Tooark.Sanitizers.Injections;
 using Tooark.Secrets.Aws.Options;
@@ -18,9 +22,10 @@ using StorageGcp = Tooark.Storage.Gcp.Injections.TooarkDependencyInjection;
 
 namespace Tooark.Tests.Configuration;
 
-// Configuração estrita ("Tooark": { "StrictConfiguration": true }): cada registro que lê uma seção é exercitado
-// com a opção desligada (chave desconhecida ignorada, como sempre), ligada com chave desconhecida (falha no
-// registro, com a chave de mensagem) e ligada só com chaves conhecidas (não pode acusar falso positivo).
+// Configuração estrita, ligada por padrão na v5 ("Tooark": { "StrictConfiguration": false } desliga): cada
+// registro que lê uma seção é exercitado sem a opção e com ela ligada (chave desconhecida falha no registro, com
+// a chave de mensagem; só chaves conhecidas não podem acusar falso positivo) e com ela desligada (chave
+// desconhecida ignorada, como na linha 4.x).
 public class StrictConfigurationTests
 {
   #region Helpers
@@ -80,6 +85,72 @@ public class StrictConfigurationTests
       },
       "HttpClient:OutboundGuard:AllowedHost", "AllowedHost",
       (services, configuration) => services.AddTooarkHttpClient(configuration)),
+
+    new Site(
+      "HttpClientNamed", "HttpClients:pagamentos",
+      new()
+      {
+        ["HttpClients:pagamentos:BaseAddress"] = "https://pagamentos.exemplo.com/v2",
+        ["HttpClients:pagamentos:TotalTimeoutSeconds"] = "120",
+        ["HttpClients:pagamentos:RetryNonIdempotentMethods"] = "false",
+        ["HttpClients:pagamentos:OutboundGuard:Enabled"] = "true",
+        // Outro cliente na mesma seção não é chave desconhecida para este
+        ["HttpClients:modelos:TotalTimeoutSeconds"] = "600"
+      },
+      "HttpClients:pagamentos:RetryNonIdempotentMethod", "RetryNonIdempotentMethod",
+      (services, configuration) => services.AddTooarkNamedHttpClient("pagamentos", configuration)),
+
+    new Site(
+      "Cache", "Cache",
+      new()
+      {
+        ["Cache:DefaultDurationSeconds"] = "300",
+        ["Cache:FailSafe:MaxStaleSeconds"] = "600",
+        ["Cache:Bloom:Enabled"] = "true",
+        // A subseção do nível distribuído é do Tooark.Caching.Distributed, que a confere com as próprias opções
+        ["Cache:Distributed:ConnectionString"] = "localhost:6379"
+      },
+      "Cache:DefaultDuration", "DefaultDuration",
+      (services, configuration) => services.AddTooarkCache(configuration)),
+
+    new Site(
+      "Cache.Distributed", "Cache:Distributed",
+      new()
+      {
+        ["Cache:DefaultDurationSeconds"] = "300",
+        ["Cache:Distributed:ConnectionString"] = "localhost:6379,abortConnect=false",
+        ["Cache:Distributed:InstanceName"] = "pedidos-tests",
+        ["Cache:Distributed:Backplane"] = "false",
+        ["Cache:Distributed:CircuitBreakerSeconds"] = "10"
+      },
+      "Cache:Distributed:ConnectionStrng", "ConnectionStrng",
+      (services, configuration) => services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration)),
+
+    new Site(
+      "Media.Image", "Media:Image",
+      new()
+      {
+        ["Media:Image:MaxInputBytes"] = "10485760",
+        ["Media:Image:AllowedFormats:0"] = "Jpeg",
+        ["Media:Image:AllowedFormats:1"] = "heic",
+        ["Media:Image:StripMetadata"] = "true",
+        ["Media:Image:TimeoutSeconds"] = "30"
+      },
+      "Media:Image:MaxInputByte", "MaxInputByte",
+      (services, configuration) => services.AddTooarkMediaImage(configuration)),
+
+    new Site(
+      "Media.Video", "Media:Video",
+      new()
+      {
+        ["Media:Video:MaxDurationSeconds"] = "600",
+        ["Media:Video:AllowedContainers:0"] = "mp4",
+        ["Media:Video:AllowedContainers:1"] = "MOV",
+        ["Media:Video:SegmentDurationSeconds"] = "4",
+        ["Media:Video:Preset"] = "fast"
+      },
+      "Media:Video:SegmentDuration", "SegmentDuration",
+      (services, configuration) => services.AddTooarkMediaVideo(configuration)),
 
     new Site(
       "JwtToken", "Jwt",
@@ -211,14 +282,30 @@ public class StrictConfigurationTests
 
   #endregion
 
-  // Testa se, sem a opção, uma chave desconhecida continua sendo ignorada: é o comportamento da linha 4.x
+  // Testa se, sem a opção, a chave desconhecida já falha no registro: a configuração estrita é o padrão da v5
   [Theory]
   [MemberData(nameof(SiteNames))]
-  public void Register_ShouldIgnoreUnknownKey_WhenStrictConfigurationIsNotSet(string name)
+  public void Register_ShouldFailAtRegistration_WhenStrictConfigurationIsNotSet(string name)
   {
     // Arrange
     var site = Find(name);
     var configuration = Build(site, withUnknownKey: true, strict: null);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => site.Register(new ServiceCollection(), configuration));
+
+    // Assert
+    Assert.Equal($"Options.Configuration.UnknownKey;{site.Section};{site.UnknownName}", exception.Message);
+  }
+
+  // Testa se, sem a opção, uma seção só com chaves conhecidas é aceita: o padrão não pode acusar falso positivo
+  [Theory]
+  [MemberData(nameof(SiteNames))]
+  public void Register_ShouldAcceptKnownKeys_WhenStrictConfigurationIsNotSet(string name)
+  {
+    // Arrange
+    var site = Find(name);
+    var configuration = Build(site, withUnknownKey: false, strict: null);
 
     // Act
     var exception = Record.Exception(() => site.Register(new ServiceCollection(), configuration));
@@ -227,7 +314,7 @@ public class StrictConfigurationTests
     Assert.Null(exception);
   }
 
-  // Testa se a opção informada como false também mantém a chave desconhecida ignorada
+  // Testa se a opção informada como false mantém a chave desconhecida ignorada, como na linha 4.x
   [Theory]
   [MemberData(nameof(SiteNames))]
   public void Register_ShouldIgnoreUnknownKey_WhenStrictConfigurationIsOff(string name)

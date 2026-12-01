@@ -1,6 +1,8 @@
 <Solution>
   <Project Path="Tooark.AspNetCore/Tooark.AspNetCore.csproj" />
   <Project Path="Tooark.Attributes/Tooark.Attributes.csproj" />
+  <Project Path="Tooark.Caching.Distributed/Tooark.Caching.Distributed.csproj" />
+  <Project Path="Tooark.Caching/Tooark.Caching.csproj" />
   <Project Path="Tooark.Dtos/Tooark.Dtos.csproj" />
   <Project Path="Tooark.Entities.EntityFrameworkCore/Tooark.Entities.EntityFrameworkCore.csproj" />
   <Project Path="Tooark.Entities/Tooark.Entities.csproj" />
@@ -8,7 +10,10 @@
   <Project Path="Tooark.Exceptions/Tooark.Exceptions.csproj" />
   <Project Path="Tooark.Extensions/Tooark.Extensions.csproj" />
   <Project Path="Tooark.Http/Tooark.Http.csproj" />
+  <Project Path="Tooark.Media.Image/Tooark.Media.Image.csproj" />
+  <Project Path="Tooark.Media.Video/Tooark.Media.Video.csproj" />
   <Project Path="Tooark.Mediator.Abstractions/Tooark.Mediator.Abstractions.csproj" />
+  <Project Path="Tooark.Mediator.Caching/Tooark.Mediator.Caching.csproj" />
   <Project Path="Tooark.Mediator.EntityFrameworkCore/Tooark.Mediator.EntityFrameworkCore.csproj" />
   <Project Path="Tooark.Mediator/Tooark.Mediator.csproj" />
   <Project Path="Tooark.Notifications/Tooark.Notifications.csproj" />

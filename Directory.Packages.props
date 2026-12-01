@@ -4,70 +4,61 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
-  <!-- Pacotes independentes da versão do runtime (mesma versão em todos os TFMs). Atualizados pelo Dependabot. -->
+  <!-- Pacotes independentes da versão do runtime. Atualizados pelo Dependabot. -->
   <ItemGroup>
-    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
-    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.100.26" />
-    <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.0.105.1" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.3" />
+    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.2" />
+    <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.1.2" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.1.1" />
+    <PackageVersion Include="AWSSDK.SSO" Version="4.1.0.3" />
+    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.0.3" />
     <PackageVersion Include="Google.Cloud.ParameterManager.V1" Version="1.1.0" />
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.0.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.0.0" />
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.26" />
-    <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.14" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.74" />
     <!--
-      Dependência transitiva do Microsoft.AspNetCore.Http, fixada aqui porque o nuspec dele aceita a 2.3.13, que
-      carrega a CVE-2026-118750 (negação de serviço). Com o pin transitivo habilitado, a versão entra no nuspec do
-      Tooark.Utils e o consumidor resolve a corrigida. Suba junto com o Microsoft.AspNetCore.Http.
+      Motor do Tooark.Media.Image. Leva o binário nativo do ImageMagick, que decodifica conteúdo enviado por usuários
+      e recebe correções de segurança com frequência: suba as versões de correção logo que saírem (grupo próprio no
+      dependabot.yml). O Magick.NET.Core vem na versão mínima pedida pelo pacote, sem pin próprio.
     -->
-    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
+    <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="15.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
-    <PackageVersion Include="OpenTelemetry" Version="1.20.1" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.20.1" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.2" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.20.2" />
+    <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <!--
       Só existe em pré-lançamento: o projeto OpenTelemetry nunca publicou uma versão estável desta
       instrumentação. Fica no rc da mesma linha dos demais pacotes OpenTelemetry e gera o aviso NU5104 no
       pack (liberado no Directory.Build.props). Ao subir a linha do OpenTelemetry, suba este junto.
     -->
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.20.1-rc.1" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.20.1" />
-    <PackageVersion Include="ReportGenerator" Version="5.6.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.21.0-rc.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="ReportGenerator" Version="5.6.1" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <!--
+      Motor do Tooark.Caching e do Tooark.Caching.Distributed. Os pacotes do FusionCache saem juntos, na mesma
+      versão, e um depende do outro na versão exata: suba os quatro juntos (grupo próprio no dependabot.yml).
+    -->
+    <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Locking.Distributed.Redis" Version="2.10.0" />
+    <PackageVersion Include="ZiggyCreatures.FusionCache.Serialization.SystemTextJson" Version="2.10.0" />
   </ItemGroup>
 
   <!--
-    Pacotes ATRELADOS à versão do runtime — linha 8.0.x (LTS).
-    Manutenção: todo pacote aqui DEVE ter um par equivalente no grupo net10.0 abaixo (mesmo Id, versão da linha 10.0.x).
-    O Dependabot NÃO atualiza estes grupos (ele só enxerga o primeiro): a atualização é manual, nos dois lados,
-    e o CI confere a estrutura com scripts/check-package-pairs.sh.
+    Pacotes ATRELADOS à versão do runtime — linha 10.0.x (LTS), a do único alvo (net10.0). O coverlet.MTP e o
+    Microsoft.Extensions.Http.Resilience acompanham a mesma major com numeração própria (10.x).
+    Manutenção: suba os pacotes deste grupo juntos, a cada servicing do .NET, sempre dentro da major 10. O
+    Dependabot propõe os patches; a troca de major (11.x) só acompanha a troca do alvo, em uma versão major do
+    Tooark, e por isso fica ignorada no .github/dependabot.yml.
   -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
-    <PackageVersion Include="coverlet.MTP" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.AspNetCore.DataProtection" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="8.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="8.10.0" />
-    <PackageVersion Include="Microsoft.Extensions.Localization" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="8.0.2" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="8.0.0" />
-  </ItemGroup>
-
-  <!--
-    Pacotes ATRELADOS à versão do runtime — linha 10.0.x.
-    Manutenção: todo pacote aqui DEVE ter um par equivalente no grupo net8.0 acima (mesmo Id, versão da linha 8.0.x).
-  -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+  <ItemGroup>
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
@@ -75,10 +66,12 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />

@@ -8,7 +8,7 @@
 [![Downloads](https://img.shields.io/nuget/dt/Tooark.svg)](https://www.nuget.org/packages/Tooark)
 [![Build and deploy](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml/badge.svg)](https://github.com/Tooark/nuget-tooark/actions/workflows/tooark.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/Tooark/nuget-tooark/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://github.com/Tooark/nuget-tooark/blob/main/global.json)
 
 Blocos modulares para aplicações .NET: validações, objetos de valor, notificações, segurança,
 observabilidade, mediator e mais — cada um em um pacote, todos lançados juntos.
@@ -39,21 +39,23 @@ observabilidade, mediator e mais — cada um em um pacote, todos lançados junto
 Tooark é uma biblioteca voltada para projetos .NET, oferecendo uma coleção de pacotes modulares que facilitam
 o desenvolvimento de aplicações robustas e escaláveis. Cada pacote foi projetado para atender a uma necessidade
 específica — validações, notificações, objetos de valor, JWT e criptografia, SSO com OpenID Connect,
-observabilidade com OpenTelemetry, pipeline de mediator, sanitização de HTML e URL, storage de objetos em
-nuvem, segredos de cofres — e pode ser instalado sozinho ou pelo agregador `Tooark`, que referencia todos, menos
-os provedores de storage e de segredos.
+observabilidade com OpenTelemetry, pipeline de mediator, sanitização de HTML e URL, HTTP de saída com guarda
+contra SSRF, isolamento por tenant, storage de objetos em nuvem com upload direto do navegador, segredos de cofres,
+cache da aplicação, variantes de imagem e de vídeo — e pode ser instalado sozinho ou pelo agregador `Tooark`, que
+referencia todos, menos os provedores de storage e de segredos, os pacotes de cache e os pacotes de mídia.
 
-Todos os pacotes têm como alvo o **.NET 8.0** e o **.NET 10.0**, compartilham um único número de versão e são
-publicados juntos no [perfil da Tooark no NuGet](https://www.nuget.org/profiles/Tooark).
+Todos os pacotes têm como alvo o **.NET 10.0**, compartilham um único número de versão e são publicados juntos
+no [perfil da Tooark no NuGet](https://www.nuget.org/profiles/Tooark).
 
-> ⚠️ **Muda na v5:** o .NET 8 saiu do suporte da Microsoft em novembro de 2026. A linha 4.x mantém os dois
-> alvos; a v5, prevista para janeiro de 2027, terá como alvo só o **.NET 10.0**.
+> **.NET 8:** a v5 deixou de ter o `net8.0` como alvo, porque o .NET 8 saiu do suporte da Microsoft em novembro
+> de 2026. Aplicações ainda no .NET 8 ficam na linha 4.x, que tem os dois alvos.
 
 ---
 
 ## 🔧 Instalação
 
-O agregador `Tooark` traz todos os pacotes, menos os provedores de storage e de segredos:
+O agregador `Tooark` traz todos os pacotes, menos os provedores de storage e de segredos, os pacotes de cache e os
+pacotes de mídia:
 
 ```bash
 dotnet add package Tooark
@@ -66,19 +68,27 @@ dotnet add package Tooark.Storage.Aws   # ou Tooark.Storage.Gcp
 dotnet add package Tooark.Secrets.Aws   # ou Tooark.Secrets.Gcp, Tooark.Secrets.Vault
 ```
 
+Os pacotes de cache (`Tooark.Caching`, `Tooark.Caching.Distributed` e `Tooark.Mediator.Caching`) também são
+instalados à parte, como esses provedores: trazem um motor de cache de terceiros (FusionCache) e, no nível
+distribuído, o cliente do Redis, de que uma aplicação sem cache não precisa.
+
+Os pacotes de mídia (`Tooark.Media.Image` e `Tooark.Media.Video`) também são instalados à parte: o de imagem traz o
+Magick.NET com os binários nativos do ImageMagick (de 20 a 40 MB por plataforma), e o de vídeo chama o FFmpeg que a
+aplicação instala. Uma aplicação que não processa uploads não precisa de nenhum dos dois.
+
 Ou apenas o que você precisa — cada pacote pode ser instalado individualmente (veja a tabela abaixo). O código
 de cada pacote fica na sua própria pasta deste repositório, junto com o README.
 
 Instalar pelo agregador não registra tudo: o `AddTooarkService` deixa de fora o que depende da sua aplicação — a
-unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a autenticação JWT Bearer, o SSO com
-OpenID Connect, o cliente HTTP, o storage e os segredos —, que se configura à parte. Veja a
+unidade de trabalho, a auditoria das entidades, as respostas do ASP.NET Core, a resolução do tenant, a autenticação
+JWT Bearer, o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos —, que se configura à parte. Veja a
 [configuração do agregador](https://github.com/Tooark/nuget-tooark/blob/main/Tooark/README.pt-BR.md#️-configuração).
 
 ---
 
 ## ⚙️ Configuração estrita
 
-Por padrão, o .NET ignora em silêncio uma chave digitada errada numa seção de configuração: a opção fica no
+Sozinho, o .NET ignora em silêncio uma chave digitada errada numa seção de configuração: a opção fica no
 valor padrão e nada avisa.
 
 ```json
@@ -87,18 +97,20 @@ valor padrão e nada avisa.
 }
 ```
 
-No exemplo, `SampligRatio` está escrito errado, e a amostragem continua em `1.0`. Com a opção abaixo, toda
-seção lida por um pacote Tooark passa a falhar no startup quando traz uma chave que o pacote não conhece:
+No exemplo, `SampligRatio` está escrito errado, e a amostragem continuaria em `1.0`. Por isso toda seção lida
+por um pacote Tooark falha no startup quando traz uma chave que o pacote não conhece: a aplicação não sobe, com
+`Options.Configuration.UnknownKey;Observability;SampligRatio` (`InternalServerErrorException`), que aponta a
+seção e a chave.
+
+A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá-la:
 
 ```json
-"Tooark": { "StrictConfiguration": true }
+"Tooark": { "StrictConfiguration": false }
 ```
 
-A aplicação não sobe, com `Options.Configuration.UnknownKey;Observability;SampligRatio`
-(`InternalServerErrorException`), que aponta a seção e a chave.
-
-- **Seções conferidas:** `Cryptography`, `DataProtection`, `HttpClient`, `Jwt`, `Observability`,
-  `OpenId:{provedor}`, `PasswordHash`, `Sanitizers`, `Secrets` e `Storage`.
+- **Seções conferidas:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
+  `HttpClients:{nome}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provedor}`, `PasswordHash`,
+  `Sanitizers`, `Secrets` e `Storage`.
 - **Só o que os pacotes registrados leem.** A conferência acontece no registro (`AddTooark...`): um pacote que a
   aplicação não registra não confere nada, e as outras seções da aplicação (`Logging`, as suas) não são tocadas.
 - **Chaves ausentes continuam opcionais.** A opção só recusa o que sobra, nunca o que falta.
@@ -106,13 +118,12 @@ A aplicação não sobe, com `Options.Configuration.UnknownKey;Observability;Sam
   de um cofre para dentro da seção, também é uma chave da seção e é recusada.
 - **Dois provedores da mesma família:** `Tooark.Storage.Aws` e `Tooark.Storage.Gcp` leem a seção `Storage`, e os
   provedores do `Tooark.Secrets` leem a seção `Secrets`, cada um com as próprias chaves. Com dois deles
-  registrados na mesma aplicação, um recusa as chaves do outro: mantenha a opção desligada nesse caso.
+  registrados na mesma aplicação, um recusa as chaves do outro: desligue a opção nesse caso.
 - **Valor inválido:** qualquer coisa diferente de `true` ou `false` falha no startup
-  (`Options.Configuration.StrictInvalid`), em vez de valer como desligada.
+  (`Options.Configuration.StrictInvalid`), em vez de ser ignorada.
 
-> ⚠️ **Muda na v5:** a opção vem desligada na linha 4.x e passa a ligada por padrão na v5. Ligue-a em
-> homologação desde já para encontrar as chaves erradas antes da troca de versão; para mantê-la desligada na v5,
-> informe `false`.
+> ⚠️ **Mudou na v5:** na linha 4.x a opção vinha desligada. Ela existe desde a v4.9.0: ligue-a na 4.x, em
+> homologação, para encontrar as chaves erradas antes da troca de versão.
 
 ---
 
@@ -123,6 +134,8 @@ A aplicação não sobe, com `Options.Configuration.UnknownKey;Observability;Sam
 | `Tooark`                              | [![NuGet](https://img.shields.io/nuget/v/Tooark.svg)](https://nuget.org/packages/Tooark)                                                           | [![Nuget](https://img.shields.io/nuget/dt/Tooark.svg)](https://nuget.org/packages/Tooark)                                                           | `dotnet add package Tooark`                              |
 | `Tooark.AspNetCore`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.AspNetCore.svg)](https://nuget.org/packages/Tooark.AspNetCore)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.AspNetCore.svg)](https://nuget.org/packages/Tooark.AspNetCore)                                     | `dotnet add package Tooark.AspNetCore`                   |
 | `Tooark.Attributes`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.Attributes.svg)](https://nuget.org/packages/Tooark.Attributes)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Attributes.svg)](https://nuget.org/packages/Tooark.Attributes)                                     | `dotnet add package Tooark.Attributes`                   |
+| `Tooark.Caching`                      | [![NuGet](https://img.shields.io/nuget/v/Tooark.Caching.svg)](https://nuget.org/packages/Tooark.Caching)                                           | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Caching.svg)](https://nuget.org/packages/Tooark.Caching)                                           | `dotnet add package Tooark.Caching`                      |
+| `Tooark.Caching.Distributed`          | [![NuGet](https://img.shields.io/nuget/v/Tooark.Caching.Distributed.svg)](https://nuget.org/packages/Tooark.Caching.Distributed)                   | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Caching.Distributed.svg)](https://nuget.org/packages/Tooark.Caching.Distributed)                   | `dotnet add package Tooark.Caching.Distributed`          |
 | `Tooark.Dtos`                         | [![NuGet](https://img.shields.io/nuget/v/Tooark.Dtos.svg)](https://nuget.org/packages/Tooark.Dtos)                                                 | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Dtos.svg)](https://nuget.org/packages/Tooark.Dtos)                                                 | `dotnet add package Tooark.Dtos`                         |
 | `Tooark.Entities`                     | [![NuGet](https://img.shields.io/nuget/v/Tooark.Entities.svg)](https://nuget.org/packages/Tooark.Entities)                                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Entities.svg)](https://nuget.org/packages/Tooark.Entities)                                         | `dotnet add package Tooark.Entities`                     |
 | `Tooark.Entities.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Tooark.Entities.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Entities.EntityFrameworkCore) | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Entities.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Entities.EntityFrameworkCore) | `dotnet add package Tooark.Entities.EntityFrameworkCore` |
@@ -130,8 +143,11 @@ A aplicação não sobe, com `Options.Configuration.UnknownKey;Observability;Sam
 | `Tooark.Exceptions`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.Exceptions.svg)](https://nuget.org/packages/Tooark.Exceptions)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Exceptions.svg)](https://nuget.org/packages/Tooark.Exceptions)                                     | `dotnet add package Tooark.Exceptions`                   |
 | `Tooark.Extensions`                   | [![NuGet](https://img.shields.io/nuget/v/Tooark.Extensions.svg)](https://nuget.org/packages/Tooark.Extensions)                                     | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Extensions.svg)](https://nuget.org/packages/Tooark.Extensions)                                     | `dotnet add package Tooark.Extensions`                   |
 | `Tooark.Http`                         | [![NuGet](https://img.shields.io/nuget/v/Tooark.Http.svg)](https://nuget.org/packages/Tooark.Http)                                                 | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Http.svg)](https://nuget.org/packages/Tooark.Http)                                                 | `dotnet add package Tooark.Http`                         |
+| `Tooark.Media.Image`                  | [![NuGet](https://img.shields.io/nuget/v/Tooark.Media.Image.svg)](https://nuget.org/packages/Tooark.Media.Image)                                   | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Media.Image.svg)](https://nuget.org/packages/Tooark.Media.Image)                                   | `dotnet add package Tooark.Media.Image`                  |
+| `Tooark.Media.Video`                  | [![NuGet](https://img.shields.io/nuget/v/Tooark.Media.Video.svg)](https://nuget.org/packages/Tooark.Media.Video)                                   | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Media.Video.svg)](https://nuget.org/packages/Tooark.Media.Video)                                   | `dotnet add package Tooark.Media.Video`                  |
 | `Tooark.Mediator`                     | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.svg)](https://nuget.org/packages/Tooark.Mediator)                                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.svg)](https://nuget.org/packages/Tooark.Mediator)                                         | `dotnet add package Tooark.Mediator`                     |
 | `Tooark.Mediator.Abstractions`        | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.Abstractions.svg)](https://nuget.org/packages/Tooark.Mediator.Abstractions)               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.Abstractions.svg)](https://nuget.org/packages/Tooark.Mediator.Abstractions)               | `dotnet add package Tooark.Mediator.Abstractions`        |
+| `Tooark.Mediator.Caching`             | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.Caching.svg)](https://nuget.org/packages/Tooark.Mediator.Caching)                         | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.Caching.svg)](https://nuget.org/packages/Tooark.Mediator.Caching)                         | `dotnet add package Tooark.Mediator.Caching`             |
 | `Tooark.Mediator.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Tooark.Mediator.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Mediator.EntityFrameworkCore) | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Mediator.EntityFrameworkCore.svg)](https://nuget.org/packages/Tooark.Mediator.EntityFrameworkCore) | `dotnet add package Tooark.Mediator.EntityFrameworkCore` |
 | `Tooark.Notifications`                | [![NuGet](https://img.shields.io/nuget/v/Tooark.Notifications.svg)](https://nuget.org/packages/Tooark.Notifications)                               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Notifications.svg)](https://nuget.org/packages/Tooark.Notifications)                               | `dotnet add package Tooark.Notifications`                |
 | `Tooark.Observability`                | [![NuGet](https://img.shields.io/nuget/v/Tooark.Observability.svg)](https://nuget.org/packages/Tooark.Observability)                               | [![Nuget](https://img.shields.io/nuget/dt/Tooark.Observability.svg)](https://nuget.org/packages/Tooark.Observability)                               | `dotnet add package Tooark.Observability`                |
@@ -175,8 +191,7 @@ A aplicação não sobe, com `Options.Configuration.UnknownKey;Observability;Sam
 
 - **.NET SDK 10.0.100 ou 10.x posterior** — a versão está fixada no
   [`global.json`](https://github.com/Tooark/nuget-tooark/blob/main/global.json) com `rollForward: latestMinor`.
-  A solução compila e testa **os dois** alvos, `net8.0` e `net10.0`, então o **runtime do .NET 8** também
-  precisa estar instalado para rodar os testes em `net8.0` (`dotnet --list-runtimes` mostra o que você tem).
+  A solução compila e testa só o `net10.0` (`dotnet --list-runtimes` mostra o que você tem).
 - **Git**.
 - Opcional: Docker, para rodar localmente o mesmo scanner de segurança do pipeline de release (veja
   [Tooark/base-images](https://github.com/Tooark/base-images) → `samples/security-scanner-local.sh`).
@@ -200,7 +215,7 @@ Warnings são tratados como erros, então compile em `Release` antes de abrir um
 executa:
 
 ```bash
-# Solução inteira, nos dois alvos
+# Solução inteira
 dotnet build --configuration Release
 
 # Um único pacote
@@ -214,8 +229,7 @@ dotnet pack Tooark.Securities/Tooark.Securities.csproj --configuration Release
 ### Testes
 
 Um único projeto, [`Tooark.Tests`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Tests), cobre
-todos os pacotes, com uma pasta por pacote. Ele roda nos dois alvos; um teste que passa em um e falha no
-outro aponta diferença entre os runtimes, e não um teste instável.
+todos os pacotes, com uma pasta por pacote.
 
 A suíte roda pelo [Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro),
 o runner nativo do xunit.v3 4.x; o `dotnet test` entra nesse modo pela configuração `test.runner` do
@@ -223,18 +237,15 @@ o runner nativo do xunit.v3 4.x; o `dotnet test` entra nesse modo pela configura
 cobertura) vêm depois de `--`:
 
 ```bash
-# Tudo, nos dois alvos
+# Tudo
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-# Um alvo só, durante o desenvolvimento
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0
-
 # Um pacote só (namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
 # Uma classe só, um teste só (o curinga substitui o prefixo do namespace)
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-class "*CpfTests"
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-class "*CpfTests"
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-method "*Equals_ShouldBeFalse_WhenTypesDiffer"
 ```
 
 ### Cobertura de testes
@@ -246,7 +257,7 @@ para o Microsoft.Testing.Platform (`coverlet.MTP`), já referenciada pelo projet
 porque uma execução nunca sobrescreve um relatório existente:
 
 ```bash
-dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- \
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
   --coverlet --coverlet-output-format cobertura
 ```
 
@@ -262,8 +273,8 @@ reportgenerator \
 ```
 
 `TestResults/coveragereport/Summary.txt` traz os totais por assembly; o `index.html` dá a cada tipo uma
-página com o código-fonte marcando linha coberta, linha descoberta e branch parcialmente coberta. Rodar os
-dois alvos no mesmo diretório deixa dois arquivos, e o ReportGenerator funde os dois. A pasta `TestResults/`
+página com o código-fonte marcando linha coberta, linha descoberta e branch parcialmente coberta. Rodar a
+suíte duas vezes no mesmo diretório deixa dois arquivos, e o ReportGenerator funde os dois. A pasta `TestResults/`
 está no `.gitignore`. O CI coleta a mesma cobertura em todo pull request e publica o relatório como artefato,
 com um resumo na página do job.
 
@@ -273,7 +284,7 @@ registrado nas notas da versão, em `Notes/`.
 ### Antes de abrir um pull request
 
 O [`CONTRIBUTING.md`](https://github.com/Tooark/nuget-tooark/blob/main/CONTRIBUTING.md) tem o checklist
-completo — em resumo: `dotnet format` limpo, build `Release` sem warnings, testes verdes nos dois alvos,
+completo — em resumo: `dotnet format` limpo, build `Release` sem warnings, testes verdes,
 comportamento novo coberto por testes, chaves de mensagem novas traduzidas nos três arquivos de recurso do
 `Tooark.Extensions`, READMEs dos pacotes (inglês e português) e notas de release atualizados.
 
@@ -291,7 +302,7 @@ Notas rápidas:
 - Leia o README do pacote antes de abrir um PR — cada um documenta as opções, o comportamento e os códigos de erro
 - Siga o estilo de código do [`.editorconfig`](https://github.com/Tooark/nuget-tooark/blob/main/.editorconfig):
   o `dotnet format --verify-no-changes` precisa passar
-- Rode localmente o build `Release` e os testes nos dois alvos antes de enviar as mudanças
+- Rode localmente o build `Release` e os testes antes de enviar as mudanças
 - Assine todo commit com sign-off (`git commit -s`) — um check da CI exige
 
 Ao participar, você concorda com o

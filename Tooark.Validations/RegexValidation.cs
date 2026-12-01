@@ -28,15 +28,15 @@ public partial class Validation
   /// Verifica se o valor corresponde ao padrão.
   /// </summary>
   /// <remarks>
-  /// O tempo limite protege contra padrões suscetíveis a backtracking excessivo. Ao ser atingido, o valor
-  /// é tratado como não correspondente: uma validação reprova a entrada, não interrompe o fluxo com exceção.
+  /// O tempo limite protege contra padrões suscetíveis a backtracking excessivo. Ao ser atingido, não há resposta
+  /// (nulo), sem exceção: o <c>Match</c> e o <c>NotMatch</c> reprovam a entrada.
   /// </remarks>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="pattern">Padrão a ser comparado.</param>
   /// <param name="options">Opções de regex para Case Sensitive.</param>
   /// <param name="timeout">Tempo limite para validação. Em milissegundos.</param>
-  /// <returns>True quando o valor corresponde ao padrão.</returns>
-  private static bool MatchFunc(string? value, string pattern, RegexOptions options, int timeout)
+  /// <returns>True quando o valor corresponde ao padrão, false quando não corresponde, e nulo quando o tempo acaba.</returns>
+  private static bool? MatchFunc(string? value, string pattern, RegexOptions options, int timeout)
   {
     try
     {
@@ -44,8 +44,8 @@ public partial class Validation
     }
     catch (RegexMatchTimeoutException)
     {
-      // Entrada patológica não corresponde ao padrão
-      return false;
+      // Entrada patológica: sem resposta, e as duas validações reprovam
+      return null;
     }
   }
 
@@ -97,7 +97,7 @@ public partial class Validation
   /// <param name="property">Propriedade a ser validada.</param>
   /// <returns>Validação.</returns>
   public Validation Match(string? value, string pattern, string property) =>
-    Match(value, pattern, property, ValidationErrorMessages.Match(property, value ?? string.Empty));
+    Match(value, pattern, property, ValidationErrorMessages.Match(property));
 
   /// <summary>
   /// Verifica se o valor corresponde ao padrão. Com mensagem padrão.
@@ -108,7 +108,7 @@ public partial class Validation
   /// <param name="options">Opções de regex para Case Sensitive.</param>
   /// <returns>Validação.</returns>
   public Validation Match(string? value, string pattern, string property, RegexOptions options) =>
-    Match(value, pattern, property, ValidationErrorMessages.Match(property, value ?? string.Empty), options);
+    Match(value, pattern, property, ValidationErrorMessages.Match(property), options);
 
   /// <summary>
   /// Verifica se o valor corresponde ao padrão.
@@ -127,7 +127,7 @@ public partial class Validation
     string message,
     RegexOptions options = RegexOptions.None,
     int timeout = DefaultTimeout
-  ) => Validate(property, message, () => !MatchFunc(value, pattern, options, timeout));
+  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout) != true);
   #endregion
 
   #region NotMatch
@@ -139,7 +139,7 @@ public partial class Validation
   /// <param name="property">Propriedade a ser validada.</param>
   /// <returns>Validação.</returns>
   public Validation NotMatch(string? value, string pattern, string property) =>
-    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property, value ?? string.Empty));
+    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property));
 
   /// <summary>
   /// Verifica se o valor não corresponde ao padrão. Com mensagem padrão.
@@ -150,7 +150,7 @@ public partial class Validation
   /// <param name="options">Opções de regex para Case Sensitive.</param>
   /// <returns>Validação.</returns>
   public Validation NotMatch(string? value, string pattern, string property, RegexOptions options) =>
-    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property, value ?? string.Empty), options);
+    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property), options);
 
   /// <summary>
   /// Verifica se o valor não corresponde ao padrão.
@@ -169,6 +169,6 @@ public partial class Validation
     string message,
     RegexOptions options = RegexOptions.None,
     int timeout = DefaultTimeout
-  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout));
+  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout) != false);
   #endregion
 }

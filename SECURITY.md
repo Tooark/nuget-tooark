@@ -22,7 +22,7 @@ Please include:
 
 - A description of the vulnerability and its impact
 - Steps to reproduce (proof of concept if possible)
-- The affected package(s) and version(s) (e.g. `Tooark.Securities 4.1.0`)
+- The affected package(s) and version(s) (e.g. `Tooark.Securities 5.0.0`)
 - The target framework and runtime (e.g. `net10.0` on Linux)
 - Your name / handle for credit (optional)
 
@@ -44,21 +44,21 @@ All packages in this repository share one version number and are released
 together. Security fixes are published as a new patch of the **current major
 line** on NuGet.
 
-| Version | Supported                                          |
-| ------- | -------------------------------------------------- |
-| 4.x     | ✅ Active — features, bug fixes and security fixes |
-| 3.x     | ⚠️ Security fixes only, until December 2026 (`v3`) |
-| 2.x     | ⚠️ Security fixes only, until December 2026 (`v2`) |
-| ≤ 1.x   | ❌ End of life — please upgrade                    |
+| Version | Supported                                                  |
+| ------- | ---------------------------------------------------------- |
+| 5.x     | ✅ Active — features, bug fixes and security fixes         |
+| 4.x     | ⚠️ Dependency updates that fix vulnerabilities only (`v4`) |
+| 3.x     | ⚠️ Security fixes only, until December 2026 (`v3`)         |
+| 2.x     | ⚠️ Security fixes only, until December 2026 (`v2`)         |
+| ≤ 1.x   | ❌ End of life — please upgrade                            |
 
-Packages target `net8.0` and `net10.0`. When a .NET runtime reaches end of
-support by Microsoft, the corresponding target framework stops receiving
-security fixes at the next major release. .NET 8 reached end of support in
-November 2026: the 4.x line still targets it, and v5 will target
-`net10.0` only.
+Packages target `net10.0`. When a .NET runtime reaches end of support by
+Microsoft, the corresponding target framework stops receiving security fixes
+at the next major release. .NET 8 reached end of support in November 2026:
+the 4.x line still targets it, and v5 targets `net10.0` only.
 
-Once v5 is released, the 4.x line receives only dependency updates that fix
-vulnerabilities; new features go to 5.x.
+The 4.x line receives only dependency updates that fix vulnerabilities; new
+features go to 5.x.
 
 Always update to the latest version before reporting a bug or vulnerability.
 
@@ -71,9 +71,11 @@ dependencies and secrets) as a gate before anything is published; `HIGH` and
 dependencies up to date on a weekly schedule, and Dependabot security updates
 open a pull request as soon as an advisory matches a dependency. Runtime-bound
 packages (`Microsoft.AspNetCore.Authentication.*`, `Microsoft.Extensions.*`,
-`Microsoft.EntityFrameworkCore*`, …) are pinned per target framework in
-[`Directory.Packages.props`](Directory.Packages.props) and bumped by hand, in
-pairs; a CVE in one of them is fixed by bumping both pins.
+`Microsoft.EntityFrameworkCore*`, …) are pinned in one group of
+[`Directory.Packages.props`](Directory.Packages.props) that follows the line of
+the single target framework and moves together at each .NET servicing release;
+Dependabot proposes their patches, and a CVE in one of them is fixed by bumping
+the group.
 
 ## Scope
 

@@ -46,29 +46,64 @@ public class GcpStorageServiceTests
     UrlSigner.FromCredential(CredentialFactory.FromJson<ServiceAccountCredential>(ContaDeServicoFalsa()));
 
   // Cria o serviço sobre o cliente informado
-  private static GcpStorageService Criar(StorageClient cliente, UrlSigner? assinador = null) =>
-    new(cliente, assinador ?? AssinadorFalso(), Microsoft.Extensions.Options.Options.Create(new GcpStorageOptions { Bucket = Bucket }));
+  private static GcpStorageService Criar(StorageClient cliente, UrlSigner? assinador = null, Action<GcpStorageOptions>? configurar = null)
+  {
+    var opcoes = new GcpStorageOptions { Bucket = Bucket };
+    configurar?.Invoke(opcoes);
+
+    return new(cliente, assinador ?? AssinadorFalso(), Microsoft.Extensions.Options.Options.Create(opcoes));
+  }
+
+  // Configura o download falso, que recebe o stream de destino e o token repassados pelo serviço
+  private static void Baixar(Mock<StorageClient> cliente, Func<Stream, DownloadObjectOptions, CancellationToken, Task> download) =>
+    cliente
+      .Setup(c => c.DownloadObjectAsync(Bucket, "a.bin", It.IsAny<Stream>(), It.IsAny<DownloadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IDownloadProgress>>()))
+      .Returns<string, string, Stream, DownloadObjectOptions, CancellationToken, IProgress<IDownloadProgress>>(async (_, _, destino, opcoes, token, _) =>
+      {
+        await download(destino, opcoes, token);
+        return new StorageObject();
+      });
+
+  // Lê o stream até o fim
+  private static async Task<byte[]> LerTudo(Stream stream)
+  {
+    using var leitor = new MemoryStream();
+    await stream.CopyToAsync(leitor, TestContext.Current.CancellationToken);
+
+    return leitor.ToArray();
+  }
 
   // Monta a exceção do Google Cloud Storage com o status e a mensagem informados
   private static GoogleApiException ErroGcs(HttpStatusCode status, string mensagem = "falha") =>
     new("storage", mensagem) { HttpStatusCode = status, Error = new RequestError { Code = (int)status, Message = mensagem } };
 
-  // Testa se o upload envia bucket, chave e tipo, e devolve os dados do objeto
+  // Testa se o upload envia bucket, chave, tipo, Cache-Control e o tamanho de bloco das opções
   [Fact]
   public async Task UploadAsync_ShouldUploadAndMapObject()
   {
     // Arrange
     var alterado = new DateTimeOffset(2026, 9, 29, 12, 0, 0, TimeSpan.Zero);
+    StorageObject? destino = null;
+    UploadObjectOptions? opcoes = null;
     var cliente = new Mock<StorageClient>();
     cliente
-      .Setup(c => c.UploadObjectAsync(Bucket, "docs/a.pdf", "application/pdf", It.IsAny<Stream>(), It.IsAny<UploadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IUploadProgress>>()))
+      .Setup(c => c.UploadObjectAsync(It.IsAny<StorageObject>(), It.IsAny<Stream>(), It.IsAny<UploadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IUploadProgress>>()))
+      .Callback<StorageObject, Stream, UploadObjectOptions, CancellationToken, IProgress<IUploadProgress>>((objeto, _, o, _, _) => (destino, opcoes) = (objeto, o))
       .ReturnsAsync(new StorageObject { Size = 3, ContentType = "application/pdf", ETag = "CJ7s9Z8CEAE=", UpdatedDateTimeOffset = alterado });
     using var conteudo = new MemoryStream([1, 2, 3]);
+    var servico = Criar(cliente.Object, configurar: o => o.CacheControl = " private, max-age=600 ");
 
     // Act
-    var resultado = await Criar(cliente.Object).UploadAsync("docs/a.pdf", conteudo, "application/pdf", cancellationToken: TestContext.Current.CancellationToken);
+    var resultado = await servico.UploadAsync("docs/a.pdf", conteudo, "application/pdf", cancellationToken: TestContext.Current.CancellationToken);
 
     // Assert
+    Assert.NotNull(destino);
+    Assert.Equal(Bucket, destino.Bucket);
+    Assert.Equal("docs/a.pdf", destino.Name);
+    Assert.Equal("application/pdf", destino.ContentType);
+    Assert.Equal("private, max-age=600", destino.CacheControl);
+    Assert.Equal(16 * 1024 * 1024, opcoes!.ChunkSize);
+    Assert.Equal(0, opcoes.ChunkSize % UploadObjectOptions.MinimumChunkSize);
     Assert.Equal(Bucket, resultado.Bucket);
     Assert.Equal("docs/a.pdf", resultado.Key);
     Assert.Equal(3, resultado.Size);
@@ -95,6 +130,165 @@ public class GcpStorageServiceTests
 
     // Assert
     Assert.Equal([7, 8, 9], leitor.ToArray());
+  }
+
+  // Testa se o stream com busca fora do início é enviado inteiro
+  [Fact]
+  public async Task UploadAsync_ShouldRewindSeekableStream()
+  {
+    // Arrange
+    long? posicao = null;
+    var cliente = new Mock<StorageClient>();
+    cliente
+      .Setup(c => c.UploadObjectAsync(It.IsAny<StorageObject>(), It.IsAny<Stream>(), It.IsAny<UploadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IUploadProgress>>()))
+      .Callback<StorageObject, Stream, UploadObjectOptions, CancellationToken, IProgress<IUploadProgress>>((_, stream, _, _, _) => posicao = stream.Position)
+      .ReturnsAsync(new StorageObject());
+    using var conteudo = new MemoryStream([1, 2, 3]);
+    conteudo.Position = 2;
+
+    // Act
+    await Criar(cliente.Object).UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal(0, posicao);
+  }
+
+  // Testa se o upload sem Cache-Control nas opções não envia o cabeçalho, com o bloco configurado
+  [Fact]
+  public async Task UploadAsync_ShouldUseConfiguredChunk_WithoutCacheControl()
+  {
+    // Arrange
+    StorageObject? destino = null;
+    UploadObjectOptions? opcoes = null;
+    var cliente = new Mock<StorageClient>();
+    cliente
+      .Setup(c => c.UploadObjectAsync(It.IsAny<StorageObject>(), It.IsAny<Stream>(), It.IsAny<UploadObjectOptions>(), It.IsAny<CancellationToken>(), It.IsAny<IProgress<IUploadProgress>>()))
+      .Callback<StorageObject, Stream, UploadObjectOptions, CancellationToken, IProgress<IUploadProgress>>((objeto, _, o, _, _) => (destino, opcoes) = (objeto, o))
+      .ReturnsAsync(new StorageObject());
+    using var conteudo = new MemoryStream([1]);
+
+    // Act
+    await Criar(cliente.Object, configurar: o => o.UploadPartSizeMegabytes = 5).UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Null(destino!.CacheControl);
+    Assert.Equal(5 * 1024 * 1024, opcoes!.ChunkSize);
+  }
+
+  // Testa se o stream sai antes do fim do download, sem esperar o objeto inteiro
+  [Fact]
+  public async Task DownloadAsync_ShouldStream_BeforeDownloadFinishes()
+  {
+    // Arrange
+    var liberar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    DownloadObjectOptions? opcoesRecebidas = null;
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, async (destino, opcoes, token) =>
+    {
+      opcoesRecebidas = opcoes;
+      await destino.WriteAsync(new byte[] { 1, 2, 3 }, token);
+      await liberar.Task.WaitAsync(token);
+      await destino.WriteAsync(new byte[] { 4, 5 }, token);
+    });
+
+    // Act
+    await using var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
+    var inicio = new byte[3];
+    await resultado.ReadExactlyAsync(inicio, TestContext.Current.CancellationToken);
+    liberar.SetResult();
+    var resto = await LerTudo(resultado);
+
+    // Assert
+    Assert.Equal([1, 2, 3], inicio);
+    Assert.Equal([4, 5], resto);
+    Assert.False(resultado.CanSeek);
+    Assert.Equal(256 * 1024, opcoesRecebidas!.ChunkSize);
+  }
+
+  // Testa se o objeto vazio devolve um stream vazio
+  [Fact]
+  public async Task DownloadAsync_ShouldReturnEmptyStream_ForEmptyObject()
+  {
+    // Arrange
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, (_, _, _) => Task.CompletedTask);
+
+    // Act
+    await using var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Empty(await LerTudo(resultado));
+  }
+
+  // Testa se a falha depois do primeiro bloco aparece na leitura, já traduzida
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task DownloadAsync_ShouldSurfaceMidStreamFailure_OnRead(bool integridade)
+  {
+    // Arrange
+    Exception erro = integridade ? new IOException("Incorrect hash") : ErroGcs(HttpStatusCode.ServiceUnavailable, "Backend error.");
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, async (destino, _, token) =>
+    {
+      await destino.WriteAsync(new byte[] { 1, 2, 3 }, token);
+      throw erro;
+    });
+
+    // Act
+    await using var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
+    var ex = await Assert.ThrowsAsync<InternalServerErrorException>(() => LerTudo(resultado));
+
+    // Assert
+    Assert.Contains("Storage.DownloadFailed", ex.GetErrorMessages());
+    Assert.Same(erro, ex.InnerException);
+  }
+
+  // Testa se fechar o stream sem ler cancela o download em andamento
+  [Fact]
+  public async Task DownloadAsync_ShouldCancelDownload_WhenStreamIsDisposedEarly()
+  {
+    // Arrange
+    var cancelado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, async (destino, _, token) =>
+    {
+      // Sem using: o cancelamento chama os callbacks do último para o primeiro, e o do pipe faz este download terminar;
+      // um registro desfeito no fim do download podia sair antes da vez dele, e o aviso nunca chegava
+      token.Register(() => cancelado.TrySetResult());
+      var bloco = new byte[64 * 1024];
+
+      // Escreve até alguém parar o download: com o pipe cheio e ninguém lendo, a escrita espera
+      while (true)
+      {
+        await destino.WriteAsync(bloco, token);
+      }
+    });
+
+    // Act
+    var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
+    await resultado.DisposeAsync();
+
+    // Assert
+    await cancelado.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    Assert.False(resultado.CanRead);
+  }
+
+  // Testa se o cancelamento de quem chamou vale enquanto o primeiro bloco não chega
+  [Fact]
+  public async Task DownloadAsync_ShouldPropagateCancellation_BeforeFirstByte()
+  {
+    // Arrange
+    using var cancelamento = new CancellationTokenSource();
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, (_, _, token) => Task.Delay(Timeout.Infinite, token));
+
+    // Act
+    var download = Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: cancelamento.Token);
+    await cancelamento.CancelAsync();
+
+    // Assert
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
   }
 
   // Testa se as falhas do Google Cloud Storage viram as exceções do Tooark
@@ -232,6 +426,38 @@ public class GcpStorageServiceTests
 
     // Assert
     Assert.NotEqual(leitura, escrita);
+  }
+
+  // Assinador que pede a assinatura ao IAM e recebe a recusa informada
+  private sealed class AssinadorRecusado(HttpStatusCode status) : UrlSigner.IBlobSigner
+  {
+    public string Id => "conta@projeto.iam.gserviceaccount.com";
+
+    public string Algorithm => "GOOG4-RSA-SHA256";
+
+    public string CreateSignature(byte[] data, UrlSigner.BlobSignerParameters parameters) => throw ErroGcs(status, "signBlob");
+
+    public Task<string> CreateSignatureAsync(byte[] data, UrlSigner.BlobSignerParameters parameters, CancellationToken cancellationToken) =>
+      Task.FromException<string>(ErroGcs(status, "signBlob"));
+  }
+
+  // Testa se a recusa do IAM ao assinar (sem o Service Account Token Creator, ou com a API desligada) sai como falha
+  // da assinatura, e não como falta de acesso ao bucket; uma falha do serviço continua sendo falha da operação
+  [Theory]
+  [InlineData(HttpStatusCode.Forbidden, "Storage.SigningNotSupported")]
+  [InlineData(HttpStatusCode.NotFound, "Storage.SigningNotSupported")]
+  [InlineData(HttpStatusCode.InternalServerError, "Storage.OperationFailed")]
+  public async Task GetSignedUrlAsync_ShouldThrowSigningError_WhenIamRefusesTheSignature(HttpStatusCode status, string mensagem)
+  {
+    // Arrange
+    var assinador = new Lazy<UrlSigner>(() => UrlSigner.FromBlobSigner(new AssinadorRecusado(status)));
+    var servico = new GcpStorageService(new Mock<StorageClient>().Object, assinador, Microsoft.Extensions.Options.Options.Create(new GcpStorageOptions { Bucket = Bucket }));
+
+    // Act
+    var ex = await Assert.ThrowsAsync<InternalServerErrorException>(() => servico.GetSignedUrlAsync("a.txt", cancellationToken: TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
   }
 
   // Testa se a credencial que não assina vira erro de configuração só na URL assinada

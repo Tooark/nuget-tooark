@@ -53,6 +53,13 @@ public sealed class DeletedBy : ValueObject
   #region Methods, Overrides and Implicit Operators
 
   /// <summary>
+  /// Sobrescrita do método <see cref="object.ToString"/> para retornar o Guid, ou o <see cref="Guid.Empty"/> quando o
+  /// objeto é inválido.
+  /// </summary>
+  /// <returns>O Guid em texto, no formato padrão, com hífens.</returns>
+  public override string ToString() => _value.ToString();
+
+  /// <summary>
   /// Define uma conversão implícita de um objeto DeletedBy para uma Guid.
   /// </summary>
   /// <param name="deletedBy">O objeto DeletedBy a ser convertido.</param>

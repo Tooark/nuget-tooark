@@ -40,19 +40,19 @@ changes, report bugs, and submit code.
 
 Each package lives in its own folder and follows the same structure:
 
-| Path                               | Purpose                                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                         |
-| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                         |
-| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                        |
-| `Tooark/`                          | Aggregator package that references every other package but the storage and secrets providers   |
-| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                    |
-| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                          |
-| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme         |
-| `Media/`                           | Package icon and logo                                                                          |
-| `Shared/`                          | Source files compiled into several packages as internal types (`StrictConfiguration.cs`)       |
-| `scripts/`                         | `check-package-pairs.sh` and `check-release-packages.sh` (run by CI), local SonarQube examples |
-| `.vscode/`                         | Editor task that renders the coverage report                                                   |
+| Path                               | Purpose                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                      |
+| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                      |
+| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                     |
+| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media |
+| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                 |
+| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                       |
+| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme      |
+| `Media/`                           | Package icon and logo                                                                       |
+| `Shared/`                          | Source files compiled into several packages as internal types (`StrictConfiguration.cs`)    |
+| `scripts/`                         | `check-release-packages.sh` (run by CI), local SonarQube examples                           |
+| `.vscode/`                         | Editor task that renders the coverage report                                                |
 
 Shared, repo-wide files:
 
@@ -60,7 +60,7 @@ Shared, repo-wide files:
   number** of all packages, plus build settings (`TreatWarningsAsErrors`,
   nullable, XML docs, SourceLink)
 - [`Directory.Packages.props`](Directory.Packages.props) — central package
-  management; runtime-bound packages are pinned per target framework
+  management; runtime-bound packages follow the line of the target framework
 - [`Tooark.slnx`](Tooark.slnx) — the solution
 - [`global.json`](global.json) — the .NET SDK version and the `dotnet test`
   runner (Microsoft.Testing.Platform)
@@ -75,7 +75,7 @@ Shared, repo-wide files:
 ## Development workflow
 
 **Prerequisites:** the .NET SDK pinned in [`global.json`](global.json) (10.x;
-it builds and tests both `net8.0` and `net10.0`), Git, and optionally Docker
+it builds and tests `net10.0`), Git, and optionally Docker
 to run the security scanner locally.
 
 1. **Fork** the repository and clone your fork.
@@ -88,13 +88,14 @@ to run the security scanner locally.
    ```bash
    dotnet format                      # fixes whitespace, BOM and final newline
    dotnet build --configuration Release
+   dotnet pack --configuration Release --no-build  # package validation against the baseline
    dotnet test --project Tooark.Tests/Tooark.Tests.csproj
 
-   # One target and one package, during development
-   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --filter-namespace Tooark.Tests.ValueObjects
+   # One package, during development
+   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-namespace Tooark.Tests.ValueObjects
 
    # Coverage (Cobertura file under TestResults/)
-   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -f net10.0 -- --coverlet --coverlet-output-format cobertura
+   dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --coverlet --coverlet-output-format cobertura
    ```
 
    The suite runs on the Microsoft.Testing.Platform (`dotnet test` enters that
@@ -102,6 +103,14 @@ to run the security scanner locally.
    the test-runner arguments come after `--`.
    [`Tooark.Tests/README.md`](Tooark.Tests/README.md) explains the test
    organization, filters, coverage reports and the state-sensitive tests.
+
+   Two groups of tests need something from outside the repository and are
+   reported as skipped without it: the `Tooark.Media.Video` tests need
+   `ffmpeg` and `ffprobe` 6.1 or later on the `PATH`, with the encoders and
+   filters listed in the tests README, and the distributed
+   cache integration tests need a Redis-compatible server whose connection
+   string is in the `TOOARK_TEST_REDIS` environment variable. See
+   [Tests with external dependencies](Tooark.Tests/README.md#tests-with-external-dependencies).
 
 5. Every new behavior comes with tests, in the package's folder under
    `Tooark.Tests/`. Every new message key emitted by a package gets a
@@ -112,9 +121,10 @@ to run the security scanner locally.
    in `Notes/` (see [Releasing](#releasing)).
 7. Push and open a Pull Request against `main`.
 
-> Note: for every pull request, CI checks the formatting, checks that the
-> runtime-bound pins are paired, builds in `Release` and runs the full test
-> suite on both target frameworks. The `build-and-test` check is required by
+> Note: for every pull request, CI checks the formatting, builds in `Release`,
+> validates the packages against the baseline and runs the full test suite, with
+> FFmpeg installed and a Valkey service container for the distributed cache
+> integration tests. The `build-and-test` check is required by
 > the `main` branch ruleset, so a red pull request cannot be merged. The
 > release pipeline additionally runs the security scanner before publishing.
 
@@ -150,12 +160,15 @@ to run the security scanner locally.
 - **ASP.NET Core stays in the packages that need it.** Anything that requires
   the `Microsoft.AspNetCore.App` shared framework goes into a package that
   declares it (`Tooark.AspNetCore`, `Tooark.Dtos`, `Tooark.Observability`,
-  `Tooark.Securities.OpenId`); the others must keep running on the base
-  runtime. The one deliberate exception is `Tooark.Utils`, which takes
-  `IFormFile` from the out-of-band `Microsoft.AspNetCore.Http` 2.x package
-  precisely to avoid the shared framework.
-- **Tests** use xUnit with the Arrange/Act/Assert layout and a one-line
-  Portuguese comment describing each test.
+  `Tooark.Securities.OpenId`, and `Tooark.Securities`, which gets it from
+  `Microsoft.AspNetCore.Authentication.JwtBearer`); the others must keep running on the base
+  runtime. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
+  from the out-of-band `Microsoft.AspNetCore.Http` 2.x package, and v5
+  removed it. Code that needs `IFormFile` goes into `Tooark.AspNetCore` (see
+  `Tooark.AspNetCore.Files`), built on the `Stream` and file-name members of
+  `Tooark.Utils`.
+- **Tests** use xUnit v3 with the Arrange/Act/Assert layout and a
+  Portuguese comment above each test saying what it verifies.
 
 ---
 
@@ -169,17 +182,23 @@ to run the security scanner locally.
 - Package versions are managed **centrally** in `Directory.Packages.props`.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
   `Microsoft.AspNetCore.DataProtection*`, `Microsoft.Extensions.*`,
-  `Microsoft.EntityFrameworkCore*`, `System.Security.Cryptography.Xml`) have
-  one pin per target framework and must be bumped **by hand, in pairs**
-  (8.0.x and 10.0.x) after each .NET servicing release. Dependabot is told to ignore them: it only evaluates the
-  first conditional group and would move the 8.0.x line alone.
-  `bash scripts/check-package-pairs.sh` (also run by CI) checks that both
-  groups list the same packages on the right lines. Do not put a `Version` on
+  `Microsoft.EntityFrameworkCore*`) stay
+  on the line of the target framework (10.0.x; `Microsoft.Extensions.Http.Resilience`
+  has its own 10.x numbering) and move **together** after
+  each .NET servicing release. Dependabot proposes their patches and is told
+  to ignore major bumps, which only come with a new target framework, in a
+  Tooark major. Do not put a `Version` on
   a `PackageReference`.
 - **Package validation** runs on `dotnet pack` against the last published
   version (`PackageValidationBaselineVersion`): removing or changing a public
-  member fails the pack. That is expected for a major release — update the
-  baseline in the same PR that bumps the major.
+  member fails the pack. A major release keeps the baseline on the last
+  version of the previous line and records each intentional break, also
+  listed in the release notes, in the `CompatibilitySuppressions.xml` of the
+  package, generated with
+  `dotnet pack -c Release -p:GenerateCompatibilitySuppressionFile=true`.
+  Review the generated entries before committing: an entry the notes do not
+  list is an accidental break. After the major ships, the baseline moves to
+  it and the suppression files are deleted.
 - Prefer the official Tooark packages and the .NET framework over new
   third-party dependencies. Adding one needs a justification in the PR; a
   dependency that drags the ASP.NET Core shared framework into a base
@@ -333,14 +352,15 @@ Before opening a PR, confirm:
 - [ ] Commits follow Conventional Commits and are signed off (`git commit -s`)
 - [ ] `dotnet format --verify-no-changes` passes
 - [ ] `dotnet build --configuration Release` passes with no warnings
-- [ ] `dotnet test --project Tooark.Tests/Tooark.Tests.csproj` passes on both target frameworks
+- [ ] `dotnet test --project Tooark.Tests/Tooark.Tests.csproj` passes
+- [ ] `dotnet pack --configuration Release` passes (package validation); an intentional break is in the release notes and in the `CompatibilitySuppressions.xml` of the package
 - [ ] New behavior is covered by tests
 - [ ] New message keys are translated in `en-US`, `pt-BR` and `es-ES`
 - [ ] Package `README.md` and `README.pt-BR.md` updated **and in sync** when the public surface, options or behavior changed
 - [ ] Root `README.md` and `README.pt-BR.md` updated **and in sync** when the root docs changed
 - [ ] Links between Markdown files are absolute GitHub URLs
 - [ ] Release notes updated in `Notes/` (and `Directory.Build.props` bumped when this PR closes the release)
-- [ ] Runtime-bound pins changed in pairs (`bash scripts/check-package-pairs.sh` passes)
+- [ ] Runtime-bound pins stay on the 10.0.x line and move together
 - [ ] A new package is in the `PACKAGES` list of `.github/workflows/tooark.yml` (`bash scripts/check-release-packages.sh` passes)
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
 - [ ] Breaking changes are called out in the release notes with a migration note

@@ -321,7 +321,7 @@ public partial class Validation
 
   #region Contains
   /// <summary>
-  /// Verifica se o valor está contido dentro do valor comparado. Com mensagem padrão.
+  /// Verifica se o valor contém o valor comparado. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="comparer">Valor a ser comparado.</param>
@@ -331,7 +331,7 @@ public partial class Validation
     Contains(value, comparer, property, ValidationErrorMessages.Contains(property, comparer));
 
   /// <summary>
-  /// Verifica se o valor está contido dentro do valor comparado.
+  /// Verifica se o valor contém o valor comparado.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="comparer">Valor a ser comparado.</param>
@@ -365,7 +365,7 @@ public partial class Validation
 
   #region NotContains
   /// <summary>
-  /// Verifica se o valor não está contido dentro do valor comparado. Com mensagem padrão.
+  /// Verifica se o valor não contém o valor comparado. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="comparer">Valor a ser comparado.</param>
@@ -375,7 +375,7 @@ public partial class Validation
     NotContains(value, comparer, property, ValidationErrorMessages.NotContains(property, comparer));
 
   /// <summary>
-  /// Verifica se o valor não está contido dentro do valor comparado.
+  /// Verifica se o valor não contém o valor comparado.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="comparer">Valor a ser comparado.</param>
@@ -439,7 +439,7 @@ public partial class Validation
     IsNotNull(value, property, ValidationErrorMessages.IsNotNull(property));
 
   /// <summary>
-  /// Valida se o valor é nulo.
+  /// Valida se o valor não é nulo.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Nome da propriedade.</param>

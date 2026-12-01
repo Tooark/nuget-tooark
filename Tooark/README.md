@@ -33,6 +33,14 @@ The exception is the storage and secrets providers (`Tooark.Storage.Aws`, `Tooar
 `Tooark.Secrets.Aws`, `Tooark.Secrets.Gcp` and `Tooark.Secrets.Vault`): the aggregator brings only the
 `Tooark.Storage` and `Tooark.Secrets` abstractions, and the application installs the provider it uses.
 
+The cache packages (`Tooark.Caching`, `Tooark.Caching.Distributed` and `Tooark.Mediator.Caching`) are not in the
+aggregator either: they bring a third-party cache engine (FusionCache) and, in the distributed level, the Redis
+client, which an application without a cache does not need. Install the ones you use.
+
+The media packages (`Tooark.Media.Image` and `Tooark.Media.Video`) are not in the aggregator either: the image package
+brings Magick.NET with the native ImageMagick binaries, from 20 to 40 MB per platform, and the video package calls the
+FFmpeg the application installs. An application that does not process uploads needs neither.
+
 ---
 
 ## ⚙️ Configuration
@@ -64,13 +72,13 @@ and `Tooark.Sanitizers`. The rest depends on the configuration:
   section exists, Data Protection;
 - with the `Observability` section, it registers `Tooark.Observability`.
 
-To make the application fail at startup when one of those sections has a mistyped key, turn on
-[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
-(`"Tooark": { "StrictConfiguration": true }`).
+A mistyped key in one of those sections stops the application from starting: that is
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration),
+on by default (`"Tooark": { "StrictConfiguration": false }` turns it off).
 
 What depends on your application stays out and is registered on its own: the unit of work, entity auditing on
-Entity Framework Core, the ASP.NET Core responses, JWT Bearer authentication, OpenID Connect SSO, the HTTP
-client, storage and secrets. The sections below show each one.
+Entity Framework Core, the ASP.NET Core responses, the tenant resolution, JWT Bearer authentication, OpenID Connect
+SSO, the HTTP client, storage and secrets. The sections below show each one.
 
 ### Where the mediator handlers are looked up
 
@@ -137,6 +145,10 @@ services.AddTooarkProblemDetails();     // Tooark exceptions as application/prob
 
 app.UseExceptionHandler();              // required by AddTooarkProblemDetails
 ```
+
+The [tenant resolution](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md#tenant-resolution)
+stays out as well, because the claim that carries the tenant depends on your identity provider: register it with
+`services.AddTooarkTenant()` and `app.UseTooarkTenant()`, after `UseAuthentication`.
 
 The details are in
 [Tooark.AspNetCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md).
@@ -219,7 +231,7 @@ Description: This package provides custom attributes for use in .NET projects.
 
 ### [Tooark.AspNetCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md)
 
-Description: This package gathers the features that depend on ASP.NET Core: reading `ModelState` errors, the validation failure envelope and Problem Details (RFC 9457) responses for the Tooark exceptions.
+Description: This package gathers the features that depend on ASP.NET Core: reading `ModelState` errors, the validation failure envelope, Problem Details (RFC 9457) responses for the Tooark exceptions, the `IFormFile` extensions and the tenant of each request.
 
 ### [Tooark.Dtos](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Dtos/README.md)
 
@@ -231,7 +243,7 @@ Description: This package defines the domain entities used by the application.
 
 ### [Tooark.Entities.EntityFrameworkCore](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md)
 
-Description: This package plugs the entities into Entity Framework Core: it stamps the audit fields, turns `Remove()` into a soft delete and applies the soft delete filter and the concurrency token.
+Description: This package plugs the entities into Entity Framework Core: it stamps the audit fields, turns `Remove()` into a soft delete and applies the soft delete filter, the concurrency token and the tenant isolation.
 
 ### [Tooark.Enums](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Enums/README.md)
 
@@ -287,7 +299,7 @@ Description: This package configures the native ASP.NET Core OpenID Connect hand
 
 ### [Tooark.Storage](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md)
 
-Description: This package defines the cloud object storage contract (upload, download, delete, metadata and signed URLs). The providers, `Tooark.Storage.Aws` and `Tooark.Storage.Gcp`, are installed separately.
+Description: This package defines the cloud object storage contracts (upload, download, delete, metadata, signed URLs and direct upload from the browser). The providers, `Tooark.Storage.Aws` and `Tooark.Storage.Gcp`, are installed separately.
 
 ### [Tooark.Utils](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.md)
 

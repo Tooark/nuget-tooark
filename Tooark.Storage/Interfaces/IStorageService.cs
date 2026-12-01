@@ -27,6 +27,7 @@ public interface IStorageService
   /// <param name="bucket">O bucket. Opcional: sem ele, vale o das opções.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>Os dados do objeto enviado.</returns>
+  /// <exception cref="ArgumentNullException">Quando o conteúdo é nulo.</exception>
   /// <exception cref="BadRequestException">Quando a chave é inválida.</exception>
   /// <exception cref="InternalServerErrorException">Quando não há bucket ou o provedor falha.</exception>
   Task<StorageObjectDto> UploadAsync(
@@ -40,6 +41,16 @@ public interface IStorageService
   /// <summary>
   /// Baixa um objeto do storage.
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// O conteúdo chega em streaming nos provedores do Tooark: o stream pode não permitir busca nem ter
+  /// <see cref="Stream.Length"/>; copie-o para um <see cref="MemoryStream"/> se precisar de um dos dois.
+  /// </para>
+  /// <para>
+  /// Objeto inexistente, bucket inexistente e acesso negado saem daqui; uma falha depois de o download começar sai da
+  /// leitura do stream. Fechar o stream libera a conexão, e fechá-lo antes do fim interrompe o download.
+  /// </para>
+  /// </remarks>
   /// <param name="key">A chave (nome) do objeto.</param>
   /// <param name="bucket">O bucket. Opcional: sem ele, vale o das opções.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>

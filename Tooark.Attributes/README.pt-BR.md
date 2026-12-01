@@ -52,7 +52,7 @@ Valida o documento pelo formato, com expressão regular, e pelos dígitos verifi
 
 O tipo é recebido como **texto** porque argumento de atributo aceita apenas constante — um parâmetro do tipo `EDocumentType` impediria o atributo de ser aplicado (`CS0181`). Valores aceitos, sem diferenciar caixa: `CPF`, `RG`, `CNH`, `CNPJ`, `CPF_CNPJ`, `CPF_RG`, `CPF_RG_CNH` e `None`.
 
-Um tipo não reconhecido é erro de configuração e faz o atributo lançar `InternalServerErrorException` na primeira validação, com a mensagem `Attributes.DocumentTypeUnknown;{tipo}`.
+Um tipo não reconhecido é erro de configuração e faz o atributo lançar `InternalServerErrorException` na primeira validação de um valor preenchido, com a mensagem `Attributes.DocumentTypeUnknown;{tipo}`.
 
 [**Exemplo de Uso**](#validação-de-documento)
 
@@ -104,7 +104,7 @@ Os critérios valem exatamente como configurados. Desabilitar todos significa ex
 ### 5. Validação de URL
 
 **Funcionalidade:**
-Valida se o valor é uma URL válida nos protocolos de email (envio e recebimento), FTP, HTTP ou WebSocket.
+Valida se o valor começa com o esquema de um dos protocolos de email (envio e recebimento), FTP, HTTP ou WebSocket: `smtp://`, `imap://`, `pop3://`, `ftp://`, `sftp://`, `http://`, `https://`, `ws://` ou `wss://`. Só o esquema é conferido, não o resto do endereço.
 
 **Parâmetros:**
 
@@ -153,7 +153,7 @@ Se você configurar `ErrorMessage` ou `ErrorMessageResourceName` no atributo, **
 
 **Tempo limite das expressões regulares.** Cada expressão regular roda com limite de 300 ms. Entrada que provoca retrocesso excessivo é **reprovada**, e não deixa a exceção subir do atributo.
 
-**Erro de configuração.** Configuração impossível — tipo de documento desconhecido, link de vídeo sem provedor — lança `InternalServerErrorException` na primeira validação. Não é falha do dado, e sim do atributo aplicado no código; as chaves estão em `Tooark.Attributes.Messages.AttributeErrorMessages`.
+**Erro de configuração.** Configuração impossível — tipo de documento desconhecido, link de vídeo sem provedor — lança `InternalServerErrorException` na primeira validação de um valor preenchido (o valor ausente sai como `Field.Required` antes de a configuração ser conferida). Não é falha do dado, e sim do atributo aplicado no código; as chaves estão em `Tooark.Attributes.Messages.AttributeErrorMessages`.
 
 ---
 
@@ -276,7 +276,7 @@ public sealed class ContatoController : ControllerBase
 ```csharp
 using System.ComponentModel.DataAnnotations;
 
-var pessoa = new Pessoa { Cpf = "11111111111" };
+var pessoa = new Pessoa { Cpf = "11111111111", Documento = "529.982.247-25" };
 var resultados = new List<ValidationResult>();
 
 Validator.TryValidateObject(pessoa, new ValidationContext(pessoa), resultados, true);
@@ -292,9 +292,11 @@ foreach (var resultado in resultados)
 
 ## 📋 Dependências
 
-- [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)
-- [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
-- [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)
+| Dependência                                                               | Versão | Uso                                |
+| ------------------------------------------------------------------------- | ------ | ---------------------------------- |
+| [`Tooark.Enums`](https://www.nuget.org/packages/Tooark.Enums)             | 5.x    | `EDocumentType`, formato e dígitos |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)   | 5.x    | Erro de configuração               |
+| [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations) | 5.x    | `RegexPattern` e `PasswordPattern` |
 
 ---
 

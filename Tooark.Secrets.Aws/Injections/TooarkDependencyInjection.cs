@@ -26,7 +26,9 @@ public static partial class TooarkDependencyInjection
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o serviço de segredos adicionado.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">
+  /// Quando as opções são inválidas, ou quando o perfil de <c>Profile</c> não existe ou não forma uma credencial.
+  /// </exception>
   public static IServiceCollection AddTooarkSecretsAws(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -45,10 +47,13 @@ public static partial class TooarkDependencyInjection
     Apply(options);
     options.Validate();
 
+    // O perfil é lido no startup: um nome errado falha aqui, e não na primeira leitura
+    var profile = AwsSdkSupport.ResolveProfile(options.Profile, "Options.Secrets.Aws");
+
     services.AddOptions<AwsSecretsOptions>().Configure(Apply);
 
     // O cliente é thread-safe e caro de criar: uma instância atende a aplicação
-    services.TryAddSingleton<IAmazonSecretsManager>(_ => AwsClients.CreateSecretsManager(options));
+    services.TryAddSingleton<IAmazonSecretsManager>(_ => AwsClients.CreateSecretsManager(options, profile));
     services.TryAddSingleton<ISecretService, AwsSecretService>();
 
     return services;

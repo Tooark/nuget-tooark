@@ -12,6 +12,9 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Adiciona os serviços de Observability ao container de injeção de dependência, permitindo configuração de options.
   /// </summary>
+  /// <remarks>
+  /// Faz o mesmo registro que <see cref="AddTooarkOpenTelemetry"/>, para o qual delega.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções de Observability.</param>

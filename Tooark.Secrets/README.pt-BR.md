@@ -6,11 +6,11 @@ os valores do cofre **sem mudar nada**. Para o que só se conhece em execução,
 
 O pacote **não tem SDK de nuvem**: cada cofre fica no próprio pacote.
 
-| Pacote                                                                                          | Segredos                  | Parâmetros               | Credencial do cofre             |
-| ----------------------------------------------------------------------------------------------- | ------------------------- | ------------------------ | ------------------------------- |
-| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager       | AWS Parameter Store      | Cadeia padrão da AWS (role)     |
-| [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager     | Google Parameter Manager | Application Default Credentials |
-| [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | KV v2 do Vault ou OpenBao | o mesmo KV               | Token, AppRole ou Kubernetes    |
+| Pacote                                                                                          | Segredos                  | Parâmetros               | Credencial do cofre               |
+| ----------------------------------------------------------------------------------------------- | ------------------------- | ------------------------ | --------------------------------- |
+| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager       | AWS Parameter Store      | Cadeia da AWS (role) ou `Profile` |
+| [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager     | Google Parameter Manager | Application Default Credentials   |
+| [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | KV v2 do Vault ou OpenBao | o mesmo KV               | Token, AppRole ou Kubernetes      |
 
 📖 **Documentação:** [Tooark.Secrets no site](https://tooark.com/nuget-tooark/pt-BR/packages/tooark.secrets.html) · [Todos os pacotes](https://tooark.com/nuget-tooark/pt-BR/) · [Referência da API](https://tooark.com/nuget-tooark/pt-BR/api/index.html)
 
@@ -95,6 +95,7 @@ A fonte vai no `IConfigurationBuilder`, **depois** das outras fontes, e antes do
 
 ```csharp
 using Tooark.Secrets.Aws.Injections;
+using Tooark.Storage.Aws.Injections;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -113,12 +114,32 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
 
 ### Propriedades de `SecretsOptions`
 
-| Propriedade      | Tipo   | Padrão  | Descrição                                                                           |
-| ---------------- | ------ | ------- | ----------------------------------------------------------------------------------- |
-| `ExpandJson`     | `bool` | `false` | Um valor que é objeto JSON vira chaves filhas. Veja [ExpandJson](#expandjson)       |
-| `Optional`       | `bool` | `false` | Ignora a falha ao carregar a fonte, e a aplicação sobe sem as chaves do cofre       |
-| `TimeoutSeconds` | `int`  | `30`    | Tempo máximo para carregar a fonte no startup                                       |
-| `CacheMinutes`   | `int`  | `5`     | Tempo que um segredo lido pelo `ISecretService` fica em cache. Zero desliga o cache |
+| Propriedade      | Tipo | Padrão  | Para que serve                                                                            |
+| ---------------- | ---- | ------- | ----------------------------------------------------------------------------------------- |
+| `ExpandJson`     | bool | `false` | Valores da fonte que são objetos JSON viram chaves filhas. Veja [ExpandJson](#expandjson) |
+| `Optional`       | bool | `false` | Deixa a aplicação subir, sem as chaves do cofre, quando a carga da fonte falha            |
+| `TimeoutSeconds` | int  | `30`    | Tempo máximo da carga da fonte no startup                                                 |
+| `CacheMinutes`   | int  | `5`     | Tempo que um valor lido pelo `ISecretService` fica em cache; zero desliga o cache         |
+
+- **`ExpandJson`**: com `true`, um documento JSON guarda várias chaves; com `false`, o valor fica como texto e o
+  segredo com o nome exato do prefixo é ignorado. Detalhes em [ExpandJson](#expandjson). Não afeta o
+  `ISecretService`.
+- **`Optional`**: com `false`, qualquer falha na carga (cofre fora do ar, acesso negado, credencial ausente ou o fim
+  de `TimeoutSeconds`) impede a aplicação de subir, com `Secrets.LoadFailed;{cofre}` e o erro original na
+  `InnerException`. Com `true`, a falha é ignorada sem aviso, e as opções que viriam do cofre ficam com o valor das
+  outras fontes ou com o padrão. Não cobre os erros das próprias opções (endereço inválido, projeto ausente, fonte sem
+  prefixo), que continuam impedindo a aplicação de subir, nem as leituras do `ISecretService`.
+- **`TimeoutSeconds`**: conta a carga inteira, com todas as listagens e leituras do cofre e o login, quando há. O
+  startup fica parado até a carga terminar ou o prazo acabar; passado o prazo, a carga é cancelada e conta como falha
+  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Aceita de 1 a
+  300 segundos; fora disso, a aplicação não sobe, com `Options.Secrets.TimeoutInvalid;1;300`, mesmo com `Optional`.
+- **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
+  um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,
+  com a caixa exata, e vale também para o `GetFieldAsync`. Um valor negativo impede a aplicação de subir, com
+  `Options.Secrets.CacheMinutesInvalid`.
+
+As opções são validadas no registro, tanto da fonte quanto do `ISecretService`. Com a configuração estrita do Tooark,
+ligada por padrão, uma chave da seção `Secrets` que o provedor em uso não conhece também impede a aplicação de subir.
 
 ---
 
@@ -148,7 +169,11 @@ Ligado, um valor que é objeto JSON vira chaves filhas. É o que serve para **um
 segredo "chave e valor" do Secrets Manager:
 
 ```json
-{ "Jwt": { "Secret": "..." }, "Storage__SecretKey": "...", "OpenId": { "Entra": { "ClientSecret": "..." } } }
+{
+  "Jwt": { "Secret": "..." },
+  "Storage__SecretKey": "...",
+  "OpenId": { "Entra": { "ClientSecret": "..." } }
+}
 ```
 
 Guardado no segredo `arkuest/prod`, o próprio prefixo, ele vira `Jwt:Secret`, `Storage:SecretKey` e
@@ -160,13 +185,14 @@ chave, deixe-a desligada.
 
 Qualquer chave de configuração pode vir do cofre. As sensíveis da família:
 
-| Pacote                     | Chaves                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------- |
-| `Tooark.Storage.Aws`       | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                            |
-| `Tooark.Storage.Gcp`       | `Storage:CredentialsJson`                                                                   |
-| `Tooark.Securities`        | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:Secret`, `DataProtection:CertificatePassword` |
-| `Tooark.Securities.OpenId` | `OpenId:{provedor}:ClientSecret`                                                            |
-| `Tooark.Observability`     | os `Headers` do OTLP, com a chave do coletor                                                |
+| Pacote                       | Chaves                                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Storage.Aws`         | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
+| `Tooark.Storage.Gcp`         | `Storage:CredentialsJson`                                                                                              |
+| `Tooark.Securities`          | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
+| `Tooark.Securities.OpenId`   | `OpenId:{provedor}:ClientSecret`                                                                                       |
+| `Tooark.Observability`       | os `Headers` do OTLP, com a chave do coletor                                                                           |
+| `Tooark.Caching.Distributed` | `Cache:Distributed:ConnectionString`, com a senha do servidor                                                          |
 
 ---
 
@@ -224,10 +250,10 @@ builder.Configuration.AddTooarkSecretsVault(options => options.Optional = builde
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                        | Versão   | Descrição                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 4.x      | Exceções (`InternalServerErrorException`) |
-| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 8.x/10.x | Abstrações de configuração e binder       |
+| Pacote                                                                                                                                        | Versão | Descrição                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 5.x    | Exceções (`InternalServerErrorException`) |
+| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x   | Abstrações de configuração e binder       |
 
 O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 
@@ -248,17 +274,17 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Mensagem                              | Exceção                        | Descrição                                          | Solução                                                |
-| ------------------------------------- | ------------------------------ | -------------------------------------------------- | ------------------------------------------------------ |
-| `Secrets.LoadFailed;{cofre}`          | `InternalServerErrorException` | A fonte não carregou: acesso, rede ou tempo limite | Veja a `InnerException`; confira a identidade e a rede |
-| `Secrets.NameRequired`                | `BadRequestException`          | Nome do segredo em branco                          | Informe o nome                                         |
-| `Secrets.FieldRequired`               | `BadRequestException`          | Campo em branco no `GetFieldAsync`                 | Informe o campo                                        |
-| `Secrets.NotJsonObject;{nome}`        | `InternalServerErrorException` | `GetFieldAsync` num segredo que não é objeto JSON  | Use `GetAsync`, ou guarde o segredo como objeto        |
-| `Secrets.AccessDenied`                | `InternalServerErrorException` | A identidade não pode ler o segredo                | Conceda a permissão de leitura                         |
-| `Secrets.OperationFailed`             | `InternalServerErrorException` | Falha do cofre ou da rede                          | Veja a `InnerException`                                |
-| `Options.Secrets.TimeoutInvalid`      | `InternalServerErrorException` | `TimeoutSeconds` menor que 1                       | Use pelo menos 1 segundo                               |
-| `Options.Secrets.CacheMinutesInvalid` | `InternalServerErrorException` | `CacheMinutes` negativo                            | Use zero ou mais                                       |
-| `Options.Secrets.SourceNotConfigured` | `InternalServerErrorException` | Fonte de configuração sem prefixo ou caminho       | Informe o prefixo ou o caminho do cofre                |
+| Mensagem                               | Exceção                        | Descrição                                          | Solução                                                |
+| -------------------------------------- | ------------------------------ | -------------------------------------------------- | ------------------------------------------------------ |
+| `Secrets.LoadFailed;{cofre}`           | `InternalServerErrorException` | A fonte não carregou: acesso, rede ou tempo limite | Veja a `InnerException`; confira a identidade e a rede |
+| `Secrets.NameRequired`                 | `BadRequestException`          | Nome do segredo em branco                          | Informe o nome                                         |
+| `Secrets.FieldRequired`                | `BadRequestException`          | Campo em branco no `GetFieldAsync`                 | Informe o campo                                        |
+| `Secrets.NotJsonObject;{nome}`         | `InternalServerErrorException` | `GetFieldAsync` num segredo que não é objeto JSON  | Use `GetAsync`, ou guarde o segredo como objeto        |
+| `Secrets.AccessDenied`                 | `InternalServerErrorException` | A identidade não pode ler o segredo                | Conceda a permissão de leitura                         |
+| `Secrets.OperationFailed`              | `InternalServerErrorException` | Falha do cofre ou da rede                          | Veja a `InnerException`                                |
+| `Options.Secrets.TimeoutInvalid;1;300` | `InternalServerErrorException` | `TimeoutSeconds` fora de 1 a 300                   | Use um valor de 1 a 300 segundos                       |
+| `Options.Secrets.CacheMinutesInvalid`  | `InternalServerErrorException` | `CacheMinutes` negativo                            | Use zero ou mais                                       |
+| `Options.Secrets.SourceNotConfigured`  | `InternalServerErrorException` | Fonte de configuração sem prefixo ou caminho       | Informe o prefixo ou o caminho do cofre                |
 
 Os erros próprios de cada cofre estão no README dele.
 

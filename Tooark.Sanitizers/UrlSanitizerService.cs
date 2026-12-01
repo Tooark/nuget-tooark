@@ -10,8 +10,8 @@ namespace Tooark.Sanitizers;
 /// </summary>
 /// <remarks>
 /// Caracteres de controle e espaços saem de toda a URL antes da conferência. Uma URL absoluta precisa de um esquema
-/// permitido; uma relativa, de <see cref="UrlOptions.AllowRelative"/>. <c>javascript:</c>, <c>vbscript:</c> e
-/// <c>data:</c> são sempre recusados.
+/// permitido; uma relativa, de <see cref="UrlOptions.AllowRelative"/>. Usuário e senha antes do host só passam com
+/// <see cref="UrlOptions.AllowCredentials"/>. <c>javascript:</c>, <c>vbscript:</c> e <c>data:</c> são sempre recusados.
 /// </remarks>
 public sealed class UrlSanitizerService : IUrlSanitizerService
 {
@@ -30,14 +30,14 @@ public sealed class UrlSanitizerService : IUrlSanitizerService
   /// Cria o serviço a partir das opções dos sanitizadores.
   /// </summary>
   /// <param name="options">As opções dos sanitizadores.</param>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de URL liberam um esquema inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de URL são inválidas ou liberam um esquema inseguro.</exception>
   public UrlSanitizerService(IOptions<SanitizerOptions> options)
   {
     var url = options.Value.Url;
     url.Validate();
 
-    // Sem esquemas na configuração, valem http e https
-    var schemes = url.AllowedSchemes is { Length: > 0 } ? url.AllowedSchemes : UrlOptions.DefaultSchemes;
+    // Sem a lista, valem http e https; uma lista vazia não aceita nenhum esquema, como as listas do HTML
+    var schemes = url.AllowedSchemes ?? UrlOptions.DefaultSchemes;
 
     _policy = new UrlPolicy(SchemeRules.Normalize(schemes), url.AllowRelative, url.AllowCredentials);
   }

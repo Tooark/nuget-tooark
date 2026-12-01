@@ -90,6 +90,23 @@ public class DocumentValidationTests
     Assert.Equal(property, validation.Notifications.First().Key);
   }
 
+  // Uma CNH com um único dígito repetido é recusada, mesmo quando os dígitos verificadores fecham o cálculo
+  [Theory]
+  [InlineData("00000000000")]
+  [InlineData("11111111111")]
+  [InlineData("99999999999")]
+  public void IsCnh_ShouldAddNotification_WhenValueIsOneRepeatedDigit(string value)
+  {
+    // Arrange
+    var validation = new Validation();
+
+    // Act
+    validation.IsCnh(value, "TestProperty");
+
+    // Assert
+    Assert.Single(validation.Notifications);
+  }
+
   // Teste para validar se o valor corresponde ao padrão e não cria notificação, com valor que corresponde
   [Fact]
   public void IsCnh_ShouldNotAddNotification_WhenValueIsCnh()

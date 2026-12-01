@@ -27,9 +27,9 @@ permissions:
 env:
   SECURITY_SCANNER_IMAGE: ghcr.io/tooark/security-scanner:1.12
   NUGET_SOURCE: https://api.nuget.org/v3/index.json
-  # Projetos empacotados, em ordem de dependência: o agregador Tooark, tudo o que ele referencia e os provedores
-  # de storage e de segredos, que ficam fora do agregador. Todo projeto empacotável da solução precisa estar
-  # aqui; o CI confere com scripts/check-release-packages.sh.
+  # Projetos empacotados, em ordem de dependência: o agregador Tooark, tudo o que ele referencia e os pacotes que
+  # ficam fora do agregador (provedores de storage e de segredos, cache e mídia). Todo projeto empacotável da
+  # solução precisa estar aqui; o CI confere com scripts/check-release-packages.sh.
   PACKAGES: >-
     Tooark.Notifications
     Tooark.Validations
@@ -43,14 +43,19 @@ env:
     Tooark.Entities
     Tooark.ValueObjects
     Tooark.Entities.EntityFrameworkCore
+    Tooark.Caching
+    Tooark.Caching.Distributed
     Tooark.Securities
     Tooark.Securities.OpenId
     Tooark.Observability
     Tooark.Mediator.Abstractions
     Tooark.Mediator
     Tooark.Mediator.EntityFrameworkCore
+    Tooark.Mediator.Caching
     Tooark.Sanitizers
     Tooark.Http
+    Tooark.Media.Image
+    Tooark.Media.Video
     Tooark.Storage
     Tooark.Storage.Aws
     Tooark.Storage.Gcp
@@ -104,15 +109,20 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore
 
       - name: Build
         run: dotnet build --configuration Release --no-restore
+
+      # Os testes do Tooark.Media.Video chamam o FFmpeg e o ffprobe da máquina; sem eles, aparecem como ignorados.
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -version | head -n 1
 
       - name: Test
         run: dotnet test --project Tooark.Tests/Tooark.Tests.csproj --configuration Release --no-build

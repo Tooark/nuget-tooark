@@ -79,6 +79,12 @@ injecting it never fails. It also exposes the resolved `ServiceName` and `Servic
 dotnet add package Tooark.Observability
 ```
 
+The package also comes with the `Tooark` aggregator: `AddTooarkService(configuration)` calls
+`AddTooarkObservability(configuration)` when the configuration has an `Observability` section, so there is no need
+to call it again. Only the first registration counts: a second one checks its configuration and registers nothing,
+so the instrumentation and the exporters are never doubled. To pass a `configure` action in an application that uses
+the aggregator, call `AddTooarkObservability(configuration, configure)` before `AddTooarkService`.
+
 ---
 
 ## ⚙️ Configuration
@@ -97,9 +103,9 @@ Example with **every option available** in the package:
     "UseConsoleExporterInDevelopment": true,
     "AllowSensitiveData": false,
     "ResourceAttributes": {
-      "provider.name": "aws",
-      "provider.region": "us-east-1",
-      "provider.cluster": "cluster-a",
+      "cloud.provider": "aws",
+      "cloud.region": "us-east-1",
+      "k8s.cluster.name": "cluster-a",
       "tenant.id": "tenant-123"
     },
     "Tracing": {
@@ -110,33 +116,13 @@ Example with **every option available** in the package:
         "Protocol": "http"
       },
       "IgnorePathPrefix": "/api",
-      "IgnorePaths": [
-        "/health",
-        "/healthz",
-        "/ready",
-        "/traces",
-        "/metrics",
-        "/logs",
-        "/favicon.ico"
-      ],
+      "IgnorePaths": ["/status"],
       "ActivitySourceName": "Tooark",
       "AdditionalSources": ["MyActivitySource", "OtherSource"],
       "DataSensitive": {
         "HideQueryParameters": true,
         "HideHeaders": true,
-        "SensitiveRequestHeaders": [
-          "authorization",
-          "proxy-authorization",
-          "cookie",
-          "set-cookie",
-          "x-api-key",
-          "api-key",
-          "apikey",
-          "x-functions-key",
-          "x-amz-security-token",
-          "x-google-oauth-access-token",
-          "x-azure-access-token"
-        ]
+        "SensitiveRequestHeaders": ["x-tenant-secret"]
       }
     },
     "Metrics": {
@@ -147,7 +133,7 @@ Example with **every option available** in the package:
       "MeterName": "Tooark",
       "AdditionalMeters": ["MyMeter", "OtherMeter"],
       "Otlp": {
-        "Headers": "tenant-id=metrics-tenant"
+        "Headers": "api-key=your-api-key,tenant-id=metrics-tenant"
       }
     },
     "Logging": {
@@ -170,12 +156,17 @@ Example with **every option available** in the package:
         "MaxQueueSize": 2048,
         "MaxExportBatchSize": 512,
         "ScheduledDelayMilliseconds": 5000,
-        "ExporterTimeoutMilliseconds": 30000
+        "ExporterTimeoutMilliseconds": 10000
       }
     }
   }
 }
 ```
+
+The `IgnorePaths` and `SensitiveRequestHeaders` lists of the example **add to** the default lists: `"/status"` is
+ignored along with `/health`, `/metrics` and the others, all under the `/api` prefix of `IgnorePathPrefix`
+(`/api/status`, `/api/health`), and `x-tenant-secret` is marked along with `authorization`, `cookie` and the others.
+See [Configuration Options](#-configuration-options).
 
 ### Per-signal OTLP override
 
@@ -184,6 +175,8 @@ The settings in `Observability:Otlp` work as the base for `Tracing`, `Metrics` a
 If you define `Tracing:Otlp`, `Metrics:Otlp` or `Logging:Otlp`, only the fields provided for that signal override the global OTLP. The others keep being inherited from the main block.
 
 Since the overrides use nullable fields (`OtlpOverrideOptions`), any provided value is applied — including values equal to the defaults. For instance, `"Tracing": { "Otlp": { "Enabled": false } }` disables OTLP for tracing only, even with the global OTLP enabled.
+
+`Headers` is a single field: a signal that provides it replaces the whole global list, without merging. That is why, in the full example above, the metrics `Headers` repeat the `api-key` of the global list.
 
 Example: here `Tracing` reuses `Enabled`, `Headers`, `Batch` and the other fields of the global OTLP, changing only `Endpoint` and `Protocol`.
 
@@ -296,7 +289,7 @@ builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options =>
 {
     // Overrides the appsettings.json settings
     options.ServiceName = "MyCustomService";
-    options.Tracing.SamplingRatio = 0.5; // 50% of the traces
+    options.Tracing.SamplingRatio = 0.5; // half of the traces that start in this application
 
     // Adds custom sources/meters
     options.Tracing.AdditionalSources = ["MyActivitySource"];
@@ -335,100 +328,221 @@ app.Run();
 
 ## 📊 Configuration Options
 
+Each table gives the Tooark default and what the option is for; below it, the practical effect of the options that
+need more explanation. Lists (`IgnorePaths`, `SensitiveRequestHeaders`, `AdditionalSources`, `AdditionalMeters`)
+given in `appsettings.json` **add to** the defaults, they do not replace them. To replace a whole list, assign the
+array through the overload with `Action<ObservabilityOptions>`.
+
+The `Observability` section is read with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), at
+registration and even with `Enabled: false`: a key the package does not know, such as
+`"Tracing": { "SampligRatio": 0.1 }`, stops the application from starting with
+`Options.Configuration.UnknownKey;Observability;SampligRatio` (`InternalServerErrorException`).
+`"Tooark": { "StrictConfiguration": false }` turns the check off.
+
 ### ObservabilityOptions
 
-| Property                          | Type                      | Default | Description                                                                                |
-| --------------------------------- | ------------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `Enabled`                         | bool                      | `true`  | Enables/disables Observability                                                             |
-| `ServiceName`                     | string?                   | `null`  | Service name (`OTEL_SERVICE_NAME`, then the entry assembly, when not set)                  |
-| `ServiceVersion`                  | string?                   | `null`  | Service version (`OTEL_RESOURCE_ATTRIBUTES`, then the informational version, when not set) |
-| `ServiceInstanceId`               | string?                   | `null`  | Unique instance ID (GUID when not set)                                                     |
-| `ResourceAttributes`              | Dictionary<string,string> | `{}`    | Additional attributes for the Resource (merged with `OTEL_RESOURCE_ATTRIBUTES`)            |
-| `AllowSensitiveData`              | bool                      | `false` | Allow sensitive data without global sanitization                                           |
-| `UseConsoleExporterInDevelopment` | bool                      | `true`  | Use the Console exporter in Development                                                    |
-| `Tracing`                         | TracingOptions            | (new)   | Tracing settings                                                                           |
-| `Metrics`                         | MetricsOptions            | (new)   | Metrics settings                                                                           |
-| `Logging`                         | LoggingOptions            | (new)   | Logging settings                                                                           |
-| `Otlp`                            | OtlpOptions               | (new)   | OTLP exporter settings                                                                     |
+| Property                          | Type                      | Default | What it is for                                                                          |
+| --------------------------------- | ------------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `Enabled`                         | bool                      | `true`  | Turns OpenTelemetry on in the application; with `false`, no signal is collected         |
+| `ServiceName`                     | string?                   | `null`  | Service name (`service.name`); resolution order in the Resource section                 |
+| `ServiceVersion`                  | string?                   | `null`  | Service version (`service.version`); resolution order in the Resource section           |
+| `ServiceInstanceId`               | string?                   | `null`  | Replica identifier (`service.instance.id`); resolution order in the Resource section    |
+| `ResourceAttributes`              | Dictionary<string,string> | `{}`    | Extra Resource attributes (cloud, region, cluster), added to `OTEL_RESOURCE_ATTRIBUTES` |
+| `AllowSensitiveData`              | bool                      | `false` | Turns off the span sanitization done by Tooark                                          |
+| `UseConsoleExporterInDevelopment` | bool                      | `true`  | In development, writes to the console the signals that do not go to OTLP                |
+| `Tracing`                         | TracingOptions            | (new)   | Tracing settings                                                                        |
+| `Metrics`                         | MetricsOptions            | (new)   | Metrics settings                                                                        |
+| `Logging`                         | LoggingOptions            | (new)   | Logging settings                                                                        |
+| `Otlp`                            | OtlpOptions               | (new)   | OTLP exporter shared by the three signals                                               |
 
-After registration, the `IOptions<ObservabilityOptions>` of the container carries the resolved values:
-`ServiceName`, `ServiceVersion`, `Tracing.ActivitySourceName` and `Metrics.MeterName` are no longer `null` or
-the bare default when they were inferred.
+- **`Enabled`**: with `false`, no trace, metrics or logs provider is registered, whatever the other options say.
+  `TooarkInstrumentation` stays registered, so code that creates spans and metrics through it works with nothing
+  collected.
+- **`AllowSensitiveData`**: with `true`, the `Tracing.DataSensitive` options stop applying: the query string stays in
+  spans and sensitive headers are not marked. Query values are still masked by the OpenTelemetry instrumentation
+  itself (`?token=Redacted`), unless the application turns that masking off through the
+  `OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION` and
+  `OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION` variables. It does not affect logs, which Tooark
+  never sanitizes.
+- **`UseConsoleExporterInDevelopment`**: applies when the environment (`ASPNETCORE_ENVIRONMENT` or
+  `DOTNET_ENVIRONMENT`) is `Development` or `Dev`, signal by signal: a signal with OTLP off goes to the console, and
+  one with OTLP on does not. In other environments, nothing is written to the console.
 
-Besides the options bindable from `appsettings.json`, `ObservabilityOptions` exposes four callbacks that can
-only be set programmatically, through the overload with `Action<ObservabilityOptions>`:
+After registration, the container's `IOptions<ObservabilityOptions>` carries the resolved values: `ServiceName`,
+`ServiceVersion`, `Tracing.ActivitySourceName` and `Metrics.MeterName` are no longer `null` or the bare default
+when they were inferred.
 
-| Callback            | Type                                  | Usage                                                              |
+Besides the options bindable from `appsettings.json`, `ObservabilityOptions` exposes four callbacks that can only
+be set programmatically, through the overload with `Action<ObservabilityOptions>`. Each one runs after the Tooark
+configuration:
+
+| Callback            | Type                                  | Use                                                                |
 | ------------------- | ------------------------------------- | ------------------------------------------------------------------ |
-| `ConfigureTracing`  | `Action<TracerProviderBuilder>?`      | Extra trace instrumentations and processors                        |
-| `ConfigureMetrics`  | `Action<MeterProviderBuilder>?`       | Extra metrics instrumentations and readers                         |
-| `ConfigureLogging`  | `Action<OpenTelemetryLoggerOptions>?` | Extra adjustments to OpenTelemetry logging                         |
+| `ConfigureTracing`  | `Action<TracerProviderBuilder>?`      | Extra trace instrumentations, processors and exporters             |
+| `ConfigureMetrics`  | `Action<MeterProviderBuilder>?`       | Extra metrics instrumentations, views and readers                  |
+| `ConfigureLogging`  | `Action<OpenTelemetryLoggerOptions>?` | Extra log processors and exporters                                 |
 | `ConfigureResource` | `Action<ResourceBuilder>?`            | Resource detectors (cloud, container); runs last, after the others |
 
 ### TracingOptions
 
-| Property             | Type                 | Default                      | Description                                                                                                               |
-| -------------------- | -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `Enabled`            | bool                 | `true`                       | Enables tracing                                                                                                           |
-| `SamplingRatio`      | double               | `1.0`                        | Sampling ratio (0.0-1.0)                                                                                                  |
-| `IgnorePathPrefix`   | string?              | `null`                       | Prefix added to the ignored paths                                                                                         |
-| `IgnorePaths`        | string[]             | health, metrics, traces, etc | Paths ignored by tracing                                                                                                  |
-| `ActivitySourceName` | string               | `Tooark`                     | Main ActivitySource; left at the default it becomes the service name, with `Tooark` as fallback and always registered too |
-| `AdditionalSources`  | string[]             | `[]`                         | Additional ActivitySources to capture                                                                                     |
-| `DataSensitive`      | DataSensitiveOptions | (defaults)                   | Granular sensitive data settings                                                                                          |
+| Property             | Type                 | Default                   | What it is for                                                                                                             |
+| -------------------- | -------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `Enabled`            | bool                 | `true`                    | Turns tracing on; metrics and logs are not affected                                                                        |
+| `SamplingRatio`      | double               | `1.0`                     | Fraction of **new** traces that is recorded (0.0 to 1.0)                                                                   |
+| `IgnorePathPrefix`   | string?              | `null`                    | Base path put before each `IgnorePaths` item                                                                               |
+| `IgnorePaths`        | string[]             | probes, telemetry, robots | Paths of incoming requests that produce no span                                                                            |
+| `ActivitySourceName` | string               | `Tooark`                  | Main ActivitySource; left at the default, it becomes the service name, with `Tooark` as fallback and always registered too |
+| `AdditionalSources`  | string[]             | `[]`                      | Other ActivitySources collected; a span from an unregistered source is not recorded                                        |
+| `DataSensitive`      | DataSensitiveOptions | (defaults)                | Query string and sensitive headers in spans                                                                                |
+| `Otlp`               | OtlpOverrideOptions? | `null`                    | OTLP settings for traces only                                                                                              |
+
+- **`SamplingRatio`**: decides only the traces that start in this application. A request that arrives with a
+  `traceparent` follows the caller's decision: if the caller recorded, this application records; if it did not, this
+  one does not either, whatever the ratio. With `0.25`, about one in four new traces is recorded, chosen by TraceId;
+  with `0.0`, no new trace is recorded, but those that arrive marked as recorded still are. Out-of-range values
+  become `0.0` or `1.0`.
+- **`IgnorePaths`**: takes infrastructure calls out of tracing, since they are frequent and say nothing about how
+  the application is used. Applies only to requests received by ASP.NET Core; metrics and logs of those requests
+  remain. Matching is **by whole segment**, case-insensitive: `/health` ignores `/health`, `/health/` and
+  `/health/live`, but not `/healthcare`. Blank entries are discarded. Default:
+  - health probes: `/health`, `/healthz`, `/livez`, `/ready`, `/readyz`, `/alive` and `/ping`;
+  - telemetry collection: `/metrics`, `/traces` and `/logs`;
+  - files requested by browsers and robots: `/favicon.ico` and `/robots.txt`.
+
+  If the application has a business route with one of these names (`/logs`, for example), replace the whole list
+  in code: through `appsettings.json` items only add up.
+
+- **`IgnorePathPrefix`**: for applications published under a base path. With `"/api"`, the `/health` item ignores
+  `/api/health`, and `/health` without the prefix is traced again. `"api/"` and `"/api"` have the same effect.
 
 ### DataSensitiveOptions (Tracing)
 
-| Property                  | Type     | Default                    | Description                                   |
-| ------------------------- | -------- | -------------------------- | --------------------------------------------- |
-| `HideQueryParameters`     | bool     | `true`                     | Removes the query string from span attributes |
-| `HideHeaders`             | bool     | `true`                     | Masks sensitive headers                       |
-| `SensitiveRequestHeaders` | string[] | authorization, cookie, etc | List of headers to mask                       |
+| Property                  | Type     | Default                        | What it is for                                                        |
+| ------------------------- | -------- | ------------------------------ | --------------------------------------------------------------------- |
+| `HideQueryParameters`     | bool     | `true`                         | Removes the query string (names and values) from span attributes      |
+| `HideHeaders`             | bool     | `true`                         | Marks in spans that sensitive headers were present, without the value |
+| `SensitiveRequestHeaders` | string[] | credentials and tokens (below) | Request headers treated as sensitive by `HideHeaders`                 |
+
+All three apply to spans of incoming requests (ASP.NET Core) and outgoing ones (HttpClient). They do not apply to
+logs or metrics.
+
+- **`HideQueryParameters`**: with `true`, the `url.query` attribute leaves the spans of incoming requests and the
+  query leaves `url.full` in outgoing ones; the legacy `http.target`, when present with a query, is rewritten with the
+  path only (`/api/users?token=xxx` → `/api/users`). With `false`, the query stays, with the parameter names and the
+  values masked by the OpenTelemetry instrumentation (see `AllowSensitiveData`).
+- **`HideHeaders`**: with `true`, for each listed header present in the request, the span gets
+  `http.request.header.{name}` with the value `[REDACTED]`, so the trace shows the call carried a credential without
+  exposing it. With `false`, nothing is recorded about those headers. Tooark never copies a header value into a span.
+- **`SensitiveRequestHeaders`**: compared case-insensitively. Only request headers are checked; response headers,
+  such as `set-cookie`, are not. Default:
+  - `authorization`, `proxy-authorization` and `cookie`;
+  - `x-api-key`, `api-key` and `apikey`;
+  - `x-auth-token` and `x-access-token`;
+  - `x-csrf-token` and `x-xsrf-token` (anti-forgery tokens);
+  - `x-functions-key` and `ocp-apim-subscription-key` (Azure Functions and API Management);
+  - `x-ms-token-aad-access-token` and `x-ms-token-aad-id-token` (Azure App Service authentication) and `x-azure-access-token`;
+  - `x-amz-security-token`, `x-amzn-oidc-accesstoken` and `x-amzn-oidc-data` (AWS and Application Load Balancer authentication);
+  - `x-goog-api-key`, `x-goog-iap-jwt-assertion` and `x-google-oauth-access-token` (Google Cloud and Identity-Aware Proxy);
+  - `x-vault-token` (HashiCorp Vault, used by `Tooark.Secrets.Vault`).
 
 ### MetricsOptions
 
-| Property                     | Type     | Default  | Description                                                                                                      |
-| ---------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| `Enabled`                    | bool     | `true`   | Enables metrics                                                                                                  |
-| `ExportIntervalMilliseconds` | int?     | `null`   | OTLP export interval (null: 60000, or 5000 in serverless)                                                        |
-| `RuntimeMetricsEnabled`      | bool     | `true`   | Enables .NET runtime metrics                                                                                     |
-| `ProcessMetricsEnabled`      | bool     | `true`   | Enables process metrics                                                                                          |
-| `MeterName`                  | string   | `Tooark` | Main Meter; left at the default it becomes the service name, with `Tooark` as fallback and always registered too |
-| `AdditionalMeters`           | string[] | `[]`     | Additional Meters to register                                                                                    |
+| Property                     | Type                 | Default  | What it is for                                                                                                    |
+| ---------------------------- | -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Enabled`                    | bool                 | `true`   | Turns metrics collection on; traces and logs are not affected                                                     |
+| `ExportIntervalMilliseconds` | int?                 | `null`   | Interval between OTLP sends: 60000, or 5000 with `ServerlessOptimized`                                            |
+| `RuntimeMetricsEnabled`      | bool                 | `true`   | .NET runtime metrics: garbage collections, managed memory, thread pool, JIT, exceptions and locks                 |
+| `ProcessMetricsEnabled`      | bool                 | `true`   | Process metrics as seen by the operating system: CPU, memory and threads                                          |
+| `MeterName`                  | string               | `Tooark` | Main Meter; left at the default, it becomes the service name, with `Tooark` as fallback and always registered too |
+| `AdditionalMeters`           | string[]             | `[]`     | Other Meters collected; a metric from an unregistered Meter is not collected                                      |
+| `Otlp`                       | OtlpOverrideOptions? | `null`   | OTLP settings for metrics only                                                                                    |
+
+- **`ExportIntervalMilliseconds`**: at each interval, the accumulated value of each metric is read and sent. Shorter
+  keeps dashboards closer to real time and reduces what is lost on an unannounced shutdown, with more sends. Values
+  less than or equal to zero apply the default. The `Otlp:Batch` options do not apply to metrics.
+- **`RuntimeMetricsEnabled`** and **`ProcessMetricsEnabled`**: turn off to reduce the number of series in the
+  backend, for example when the platform (Kubernetes, ECS, Cloud Run) already measures the container.
 
 ### LoggingOptions
 
-| Property                  | Type | Default | Description                   |
-| ------------------------- | ---- | ------- | ----------------------------- |
-| `Enabled`                 | bool | `true`  | Enables OpenTelemetry logging |
-| `IncludeFormattedMessage` | bool | `true`  | Include the formatted message |
-| `IncludeScopes`           | bool | `true`  | Include scopes                |
-| `ParseStateValues`        | bool | `true`  | Parse the state values        |
+| Property                  | Type                 | Default | What it is for                                                      |
+| ------------------------- | -------------------- | ------- | ------------------------------------------------------------------- |
+| `Enabled`                 | bool                 | `true`  | Sends `ILogger` logs through OpenTelemetry, with TraceId and SpanId |
+| `IncludeFormattedMessage` | bool                 | `true`  | Log body with the message already built, values in the text         |
+| `IncludeScopes`           | bool                 | `true`  | Includes in logs the values of scopes opened with `BeginScope`      |
+| `ParseStateValues`        | bool                 | `true`  | `LogRecord.State` always null, values only in the attributes        |
+| `Otlp`                    | OtlpOverrideOptions? | `null`  | OTLP settings for logs only                                         |
+
+- **`Enabled`**: OpenTelemetry joins as one more `ILogger` provider; the other providers remain. The level filters of
+  the `Logging` section apply either way.
+- **`IncludeFormattedMessage`**: for `logger.LogInformation("Order {OrderId} from customer {Customer}", 7, "Ana")`,
+  with `true` the body is `Order 7 from customer Ana` and the template goes in the `{OriginalFormat}` attribute; with
+  `false`, the body is the template. Either way `OrderId` and `Customer` go as attributes: turning it off does not hide
+  sensitive data. Turn it off when the log tool groups by body.
+- **`IncludeScopes`**: every log of a request carries `RequestId`, `RequestPath`, `ConnectionId`, `TraceId`, `SpanId`,
+  `ParentId` and the application scopes, to filter all logs of a request or an order. It increases the size of each
+  log. Over OTLP, a plain-text scope (`BeginScope("order 7")`) is not sent: use key/value pairs, with keys that do not
+  repeat across nested scopes.
+- **`ParseStateValues`**: the exported attributes are the same with both values. With `false`, `LogRecord.State`
+  holds the object passed to `ILogger`. Change it only if a processor of yours reads `LogRecord.State`.
+
+Log content does not go through the `DataSensitiveOptions` sanitization: do not log secrets in messages or scopes.
 
 ### OtlpOptions
 
-| Property              | Type             | Default  | Description                                       |
-| --------------------- | ---------------- | -------- | ------------------------------------------------- |
-| `Enabled`             | bool             | `false`  | Enables the OTLP exporter                         |
-| `Endpoint`            | string?          | `null`   | Collector endpoint (e.g. `http://localhost:4317`) |
-| `Protocol`            | EProtocolOtlp    | `grpc`   | Protocol: `grpc` or `http`                        |
-| `ExportProcessorType` | EProcessorType   | `batch`  | Processor: `batch` or `simple`                    |
-| `ServerlessOptimized` | bool             | `false`  | Optimizes the batch for serverless environments   |
-| `Headers`             | string?          | `null`   | Headers (format: `key1=value1,key2=value2`)       |
-| `Batch`               | OtlpBatchOptions | defaults | Batch options                                     |
+| Property              | Type             | Default    | What it is for                                                 |
+| --------------------- | ---------------- | ---------- | -------------------------------------------------------------- |
+| `Enabled`             | bool             | `false`    | Turns on sending traces, metrics and logs to an OTLP collector |
+| `Endpoint`            | string?          | `null`     | Collector address; required with `Enabled`                     |
+| `Protocol`            | EProtocolOtlp    | `grpc`     | `grpc` (port 4317) or `http` (port 4318, protobuf body)        |
+| `ExportProcessorType` | EProcessorType   | `batch`    | `batch` (queue and background send) or `simple` (item by item) |
+| `ServerlessOptimized` | bool             | `false`    | Sends more often, to lose less on an abrupt shutdown           |
+| `Headers`             | string?          | `null`     | Headers of each send, usually the provider credential          |
+| `Batch`               | OtlpBatchOptions | (defaults) | Queue, batch and timeout of the batch send                     |
 
-**HTTP protocol and the signal path.** With `"Protocol": "http"`, each signal is sent to its own path: `/v1/traces`, `/v1/metrics` and `/v1/logs`. Provide only the collector address (`http://otel-collector:4318`) or the provider's base URL (`https://.../otlp`), in the global OTLP or in a signal's one: the package appends the path. An address that already ends in one of those paths is used as is. With gRPC the address is never changed.
+- **`Endpoint`**: this value is what counts; Tooark does not read the `OTEL_EXPORTER_OTLP_ENDPOINT` variable. A
+  missing address, or one that is not an absolute URL, stops the application from starting
+  (`Options.Otlp.Endpoint.Invalid`).
+- **`ExportProcessorType`**: with `batch`, the application request does not wait for the send. With `simple`, each
+  span or log is sent as soon as it ends, on the thread that ended it, which waits for the collector's response: it is
+  for debugging and makes requests slower in production. Applies to traces and logs; metrics follow their own
+  interval.
+- **`ServerlessOptimized`**: for platforms that stop or freeze the instance without waiting for the send. The values
+  applied are in [Serverless Environments](#-serverless-environments).
+- **`Headers`**: format `key1=value1,key2=value2`. Each pair is split at the first `=`, so the value may contain `=`,
+  like Base64 padding (`Authorization=Basic dXNlcjpzZW5oYQ==`). Names accept letters, digits, `.`, `_` and `-`; a pair
+  without a name or a value, or with a line break, stops the application from starting. Keep the value in a secret
+  store or an environment variable.
 
-`http/protobuf`, as OpenTelemetry spells it, is accepted as `http`. A value that does not exist in `Protocol` or in `ExportProcessorType` stops the application from starting, with `Invalid.Parameter;{value}`.
+**HTTP protocol and the signal path.** With `"Protocol": "http"`, each signal is sent to its own path: `/v1/traces`, `/v1/metrics` and `/v1/logs`. Give only the collector address (`http://otel-collector:4318`) or the provider base URL (`https://.../otlp`), in the global OTLP or in a signal's: the package appends the path. An address that already ends in one of those paths is used as is. With gRPC the address is never changed.
+
+`http/protobuf`, as OpenTelemetry writes it, is accepted as `http`. A value that does not exist in `Protocol` or `ExportProcessorType` stops the application from starting, with `Invalid.Parameter;{value}`.
 
 ### OtlpBatchOptions
 
-| Property                      | Type | Default | Description                         |
-| ----------------------------- | ---- | ------- | ----------------------------------- |
-| `MaxQueueSize`                | int  | `2048`  | Maximum size of the internal queue  |
-| `MaxExportBatchSize`          | int  | `512`   | Maximum batch size (≤ MaxQueueSize) |
-| `ScheduledDelayMilliseconds`  | int  | `5000`  | Interval between batch exports (ms) |
-| `ExporterTimeoutMilliseconds` | int  | `30000` | Export timeout (ms)                 |
+They apply to traces and logs with `ExportProcessorType` `batch`. Spans and logs go into an in-memory queue, and a
+background thread sends them in batches.
+
+| Property                      | Type | Default | What it is for                                                                  |
+| ----------------------------- | ---- | ------- | ------------------------------------------------------------------------------- |
+| `MaxQueueSize`                | int  | `2048`  | How many items can wait in the queue; with the queue full, new ones are dropped |
+| `MaxExportBatchSize`          | int  | `512`   | How many items go, at most, in each send (capped at `MaxQueueSize`)             |
+| `ScheduledDelayMilliseconds`  | int  | `5000`  | Interval between two sends; the queue also goes out when it holds a full batch  |
+| `ExporterTimeoutMilliseconds` | int  | `10000` | Maximum time of each send to the collector                                      |
+
+- **`MaxQueueSize`**: the queue fills up when the collector is slow or down. New items are dropped until there is
+  room; the application neither waits nor fails. Increase it to absorb peaks, at the cost of more memory.
+- **`ScheduledDelayMilliseconds`**: shorter makes data show up sooner in the backend and reduces what is lost on an
+  abrupt shutdown, with more sends. Zero or a negative value applies the default, since the batch processor needs at
+  least 1 millisecond.
+- **`ExporterTimeoutMilliseconds`**: once this time passes, the send is canceled and counts as a failure, and the items
+  of that batch are not sent again. The time includes building the batch and waiting for the collector's response.
+  Increase it for a distant or slow collector; decrease it so the send thread is not stuck when the collector does not
+  answer.
+
+Values less than or equal to zero apply the default. With `ServerlessOptimized`, the fields not given follow the
+serverless values.
 
 ### OtlpOverrideOptions and OtlpBatchOverrideOptions
 
@@ -448,7 +562,7 @@ source in the row that is filled in; empty or whitespace-only values fall throug
 | `service.name`                | `ServiceName` → `OTEL_SERVICE_NAME` → entry assembly name → `"unknown_service"`                                                                                 |
 | `service.version`             | `ServiceVersion` → `service.version` in `OTEL_RESOURCE_ATTRIBUTES` → `AssemblyInformationalVersion` without `+commit` → `AssemblyVersion` → `"unknown_version"` |
 | `service.instance.id`         | `ServiceInstanceId` → `OTEL_SERVICE_INSTANCE_ID` → `Guid.NewGuid()`                                                                                             |
-| `deployment.environment.name` | `ASPNETCORE_ENVIRONMENT` → `DOTNET_ENVIRONMENT` → `"unknown_environment"`                                                                                       |
+| `deployment.environment.name` | `ASPNETCORE_ENVIRONMENT` → `DOTNET_ENVIRONMENT` (from `IConfiguration`, then from the process environment) → `"unknown_environment"`                            |
 | `deployment.environment`      | Same value as above (legacy key, kept for compatibility)                                                                                                        |
 | `host.name`                   | `Environment.MachineName`                                                                                                                                       |
 | `process.pid`                 | `Environment.ProcessId`, as a number                                                                                                                            |
@@ -464,8 +578,9 @@ the SDK appends is dropped. Without a `<Version>`, the SDK default yields `1.0.0
 
 #### Attributes from the environment (`OTEL_*`)
 
-The standard OpenTelemetry variables are honored without any code. `OTEL_RESOURCE_ATTRIBUTES` takes a
-comma-separated `key=value` list and puts every pair into the Resource of traces, metrics and logs:
+The Resource variables `OTEL_SERVICE_NAME`, `OTEL_SERVICE_INSTANCE_ID` and `OTEL_RESOURCE_ATTRIBUTES` are honored
+without any code. `OTEL_RESOURCE_ATTRIBUTES` takes a comma-separated
+`key=value` list and puts every pair into the Resource of traces, metrics and logs:
 
 ```bash
 OTEL_SERVICE_NAME=orders-api
@@ -511,18 +626,20 @@ When enabled (`Tracing.Enabled = true`):
   discarded silently.
 - **ASP.NET Core Instrumentation**: automatically captures traces of incoming HTTP requests
 - **HTTP Client Instrumentation**: captures traces of outgoing HTTP requests (HttpClient)
-- **Filter Paths**: by default ignores: `/health`, `/healthz`, `/ready`, `/traces`, `/metrics`, `/logs`, `/favicon.ico`
+- **Ignored paths**: incoming requests in `IgnorePaths` produce no span. Matching is by whole segment: `/health`
+  ignores `/health/live`, but not `/healthcare`. The default list is under `TracingOptions`.
 - **RecordException**: exceptions are automatically recorded on the spans
-- **Sampling**: configurable through `SamplingRatio` (0.0 = 0%, 1.0 = 100%)
+- **Sampling**: `SamplingRatio` decides the fraction of traces that start in this application; a request that
+  arrives with a `traceparent` follows the caller's decision.
 
 ### Sensitive Data Sanitization
 
 When `AllowSensitiveData = false` (default):
 
-- **Query Parameters**: removed from the attributes of the current semantic conventions — `url.query` (ASP.NET Core) and `url.full` (HttpClient); the legacy `http.target` attribute is rewritten when present with a query (e.g. `/api/users?token=xxx` → `/api/users`)
-- **Sensitive Headers**: masked on the spans (Authorization, Cookie, API keys, etc.)
+- **Query string**: removed from the attributes of the current semantic conventions — `url.query` (ASP.NET Core) and `url.full` (HttpClient); the legacy `http.target` attribute is rewritten when present with a query (e.g. `/api/users?token=xxx` → `/api/users`)
+- **Sensitive headers**: the span gets `http.request.header.{name}` with `[REDACTED]` for each listed header present in the request; the value is never copied
 
-With `AllowSensitiveData = true`, sanitization is turned off globally and the granular `Tracing.DataSensitive` options are ignored.
+With `AllowSensitiveData = true`, the `Tracing.DataSensitive` options stop applying. Sanitization applies to spans only: log content is not masked.
 
 ### Metrics
 
@@ -547,10 +664,10 @@ When enabled (`Logging.Enabled = true`):
 
 ### Exporters
 
-| Exporter    | Activation                                                                    | Type |
-| ----------- | ----------------------------------------------------------------------------- | ---- |
-| **OTLP**    | `Otlp.Enabled = true` + `Otlp.Endpoint` configured                            | Push |
-| **Console** | `Development` environment + `UseConsoleExporterInDevelopment` + OTLP disabled | Push |
+| Exporter    | Activation                                                                                       | Type |
+| ----------- | ------------------------------------------------------------------------------------------------ | ---- |
+| **OTLP**    | `Otlp.Enabled = true` + `Otlp.Endpoint` configured, global or per signal                         | Push |
+| **Console** | `Development` or `Dev` environment + `UseConsoleExporterInDevelopment` + OTLP of that signal off | Push |
 
 > **Note**: This package **does not expose HTTP endpoints** for metrics collection (such as Prometheus' `/metrics`). It uses the **push** model through OTLP only.
 
@@ -773,7 +890,7 @@ public class OrderService
         catch (Exception ex)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            activity?.RecordException(ex);
+            activity?.AddException(ex);
             throw;
         }
     }
@@ -824,17 +941,18 @@ constructor, as above, instead of on every call. A static `new Meter("Tooark")` 
 
 ## 📋 Dependencies
 
-| Package                                                                 | Description                            |
-| ----------------------------------------------------------------------- | -------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | Custom exceptions                      |
-| `OpenTelemetry`                                                         | OpenTelemetry base SDK                 |
-| `OpenTelemetry.Exporter.Console`                                        | Console exporter (development)         |
-| `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | OTLP exporter (gRPC/HTTP)              |
-| `OpenTelemetry.Extensions.Hosting`                                      | Integration with the .NET Host         |
-| `OpenTelemetry.Instrumentation.AspNetCore`                              | Automatic ASP.NET Core instrumentation |
-| `OpenTelemetry.Instrumentation.Http`                                    | Automatic HttpClient instrumentation   |
-| `OpenTelemetry.Instrumentation.Process`                                 | Automatic Process instrumentation      |
-| `OpenTelemetry.Instrumentation.Runtime`                                 | .NET runtime metrics                   |
+| Package                                                                 | Version     | Description                            |
+| ----------------------------------------------------------------------- | ----------- | -------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 5.x         | Custom exceptions                      |
+| `Microsoft.AspNetCore.App` (framework reference)                        | 10.x        | ASP.NET Core shared framework          |
+| `OpenTelemetry`                                                         | 1.21.x      | OpenTelemetry base SDK                 |
+| `OpenTelemetry.Exporter.Console`                                        | 1.21.x      | Console exporter (development)         |
+| `OpenTelemetry.Exporter.OpenTelemetryProtocol`                          | 1.21.x      | OTLP exporter (gRPC/HTTP)              |
+| `OpenTelemetry.Extensions.Hosting`                                      | 1.21.x      | Integration with the .NET Host         |
+| `OpenTelemetry.Instrumentation.AspNetCore`                              | 1.21.x      | Automatic ASP.NET Core instrumentation |
+| `OpenTelemetry.Instrumentation.Http`                                    | 1.21.x      | Automatic HttpClient instrumentation   |
+| `OpenTelemetry.Instrumentation.Process`                                 | 1.21.0-rc.1 | Automatic Process instrumentation      |
+| `OpenTelemetry.Instrumentation.Runtime`                                 | 1.21.x      | .NET runtime metrics                   |
 
 > `OpenTelemetry.Instrumentation.Process` is only published as a pre-release (`rc`) by the OpenTelemetry
 > project. This package pins it to the `rc` that matches the OpenTelemetry line in use, which is why NuGet
@@ -849,7 +967,7 @@ constructor, as above, instead of on every call. A static `new Meter("Tooark")` 
 
 2. **No silent break**: If no exporter is configured, the application keeps working normally, just without exporting telemetry.
 
-3. **Console Exporter in Development**: Enabled automatically when `UseConsoleExporterInDevelopment = true` and OTLP is not configured.
+3. **Console Exporter in Development**: in the `Development` or `Dev` environment, with `UseConsoleExporterInDevelopment = true`, each signal whose OTLP is off is written to the console.
 
 4. **No /metrics endpoint**: This package uses the **push** model (OTLP). It does not expose HTTP endpoints for Prometheus-style scraping.
 

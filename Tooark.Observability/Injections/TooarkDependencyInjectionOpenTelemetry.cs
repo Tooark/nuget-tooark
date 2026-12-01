@@ -61,17 +61,49 @@ public static partial class TooarkDependencyInjection
   /// Registra o <see cref="TooarkInstrumentation"/> como singleton, com a fonte e o medidor já registrados no
   /// OpenTelemetry, mesmo quando a observabilidade está desabilitada, para a injeção nunca falhar.
   /// </para>
+  /// <para>
+  /// Um endpoint OTLP ausente ou inválido (<c>Options.Otlp.Endpoint.Invalid</c>) e cabeçalhos OTLP inválidos
+  /// (<c>Options.Otlp.Headers.*</c>), num sinal com o OTLP ligado, também impedem a aplicação de subir: no registro ou
+  /// quando o OpenTelemetry monta os provedores.
+  /// </para>
+  /// <para>
+  /// Só o primeiro registro vale: um segundo, inclusive pelo <c>AddTooarkObservability</c> ou pelo
+  /// <c>AddTooarkService</c> do agregador, confere a configuração e não registra nada, para que a instrumentação, os
+  /// processadores e os exportadores não fiquem em dobro. Para passar o <paramref name="configure"/> numa aplicação que
+  /// usa o agregador, chame este método antes do <c>AddTooarkService</c>.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções de Observability.</param>
   /// <returns>A coleção de serviços com OpenTelemetry configurado.</returns>
+  /// <exception cref="InternalServerErrorException">
+  /// No registro, mesmo com <c>Enabled</c> em false, quando a seção traz uma chave desconhecida com a configuração
+  /// estrita ligada (<c>Options.Configuration.UnknownKey</c>) ou um <c>Protocol</c> ou <c>ExportProcessorType</c> que
+  /// não existe (<c>Invalid.Parameter</c>).
+  /// </exception>
   public static IServiceCollection AddTooarkOpenTelemetry(
     this IServiceCollection services,
     IConfiguration configuration,
     Action<ObservabilityOptions>? configure = null
   )
   {
+    // Carrega as opções da configuração
+    var options = new ObservabilityOptions();
+    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
+
+    // Aplica configurações programáticas
+    configure?.Invoke(options);
+
+    // Um segundo registro empilharia a instrumentação, os processadores e os exportadores: a configuração dele foi
+    // conferida acima, e só o primeiro registro vale
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(ObservabilityRegistration)))
+    {
+      return services;
+    }
+
+    services.AddSingleton<ObservabilityRegistration>();
+
     // Registra as opções do Observability a partir da configuração
     services.Configure<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section));
 
@@ -80,13 +112,6 @@ public static partial class TooarkDependencyInjection
     {
       services.PostConfigure(configure);
     }
-
-    // Carrega as opções da configuração
-    var options = new ObservabilityOptions();
-    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
-
-    // Aplica configurações programáticas
-    configure?.Invoke(options);
 
     // Resolve a identidade do serviço e os nomes da fonte e do medidor uma única vez, antes de olhar o Enabled:
     // a instrumentação e o IOptions recebem os valores resolvidos mesmo com a observabilidade desligada
@@ -168,13 +193,15 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>Nome do ambiente de execução.</returns>
+  /// <remarks>Um valor vazio ou só com espaços passa para a próxima fonte, como nos atributos de identidade.</remarks>
   internal static string GetEnvironment(IConfiguration configuration)
   {
-    return configuration["ASPNETCORE_ENVIRONMENT"]
-        ?? configuration["DOTNET_ENVIRONMENT"]
-        ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-        ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-        ?? "unknown_environment";
+    return FirstNonBlank(
+        configuration["ASPNETCORE_ENVIRONMENT"],
+        configuration["DOTNET_ENVIRONMENT"],
+        Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+        Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"))
+      ?? "unknown_environment";
   }
 
   /// <summary>
@@ -380,8 +407,7 @@ public static partial class TooarkDependencyInjection
   internal static ResourceBuilder ConfigureResource(IConfiguration configuration, ObservabilityOptions options, ServiceIdentity identity)
   {
     // Obtém a instância e o ambiente do serviço
-    var serviceInstanceId = options.ServiceInstanceId
-      ?? Environment.GetEnvironmentVariable("OTEL_SERVICE_INSTANCE_ID")
+    var serviceInstanceId = FirstNonBlank(options.ServiceInstanceId, Environment.GetEnvironmentVariable("OTEL_SERVICE_INSTANCE_ID"))
       ?? Guid.NewGuid().ToString("N");
     var serviceEnvironment = GetEnvironment(configuration);
 
@@ -536,6 +562,14 @@ public static partial class TooarkDependencyInjection
         ScheduledDelayMilliseconds = scheduledDelayMilliseconds,
         ExporterTimeoutMilliseconds = batch.ExporterTimeoutMilliseconds
       };
+
+      // O envio é cancelado no menor dos dois limites, o do lote e o do exportador: os dois recebem o mesmo valor
+      // para que o configurado seja o que vale. As métricas não usam o processador em lote, e as opções de Batch
+      // não valem para elas: o exportador de métricas fica com o próprio limite
+      if (!string.Equals(signalPath, OtlpMetricsPath, StringComparison.Ordinal))
+      {
+        otlpOptions.TimeoutMilliseconds = batch.ExporterTimeoutMilliseconds;
+      }
     }
 
     // Configura headers
@@ -660,11 +694,13 @@ public static partial class TooarkDependencyInjection
     // Valida cada parte
     foreach (var part in parts)
     {
-      // Separa chave e valor
-      var param = part.Split('=', StringSplitOptions.TrimEntries);
+      // Separa chave e valor no primeiro '=': o valor pode conter '=' (preenchimento de Base64, por exemplo)
+      var param = part.Split('=', 2, StringSplitOptions.TrimEntries);
       if (param.Length != 2 || string.IsNullOrWhiteSpace(param[0]) || string.IsNullOrWhiteSpace(param[1]))
       {
-        throw new InternalServerErrorException($"Options.Otlp.Headers.Invalid;{part}");
+        // A mensagem leva a posição do par, e não o texto: sem o '=', o par inteiro pode ser a credencial
+        // ("Authorization Basic dXNlcjpzZW5oYQ==")
+        throw new InternalServerErrorException($"Options.Otlp.Headers.Invalid;{normalized.Count + 1}");
       }
 
       // Valida chave
@@ -672,7 +708,8 @@ public static partial class TooarkDependencyInjection
       var value = param[1];
       if (!HeaderKeyRegex().IsMatch(key))
       {
-        throw new InternalServerErrorException($"Options.Otlp.Headers.InvalidKey;{key}");
+        // Também pela posição: com um '=' no valor ("Authorization Basic dXNlcjpzZW5oYQ=="), a chave é a credencial
+        throw new InternalServerErrorException($"Options.Otlp.Headers.InvalidKey;{normalized.Count + 1}");
       }
 
       // Adiciona ao resultado normalizado
@@ -708,4 +745,9 @@ public static partial class TooarkDependencyInjection
   internal static partial Regex SpaceRegex();
 
   #endregion
+
+  /// <summary>
+  /// Marca que o Observability já foi registrado no container.
+  /// </summary>
+  private sealed class ObservabilityRegistration;
 }

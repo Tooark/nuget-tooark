@@ -12,8 +12,8 @@ namespace Tooark.Securities;
 /// <remarks>
 /// Reutiliza o <see cref="CryptographyService"/>, um por chave, para o AES em si. Cada valor cifrado sai no
 /// formato <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>: o ponto não existe no alfabeto Base64, então um valor legado,
-/// sem prefixo, nunca se confunde com um valor identificado. O algoritmo (<c>GCM</c> ou <c>CBC</c>) vale para todas
-/// as chaves.
+/// sem prefixo, nunca se confunde com um valor identificado. O algoritmo (<c>GCM</c>, <c>CBC</c> ou
+/// <c>CBCUnsafe</c>, que só decifra) vale para todas as chaves, inclusive a legada.
 /// </remarks>
 public partial class KeyedCryptographyService : IKeyedCryptographyService
 {
@@ -80,23 +80,20 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
     {
       _services[keyId] = new CryptographyService(Microsoft.Extensions.Options.Options.Create(new CryptographyOptions
       {
-        Algorithm = ConfiguredAlgorithm(configured.Algorithm),
+        Algorithm = configured.Algorithm,
         SecretBase64 = key
       }));
     }
 
     // A chave legada é opcional: só é necessária enquanto restarem valores sem prefixo
-#pragma warning disable CS0618 // Secret é obsoleto: continua lido até a v5 como chave legada
-    if (!string.IsNullOrWhiteSpace(configured.Secret) || !string.IsNullOrWhiteSpace(configured.SecretBase64))
+    if (!string.IsNullOrWhiteSpace(configured.SecretBase64))
     {
       _legacy = new CryptographyService(Microsoft.Extensions.Options.Options.Create(new CryptographyOptions
       {
-        Algorithm = ConfiguredAlgorithm(configured.Algorithm),
-        Secret = configured.Secret,
+        Algorithm = configured.Algorithm,
         SecretBase64 = configured.SecretBase64
       }));
     }
-#pragma warning restore CS0618
   }
 
   #endregion
@@ -295,15 +292,6 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
       return false;
     }
   }
-
-  /// <summary>
-  /// Converte o algoritmo já normalizado pelas opções no valor aceito pelo setter de <see cref="CryptographyOptions.Algorithm"/>.
-  /// </summary>
-  /// <param name="algorithm">Algoritmo normalizado (<c>GCM</c>, <c>CBC</c> ou <c>CBCZeroIv</c>).</param>
-  /// <returns>O valor a atribuir ao setter.</returns>
-  private static string ConfiguredAlgorithm(string algorithm) =>
-    // O setter só reconhece o nome configurável do modo legado, não o nome interno
-    algorithm == "CBCZeroIv" ? "CBCUnsafe" : algorithm;
 
   #endregion
 

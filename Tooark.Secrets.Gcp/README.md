@@ -71,11 +71,22 @@ The `IConfigurationBuilder` `AddTooarkSecretsGcp` requires `SecretsPrefix`, `Par
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
 
-| Property           | Type      | Default | Description                                                                                   |
-| ------------------ | --------- | ------- | --------------------------------------------------------------------------------------------- |
-| `ProjectId`        | `string?` | —       | Google Cloud project holding the secrets and parameters. Required                             |
-| `SecretsPrefix`    | `string?` | —       | Name prefix of the Secret Manager secrets that become configuration                           |
-| `ParametersPrefix` | `string?` | —       | Name prefix of the Parameter Manager parameters (`global` location) that become configuration |
+| Property           | Type    | Default | What it is for                                                                                |
+| ------------------ | ------- | ------- | --------------------------------------------------------------------------------------------- |
+| `ProjectId`        | string? | `null`  | ID of the Google Cloud project that holds the secrets and parameters. Required                |
+| `SecretsPrefix`    | string? | `null`  | Name prefix of the Secret Manager secrets loaded into configuration                           |
+| `ParametersPrefix` | string? | `null`  | Name prefix of the Parameter Manager parameters (`global` location) loaded into configuration |
+
+- **`ProjectId`**: applies to the configuration source and to `ISecretService`, which only reads secrets from this
+  project. It is not inferred from the credential or the environment: without a value, the application does not
+  start, with `Options.Secrets.Gcp.ProjectIdNotConfigured`.
+- **`SecretsPrefix`**: the load lists every secret in the project and reads the `latest` version, the most recently
+  created one, of each secret that matches the prefix; when that version is disabled or the secret has no version, it
+  is left out, without an error. The prefix respects the one-level boundary and is case-sensitive; the secret named
+  exactly like the prefix only comes in with `ExpandJson`. Without a value, no secret is loaded.
+- **`ParametersPrefix`**: for each parameter, the most recently created enabled version applies, already rendered,
+  with references to Secret Manager secrets resolved; a parameter without an enabled version is left out. Without a
+  value, no parameter is loaded. Parameters only come in through the configuration source.
 
 The credential always comes from **Application Default Credentials**: the Cloud Run, GKE or Compute Engine service
 account, the `GOOGLE_APPLICATION_CREDENTIALS` variable, or `gcloud auth application-default login` in development.
@@ -111,25 +122,27 @@ those secrets.
 
 ## 🟦 Behavior on Google Cloud
 
-- **Secret Manager** — the `latest` version of each secret applies. A secret without an enabled version is skipped.
+- **Secret Manager** — the `latest` version of each secret applies, the most recently created one. When it is
+  disabled, even with earlier versions enabled, or the secret has no version, the secret is skipped.
 - **Parameter Manager** — the most recently created enabled version applies, because Parameter Manager has no
   `latest` alias. The version is **rendered**: references to Secret Manager secrets arrive resolved. Only the `global`
   location is read.
 - **JSON parameter** — with `ExpandJson`, a parameter in JSON format becomes several keys. YAML parameters arrive as
   text.
 - **Same name** — with the same name in a secret and a parameter, the secret wins.
-- **`ISecretService`** — the name is the secret's identifier in the options' project; a missing secret returns null.
+- **`ISecretService`** — the name is the secret's identifier in the options' project; a missing secret, or one whose
+  `latest` version is disabled, returns null.
 
 ---
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Description                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------ |
-| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 4.x      | Model and configuration source |
-| [`Google.Cloud.SecretManager.V1`](https://www.nuget.org/packages/Google.Cloud.SecretManager.V1)                                                 | 3.x      | Secret Manager client          |
-| [`Google.Cloud.ParameterManager.V1`](https://www.nuget.org/packages/Google.Cloud.ParameterManager.V1)                                           | 1.x      | Parameter Manager client       |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 8.x/10.x | Container registration         |
+| Package                                                                                                                                         | Version | Description                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------ |
+| [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 5.x     | Model and configuration source |
+| [`Google.Cloud.SecretManager.V1`](https://www.nuget.org/packages/Google.Cloud.SecretManager.V1)                                                 | 3.x     | Secret Manager client          |
+| [`Google.Cloud.ParameterManager.V1`](https://www.nuget.org/packages/Google.Cloud.ParameterManager.V1)                                           | 1.x     | Parameter Manager client       |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration         |
 
 ---
 

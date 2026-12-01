@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Version>4.9.0</Version>
+    <Version>5.0.0</Version>
     <Owners>Tooark</Owners>
     <Company>Tooark</Company>
     <Copyright>Copyright (c) 2026 Tooark</Copyright>
@@ -38,7 +38,18 @@
       versão major, atualize a baseline para a última versão da linha anterior ou remova-a temporariamente.
     -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>4.8.0</PackageValidationBaselineVersion>
+    <!--
+      v5: a baseline é a última 4.x publicada no nuget.org, de onde a validação baixa o pacote. Ao publicar
+      uma 4.x nova (só acrescenta membros), troque a versão aqui; as supressões não mudam. As quebras de API
+      intencionais da major (a saída do alvo net8.0 e os membros removidos, listados em Notes/v5.0.0.md)
+      ficam registradas no CompatibilitySuppressions.xml de cada pacote afetado; qualquer outra quebra falha
+      o "dotnet pack".
+      Ao incorporar uma quebra nova, documente-a nas notas e gere os arquivos de novo com
+      "dotnet pack -c Release -p:GenerateCompatibilitySuppressionFile=true". As trocas de padrão (claims,
+      configuração estrita, log) não aparecem aqui, porque não mudam a assinatura de nenhum membro. Depois
+      de publicar a 5.0.0, a baseline passa para ela e os CompatibilitySuppressions.xml saem.
+    -->
+    <PackageValidationBaselineVersion>4.12.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">

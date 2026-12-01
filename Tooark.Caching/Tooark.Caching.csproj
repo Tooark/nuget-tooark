@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Tooark.Caching</PackageId>
+    <Title>Tooark.Caching</Title>
+    <Authors>Paulo Sergio de Freitas Junior</Authors>
+    <PackageTags>tooark, toolkit, cache, caching, memory cache, stampede, fail-safe, negative caching, multi-tenant, .NET</PackageTags>
+    <Summary>Application cache for .NET: get-or-set with stampede protection, fail-safe, negative caching, tags and tenant isolation.</Summary>
+    <PackageDescription>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</PackageDescription>
+    <Description>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</Description>
+    <!--
+      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
+      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
+    -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tooark.Entities\Tooark.Entities.csproj" />
+    <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="ZiggyCreatures.FusionCache" />
+  </ItemGroup>
+
+  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
+</Project>

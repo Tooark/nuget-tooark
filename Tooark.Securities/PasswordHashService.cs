@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
 using Tooark.Securities.Interfaces;
@@ -65,7 +66,17 @@ public class PasswordHashService : IPasswordHashService
     }
 
     var salt = RandomNumberGenerator.GetBytes(_options.SaltSize);
-    var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, _options.Iterations, HashAlgorithmName.SHA256, _options.HashSize);
+    byte[] hash;
+
+    try
+    {
+      hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, _options.Iterations, HashAlgorithmName.SHA256, _options.HashSize);
+    }
+    catch (EncoderFallbackException exception)
+    {
+      // Um caractere UTF-16 incompleto (um substituto sozinho) não tem UTF-8, e a senha não teria como ser conferida
+      throw new BadRequestException("PasswordHash.PasswordInvalid", exception);
+    }
 
     return $"${AlgorithmId}$i={_options.Iterations.ToString(CultureInfo.InvariantCulture)}${Encode(salt)}${Encode(hash)}";
   }
@@ -79,7 +90,17 @@ public class PasswordHashService : IPasswordHashService
       return false;
     }
 
-    var computed = Rfc2898DeriveBytes.Pbkdf2(password, parsed.Salt, parsed.Iterations, HashAlgorithmName.SHA256, parsed.Hash.Length);
+    byte[] computed;
+
+    try
+    {
+      computed = Rfc2898DeriveBytes.Pbkdf2(password, parsed.Salt, parsed.Iterations, HashAlgorithmName.SHA256, parsed.Hash.Length);
+    }
+    catch (EncoderFallbackException)
+    {
+      // Uma senha com caractere UTF-16 incompleto nunca recebeu hash, então não confere
+      return false;
+    }
 
     // A comparação em tempo constante impede inferir o hash pelo tempo de resposta
     return CryptographicOperations.FixedTimeEquals(computed, parsed.Hash);

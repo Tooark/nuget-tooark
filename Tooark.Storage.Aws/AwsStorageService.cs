@@ -1,9 +1,8 @@
 using System.Net;
-using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Amazon.S3.Transfer;
 using Microsoft.Extensions.Options;
-using Tooark.Exceptions;
 using Tooark.Storage.Aws.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
@@ -21,28 +20,61 @@ namespace Tooark.Storage.Aws;
 /// <param name="options">As opções do storage na AWS.</param>
 public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptions> options) : StorageServiceBase(options.Value)
 {
+  #region Constants
+
+  /// <summary>
+  /// Bytes em um MiB.
+  /// </summary>
+  private const long BytesPerMegabyte = 1024 * 1024;
+
+  #endregion
+
   #region Protected Methods
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// Usa o envio em partes do AWS SDK (<see cref="TransferUtility"/>): abaixo do <c>UploadPartSizeMegabytes</c> das
+  /// opções, o objeto sai num <c>PutObject</c>; a partir dele, e sempre que o stream não permite busca, sai em multipart
+  /// com partes desse tamanho, e o SDK aborta o multipart se o envio falhar.
+  /// </remarks>
   protected override Task<StorageObjectDto> UploadCoreAsync(
     string bucket,
     string key,
     Stream content,
     string? contentType,
     CancellationToken cancellationToken
-  ) => Execute(async () =>
+  ) => S3Errors.Execute(async () =>
   {
-    var request = new PutObjectRequest
+    var settings = options.Value;
+    var partSize = settings.UploadPartSizeMegabytes * BytesPerMegabyte;
+
+    // O SDK mede o conteúdo a partir da posição atual e depois volta ao início: um stream fora do início sairia
+    // cortado no multipart. O envio é sempre do stream inteiro, como no PutObject
+    if (content.CanSeek && content.Position != 0)
+    {
+      content.Seek(0, SeekOrigin.Begin);
+    }
+
+    var request = new TransferUtilityUploadRequest
     {
       BucketName = bucket,
       Key = key,
-      InputStream = content,
+      // O multipart de um stream sem busca o fecha ao terminar, mesmo com AutoCloseStream desligado
+      InputStream = content.CanSeek ? content : new NonClosingStream(content),
       ContentType = contentType,
+      PartSize = partSize,
       // O stream é de quem chamou, e o contrato diz que o serviço não o fecha
       AutoCloseStream = false
     };
 
-    var response = await client.PutObjectAsync(request, cancellationToken);
+    if (!string.IsNullOrWhiteSpace(settings.CacheControl))
+    {
+      request.Headers.CacheControl = settings.CacheControl.Trim();
+    }
+
+    // Abaixo do tamanho da parte, uma requisição só; a partir dele, multipart
+    using var transfer = new TransferUtility(client, new TransferUtilityConfig { MinSizeBeforePartUpload = partSize });
+    var response = await transfer.UploadWithResponseAsync(request, cancellationToken);
 
     return new StorageObjectDto
     {
@@ -56,7 +88,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
   /// <inheritdoc/>
   protected override Task<Stream> DownloadCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute(async () =>
+    S3Errors.Execute(async () =>
     {
       // Fechar o stream devolvido libera a resposta e a conexão
       var response = await client.GetObjectAsync(bucket, key, cancellationToken);
@@ -66,7 +98,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
   /// <inheritdoc/>
   protected override Task<bool> DeleteCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute(async () =>
+    S3Errors.Execute(async () =>
     {
       // O S3 responde sucesso ao excluir um objeto que não existe: saber se ele existia custa uma consulta antes
       if (await GetInfoCoreAsync(bucket, key, cancellationToken) is null)
@@ -81,7 +113,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
   /// <inheritdoc/>
   protected override Task<StorageObjectDto?> GetInfoCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute(async () =>
+    S3Errors.Execute(async () =>
     {
       try
       {
@@ -111,7 +143,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     TimeSpan expiration,
     ESignedUrlAccess access,
     CancellationToken cancellationToken
-  ) => Execute(async () =>
+  ) => S3Errors.Execute(async () =>
   {
     var request = new GetPreSignedUrlRequest
     {
@@ -123,42 +155,6 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
     return new Uri(await client.GetPreSignedURLAsync(request));
   });
-
-  #endregion
-
-  #region Private Methods
-
-  /// <summary>
-  /// Executa uma operação no S3, trocando as exceções do SDK pelas do Tooark.
-  /// </summary>
-  /// <typeparam name="T">O tipo do resultado.</typeparam>
-  /// <param name="operation">A operação.</param>
-  /// <returns>O resultado da operação.</returns>
-  /// <exception cref="NotFoundException">Quando o objeto não existe.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o bucket não existe, o acesso é negado ou o S3 falha.</exception>
-  private static async Task<T> Execute<T>(Func<Task<T>> operation)
-  {
-    try
-    {
-      return await operation();
-    }
-    catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound && e.ErrorCode == "NoSuchBucket")
-    {
-      throw new InternalServerErrorException("Storage.BucketNotFound", e);
-    }
-    catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
-    {
-      throw new NotFoundException("Storage.ObjectNotFound", e);
-    }
-    catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.Forbidden)
-    {
-      throw new InternalServerErrorException("Storage.AccessDenied", e);
-    }
-    catch (Exception e) when (e is AmazonServiceException or AmazonClientException)
-    {
-      throw new InternalServerErrorException("Storage.OperationFailed", e);
-    }
-  }
 
   #endregion
 }

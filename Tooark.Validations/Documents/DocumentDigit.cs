@@ -1,7 +1,7 @@
 namespace Tooark.Validations.Documents;
 
 /// <summary>
-/// Verificação dos dígitos verificadores de CPF e CNPJ.
+/// Verificação dos dígitos verificadores de CPF, CNPJ, CNH e RG.
 /// </summary>
 /// <remarks>
 /// O CNPJ segue o cálculo alfanumérico publicado pelo Serpro, vigente desde julho de 2026: o valor de cada
@@ -200,8 +200,8 @@ public static class DocumentDigit
       return false;
     }
 
-    // Registro composto apenas por zeros não é uma CNH válida
-    if (IsRepeated(digits) && digits[0] == '0')
+    // Sequências de um único dígito repetido não são CNH válida, mesmo quando satisfazem o cálculo
+    if (IsRepeated(digits))
     {
       return false;
     }

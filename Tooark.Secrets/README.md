@@ -8,7 +8,7 @@ The package has **no cloud SDK**: each store lives in its own package.
 
 | Package                                                                                         | Secrets                | Parameters               | Store credential                |
 | ----------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ | ------------------------------- |
-| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager    | AWS Parameter Store      | AWS default chain (role)        |
+| [`Tooark.Secrets.Aws`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Aws)     | AWS Secrets Manager    | AWS Parameter Store      | AWS chain (role) or `Profile`   |
 | [`Tooark.Secrets.Gcp`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Gcp)     | Google Secret Manager  | Google Parameter Manager | Application Default Credentials |
 | [`Tooark.Secrets.Vault`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Secrets.Vault) | Vault or OpenBao KV v2 | the same KV              | Token, AppRole or Kubernetes    |
 
@@ -95,6 +95,7 @@ read the options:
 
 ```csharp
 using Tooark.Secrets.Aws.Injections;
+using Tooark.Storage.Aws.Injections;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -113,12 +114,35 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
 
 ### `SecretsOptions` properties
 
-| Property         | Type   | Default | Description                                                                               |
-| ---------------- | ------ | ------- | ----------------------------------------------------------------------------------------- |
-| `ExpandJson`     | `bool` | `false` | A value that is a JSON object becomes child keys. See [ExpandJson](#expandjson)           |
-| `Optional`       | `bool` | `false` | Ignores a failure to load the source, and the application starts without the store's keys |
-| `TimeoutSeconds` | `int`  | `30`    | Maximum time to load the source at startup                                                |
-| `CacheMinutes`   | `int`  | `5`     | How long a secret read by `ISecretService` stays cached. Zero turns the cache off         |
+| Property         | Type | Default | What it is for                                                                       |
+| ---------------- | ---- | ------- | ------------------------------------------------------------------------------------ |
+| `ExpandJson`     | bool | `false` | Source values that are JSON objects become child keys. See [ExpandJson](#expandjson) |
+| `Optional`       | bool | `false` | Lets the application start, without the store's keys, when loading the source fails  |
+| `TimeoutSeconds` | int  | `30`    | Maximum time to load the source at startup                                           |
+| `CacheMinutes`   | int  | `5`     | How long a value read by `ISecretService` stays cached; zero turns the cache off     |
+
+- **`ExpandJson`**: with `true`, one JSON document holds several keys; with `false`, the value stays as text and the
+  secret named exactly like the prefix is ignored. Details in [ExpandJson](#expandjson). It does not affect
+  `ISecretService`.
+- **`Optional`**: with `false`, any failure while loading (store down, access denied, missing credential or the end of
+  `TimeoutSeconds`) stops the application from starting, with `Secrets.LoadFailed;{store}` and the original error in
+  `InnerException`. With `true`, the failure is ignored without warning, and the options that would come from the
+  store keep the value from the other sources or the default. It does not cover errors in the options themselves
+  (invalid address, missing project, source without a prefix), which still stop the application from starting, nor
+  `ISecretService` reads.
+- **`TimeoutSeconds`**: covers the whole load, with every listing and read from the store and the login, when there is
+  one. Startup waits until the load finishes or the time runs out; after that, the load is cancelled and counts as a
+  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. It
+  accepts 1 to 300 seconds; outside that, the application does not start, with `Options.Secrets.TimeoutInvalid;1;300`,
+  even with `Optional`.
+- **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the
+  store; a rotated secret only shows up after the stored value expires. The cache lives in the process memory, per
+  name, with the exact casing, and also serves `GetFieldAsync`. A negative value stops the application from starting,
+  with `Options.Secrets.CacheMinutesInvalid`.
+
+The options are validated at registration, both of the source and of `ISecretService`. With Tooark's strict
+configuration, on by default, a key in the `Secrets` section that the provider in use does not know also stops the
+application from starting.
 
 ---
 
@@ -148,7 +172,11 @@ On, a value that is a JSON object becomes child keys. That fits **one document w
 Manager "key/value" secret:
 
 ```json
-{ "Jwt": { "Secret": "..." }, "Storage__SecretKey": "...", "OpenId": { "Entra": { "ClientSecret": "..." } } }
+{
+  "Jwt": { "Secret": "..." },
+  "Storage__SecretKey": "...",
+  "OpenId": { "Entra": { "ClientSecret": "..." } }
+}
 ```
 
 Kept in the secret `arkuest/prod`, the prefix itself, it becomes `Jwt:Secret`, `Storage:SecretKey` and
@@ -160,13 +188,14 @@ off.
 
 Any configuration key can come from the store. The family's sensitive ones:
 
-| Package                    | Keys                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------- |
-| `Tooark.Storage.Aws`       | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                            |
-| `Tooark.Storage.Gcp`       | `Storage:CredentialsJson`                                                                   |
-| `Tooark.Securities`        | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:Secret`, `DataProtection:CertificatePassword` |
-| `Tooark.Securities.OpenId` | `OpenId:{provider}:ClientSecret`                                                            |
-| `Tooark.Observability`     | the OTLP `Headers`, with the collector key                                                  |
+| Package                      | Keys                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Storage.Aws`         | `Storage:AccessKey`, `Storage:SecretKey`, `Storage:SessionToken`                                                       |
+| `Tooark.Storage.Gcp`         | `Storage:CredentialsJson`                                                                                              |
+| `Tooark.Securities`          | `Jwt:Secret`, `Jwt:PrivateKey`, `Cryptography:SecretBase64`, `Cryptography:Keys`, `DataProtection:CertificatePassword` |
+| `Tooark.Securities.OpenId`   | `OpenId:{provider}:ClientSecret`                                                                                       |
+| `Tooark.Observability`       | the OTLP `Headers`, with the collector key                                                                             |
+| `Tooark.Caching.Distributed` | `Cache:Distributed:ConnectionString`, with the server password                                                         |
 
 ---
 
@@ -224,10 +253,10 @@ builder.Configuration.AddTooarkSecretsVault(options => options.Optional = builde
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                       | Version  | Description                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 4.x      | Exceptions (`InternalServerErrorException`) |
-| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 8.x/10.x | Configuration abstractions and binder       |
+| Package                                                                                                                                       | Version | Description                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                       | 5.x     | Exceptions (`InternalServerErrorException`) |
+| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions) | 10.x    | Configuration abstractions and binder       |
 
 The package runs on the base .NET runtime, without ASP.NET Core and without any cloud SDK.
 
@@ -250,17 +279,17 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 
 ## ⚠️ Error Codes and Solutions
 
-| Message                               | Exception                      | Description                                           | Solution                                                 |
-| ------------------------------------- | ------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- |
-| `Secrets.LoadFailed;{store}`          | `InternalServerErrorException` | The source did not load: access, network or timeout   | See the `InnerException`; check the identity and network |
-| `Secrets.NameRequired`                | `BadRequestException`          | Blank secret name                                     | Provide the name                                         |
-| `Secrets.FieldRequired`               | `BadRequestException`          | Blank field in `GetFieldAsync`                        | Provide the field                                        |
-| `Secrets.NotJsonObject;{name}`        | `InternalServerErrorException` | `GetFieldAsync` on a secret that is not a JSON object | Use `GetAsync`, or keep the secret as an object          |
-| `Secrets.AccessDenied`                | `InternalServerErrorException` | The identity cannot read the secret                   | Grant the read permission                                |
-| `Secrets.OperationFailed`             | `InternalServerErrorException` | Store or network failure                              | See the `InnerException`                                 |
-| `Options.Secrets.TimeoutInvalid`      | `InternalServerErrorException` | `TimeoutSeconds` below 1                              | Use at least 1 second                                    |
-| `Options.Secrets.CacheMinutesInvalid` | `InternalServerErrorException` | Negative `CacheMinutes`                               | Use zero or more                                         |
-| `Options.Secrets.SourceNotConfigured` | `InternalServerErrorException` | Configuration source without a prefix or path         | Provide the store prefix or path                         |
+| Message                                | Exception                      | Description                                           | Solution                                                 |
+| -------------------------------------- | ------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- |
+| `Secrets.LoadFailed;{store}`           | `InternalServerErrorException` | The source did not load: access, network or timeout   | See the `InnerException`; check the identity and network |
+| `Secrets.NameRequired`                 | `BadRequestException`          | Blank secret name                                     | Provide the name                                         |
+| `Secrets.FieldRequired`                | `BadRequestException`          | Blank field in `GetFieldAsync`                        | Provide the field                                        |
+| `Secrets.NotJsonObject;{name}`         | `InternalServerErrorException` | `GetFieldAsync` on a secret that is not a JSON object | Use `GetAsync`, or keep the secret as an object          |
+| `Secrets.AccessDenied`                 | `InternalServerErrorException` | The identity cannot read the secret                   | Grant the read permission                                |
+| `Secrets.OperationFailed`              | `InternalServerErrorException` | Store or network failure                              | See the `InnerException`                                 |
+| `Options.Secrets.TimeoutInvalid;1;300` | `InternalServerErrorException` | `TimeoutSeconds` outside 1 to 300                     | Use a value from 1 to 300 seconds                        |
+| `Options.Secrets.CacheMinutesInvalid`  | `InternalServerErrorException` | Negative `CacheMinutes`                               | Use zero or more                                         |
+| `Options.Secrets.SourceNotConfigured`  | `InternalServerErrorException` | Configuration source without a prefix or path         | Provide the store prefix or path                         |
 
 Each store's own errors are in its README.
 

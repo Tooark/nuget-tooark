@@ -116,6 +116,10 @@ public class WysiwygSanitizerServiceTests
   [InlineData("blob:https://tooark.com/uuid")]
   [InlineData("uploads/arquivo.pdf")]
   [InlineData("")]
+  [InlineData("https://banco.com@golpe.com")]
+  [InlineData("https://usuario:senha@tooark.com")]
+  [InlineData("//banco.com@golpe.com")]
+  [InlineData("/\\banco.com@golpe.com")]
   public void Sanitize_ShouldDropLink_WhenHrefIsUnsafe(string href)
   {
     // Arrange
@@ -183,6 +187,8 @@ public class WysiwygSanitizerServiceTests
   [InlineData("image", "foto.png")]
   [InlineData("video", "data:video/mp4;base64,AAAA")]
   [InlineData("video", "vbscript:msgbox(1)")]
+  [InlineData("image", "https://cdn.tooark.com@golpe.com/foto.png")]
+  [InlineData("video", "https://usuario:senha@cdn.tooark.com/video.mp4")]
   public void Sanitize_ShouldDropMedia_WhenSrcIsUnsafe(string tipo, string src)
   {
     // Arrange

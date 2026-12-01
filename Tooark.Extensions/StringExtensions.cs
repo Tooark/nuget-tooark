@@ -5,8 +5,11 @@ using Tooark.Utils;
 namespace Tooark.Extensions;
 
 /// <summary>
-/// Método de extensão para a classe String.
+/// Métodos de extensão para a classe String.
 /// </summary>
+/// <remarks>
+/// Todos os métodos aceitam valor nulo e devolvem uma string vazia quando o valor é nulo ou vazio.
+/// </remarks>
 public static class StringExtensions
 {
   /// <summary>
@@ -23,7 +26,8 @@ public static class StringExtensions
   /// Converte uma string de Base64 para texto.
   /// </summary>
   /// <param name="value">A string em Base64 a ser convertida.</param>
-  /// <returns>A string convertida de Base64 para texto.</returns>
+  /// <returns>A string convertida de Base64 para texto, lida como UTF-8.</returns>
+  /// <exception cref="FormatException">Se o valor não for um Base64 válido.</exception>
   public static string FromBase64(this string? value)
   {
     return InternalStringExtensions.FromBase64(value);
@@ -32,6 +36,11 @@ public static class StringExtensions
   /// <summary>
   /// Converte uma string para slug.
   /// </summary>
+  /// <remarks>
+  /// Converte para minúscula, remove os acentos e translitera alguns símbolos (como <c>&amp;</c> para
+  /// <c>and</c>). Cada sequência de outros caracteres, incluindo espaços, vira um único hífen, sem hífen no
+  /// início nem no fim. Valor só com espaços devolve string vazia.
+  /// </remarks>
   /// <param name="value">A string a ser convertida.</param>
   /// <returns>A string convertida para slug.</returns>
   public static string ToSlug(this string? value)
@@ -43,7 +52,9 @@ public static class StringExtensions
   /// Normaliza uma string.
   /// </summary>
   /// <remarks>
-  /// Remove espaços e substitui caracteres acentuados por seus equivalentes não acentuados e converte para maiúscula.
+  /// Usa o <c>Normalize.Value</c> do Tooark.Utils: remove os acentos, translitera alguns símbolos (como
+  /// <c>&amp;</c> para <c>AND</c>), descarta todo caractere que não seja letra de A a Z ou dígito, incluindo
+  /// espaços e pontuação, e converte para maiúscula.
   /// </remarks>
   /// <param name="value">A string a ser normalizada.</param>
   /// <returns>Uma string normalizada.</returns>
@@ -269,7 +280,7 @@ internal static class InternalStringExtensions
   /// Normaliza uma string.
   /// </summary>
   /// <remarks>
-  /// Remove espaços e substitui caracteres acentuados por seus equivalentes não acentuados e converte para maiúscula.
+  /// Delega ao <c>Normalize.Value</c> do Tooark.Utils.
   /// </remarks>
   /// <param name="value">A string a ser normalizada.</param>
   /// <returns>Uma string normalizada.</returns>
@@ -408,7 +419,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="text">O texto a ser adicionado.</param>
   /// <param name="builder">O construtor de string do slug.</param>
-  /// <param name="lastWasHyphen">Indica se o último caractere adicionado foi um hífen.</param>  ///
+  /// <param name="lastWasHyphen">Indica se o último caractere adicionado foi um hífen.</param>
   private static void AppendDiacritics(string text, StringBuilder builder, ref bool lastWasHyphen)
   {
     // Adiciona cada caractere do texto

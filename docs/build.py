@@ -80,14 +80,17 @@ GROUPS = [
         "Tooark.Entities.EntityFrameworkCore",
     ]),
     ({"en": "Web", "pt-BR": "Web"}, ["Tooark.AspNetCore", "Tooark.Sanitizers", "Tooark.Http"]),
+    ({"en": "Cache", "pt-BR": "Cache"}, ["Tooark.Caching", "Tooark.Caching.Distributed"]),
     ({"en": "Security", "pt-BR": "Segurança"}, ["Tooark.Securities", "Tooark.Securities.OpenId"]),
     ({"en": "Cloud", "pt-BR": "Nuvem"}, [
         "Tooark.Storage", "Tooark.Storage.Aws", "Tooark.Storage.Gcp",
         "Tooark.Secrets", "Tooark.Secrets.Aws", "Tooark.Secrets.Gcp", "Tooark.Secrets.Vault",
     ]),
+    ({"en": "Media", "pt-BR": "Mídia"}, ["Tooark.Media.Image", "Tooark.Media.Video"]),
     ({"en": "Observability", "pt-BR": "Observabilidade"}, ["Tooark.Observability"]),
     ({"en": "Mediator", "pt-BR": "Mediator"}, [
         "Tooark.Mediator.Abstractions", "Tooark.Mediator", "Tooark.Mediator.EntityFrameworkCore",
+        "Tooark.Mediator.Caching",
     ]),
 ]
 

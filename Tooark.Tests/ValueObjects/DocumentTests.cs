@@ -68,6 +68,24 @@ public class DocumentTests
     Assert.False(document.IsValid);
   }
 
+  // Número ausente ou em branco é inválido também no tipo None, com uma notificação só
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  public void Document_ShouldBeInvalid_WhenNumberIsBlank_EvenWithoutType(string? valueParam)
+  {
+    // Act
+    var semTipo = new Document(valueParam!);
+    var cpf = new Document(valueParam!, EDocumentType.CPF);
+
+    // Assert
+    Assert.False(semTipo.IsValid);
+    Assert.Equal(string.Empty, semTipo.Number);
+    Assert.Equal("Field.Invalid;Document", Assert.Single(semTipo.Notifications).Message);
+    Assert.Single(cpf.Notifications);
+  }
+
   // Teste se o documento é válido a partir de um número válido e tipo de documento nulo
   [Fact]
   public void Document_ShouldSetTypeToNone_WhenTypeIsNotProvided()

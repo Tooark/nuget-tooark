@@ -32,6 +32,19 @@ public abstract class AuditableEntity : DetailedEntity
   /// <param name="createdById">O identificador do usuário que criou a entidade.</param>
   protected AuditableEntity(CreatedBy createdById) : base(createdById) { }
 
+  /// <summary>
+  /// Cria uma nova instância da entidade auditoria com identificador definido.
+  /// </summary>
+  /// <remarks>
+  /// O identificador informado é o único atribuído: nenhum outro é gerado antes.
+  /// </remarks>
+  /// <param name="id">Identificador único da entidade.</param>
+  /// <param name="createdById">O identificador do usuário que criou a entidade.</param>
+  /// <exception cref="BadRequestException">
+  /// Quando o identificador da entidade é vazio, ou quando o do criador está ausente ou é inválido.
+  /// </exception>
+  protected AuditableEntity(Guid id, CreatedBy createdById) : base(id, createdById) { }
+
   #endregion
 
   #region Properties
@@ -73,7 +86,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// </value>
   /// <remarks>
   /// A coluna correspondente no banco de dados é 'deleted_by' é do tipo 'uuid'.
-  /// Só possui valor quando <see cref="Deleted"/> é <c>true</c>.
+  /// Recebe valor na exclusão e o mantém depois da restauração: registra a última exclusão.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("deleted_by", TypeName = "uuid")]
@@ -86,7 +99,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// A data e hora da exclusão é do tipo <see cref="DateTime"/> em UTC.
   /// </value>
   /// <remarks>
-  /// A coluna correspondente no banco de dados é 'deleted_at' é do tipo 'timestamp with time zone' e é obrigatória.
+  /// A coluna correspondente no banco de dados é 'deleted_at', é do tipo 'timestamp with time zone' e aceita nulo.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("deleted_at", TypeName = "timestamp with time zone")]
@@ -113,7 +126,7 @@ public abstract class AuditableEntity : DetailedEntity
   /// A data e hora da restauração é do tipo <see cref="DateTime"/> em UTC.
   /// </value>
   /// <remarks>
-  /// A coluna correspondente no banco de dados é 'restored_at' é do tipo 'timestamp with time zone' e é obrigatória.
+  /// A coluna correspondente no banco de dados é 'restored_at', é do tipo 'timestamp with time zone' e aceita nulo.
   /// </remarks>
   [DatabaseGenerated(DatabaseGeneratedOption.None)]
   [Column("restored_at", TypeName = "timestamp with time zone")]

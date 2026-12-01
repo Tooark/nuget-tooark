@@ -9,8 +9,8 @@ namespace Tooark.Validations;
 /// Classe de validação de Documento.
 /// </summary>
 /// <remarks>
-/// CPF e CNPJ são validados por formato e por dígitos verificadores. RG e CNH não possuem dígito
-/// verificador de padrão nacional e são validados apenas por formato.
+/// CPF, CNPJ, RG e CNH são validados por formato e por dígitos verificadores, calculados por
+/// <see cref="DocumentDigit"/>. O dígito do RG é opcional: o RG informado sem ele é aceito só pelo formato.
 /// </remarks>
 public partial class Validation
 {
@@ -40,9 +40,9 @@ public partial class Validation
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="pattern">Padrão a ser comparado.</param>
-  /// <returns>True quando o valor corresponde ao padrão.</returns>
+  /// <returns>True quando o valor corresponde ao padrão; o tempo esgotado conta como formato inválido.</returns>
   private static bool HasFormat(string value, string pattern) =>
-    MatchFunc(value, pattern, RegexOptions.None, DefaultTimeout);
+    MatchFunc(value, pattern, RegexOptions.None, DefaultTimeout) == true;
 
   /// <summary>
   /// Verifica se o valor é um CPF válido, por formato e por dígitos verificadores.
@@ -79,7 +79,7 @@ public partial class Validation
 
   #region IsCpf
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF. Com mensagem padrão.
+  /// Verifica se o valor é um CPF válido, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -88,7 +88,7 @@ public partial class Validation
     IsCpf(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CpfFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF.
+  /// Verifica se o valor é um CPF válido, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -100,7 +100,7 @@ public partial class Validation
 
   #region IsRg
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de RG. Com mensagem padrão.
+  /// Verifica se o valor é um RG válido, por formato e pelo dígito verificador, quando informado. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -109,7 +109,7 @@ public partial class Validation
     IsRg(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.RgFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de RG.
+  /// Verifica se o valor é um RG válido, por formato e pelo dígito verificador, quando informado.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -121,7 +121,7 @@ public partial class Validation
 
   #region IsCnh
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CNH. Com mensagem padrão.
+  /// Verifica se o valor é uma CNH válida, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -130,7 +130,7 @@ public partial class Validation
     IsCnh(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CnhFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CNH.
+  /// Verifica se o valor é uma CNH válida, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -142,7 +142,7 @@ public partial class Validation
 
   #region IsCpfRg
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF ou RG. Com mensagem padrão.
+  /// Verifica se o valor é um CPF ou um RG válido, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -151,7 +151,7 @@ public partial class Validation
     IsCpfRg(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CpfRgFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF ou RG.
+  /// Verifica se o valor é um CPF ou um RG válido, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -163,7 +163,7 @@ public partial class Validation
 
   #region IsCpfRgCnh
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF, RG ou CNH. Com mensagem padrão.
+  /// Verifica se o valor é um CPF, um RG ou uma CNH válida, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -172,7 +172,7 @@ public partial class Validation
     IsCpfRgCnh(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CpfRgCnhFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF, RG ou CNH.
+  /// Verifica se o valor é um CPF, um RG ou uma CNH válida, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -184,7 +184,7 @@ public partial class Validation
 
   #region IsCnpj
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CNPJ. Com mensagem padrão.
+  /// Verifica se o valor é um CNPJ válido, numérico ou alfanumérico, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -193,7 +193,7 @@ public partial class Validation
     IsCnpj(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CnpjFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CNPJ.
+  /// Verifica se o valor é um CNPJ válido, numérico ou alfanumérico, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -205,7 +205,7 @@ public partial class Validation
 
   #region IsCpfCnpj
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF ou CNPJ. Com mensagem padrão.
+  /// Verifica se o valor é um CPF ou um CNPJ válido, por formato e por dígitos verificadores. Com mensagem padrão.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>
@@ -214,7 +214,7 @@ public partial class Validation
     IsCpfCnpj(value, property, ValidationErrorMessages.IsDocument(property, ValidationErrorMessages.CpfCnpjFormatter));
 
   /// <summary>
-  /// Verifica se o valor corresponde ao formato de CPF ou CNPJ.
+  /// Verifica se o valor é um CPF ou um CNPJ válido, por formato e por dígitos verificadores.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>
   /// <param name="property">Propriedade a ser validada.</param>

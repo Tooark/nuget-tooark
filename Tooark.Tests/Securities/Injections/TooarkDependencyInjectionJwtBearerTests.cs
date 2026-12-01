@@ -117,7 +117,7 @@ public class TooarkDependencyInjectionJwtBearerTests
 
     // Assert
     Assert.True(valid.IsValid);
-    Assert.Equal("1", valid.Claims["id"]);
+    Assert.Equal("1", valid.Claims["sub"]);
     Assert.False(invalid.IsValid);
   }
 
@@ -206,6 +206,87 @@ public class TooarkDependencyInjectionJwtBearerTests
 
     // Assert
     Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
+  }
+
+  // Testa se uma chave pública fora do Base64 falha no registro com o nome da chave, e não com FormatException
+  [Fact]
+  public void AddTooarkJwtBearer_ShouldThrowAtRegistration_WhenPublicKeyIsNotBase64()
+  {
+    // Arrange - PEM PKCS#1 (BEGIN RSA PUBLIC KEY), que as opções não removem
+    using var rsa = RSA.Create(2048);
+    var services = CreateServices();
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", "RS256" },
+      { $"{JwtOptions.Section}:PublicKey", rsa.ExportRSAPublicKeyPem() }
+    }).Build();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtBearer(configuration));
+
+    // Assert
+    Assert.Equal("Options.Jwt.PublicKey.InvalidFormat", exception.Message);
+  }
+
+  // Testa se um algoritmo não suportado ou em branco falha no registro com a chave de mensagem, e não com a
+  // TargetInvocationException do binder, com a configuração estrita ligada ou desligada
+  [Theory]
+  [InlineData("RS999", "true", "Options.Jwt.AlgorithmNotSupported;RS999")]
+  [InlineData("RS999", "false", "Options.Jwt.AlgorithmNotSupported;RS999")]
+  [InlineData("", "false", "Options.Jwt.AlgorithmNotSupported;")]
+  [InlineData("   ", "false", "Options.Jwt.AlgorithmNotSupported;")]
+  public void AddTooarkJwtBearer_ShouldThrowAtRegistration_WhenAlgorithmIsNotSupported(string algorithm, string strict, string expected)
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SymmetricConfiguration(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", algorithm },
+      { "Tooark:StrictConfiguration", strict }
+    });
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtBearer(configuration));
+
+    // Assert
+    Assert.Equal(expected, exception.Message);
+  }
+
+  // Testa se o algoritmo com espaços nas pontas é aceito
+  [Fact]
+  public void AddTooarkJwtBearer_WithAlgorithmSurroundedBySpaces_ShouldRegister()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SymmetricConfiguration(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", " hs256 " }
+    });
+
+    // Act
+    services.AddTooarkJwtBearer(configuration);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal("HS256", provider.GetRequiredService<IOptions<JwtOptions>>().Value.Algorithm);
+  }
+
+  // Testa se a validade não é conferida pelo esquema Bearer, que só valida tokens
+  [Fact]
+  public void AddTooarkJwtBearer_WithExpirationTimeZero_ShouldRegister()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SymmetricConfiguration(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:ExpirationTime", "0" }
+    });
+
+    // Act
+    var result = services.AddTooarkJwtBearer(configuration);
+
+    // Assert
+    Assert.Same(services, result);
   }
 
   // Testa se o método devolve a mesma coleção para encadeamento

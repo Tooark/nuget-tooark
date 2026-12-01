@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 
 namespace Tooark.Securities.OpenId.Options;
@@ -41,16 +42,6 @@ public class OpenIdOptions
   public static readonly string[] DefaultScopes = ["openid", "profile", "email"];
 
   /// <summary>
-  /// Caminho padrão em que o provedor devolve o código de autorização.
-  /// </summary>
-  public const string DefaultCallbackPath = "/signin-oidc";
-
-  /// <summary>
-  /// Caminho padrão em que o provedor devolve o navegador após o logout.
-  /// </summary>
-  public const string DefaultSignedOutCallbackPath = "/signout-callback-oidc";
-
-  /// <summary>
   /// Claim padrão usada como nome do usuário (<c>User.Identity.Name</c>).
   /// </summary>
   public const string DefaultNameClaimType = "name";
@@ -65,9 +56,26 @@ public class OpenIdOptions
   /// </summary>
   public const int DefaultClockSkewSeconds = 300;
 
+  /// <summary>
+  /// Segmento dos caminhos de retorno derivados quando <see cref="Name"/> não foi definido.
+  /// </summary>
+  private const string UnnamedPathSegment = "oidc";
+
   #endregion
 
   #region Properties
+
+  /// <summary>
+  /// Nome do provedor: a subseção <c>OpenId:{nome}</c> e o esquema de autenticação. Definido pelo registro.
+  /// </summary>
+  /// <remarks>
+  /// Os métodos de registro do pacote atribuem o nome recebido antes de ler a configuração, então ele já está
+  /// disponível na ação <c>configure</c>. Não é lido da configuração. Compõe os caminhos de retorno derivados
+  /// (<see cref="ResolveCallbackPath"/>, <see cref="ResolveSignedOutCallbackPath"/> e
+  /// <see cref="ResolveRemoteSignOutPath"/>). Em opções criadas fora do registro fica nulo, e os caminhos
+  /// derivados usam o segmento <c>oidc</c>.
+  /// </remarks>
+  public string? Name { get; internal set; }
 
   /// <summary>
   /// Nome de exibição do provedor, usado nas listas de provedores externos de login. Padrão: o nome do esquema.
@@ -76,7 +84,7 @@ public class OpenIdOptions
 
   /// <summary>
   /// Endereço do emissor (issuer) do provedor. O documento de descoberta é lido de
-  /// <c>{Authority}/.well-known/openid-configuration</c>.
+  /// <c>{Authority}/.well-known/openid-configuration</c>. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// Obrigatório no provedor genérico, salvo quando <see cref="MetadataAddress"/> é informado.
@@ -86,16 +94,26 @@ public class OpenIdOptions
 
   /// <summary>
   /// Endereço explícito do documento de descoberta, para provedores que não o publicam no caminho padrão.
+  /// Padrão: nenhum.
   /// </summary>
+  /// <remarks>
+  /// Informado, é dele que os handlers leem o documento. Com <see cref="RequireHttpsMetadata"/> ligado, um endereço
+  /// com <c>http://</c> é rejeitado no startup.
+  /// </remarks>
   public string? MetadataAddress { get; set; }
 
   /// <summary>
-  /// Identificador da aplicação registrado no provedor. Obrigatório.
+  /// Identificador da aplicação registrado no provedor. Padrão: nenhum (obrigatório).
   /// </summary>
+  /// <remarks>
+  /// Ausente, o registro falha com <c>Options.OpenId.ClientIdNotConfigured</c>. É o destinatário do <c>id_token</c>
+  /// no handler interativo e, sem <see cref="ValidAudiences"/>, o destinatário aceito no handler de API (o preset
+  /// do Entra soma <c>api://{ClientId}</c>).
+  /// </remarks>
   public string? ClientId { get; set; }
 
   /// <summary>
-  /// Segredo da aplicação registrado no provedor.
+  /// Segredo da aplicação registrado no provedor. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// Usado apenas pelo handler interativo, na troca do código de autorização. No provedor genérico é opcional,
@@ -123,20 +141,40 @@ public class OpenIdOptions
   public bool UsePkce { get; set; } = true;
 
   /// <summary>
-  /// Caminho em que o provedor devolve o código de autorização. Padrão: <see cref="DefaultCallbackPath"/>.
+  /// Caminho em que o provedor devolve o código de autorização. Padrão: <c>/signin-{nome}</c>, com o nome do
+  /// provedor em minúsculas (ex.: <c>/signin-entra</c>).
   /// </summary>
   /// <remarks>
-  /// Deve ser registrado no provedor como redirect URI, na forma <c>https://{host}{CallbackPath}</c>.
+  /// Deve ser registrado no provedor como redirect URI, na forma <c>https://{host}{CallbackPath}</c>. Um valor
+  /// informado vence o padrão. Cada provedor responde no próprio caminho: o registro falha quando dois provedores
+  /// do pacote usariam o mesmo. Use <see cref="ResolveCallbackPath"/> para obter o caminho efetivo.
   /// </remarks>
-  public string CallbackPath { get; set; } = DefaultCallbackPath;
+  public string? CallbackPath { get; set; }
 
   /// <summary>
-  /// Caminho em que o provedor devolve o navegador após o logout. Padrão: <see cref="DefaultSignedOutCallbackPath"/>.
+  /// Caminho em que o provedor devolve o navegador após o logout. Padrão: <c>/signout-callback-{nome}</c>, com o
+  /// nome do provedor em minúsculas.
   /// </summary>
-  public string SignedOutCallbackPath { get; set; } = DefaultSignedOutCallbackPath;
+  /// <remarks>
+  /// Deve ser registrado no provedor como endereço de retorno do logout, na forma
+  /// <c>https://{host}{SignedOutCallbackPath}</c>. Um valor informado vence o padrão. Use
+  /// <see cref="ResolveSignedOutCallbackPath"/> para obter o caminho efetivo.
+  /// </remarks>
+  public string? SignedOutCallbackPath { get; set; }
 
   /// <summary>
-  /// Esquema em que a sessão é persistida após o login interativo.
+  /// Caminho em que o provedor pede o encerramento da sessão local quando o logout começa nele (front-channel
+  /// logout). Padrão: <c>/signout-{nome}</c>, com o nome do provedor em minúsculas.
+  /// </summary>
+  /// <remarks>
+  /// Registre no provedor, na forma <c>https://{host}{RemoteSignOutPath}</c>, quando a aplicação usa esse recurso.
+  /// Um valor informado vence o padrão. Use <see cref="ResolveRemoteSignOutPath"/> para obter o caminho efetivo.
+  /// </remarks>
+  public string? RemoteSignOutPath { get; set; }
+
+  /// <summary>
+  /// Esquema em que a sessão é persistida após o login interativo. Padrão: nenhum (cookie <c>Cookies</c> do
+  /// pacote).
   /// </summary>
   /// <remarks>
   /// Quando não informado, o pacote registra o esquema de cookie padrão do ASP.NET Core (<c>Cookies</c>) uma única
@@ -189,7 +227,8 @@ public class OpenIdOptions
   public string RoleClaimType { get; set; } = DefaultRoleClaimType;
 
   /// <summary>
-  /// Emissores aceitos na validação do token, além do emissor publicado no documento de descoberta.
+  /// Emissores aceitos na validação do token, além do emissor publicado no documento de descoberta. Padrão:
+  /// nenhum.
   /// </summary>
   /// <remarks>
   /// Quando não informado, apenas o emissor do documento de descoberta é aceito. Os presets podem derivar
@@ -198,7 +237,7 @@ public class OpenIdOptions
   public string[]? ValidIssuers { get; set; }
 
   /// <summary>
-  /// Destinatários (audiences) aceitos na validação do token.
+  /// Destinatários (audiences) aceitos na validação do token. Padrão: nenhum.
   /// </summary>
   /// <remarks>
   /// No handler interativo o destinatário é sempre o <see cref="ClientId"/>; esta lista apenas o complementa.
@@ -210,10 +249,16 @@ public class OpenIdOptions
   /// <summary>
   /// Tolerância de relógio, em segundos, na validação de expiração do token. Padrão: <see cref="DefaultClockSkewSeconds"/>.
   /// </summary>
+  /// <remarks>
+  /// O token é aceito até este tempo depois do <c>exp</c> e a partir deste tempo antes do <c>nbf</c>, nos dois
+  /// handlers. Zero desliga a tolerância; um valor negativo falha no registro
+  /// (<c>Options.OpenId.ClockSkew.Invalid;{valor}</c>).
+  /// </remarks>
   public int ClockSkewSeconds { get; set; } = DefaultClockSkewSeconds;
 
   /// <summary>
   /// Valor do parâmetro <c>prompt</c> enviado ao provedor no login interativo (ex.: <c>login</c>, <c>select_account</c>).
+  /// Padrão: nenhum (o parâmetro não é enviado).
   /// </summary>
   public string? Prompt { get; set; }
 
@@ -222,20 +267,25 @@ public class OpenIdOptions
   #region Callbacks
 
   /// <summary>
-  /// Callback para configuração adicional do handler interativo, executado após os padrões Tooark.
+  /// Callback para configuração adicional do handler interativo, executado após os padrões Tooark. Padrão:
+  /// nenhum.
   /// </summary>
   /// <remarks>
-  /// Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo, componha com os handlers já
-  /// registrados — os presets podem depender deles.
+  /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
+  /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo,
+  /// componha com os handlers já registrados.
   /// </remarks>
   public Action<OpenIdConnectOptions>? ConfigureOpenIdConnect { get; set; }
 
   /// <summary>
-  /// Callback para configuração adicional do handler de API, executado após os padrões Tooark.
+  /// Callback para configuração adicional do handler de API, executado após os padrões Tooark. Padrão: nenhum.
   /// </summary>
   /// <remarks>
-  /// Ao substituir <see cref="JwtBearerOptions.Events"/> por completo, componha com os handlers já
-  /// registrados — os presets podem depender deles.
+  /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
+  /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="JwtBearerOptions.Events"/> por completo,
+  /// componha com os handlers já registrados.
   /// </remarks>
   public Action<JwtBearerOptions>? ConfigureJwtBearer { get; set; }
 
@@ -280,6 +330,44 @@ public class OpenIdOptions
   /// <returns>Lista de destinatários; por padrão, apenas o <see cref="ClientId"/>.</returns>
   public virtual string[] ResolveValidAudiences() => ValidAudiences is { Length: > 0 } ? ValidAudiences : [ClientId!];
 
+  /// <summary>
+  /// Obtém o validador de emissor aplicado aos dois handlers, para provedores cujo emissor não cabe numa lista fixa.
+  /// </summary>
+  /// <returns>Validador, ou nulo para validar pela lista de emissores (<see cref="ResolveValidIssuers"/>).</returns>
+  /// <remarks>
+  /// Quando há validador, ele decide sozinho se o emissor do token é aceito, e a lista de emissores deixa de ser
+  /// consultada. É aplicado antes de <see cref="ConfigureOpenIdConnect"/> e <see cref="ConfigureJwtBearer"/>, que
+  /// podem substituí-lo em <c>TokenValidationParameters.IssuerValidator</c>. No provedor genérico não há validador.
+  /// </remarks>
+  public virtual IssuerValidator? ResolveIssuerValidator() => null;
+
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor devolve o código de autorização: o configurado ou
+  /// <c>/signin-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho de retorno do login.</returns>
+  public string ResolveCallbackPath() => CallbackPath ?? $"/signin-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor devolve o navegador após o logout: o configurado ou
+  /// <c>/signout-callback-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho de retorno do logout.</returns>
+  public string ResolveSignedOutCallbackPath() => SignedOutCallbackPath ?? $"/signout-callback-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o caminho efetivo em que o provedor pede o encerramento da sessão local: o configurado ou
+  /// <c>/signout-{nome}</c>.
+  /// </summary>
+  /// <returns>Caminho do logout iniciado no provedor.</returns>
+  public string ResolveRemoteSignOutPath() => RemoteSignOutPath ?? $"/signout-{PathSegment()}";
+
+  /// <summary>
+  /// Obtém o segmento que compõe os caminhos derivados: o nome do provedor em minúsculas.
+  /// </summary>
+  /// <returns>O nome em minúsculas, ou <c>oidc</c> quando o nome não foi definido.</returns>
+  private string PathSegment() => (Name ?? UnnamedPathSegment).ToLowerInvariant();
+
   #endregion
 
   #region Validate
@@ -292,7 +380,8 @@ public class OpenIdOptions
   /// <exception cref="InternalServerErrorException">Quando nem <see cref="Authority"/> nem <see cref="MetadataAddress"/> estão configurados.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="Authority"/> ou <see cref="MetadataAddress"/> não é uma URL absoluta, ou usa HTTP com <see cref="RequireHttpsMetadata"/> ligado.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="ClockSkewSeconds"/> é negativo.</exception>
-  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="CallbackPath"/> ou <see cref="SignedOutCallbackPath"/> não começa com "/".</exception>
+  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, um caminho é derivado e <see cref="Name"/> tem caracteres que não cabem em um segmento de URL.</exception>
+  /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="CallbackPath"/>, <see cref="SignedOutCallbackPath"/> ou <see cref="RemoteSignOutPath"/> não começa com "/".</exception>
   public virtual void Validate(bool interactive)
   {
     // Sem o ClientId nenhum dos handlers consegue identificar a aplicação
@@ -327,14 +416,28 @@ public class OpenIdOptions
     // Os caminhos de callback só existem no handler interativo
     if (interactive)
     {
-      if (!IsValidPath(CallbackPath))
+      // Um caminho derivado leva o nome sem codificação: o que não cabe num segmento de URL falha aqui, e não
+      // como redirect URI recusada pelo provedor
+      var derived = CallbackPath is null || SignedOutCallbackPath is null || RemoteSignOutPath is null;
+
+      if (derived && Name is not null && !Name.All(IsPathSegmentChar))
+      {
+        throw new InternalServerErrorException($"Options.OpenId.Name.Invalid;{Name}");
+      }
+
+      if (!IsValidPath(ResolveCallbackPath()))
       {
         throw new InternalServerErrorException($"Options.OpenId.CallbackPath.Invalid;{CallbackPath}");
       }
 
-      if (!IsValidPath(SignedOutCallbackPath))
+      if (!IsValidPath(ResolveSignedOutCallbackPath()))
       {
         throw new InternalServerErrorException($"Options.OpenId.SignedOutCallbackPath.Invalid;{SignedOutCallbackPath}");
+      }
+
+      if (!IsValidPath(ResolveRemoteSignOutPath()))
+      {
+        throw new InternalServerErrorException($"Options.OpenId.RemoteSignOutPath.Invalid;{RemoteSignOutPath}");
       }
     }
   }
@@ -364,6 +467,13 @@ public class OpenIdOptions
   /// <returns>True quando o caminho começa com "/".</returns>
   private static bool IsValidPath(string? path) => !string.IsNullOrWhiteSpace(path) && path.StartsWith('/');
 
+  /// <summary>
+  /// Verifica se o caractere pode compor um segmento de URL sem codificação.
+  /// </summary>
+  /// <param name="c">Caractere a verificar.</param>
+  /// <returns>True para letras e dígitos ASCII e para <c>-</c>, <c>.</c>, <c>_</c> e <c>~</c>.</returns>
+  private static bool IsPathSegmentChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~';
+
   #endregion
 
   #region Configure Handlers
@@ -374,8 +484,10 @@ public class OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>OpenIdConnect</c> a configurar.</param>
   /// <remarks>
-  /// O callback <see cref="ConfigureOpenIdConnect"/> é executado por último, para que o consumidor possa
-  /// sobrescrever qualquer padrão. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// O callback <see cref="ConfigureOpenIdConnect"/> é executado depois dos padrões, para que o consumidor possa
+  /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
+  /// depois do callback, como a do emissor da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(OpenIdConnectOptions target)
   {
@@ -390,9 +502,10 @@ public class OpenIdOptions
     target.ResponseType = OpenIdConnectResponseType.Code;
     target.UsePkce = UsePkce;
 
-    // Caminhos de retorno e sessão
-    target.CallbackPath = CallbackPath;
-    target.SignedOutCallbackPath = SignedOutCallbackPath;
+    // Caminhos de retorno, um conjunto por provedor, e sessão
+    target.CallbackPath = ResolveCallbackPath();
+    target.SignedOutCallbackPath = ResolveSignedOutCallbackPath();
+    target.RemoteSignOutPath = ResolveRemoteSignOutPath();
     target.SignInScheme = SignInScheme ?? CookieAuthenticationDefaults.AuthenticationScheme;
     target.SaveTokens = SaveTokens;
     target.GetClaimsFromUserInfoEndpoint = GetClaimsFromUserInfoEndpoint;
@@ -430,8 +543,17 @@ public class OpenIdOptions
       target.TokenValidationParameters.ValidAudiences = ValidAudiences;
     }
 
-    // O consumidor fala por último
+    // Emissor que não cabe numa lista fixa: o validador do preset decide, antes do callback do consumidor
+    var issuerValidator = ResolveIssuerValidator();
+
+    if (issuerValidator is not null)
+    {
+      target.TokenValidationParameters.IssuerValidator = issuerValidator;
+    }
+
+    // O consumidor fala por último; depois dele vêm só as conferências do preset que compõem com as dele
     ConfigureOpenIdConnect?.Invoke(target);
+    ComposeTokenValidation(target.TokenValidationParameters);
   }
 
   /// <summary>
@@ -440,8 +562,10 @@ public class OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>JwtBearer</c> a configurar.</param>
   /// <remarks>
-  /// O callback <see cref="ConfigureJwtBearer"/> é executado por último, para que o consumidor possa
-  /// sobrescrever qualquer padrão. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// O callback <see cref="ConfigureJwtBearer"/> é executado depois dos padrões, para que o consumidor possa
+  /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
+  /// depois do callback, como a do emissor da chave de assinatura do Entra com
+  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(JwtBearerOptions target)
   {
@@ -470,8 +594,30 @@ public class OpenIdOptions
       target.TokenValidationParameters.ValidIssuers = issuers;
     }
 
-    // O consumidor fala por último
+    // Emissor que não cabe numa lista fixa: o validador do preset decide, antes do callback do consumidor
+    var issuerValidator = ResolveIssuerValidator();
+
+    if (issuerValidator is not null)
+    {
+      target.TokenValidationParameters.IssuerValidator = issuerValidator;
+    }
+
+    // O consumidor fala por último; depois dele vêm só as conferências do preset que compõem com as dele
     ConfigureJwtBearer?.Invoke(target);
+    ComposeTokenValidation(target.TokenValidationParameters);
+  }
+
+  /// <summary>
+  /// Acrescenta aos parâmetros de validação as conferências do preset que precisam compor com os validadores do
+  /// consumidor, em vez de serem substituídas por eles.
+  /// </summary>
+  /// <param name="parameters">Parâmetros de validação do handler, depois do callback do consumidor.</param>
+  /// <remarks>
+  /// Roda nos dois handlers depois de <see cref="ConfigureOpenIdConnect"/> e <see cref="ConfigureJwtBearer"/>, para
+  /// que a conferência guarde o validador que o consumidor informou e o chame. No provedor genérico não faz nada.
+  /// </remarks>
+  internal virtual void ComposeTokenValidation(TokenValidationParameters parameters)
+  {
   }
 
   #endregion

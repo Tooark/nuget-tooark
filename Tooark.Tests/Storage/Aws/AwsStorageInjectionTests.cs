@@ -40,6 +40,7 @@ public class AwsStorageInjectionTests
 
     // Assert
     Assert.IsType<AwsStorageService>(provider.GetRequiredService<IStorageService>());
+    Assert.IsType<AwsDirectUploadService>(provider.GetRequiredService<IDirectUploadService>());
     var cliente = Assert.IsType<AmazonS3Client>(provider.GetRequiredService<IAmazonS3>());
     Assert.Equal(RegionEndpoint.SAEast1, cliente.Config.RegionEndpoint);
   }
@@ -163,6 +164,99 @@ public class AwsStorageInjectionTests
   }
 
   // Testa se a validade padrão fora do intervalo falha no registro
+  // Testa se uma região fora do formato da AWS falha no registro
+  [Theory]
+  [InlineData("US-EAST-1")]
+  [InlineData("us_east_1")]
+  [InlineData("useast1")]
+  [InlineData("sa-east")]
+  [InlineData("auto")]
+  public void AddTooarkStorageAws_ShouldThrow_WhenRegionIsInvalid(string regiao)
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:Region"] = regiao });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    Assert.Contains($"Options.Storage.Aws.RegionInvalid;{regiao}", ex.GetErrorMessages());
+  }
+
+  // Testa se as regiões da AWS, inclusive as de nuvens separadas, passam pela validação
+  [Theory]
+  [InlineData("sa-east-1")]
+  [InlineData("us-gov-west-1")]
+  [InlineData("eusc-de-east-1")]
+  [InlineData(" us-east-1 ")]
+  public void AddTooarkStorageAws_ShouldAccept_AwsRegions(string regiao)
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:Region"] = regiao });
+
+    // Act & Assert
+    new ServiceCollection().AddTooarkStorageAws(configuracao);
+  }
+
+  // Testa se, com serviço compatível, a região só precisa caber num nome de host
+  [Theory]
+  [InlineData("auto", false)]
+  [InlineData("garage", false)]
+  [InlineData("x y", true)]
+  [InlineData("us_east_1", true)]
+  public void AddTooarkStorageAws_ShouldValidateRegionAsHostLabel_WithCompatibleService(string regiao, bool falha)
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:ServiceUrl"] = "http://localhost:9000", ["Storage:Region"] = regiao });
+
+    // Act
+    var ex = Record.Exception(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    if (falha)
+    {
+      Assert.Contains($"Options.Storage.Aws.RegionInvalid;{regiao}", Assert.IsType<InternalServerErrorException>(ex).GetErrorMessages());
+    }
+    else
+    {
+      Assert.Null(ex);
+    }
+  }
+
+  // Testa se chaves e perfil juntos falham no registro
+  [Fact]
+  public void AddTooarkStorageAws_ShouldThrow_WhenProfileComesWithKeys()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Storage:AccessKey"] = "AKIAEXEMPLO",
+      ["Storage:SecretKey"] = "segredo",
+      ["Storage:Profile"] = "dev-sso"
+    });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Storage.Aws.ProfileWithKeys", ex.GetErrorMessages());
+  }
+
+  // Testa se um perfil que não existe falha no registro, e não na primeira operação
+  [Fact]
+  public void AddTooarkStorageAws_ShouldThrow_WhenProfileDoesNotExist()
+  {
+    // Arrange
+    var perfil = $"tooark-teste-{Guid.NewGuid():N}";
+    var configuracao = Configuracao(new() { ["Storage:Profile"] = perfil });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    Assert.Contains($"Options.Storage.Aws.ProfileNotFound;{perfil}", ex.GetErrorMessages());
+  }
+
   [Fact]
   public void AddTooarkStorageAws_ShouldThrow_WhenSignedUrlExpirationIsInvalid()
   {
@@ -190,6 +284,48 @@ public class AwsStorageInjectionTests
 
     // Assert
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IStorageService));
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IDirectUploadService));
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IAmazonS3));
+  }
+
+  // Testa se as opções de upload são lidas da seção Storage, com a configuração estrita
+  [Fact]
+  public void AddTooarkStorageAws_ShouldBindUploadOptions()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Storage:Bucket"] = "tooark",
+      ["Storage:UploadPartSizeMegabytes"] = "32",
+      ["Storage:MaxUploadSizeMegabytes"] = "2048",
+      ["Storage:UploadSessionExpirationMinutes"] = "120",
+      ["Storage:CacheControl"] = "private, max-age=600"
+    });
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkStorageAws(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var opcoes = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AwsStorageOptions>>().Value;
+
+    // Assert
+    Assert.Equal(32, opcoes.UploadPartSizeMegabytes);
+    Assert.Equal(2048, opcoes.MaxUploadSizeMegabytes);
+    Assert.Equal(120, opcoes.UploadSessionExpirationMinutes);
+    Assert.Equal("private, max-age=600", opcoes.CacheControl);
+  }
+
+  // Testa se uma opção de upload fora do intervalo falha no registro
+  [Fact]
+  public void AddTooarkStorageAws_ShouldThrow_WhenUploadPartSizeIsInvalid()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Storage:UploadPartSizeMegabytes"] = "4" });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkStorageAws(configuracao));
+
+    // Assert
+    Assert.Contains("Options.Storage.UploadPartSizeInvalid;5;1024", ex.GetErrorMessages());
   }
 }

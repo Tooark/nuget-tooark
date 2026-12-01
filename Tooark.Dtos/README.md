@@ -67,8 +67,8 @@ To add or override translations, place a `Resources/{language}.json` in the appl
 
 ### Dto
 
-Base class of the DTOs that produce translated messages. It has no public members: it exists so that
-`ResponseDto` and `SearchDto` share the localizer.
+Base class of `ResponseDto` and `SearchDto`. It has no public members: it holds the localizer that
+`ResponseDto` uses to translate the error keys, created without the dependency injection container.
 
 ### SearchDto
 
@@ -80,7 +80,7 @@ Search parameters with pagination.
 | `SearchNormalized`   | `string?`    | Normalized `Search`, computed once per value. Neither bound nor serialized    |
 | `PageIndex`          | `long`       | Page index, starting at 1. A smaller value assumes 1. Default: 1              |
 | `PageIndexLogical`   | `long`       | `PageIndex` minus one, for direct use in `Skip`. Neither bound nor serialized |
-| `PageSize`           | `long`       | Page size. Negative assumes 0, which means ignoring the size. Default: 10     |
+| `PageSize`           | `long`       | Page size. Negative assumes 0, which gives an empty page. Default: 10         |
 | `PageSizeMax`        | `long`       | `protected virtual`. Ceiling of `PageSize`. Default: `DefaultPageSizeMax`     |
 | `DefaultPageSizeMax` | `const long` | Default ceiling: 100                                                          |
 
@@ -136,13 +136,14 @@ public sealed class ReportSearchDto : SearchDto
 }
 ```
 
-Use the expression-bodied form. An auto-property with an initializer does not work: the limit is read by
-the base class constructor, which runs before the derived class initializers.
+A `PageSize` above the limit assumes the limit itself, without an error. Zero is not "no limit": the page comes
+out empty (`Take(0)`) and there are no pagination links.
 
 ### Pagination links
 
-The links reuse the request's query string, replacing only `PageIndex`, so that the endpoint's filters keep
-applying while navigating.
+The links reuse the request's query string, replacing `PageIndex` (and `PageSize`, in the overloads that
+receive it; with the `SearchDto`, it is the value already limited by the ceiling, and `Search` is also
+replaced when it has a value), so that the endpoint's filters keep applying while navigating.
 
 Two consequences worth knowing:
 
@@ -214,6 +215,7 @@ The response:
 
 ```csharp
 using Tooark.Dtos;
+using Tooark.Extensions;
 
 [HttpGet]
 public IActionResult List([FromQuery] SearchOrderDto filter)
@@ -234,7 +236,7 @@ var person = new Person(name, email);
 // The invalid notification becomes the error list, already translated
 if (!person.IsValid)
 {
-  // ["The Name field is required"]
+  // ["Field Name is required"]
   return BadRequest(new ResponseDto<Person>(person));
 }
 ```
@@ -242,8 +244,8 @@ if (!person.IsValid)
 With the error code in front of the message:
 
 ```csharp
-// ["T.VLD.STR5: The Name field is required"]
-return BadRequest(new ResponseDto<Person>(person.Notification, withCode: true));
+// ["T.VLD.STR5: Field Name is required"]
+return BadRequest(new ResponseDto<Person>(person, withCode: true));
 ```
 
 The ModelState failures of `[ApiController]` controllers can answer with this same body: that is what
@@ -286,11 +288,11 @@ response.SetMetadata([new MetadataDto("source", "cache")]);
 
 ## 📋 Dependencies
 
-| Package                                                                                                  | Version  | Description                                   |
-| -------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------- |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                  | 4.x      | Message localization and search normalization |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                            | 4.x      | Notifications that become the response errors |
-| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (shared framework) | 8.x/10.x | `HttpRequest`, `QueryHelpers` and `BindNever` |
+| Package                                                                                                  | Version | Description                                   |
+| -------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------- |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                  | 5.x     | Message localization and search normalization |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                            | 5.x     | Notifications that become the response errors |
+| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (shared framework) | 10.x    | `HttpRequest`, `QueryHelpers` and `BindNever` |
 
 ---
 

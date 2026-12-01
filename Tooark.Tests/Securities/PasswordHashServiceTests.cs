@@ -71,6 +71,27 @@ public class PasswordHashServiceTests
     Assert.Equal("PasswordHash.PasswordNotProvided", exception.Message);
   }
 
+  // Testa se uma senha com substituto UTF-16 sem par é recusada no hash e não confere na verificação, sem outra exceção
+  // (os valores ficam no código, e não em InlineData: o atributo guarda o texto em UTF-8, que troca o substituto por U+FFFD)
+  [Fact]
+  public void HashAndVerify_ShouldHandleUnpairedSurrogate()
+  {
+    // Arrange
+    var service = CreateService();
+    var hash = service.Hash("abc");
+
+    foreach (var password in new[] { "\uD800abc", "abc\uDC00" })
+    {
+      // Act
+      var exception = Assert.Throws<BadRequestException>(() => service.Hash(password));
+      var verified = service.Verify(password, hash);
+
+      // Assert
+      Assert.Equal("PasswordHash.PasswordInvalid", exception.Message);
+      Assert.False(verified);
+    }
+  }
+
   // Testa se a senha confere com o próprio hash e outra senha não
   [Fact]
   public void Verify_ShouldReturnTrueForSamePassword_AndFalseForAnother()

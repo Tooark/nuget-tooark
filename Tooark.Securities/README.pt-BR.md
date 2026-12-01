@@ -67,7 +67,7 @@ Biblioteca de segurança para aplicações .NET, fornecendo **criptografia AES**
 | `IKeyedCryptographyService.ReEncrypt`            | Decifra com a chave que gravou o valor e cifra com a corrente                     |
 | `IPasswordHashService.Hash`                      | Gera o hash de uma senha com salt aleatório                                       |
 | `IPasswordHashService.Verify`                    | Confere a senha contra o hash guardado, em tempo constante; nunca lança           |
-| `IPasswordHashService.NeedsRehash`               | Se o hash usa parâmetros mais antigos que as opções atuais                        |
+| `IPasswordHashService.NeedsRehash`               | Se o hash usa parâmetros diferentes das opções atuais                             |
 
 ### Classes estáticas
 
@@ -90,7 +90,7 @@ Biblioteca de segurança para aplicações .NET, fornecendo **criptografia AES**
 | Classe                | Descrição                                                                                    |
 | --------------------- | -------------------------------------------------------------------------------------------- |
 | `JwtOptions`          | Configurações do JWT (algoritmo, chaves, issuer(s), audience(s), expiração, nomes de claims) |
-| `CryptographyOptions` | Configurações de criptografia (algoritmo, secret ou secretBase64, chaves identificadas)      |
+| `CryptographyOptions` | Configurações de criptografia (algoritmo, chave em Base64, chaves identificadas)             |
 | `PasswordHashOptions` | Configurações do hash de senha (iterações, tamanho do sal, tamanho do hash)                  |
 | `KeyRingOptions`      | Key ring do Data Protection (aplicação, armazenamento, certificado, rotação)                 |
 
@@ -187,35 +187,74 @@ Configuração exemplo para o hash de senha (todas as chaves são opcionais — 
 }
 ```
 
+Cada tabela traz o padrão do Tooark e para que serve a opção; logo abaixo, o efeito na prática das opções que
+pedem mais explicação.
+
 #### Propriedades de `JwtOptions`
 
-| Propriedade          | Tipo      | Padrão  | Descrição                                                                  |
-| -------------------- | --------- | ------- | -------------------------------------------------------------------------- |
-| `Algorithm`          | string    | `ES256` | Algoritmo de assinatura. Valores desconhecidos lançam exceção              |
-| `Secret`             | string?   | `null`  | Chave para algoritmos simétricos (HS256/384/512)                           |
-| `PrivateKey`         | string?   | `null`  | Chave privada Base64 (PKCS#8) para assinatura                              |
-| `PublicKey`          | string?   | `null`  | Chave pública Base64 (SPKI) para validação                                 |
-| `Issuer`             | string?   | `null`  | Emissor aceito na validação e gravado no token                             |
-| `Issuers`            | string[]? | `null`  | Emissores adicionais aceitos na validação                                  |
-| `Audience`           | string?   | `null`  | Destinatário aceito na validação e gravado no token                        |
-| `Audiences`          | string[]? | `null`  | Destinatários adicionais aceitos na validação                              |
-| `ExpirationTime`     | int       | `5`     | Expiração do token em **minutos**                                          |
-| `EmitLegacyClaims`   | bool      | `true`  | Emite as claims `id` e `login` (nomes do Tooark)                           |
-| `EmitStandardClaims` | bool      | `false` | Emite as claims `sub` e `preferred_username` (nomes do JWT/OpenID Connect) |
+| Propriedade          | Tipo      | Padrão  | Para que serve                                                                  |
+| -------------------- | --------- | ------- | ------------------------------------------------------------------------------- |
+| `Algorithm`          | string    | `ES256` | Algoritmo de assinatura: HMAC (`HS*`), RSA (`RS*`, `PS*`) ou ECDSA (`ES*`)      |
+| `Secret`             | string?   | `null`  | Chave dos algoritmos HMAC, com ao menos 32, 48 ou 64 bytes em UTF-8             |
+| `PrivateKey`         | string?   | `null`  | Chave privada PKCS#8 que assina os tokens (RSA e ECDSA)                         |
+| `PublicKey`          | string?   | `null`  | Chave pública SPKI que confere a assinatura (RSA e ECDSA)                       |
+| `Issuer`             | string?   | `null`  | Emissor gravado no `iss` dos tokens e aceito na validação                       |
+| `Issuers`            | string[]? | `null`  | Outros emissores aceitos na validação; não vão para o token                     |
+| `Audience`           | string?   | `null`  | Destinatário gravado no `aud` dos tokens e exigido na validação                 |
+| `Audiences`          | string[]? | `null`  | Outros destinatários aceitos na validação; não vão para o token                 |
+| `ExpirationTime`     | int       | `5`     | Validade dos tokens emitidos, em **minutos**                                    |
+| `EmitLegacyClaims`   | bool      | `false` | Emite as claims `id` e `login` (nomes do Tooark na linha 4.x)                   |
+| `EmitStandardClaims` | bool      | `true`  | Emite as claims `sub` e `preferred_username` (nomes do JWT e do OpenID Connect) |
 
-> `Issuer`/`Issuers` e `Audience`/`Audiences` se somam: informar qualquer um deles liga a validação do
-> respectivo campo. Quando nenhum é informado, a validação daquele campo é desligada. O parâmetro
-> `audience` de `Create` e `Validate`/`ValidateAsync` tem prioridade sobre a configuração.
->
-> `PrivateKey` e `PublicKey` aceitam tanto o Base64 puro quanto o PEM completo: os delimitadores
-> `-----BEGIN/END ... KEY-----` e as quebras de linha são removidos ao atribuir.
->
-> ⚠️ **Muda na v5:** os padrões das claims se invertem — `EmitStandardClaims` passa a `true` e
-> `EmitLegacyClaims` a `false`. Defina os dois sinalizadores de forma explícita hoje, para que a troca de versão
-> não mude os seus tokens. Ao menos um precisa estar ligado; os dois desligados falham no startup
-> (`Options.Jwt.ClaimsNotConfigured`). Veja [Nomes das claims](#nomes-das-claims).
+- **Quando as chaves são conferidas**: o `AddTooarkJwtBearer` carrega e confere a chave no registro, e a aplicação
+  não sobe com uma chave inválida. Com o `AddTooarkJwtToken`, a conferência acontece na criação do
+  `JwtTokenService`, na primeira vez em que ele é injetado. As mensagens estão em
+  [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
+- **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
+  A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
+  Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
+  `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração: no registro, com o `AddTooarkJwtBearer` ou com
+  o `AddTooarkJwtToken` sob a configuração estrita (ligada por padrão); fora disso, na criação do
+  `JwtTokenService`.
+- **`Secret`**: usado pelos bytes em UTF-8, sem decodificar Base64; um caractere fora do ASCII ocupa mais de um
+  byte. A mesma chave assina e confere: quem valida também consegue emitir. Use um texto aleatório, como a saída de
+  `openssl rand -base64 64`.
+- **`PrivateKey`** e **`PublicKey`**: aceitam o Base64 puro ou o PEM com as linhas `-----BEGIN PRIVATE KEY-----`
+  (PKCS#8) e `-----BEGIN PUBLIC KEY-----` (SPKI); as quebras de linha são removidas. Outros formatos PEM (`BEGIN RSA
+PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN ENCRYPTED PRIVATE KEY`, `BEGIN RSA PUBLIC KEY`) não são aceitos e
+  falham com `Options.Jwt.PrivateKey.InvalidFormat` ou `Options.Jwt.PublicKey.InvalidFormat`: converta com `openssl
+pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao menos 2048 bits; ECDSA, a curva do
+  algoritmo: P-256 no `ES256`, P-384 no `ES384` e P-521 no `ES512` (outra curva, inclusive uma maior, falha com
+  `InvalidCurve;{curva};{algoritmo};{exigida}`, que informa a curva da chave, o algoritmo e a curva exigida). Só
+  com a `PublicKey`, o serviço valida e não emite; só com a `PrivateKey`, emite e não valida. O Tooark não confere
+  se as duas formam um par: um par trocado só aparece na validação, como assinatura inválida.
+- **`Issuer`/`Issuers`** e **`Audience`/`Audiences`**: informar qualquer um dos dois liga a conferência do campo,
+  e o token precisa trazer um valor igual a um dos configurados; um token sem o campo é recusado. Sem nenhum dos
+  dois, o campo não é conferido: um token assinado com a chave configurada passa com qualquer emissor ou
+  destinatário. Só `Issuer` e `Audience` vão para os tokens emitidos. O parâmetro `audience` do `Create` substitui
+  o `Audience` no token; o de `Validate` e `ValidateAsync` substitui `Audience` e `Audiences` naquela chamada. O
+  `AddTooarkJwtBearer` usa sempre os valores das opções.
+- **`ExpirationTime`**: o `exp` é a emissão mais o valor. A validação não dá tolerância de relógio, no serviço e no
+  `AddTooarkJwtBearer`: o token é recusado a partir do instante do `exp`, e uma diferença de relógio entre quem
+  emite e quem valida encurta ou alonga a validade na mesma medida. Mudar o valor vale para os tokens emitidos
+  depois. Precisa ser maior que zero, porque com zero ou negativo todo token emitido já nasceria expirado: com uma
+  chave que assina (`Secret` ou `PrivateKey`), a criação do `JwtTokenService` lança
+  `Options.Jwt.ExpirationTimeInvalid;{valor}`. O serviço que só valida (só `PublicKey`) e o `AddTooarkJwtBearer`
+  não emitem tokens e não conferem o valor.
+- **`EmitLegacyClaims`** e **`EmitStandardClaims`**: valem só para a emissão; o `UserTokenDto` lê os dois
+  conjuntos, e a validação não confere esses nomes. Veja [Nomes das claims](#nomes-das-claims).
 
-Exemplo com múltiplos emissores e destinatários:
+> ⚠️ **Mudou na v5:** os padrões das claims se inverteram — `EmitStandardClaims` agora é `true` e
+> `EmitLegacyClaims` é `false`. Um token emitido sem sinalizadores explícitos carrega `sub` e `preferred_username`,
+> e não `id` e `login`. Para manter os tokens da 4.x, defina `EmitLegacyClaims = true`. Ao menos um precisa estar
+> ligado: com os dois desligados, a criação do `JwtTokenService` falha com `Options.Jwt.ClaimsNotConfigured`.
+>
+> ⚠️ **Mudou na v5:** a chave ECDSA precisa estar na curva exata do algoritmo. Na linha 4.x uma curva maior que a do
+> algoritmo era aceita (um `ES256` com chave P-384); agora ela falha ao carregar as chaves, com
+> `Options.Jwt.PrivateKey.InvalidCurve` ou `Options.Jwt.PublicKey.InvalidCurve`. Use o algoritmo da curva da chave
+> (`ES384`, `ES512`) ou gere a chave na curva do algoritmo (veja [Gerando Chaves](#-gerando-chaves)).
+
+Exemplo de um serviço que só valida, com múltiplos emissores e destinatários:
 
 ```json
 {
@@ -223,51 +262,69 @@ Exemplo com múltiplos emissores e destinatários:
     "Algorithm": "ES256",
     "PublicKey": "sua-chave-publica-em-base64",
     "Issuers": ["api-legada", "api-nova"],
-    "Audiences": ["app-web", "app-mobile"],
-    "ExpirationTime": 60
+    "Audiences": ["app-web", "app-mobile"]
   }
 }
 ```
 
 #### Propriedades de `CryptographyOptions`
 
-| Propriedade    | Tipo                         | Padrão | Descrição                                                     |
-| -------------- | ---------------------------- | ------ | ------------------------------------------------------------- |
-| `Algorithm`    | string                       | `GCM`  | Modo AES-256: `GCM`, `CBC` ou `CBCUnsafe` (somente decrypt)   |
-| `Secret`       | string?                      | `null` | **Obsoleto**, sai na v5. Chave derivada via SHA256            |
-| `SecretBase64` | string?                      | `null` | Chave AES de 32 bytes usada diretamente                       |
-| `CurrentKeyId` | string?                      | `null` | Identificador da chave em `Keys` que cifra os valores novos   |
-| `Keys`         | `Dictionary<string, string>` | vazio  | Chaves AES de 32 bytes em Base64, identificadas, para rotação |
+| Propriedade    | Tipo                         | Padrão | Para que serve                                                      |
+| -------------- | ---------------------------- | ------ | ------------------------------------------------------------------- |
+| `Algorithm`    | string                       | `GCM`  | Modo do AES-256: `GCM`, `CBC` ou `CBCUnsafe` (só decifra)           |
+| `SecretBase64` | string?                      | `null` | Chave AES de 32 bytes, em Base64, do serviço de chave única         |
+| `CurrentKeyId` | string?                      | `null` | Identificador da chave de `Keys` que cifra os valores novos         |
+| `Keys`         | `Dictionary<string, string>` | vazio  | Chaves AES de 32 bytes em Base64, por identificador, para a rotação |
 
-> Sem `Keys`, é obrigatório informar `SecretBase64` (ou o `Secret` obsoleto). Quando ambos são informados,
-> `SecretBase64` tem prioridade. O `SecretBase64` deve representar exatamente 32 bytes (AES-256) — valores
-> inválidos falham no startup. Gere uma chave com `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))`.
+- **`Algorithm`**: `GCM` autentica cada valor, e um valor alterado no banco não abre
+  (`Cryptography.InvalidCipherText`); `CBC` usa IV aleatório e não detecta alteração; `CBCUnsafe` (IV zerado) só lê
+  dados legados, e o `Encrypt` lança `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe`. O `Decrypt` usa só o
+  modo configurado: trocar o modo torna ilegíveis os valores gravados com o anterior. Com `Keys`, vale para todas
+  as chaves, inclusive a legada. Sem diferenciar maiúsculas de minúsculas; ausente ou vazio vale `GCM`. A leitura
+  devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
+  `CBCUnsafe`.
+- **`SecretBase64`**: obrigatória sem `Keys`, com exatamente 32 bytes, usados como chave sem derivação. Gere com
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida quando o
+  serviço é criado, na primeira vez em que o `ICryptographyService` é injetado, e não no registro. Trocar a chave
+  torna ilegível o que foi cifrado com a anterior; para trocar sem perder os valores, use `Keys`. Com `Keys`, vira a
+  **chave legada**: só abre os valores gravados sem o prefixo `tk1.` e pode ser removida quando não restar nenhum.
+- **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido, o registro passa a ser o do `KeyedCryptographyService`,
+  que atende também quem injeta o `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a
+  chave de `CurrentKeyId`, e cada valor abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e
+  apontar o `CurrentKeyId` para ela. O `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e
+  minúsculas contam); cada identificador usa só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem
+  exatamente 32 bytes em Base64. Tudo isso é conferido no registro, e a aplicação não sobe com um erro. Remover uma
+  chave torna ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`).
+
+> ⚠️ **Mudou na v5:** o `Secret` em texto da linha 4.x foi removido. A chave que ele derivava é o SHA-256 do
+> texto: informe esse valor em `SecretBase64` e tudo o que foi cifrado na 4.x continua abrindo, sem recifrar
+> nada, inclusive os valores legados lidos com `CBCUnsafe`:
+> `Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(secret)))`. Um `"Secret"` esquecido na seção
+> `Cryptography` impede a aplicação de subir com a configuração estrita, que vem ligada
+> (`Options.Configuration.UnknownKey;Cryptography;Secret`); com ela desligada, é ignorado. Sem `SecretBase64` nem
+> `Keys`, o serviço falha com `Options.Cryptography.SecretNotConfigured`.
 >
-> Com `Keys`, o `CurrentKeyId` é obrigatório e precisa ser um dos identificadores; cada identificador usa só
-> letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem exatamente 32 bytes em Base64 — qualquer
-> outra coisa falha no startup. `Secret`/`SecretBase64` viram a **chave legada**: só abrem os valores gravados
-> sem prefixo de chave, e podem ser removidos quando não restar nenhum.
->
-> ⚠️ **Muda na v5:** o `Secret` em texto está obsoleto desde a v4.8.0 e sai na v5. A chave que ele deriva é o
-> SHA-256 do texto: informe esse valor em `SecretBase64` e tudo o que já foi cifrado continua abrindo, sem
-> recifrar nada, inclusive os valores legados lidos com `CBCUnsafe`:
-> `Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(secret)))`. O `[Obsolete]` só avisa quem
-> atribui `Secret` em código; quem o define no `appsettings.json` não recebe aviso de compilação.
->
-> ⚠️ **Muda na v5:** um `Algorithm` desconhecido (erro de digitação, como `GMC`) passa a falhar no startup. Na
-> linha 4.x ele cai em `GCM` em silêncio. Ausente ou vazio continua valendo `GCM`.
+> ⚠️ **Mudou na v5:** um `Algorithm` desconhecido (erro de digitação, como `GMC`) falha no startup com
+> `Options.Cryptography.AlgorithmNotSupported`. Na linha 4.x ele caía em `GCM` em silêncio. Ausente ou vazio
+> continua valendo `GCM`.
 
 #### Propriedades de `PasswordHashOptions`
 
-| Propriedade  | Tipo | Padrão   | Descrição                                                   |
-| ------------ | ---- | -------- | ----------------------------------------------------------- |
-| `Iterations` | int  | `600000` | Iterações do PBKDF2 (recomendação da OWASP). Mínimo 100.000 |
-| `SaltSize`   | int  | `16`     | Tamanho do salt em bytes. Mínimo 16                         |
-| `HashSize`   | int  | `32`     | Tamanho do hash derivado em bytes. Mínimo 32                |
+| Propriedade  | Tipo | Padrão   | Para que serve                                                |
+| ------------ | ---- | -------- | ------------------------------------------------------------- |
+| `Iterations` | int  | `600000` | Repetições do PBKDF2-HMAC-SHA256 em cada hash; mínimo 100.000 |
+| `SaltSize`   | int  | `16`     | Tamanho, em bytes, do salt aleatório de cada senha; mínimo 16 |
+| `HashSize`   | int  | `32`     | Tamanho, em bytes, do hash guardado; mínimo 32                |
 
-> Valores abaixo dos mínimos falham no startup: configuração fraca é erro de configuração, nunca é substituída
-> em silêncio. Aumentar um valor não quebra os hashes guardados — eles continuam validando e o
-> [`NeedsRehash`](#-hash-de-senha) avisa o fluxo de login para regravá-los.
+- A seção é opcional. Os mínimos são conferidos no registro (`AddTooarkPasswordHash` ou `AddTooarkSecurities`):
+  abaixo de um deles, a aplicação não sobe, e uma configuração fraca nunca é substituída em silêncio.
+- **`Iterations`**: o custo de cada hash cresce na mesma proporção para o login e para cada tentativa de quem obteve
+  os hashes. Meça o login no hardware de produção antes de aumentar (veja [Ajuste](#ajuste)).
+- **Mudar qualquer um dos três** não invalida senha nenhuma: cada hash guarda os parâmetros com que foi gerado, e o
+  `Verify` usa esses. As opções valem para os hashes novos, e o [`NeedsRehash`](#-hash-de-senha) devolve `true`
+  para os hashes gravados com parâmetros diferentes, para mais ou para menos. A aplicação regrava o hash no login
+  seguinte; o Tooark não regrava nada sozinho.
+- **`HashSize`** maior deixa o texto guardado mais longo: dimensione a coluna.
 
 Configuração exemplo para o Data Protection (todas as chaves são opcionais — veja
 [Data Protection - Key Ring](#-data-protection---key-ring)):
@@ -286,26 +343,49 @@ Configuração exemplo para o Data Protection (todas as chaves são opcionais �
 
 #### Propriedades de `KeyRingOptions`
 
-| Propriedade                     | Tipo                                                 | Padrão  | Descrição                                                                              |
-| ------------------------------- | ---------------------------------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `ApplicationName`               | string?                                              | `null`  | Nome que isola o key ring. Mesmo nome e mesmo armazenamento compartilham as chaves     |
-| `KeysPath`                      | string?                                              | `null`  | Diretório das chaves. Nulo mantém o local padrão do ASP.NET Core                       |
-| `KeyLifetimeDays`               | int?                                                 | `null`  | Vida útil de cada chave em **dias** (mínimo 7). Nulo mantém os 90 dias do ASP.NET Core |
-| `DisableAutomaticKeyGeneration` | bool                                                 | `false` | Só lê as chaves, sem gerar novas (outra aplicação gira o key ring)                     |
-| `RequirePersistentKeyStorage`   | bool?                                                | `null`  | Com `true`, a aplicação não sobe sem armazenamento de chaves. Nulo mantém desligada    |
-| `CertificatePath`               | string?                                              | `null`  | Certificado RSA `.pfx`, com chave privada, que protege as chaves em repouso            |
-| `CertificatePassword`           | string?                                              | `null`  | Senha do certificado de `CertificatePath`                                              |
-| `CertificateThumbprint`         | string?                                              | `null`  | Certificado do repositório `My` (usuário ou máquina), no lugar de `CertificatePath`    |
-| `ReadKeys`                      | `Func<IServiceProvider, Task<IEnumerable<string>>>?` | `null`  | Lê o XML de todas as chaves do armazenamento próprio. Só em código                     |
-| `WriteKey`                      | `Func<IServiceProvider, string, string, Task>?`      | `null`  | Grava uma chave nova (nome e XML) no armazenamento próprio. Só em código               |
-| `ConfigureDataProtection`       | `Action<IDataProtectionBuilder>?`                    | `null`  | Callback com o builder nativo, executado por último. Só em código                      |
+| Propriedade                     | Tipo                                                 | Padrão  | Para que serve                                                                             |
+| ------------------------------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `ApplicationName`               | string?                                              | `null`  | Nome que decide quais instâncias abrem os payloads umas das outras                         |
+| `KeysPath`                      | string?                                              | `null`  | Diretório em que as chaves são gravadas e lidas                                            |
+| `KeyLifetimeDays`               | int?                                                 | `null`  | Validade de cada chave criada, em **dias**; mínimo 7                                       |
+| `DisableAutomaticKeyGeneration` | bool                                                 | `false` | Só lê as chaves, sem criar novas (outra aplicação gira o key ring)                         |
+| `RequirePersistentKeyStorage`   | bool?                                                | `null`  | Com `true`, a aplicação não sobe sem armazenamento de chaves; sem valor, liga em contêiner |
+| `CertificatePath`               | string?                                              | `null`  | Certificado RSA `.pfx`, com chave privada, que cifra as chaves gravadas                    |
+| `CertificatePassword`           | string?                                              | `null`  | Senha do arquivo de `CertificatePath`                                                      |
+| `CertificateThumbprint`         | string?                                              | `null`  | Certificado do repositório `My`, no lugar de `CertificatePath`                             |
+| `ReadKeys`                      | `Func<IServiceProvider, Task<IEnumerable<string>>>?` | `null`  | Lê o XML de todas as chaves do armazenamento próprio. Só em código                         |
+| `WriteKey`                      | `Func<IServiceProvider, string, string, Task>?`      | `null`  | Grava uma chave nova (nome e XML) no armazenamento próprio. Só em código                   |
+| `ConfigureDataProtection`       | `Action<IDataProtectionBuilder>?`                    | `null`  | Callback com o builder nativo, executado por último. Só em código                          |
 
-> Nenhuma chave é obrigatória: o que não é informado segue o padrão do ASP.NET Core. A validação só barra, no
-> startup, o que falharia mais tarde: vida útil abaixo de 7 dias, `CertificatePath` junto com
-> `CertificateThumbprint`, `CertificatePassword` sem `CertificatePath`, certificado ausente, ilegível, sem
-> chave privada ou sem chave RSA, só um dos callbacks `ReadKeys` e `WriteKey`, e os callbacks junto com
-> `KeysPath`. A trava do armazenamento de chaves (`RequirePersistentKeyStorage`) é opcional:
-> veja [Clusters, contêineres e autoscale](#clusters-contêineres-e-autoscale).
+- Nenhuma opção é obrigatória: o que não é informado, o Tooark não altera. A validação barra no registro, e a
+  aplicação não sobe com: vida útil abaixo de 7 dias, `CertificatePath` junto com `CertificateThumbprint`,
+  `CertificatePassword` sem `CertificatePath`, certificado ausente, ilegível, sem chave privada ou sem chave RSA,
+  thumbprint não encontrado, só um dos callbacks `ReadKeys` e `WriteKey`, e os callbacks junto com `KeysPath`.
+- **`ApplicationName`**: instâncias com o mesmo nome e o mesmo armazenamento abrem os payloads umas das outras;
+  aplicações com nomes diferentes não, mesmo compartilhando o armazenamento. Informe o mesmo valor em todas as
+  instâncias. O nome entra na proteção de cada payload: trocá-lo torna ilegível o que foi protegido antes, com
+  usuários deslogados e formulários antiforgery recusados.
+- **`KeysPath`**: todas as instâncias que apontam para o mesmo diretório compartilham o key ring; em contêiner, use
+  um volume persistente e compartilhado. Sem certificado nem outra proteção em `ConfigureDataProtection`, as chaves
+  ficam gravadas sem criptografia. Um armazenamento configurado em `ConfigureDataProtection` roda depois e o
+  substitui.
+- **`KeyLifetimeDays`**: perto do fim da validade da chave corrente, uma chave nova é criada e passa a proteger os
+  payloads novos; as vencidas continuam abrindo o que protegeram. Um valor menor troca a chave com mais frequência
+  e acumula mais chaves no armazenamento. Vale para as chaves criadas depois da mudança.
+- **`DisableAutomaticKeyGeneration`**: a aplicação passa a depender de outra que crie as chaves. Sem uma chave
+  ativa no armazenamento, proteger um payload pode falhar, e com as chaves vencidas os payloads novos podem sair
+  protegidos por uma chave expirada.
+- **`RequirePersistentKeyStorage`**: confere que existe um armazenamento (`KeysPath`, os callbacks, um
+  `PersistKeysTo*` em `ConfigureDataProtection` ou um encadeado ao `services.AddDataProtection()`), não que ele
+  sobrevive à instância. Sem valor, liga em contêiner (`DOTNET_RUNNING_IN_CONTAINER` igual a `true` ou `1`, ou
+  `KUBERNETES_SERVICE_HOST` presente) e fica desligada fora dele: veja
+  [Clusters, contêineres e autoscale](#clusters-contêineres-e-autoscale).
+- **`CertificatePath`** e **`CertificateThumbprint`**: cada chave nova é gravada cifrada com o certificado, e quem
+  lê o armazenamento sem ele não consegue usar as chaves. Todas as instâncias precisam do mesmo certificado; ao
+  trocá-lo, as chaves cifradas com o anterior só abrem enquanto ele continuar disponível para a leitura
+  (`UnprotectKeysWithAnyCertificate` em `ConfigureDataProtection`). O thumbprint é procurado no repositório `My` do
+  usuário atual e depois no da máquina (em Linux, só no do usuário), e só um certificado válido, dentro da validade
+  e com cadeia confiável, é encontrado.
 
 ### Program.cs
 
@@ -405,8 +485,9 @@ app.UseAuthorization();
 | `HS384`   | HMAC-SHA384 | Secret (≥48 bytes) |
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
-> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados no
-> startup (`Options.Jwt.SecretTooShort`). O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII
+> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar
+> as chaves (`Options.Jwt.SecretTooShort`): no registro, com o `AddTooarkJwtBearer`, e na criação do
+> `JwtTokenService`, com o `AddTooarkJwtToken`. O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII
 > ocupam mais de um byte.
 
 ### Algoritmos Assimétricos (RSA)
@@ -460,8 +541,8 @@ app.UseAuthorization();
 
 app.MapGet("/me", (ClaimsPrincipal user) => new
 {
-    Id = user.FindFirstValue(TooarkClaimNames.Id),
-    Login = user.FindFirstValue(TooarkClaimNames.Login)
+    Id = user.FindFirstValue(TooarkClaimNames.Subject),
+    Login = user.FindFirstValue(TooarkClaimNames.PreferredUsername)
 }).RequireAuthorization();
 ```
 
@@ -490,20 +571,21 @@ O `JwtTokenService` grava os dados do usuário como claims. Existem dois conjunt
 | `Login`    | `login`                          | `preferred_username`                | OpenID Connect Core |
 | `Security` | `security`                       | `security` (sem equivalente padrão) | —                   |
 
-- Na linha **4.x**, o padrão emite só os nomes legados (`EmitLegacyClaims = true`,
-  `EmitStandardClaims = false`), então os consumidores atuais não veem mudança.
+- Desde a **v5**, o padrão emite só os nomes padrão (`EmitStandardClaims = true`,
+  `EmitLegacyClaims = false`). A linha 4.x emitia só os nomes legados; um consumidor que ainda lê `id` ou `login`
+  precisa de `EmitLegacyClaims = true` até migrar para `sub`/`preferred_username`.
 - Com os **dois sinalizadores ligados**, o token carrega os dois conjuntos: o caminho de migração. Os
   consumidores novos leem `sub` enquanto os antigos ainda leem `id`.
 - O `UserTokenDto` lê `id` e cai para `sub`, `login` e cai para `preferred_username`, então um token emitido em
   qualquer modo é lido.
 - As constantes ficam em `TooarkClaimNames`; o `RoleClaimsExtension.GetClaims` tem sobrecargas que recebem os
-  sinalizadores ou as `JwtOptions`. A sobrecarga sem parâmetros, que fixa os nomes legados, está **obsoleta
-  desde a v4.8.0 e sai na v5**: use `GetClaims(options)`.
+  sinalizadores ou as `JwtOptions`. A sobrecarga sem parâmetros da linha 4.x, que fixava os nomes legados, foi
+  **removida na v5**: use `GetClaims(options)`.
 
-> ⚠️ **Muda na v5:** os padrões se invertem — `EmitStandardClaims = true` e `EmitLegacyClaims = false`. Um token
-> emitido por um serviço v5 sem sinalizadores explícitos tem `sub` e não tem `id`. Defina os dois sinalizadores
-> de forma explícita na seção `Jwt` hoje, e leve os leitores para `sub`/`preferred_username` (ou para o
-> `UserTokenDto`, que trata os dois), para que a troca de versão não mude nada.
+> ⚠️ **Migrando da 4.x:** um token emitido por um serviço v5 sem sinalizadores explícitos tem `sub` e não tem `id`.
+> Ligue `EmitLegacyClaims` enquanto houver leitores antigos (o token passa a carregar os dois conjuntos), leve os
+> leitores para `sub`/`preferred_username` (ou para o `UserTokenDto`, que trata os dois) e desligue depois. Os
+> tokens emitidos por um serviço 4.x continuam sendo lidos pelo `UserTokenDto` e pelo `AddTooarkJwtBearer`.
 
 ### Testando emissão e expiração
 
@@ -529,13 +611,13 @@ serviço usa o `TimeProvider.System`, com a validação de vida útil do própri
 
 | Algoritmo   | Modo        | Descrição                                          |
 | ----------- | ----------- | -------------------------------------------------- |
-| `GCM`       | AES-256-GCM | **Recomendado** - Authenticated encryption         |
+| `GCM`       | AES-256-GCM | **Recomendado** - Criptografia autenticada         |
 | `CBC`       | AES-256-CBC | Modo tradicional com IV aleatório                  |
 | `CBCUnsafe` | AES-256-CBC | ⚠️ Legado - IV zerado, **somente descriptografia** |
 
 > `CBCUnsafe` existe apenas para ler dados antigos criptografados com IV zero: criptografar neste modo
-> lança exceção (`Options.Cryptography.AlgorithmDecryptOnly`). Para novos dados, use `GCM`. O modo continua na
-> v5, somente para descriptografia.
+> lança exceção (`Options.Cryptography.AlgorithmDecryptOnly`). Para novos dados, use `GCM`. Um valor fora desta
+> tabela falha no startup (`Options.Cryptography.AlgorithmNotSupported`).
 
 ---
 
@@ -585,7 +667,7 @@ exatamente o que o `CryptographyService` produz com aquela chave e o algoritmo c
 2. Faça o deploy. Os valores novos saem com a chave nova; os antigos continuam abrindo.
 3. Recifre os valores guardados no seu ritmo — na leitura, como abaixo, ou em um job em lote.
 4. Quando nenhum valor usar a chave antiga (`KeyIdOf` devolve o identificador antigo, ou `null` para os
-   legados), remova-a de `Keys` — e `SecretBase64`/`Secret` quando não restar valor legado.
+   legados), remova-a de `Keys` — e o `SecretBase64` quando não restar valor legado.
 
 ```csharp
 public class CustomerRepository(IKeyedCryptographyService crypto, AppDbContext db)
@@ -610,7 +692,7 @@ public class CustomerRepository(IKeyedCryptographyService crypto, AppDbContext d
 
 - **Remover uma chave torna ilegíveis os valores dela**: o `Decrypt` falha com `Cryptography.KeyNotFound;{id}`.
   Só remova uma chave depois de recifrar tudo o que foi gravado com ela.
-- **Valores legados precisam da chave legada**: sem `Secret`/`SecretBase64`, um valor sem prefixo falha com
+- **Valores legados precisam da chave legada**: sem `SecretBase64`, um valor sem prefixo falha com
   `Cryptography.LegacyKeyNotConfigured`.
 - **Um algoritmo para todas as chaves**: `Algorithm` vale para todas, inclusive a legada. Trocar o algoritmo é
   uma recriptografia, não uma rotação.
@@ -630,10 +712,10 @@ ring fica, como as chaves são protegidas e qual aplicação ele isola.
 
 O recurso é opcional e não substitui o `ICryptographyService`:
 
-| Recurso                | Use para                                                  | Chave                                   |
-| ---------------------- | --------------------------------------------------------- | --------------------------------------- |
-| `ICryptographyService` | Dados gravados por tempo indeterminado (colunas no banco) | Fixa, sob controle da aplicação         |
-| Data Protection        | Payloads de vida curta (cookies, tokens de link)          | Gira sozinha, a cada 90 dias por padrão |
+| Recurso                | Use para                                                  | Chave                                 |
+| ---------------------- | --------------------------------------------------------- | ------------------------------------- |
+| `ICryptographyService` | Dados gravados por tempo indeterminado (colunas no banco) | Fixa, sob controle da aplicação       |
+| Data Protection        | Payloads de vida curta (cookies, tokens de link)          | Gira sozinha (veja `KeyLifetimeDays`) |
 
 > Não use o Data Protection para dados em repouso de longa duração: se o key ring se perder, tudo o que ele
 > protegeu fica ilegível.
@@ -686,8 +768,8 @@ Para guardar as chaves no banco, num storage ou num vault sem instalar pacote de
 - `WriteKey` recebe o nome da chave (`key-{guid}`, único) e o XML. Com certificado configurado, o XML já chega
   cifrado, e o armazenamento nunca vê a chave aberta.
 - O ASP.NET Core chama o armazenamento de forma síncrona, e o Tooark aguarda a tarefa. As chamadas são raras: a
-  leitura ao carregar o key ring (no startup e a cada 24 horas) e depois de criar uma chave; a gravação na
-  primeira execução e a cada rotação (90 dias por padrão).
+  leitura ao carregar o key ring (no startup e depois periodicamente) e depois de criar uma chave; a gravação na
+  primeira execução e a cada rotação (veja `KeyLifetimeDays`).
 - Uma exceção nos callbacks chega a quem usa o Data Protection. Deixe-a subir: tratar a falha e devolver uma
   lista vazia faz o ASP.NET Core gerar chaves novas (veja a tabela abaixo).
 - Os callbacks só existem em código, como o `ConfigureDataProtection`.
@@ -815,13 +897,13 @@ options.WriteKey = async (services, name, xml) =>
 };
 ```
 
-| Erro                                                                | O que acontece                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Guardar em memória (lista, `IMemoryCache`, campo estático)          | Cada instância tem as próprias chaves, e elas somem no restart: `The key {…} was not found in the key ring` na outra instância e depois de cada deploy. É o mesmo que não configurar armazenamento                                                 |
-| Sobrescrever a chave em vez de inserir                              | Funciona até a primeira rotação (90 dias por padrão) e passa em qualquer teste curto. Na rotação, a chave anterior some: segundos depois, quando o key ring recarrega, tudo o que ela protegeu para de abrir, de sessões e tokens a dados gravados |
-| Ler só a chave mais recente, ou filtrar as expiradas                | O mesmo efeito da linha anterior, mesmo com a tabela intacta                                                                                                                                                                                       |
-| Apagar chaves antigas (rotina de limpeza, TTL, cache com expiração) | O que elas protegeram fica ilegível. Para dados em repouso, a perda é definitiva                                                                                                                                                                   |
-| Tratar a falha de leitura e devolver lista vazia                    | Sem chaves, o ASP.NET Core gera e grava chaves novas, e o que foi protegido antes não abre nessa instância. Deixe a exceção subir                                                                                                                  |
+| Erro                                                                | O que acontece                                                                                                                                                                                                                |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guardar em memória (lista, `IMemoryCache`, campo estático)          | Cada instância tem as próprias chaves, e elas somem no restart: `The key {…} was not found in the key ring` na outra instância e depois de cada deploy. É o mesmo que não configurar armazenamento                            |
+| Sobrescrever a chave em vez de inserir                              | Funciona até a primeira rotação e passa em qualquer teste curto. Na rotação, a chave anterior some: segundos depois, quando o key ring recarrega, tudo o que ela protegeu para de abrir, de sessões e tokens a dados gravados |
+| Ler só a chave mais recente, ou filtrar as expiradas                | O mesmo efeito da linha anterior, mesmo com a tabela intacta                                                                                                                                                                  |
+| Apagar chaves antigas (rotina de limpeza, TTL, cache com expiração) | O que elas protegeram fica ilegível. Para dados em repouso, a perda é definitiva                                                                                                                                              |
+| Tratar a falha de leitura e devolver lista vazia                    | Sem chaves, o ASP.NET Core gera e grava chaves novas, e o que foi protegido antes não abre nessa instância. Deixe a exceção subir                                                                                             |
 
 ### Clusters, contêineres e autoscale
 
@@ -832,15 +914,57 @@ o que foi protegido em repouso, dados ilegíveis.
 
 `RequirePersistentKeyStorage` transforma esse aviso em falha no startup. Com `true`, a aplicação não sobe sem um
 armazenamento de chaves (`Options.DataProtection.KeyStorageNotConfigured`): `KeysPath`, os callbacks `ReadKeys`
-e `WriteKey`, um `PersistKeysTo*` em `ConfigureDataProtection` ou um encadeado a `services.AddDataProtection()`, antes ou depois do
-`AddTooarkDataProtection`. A conferência roda no startup do host e, sem host, no primeiro uso do Data Protection.
+e `WriteKey`, um `PersistKeysTo*` em `ConfigureDataProtection` ou um encadeado a `services.AddDataProtection()`,
+antes ou depois do `AddTooarkDataProtection`. A conferência roda no startup do host e, sem host, no primeiro uso do
+Data Protection.
 
-> A trava vem desligada nesta versão para não mudar o comportamento de quem já usa a v4.3.0.
->
-> ⚠️ **Muda na v5:** sem valor informado, a trava passa a ligada quando a aplicação roda em contêiner
-> (`DOTNET_RUNNING_IN_CONTAINER`, que as imagens oficiais do .NET definem, ou `KUBERNETES_SERVICE_HOST`). Uma
-> API que não usa cookies (só JWT) não depende de chaves persistentes: informe `false` para mantê-la desligada
-> também depois dessa mudança.
+Sem valor informado, o padrão depende de onde a aplicação roda:
+
+| `RequirePersistentKeyStorage` | Fora de contêiner | Em contêiner    |
+| ----------------------------- | ----------------- | --------------- |
+| não informado                 | Trava desligada   | Trava ligada    |
+| `true`                        | Trava ligada      | Trava ligada    |
+| `false`                       | Trava desligada   | Trava desligada |
+
+A aplicação é tratada como em contêiner quando um destes sinais existe no ambiente do processo:
+
+- `DOTNET_RUNNING_IN_CONTAINER` com `true` ou `1`, que as imagens oficiais do .NET (`mcr.microsoft.com/dotnet/*`)
+  já definem;
+- `KUBERNETES_SERVICE_HOST` com qualquer valor, que o Kubernetes injeta em todo pod, inclusive nos de imagens
+  próprias que não definem a primeira.
+
+Uma imagem própria fora do Kubernetes, sem nenhum dos dois, não é detectada: defina
+`DOTNET_RUNNING_IN_CONTAINER=true` na imagem ou informe `"RequirePersistentKeyStorage": true`.
+
+O valor informado sempre vence o padrão, na seção ou em código, e entre várias chamadas a
+`AddTooarkDataProtection` vale o da última que informou um valor. Uma API que não usa cookies (só JWT) nem
+protege dados com o Data Protection não depende de chaves persistentes: informe `false` para subir em contêiner
+sem armazenamento.
+
+```json
+{
+  "DataProtection": {
+    "ApplicationName": "minha-api",
+    "RequirePersistentKeyStorage": false
+  }
+}
+```
+
+A trava só existe para quem registra o Data Protection pelo Tooark: `AddTooarkDataProtection`, ou
+`AddTooarkSecurities` com a seção `DataProtection` presente. O `AddTooarkService`, do agregador `Tooark`, chama
+o `AddTooarkSecurities` quando a seção `Jwt` ou `Cryptography` existe, e então vale a mesma regra. Uma aplicação
+que não passa por nenhum deles, ou que usa só o `services.AddDataProtection()` nativo, não é afetada. O ambiente
+é lido uma vez, na chamada do registro.
+
+**Azure App Service:** sem armazenamento configurado, o ASP.NET Core grava as chaves em
+`%HOME%/ASP.NET/DataProtection-Keys`, uma pasta de rede que o App Service compartilha entre as instâncias. A
+trava não reconhece esse fallback nativo, porque só confere o armazenamento configurado: em um contêiner no App
+Service, aponte o `KeysPath` para a pasta persistente (`/home`, com o armazenamento do App Service habilitado)
+ou informe `false` para continuar no fallback.
+
+> ⚠️ **Mudou na v5:** na linha 4.x a trava vinha desligada em qualquer ambiente. Uma aplicação que registra o
+> Data Protection pelo Tooark em contêiner, sem armazenamento de chaves, deixa de subir ao atualizar: configure o
+> armazenamento ou informe `false`.
 
 #### ❌ Não faça: chaves presas à instância
 
@@ -865,7 +989,8 @@ app.Run();
 ```
 
 > ⚠️ **Esta configuração perde dados.** Sem `KeysPath` e sem armazenamento externo, cada contêiner gera a própria
-> chave em `~/.aspnet/DataProtection-Keys`, dentro dele. Nada falha no registro nem no startup: o log só avisa
+> chave em `~/.aspnet/DataProtection-Keys`, dentro dele. Com a trava desligada (`false`, ou um contêiner que
+> não é detectado), nada falha no registro nem no startup: o log só avisa
 > `Storing keys in a directory '…' that may not be persisted outside of the container. Protected data will be
 unavailable when container is destroyed.`
 
@@ -875,7 +1000,7 @@ unavailable when container is destroyed.`
 | Deploy, restart, pod recriado ou autoscale reduzindo | A chave some com o contêiner, e todas as sessões caem de uma vez                                                                                                                                                                                                                              |
 | Um valor protegido foi gravado no banco              | **Perdido para sempre**: nenhuma instância nova tem a chave, e não há como recuperá-la                                                                                                                                                                                                        |
 
-Com `"RequirePersistentKeyStorage": true`, esta mesma configuração não sobe: o erro aparece no deploy, e não depois,
+Em contêiner, com a trava no padrão, esta mesma configuração não sobe: o erro aparece no deploy, e não depois,
 com os usuários já conectados.
 
 #### ❌ Não faça: `KeysPath` sem volume compartilhado
@@ -1003,7 +1128,8 @@ A string PHC carrega o algoritmo e os parâmetros, então o serviço continua va
 parâmetros antigos e o `NeedsRehash` aponta quais regravar. Salt e hash usam Base64 sem preenchimento, como o
 formato prescreve; o `Verify` aceita também a forma com preenchimento.
 
-- O `Hash` lança `PasswordHash.PasswordNotProvided` para senha nula ou vazia.
+- O `Hash` lança `PasswordHash.PasswordNotProvided` para senha nula ou vazia, e `PasswordHash.PasswordInvalid`
+  para uma com substituto UTF-16 sem par, que não tem forma em UTF-8; o `Verify` devolve `false` para ela.
 - O `Verify` nunca lança: senha nula, hash nulo ou hash em outro formato (outro algoritmo, um texto puro)
   devolve `false`.
 - O `NeedsRehash` devolve `true` quando as iterações, o tamanho do salt ou o tamanho do hash diferem das opções
@@ -1055,9 +1181,9 @@ bytes; o `Verify` devolve `false` para qualquer coisa ausente ou malformada, nun
 > **`SecureToken` ou Data Protection?** O `SecureToken` é um valor opaco: o hash fica no banco, então o token é
 > revogável, pode ser de uso único (apague o registro no resgate) e dura o quanto o registro durar. O protetor
 > do Data Protection ([token de link](#data-protection---protegendo-um-token-de-link)) carrega o próprio
-> conteúdo cifrado e dispensa a tabela, mas só serve para vida curta e não é revogável sem um controle à parte. Para tokens novos, prefira o
-> `SecureToken.Create` ao `GenerateString.Token` do `Tooark.Utils`, que só gera o texto e não tem hash nem
-> verificação.
+> conteúdo cifrado e dispensa a tabela, mas só serve para vida curta e não é revogável sem um controle à
+> parte. O `GenerateString.Token` do `Tooark.Utils`, que só gerava o texto, foi removido na v5: use o
+> `SecureToken.Create`.
 
 ### `Totp` — segundo fator com aplicativos autenticadores
 
@@ -1091,8 +1217,8 @@ if (!Totp.Verify(secret, typedCode, user.TotpLastUsedStep, out var step))
 user.TotpLastUsedStep = step;
 ```
 
-- **Tolerância de relógio**: `window` (padrão 1) aceita o passo anterior e o seguinte além do atual — 30 segundos
-  para cada lado. Todos os passos são calculados e comparados em tempo constante, mesmo depois de um acerto.
+- **Tolerância de relógio**: `window` (padrão 1, de 0 a 10) aceita o passo anterior e o seguinte além do atual —
+  30 segundos para cada lado. Todos os passos são calculados e comparados em tempo constante, mesmo depois de um acerto.
 - **Proteção contra reuso**: passos iguais ou anteriores a `lastUsedStep` são recusados. Grave o `matchedStep` de
   cada código aceito e informe-o na verificação seguinte; informe um valor negativo antes do primeiro.
 - Código ausente, com tamanho errado ou com caracteres que não são dígitos devolve `false`; espaços são
@@ -1100,17 +1226,18 @@ user.TotpLastUsedStep = step;
   um segredo corrompido trancaria o usuário em silêncio. É erro interno, e não de requisição: o segredo vem do
   banco ou do serviço, nunca do usuário.
 - O `BuildUri` lança `Totp.IssuerNotProvided` ou `Totp.AccountNotProvided` (`BadRequestException`) para emissor
-  ou conta vazios. Faixas inválidas de `digits`, `periodSeconds`, `window` e tamanhos lançam
-  `ArgumentOutOfRangeException`: são erro de quem chama, não dado de entrada, e por isso não têm chave de tradução.
+  ou conta vazios. Faixas inválidas de `digits`, `periodSeconds`, `window` e tamanhos (`GenerateSecret`: 16 a 64
+  bytes) lançam `ArgumentOutOfRangeException`: são erro de quem chama, não dado de entrada, e por isso não têm chave de tradução.
 - `Compute(secret, step, digits)` e `GetTimeStep(at, period)` expõem as peças para testes e para exibir um código
   no servidor; o `TimeProvider` do `Verify` deixa um teste controlar o relógio.
-- `digits` (6 a 8) e `periodSeconds` são configuráveis, mas nem todo aplicativo honra valores diferentes de 6 e 30.
+- `digits` (6 a 8) e `periodSeconds` (1 a 300) são configuráveis, mas nem todo aplicativo honra valores diferentes
+  de 6 e 30.
 
 ### `RecoveryCodes` — quando o autenticador se perde
 
 ```csharp
 // Cadastro: gera, exibe uma vez, guarda só os hashes
-var codes = RecoveryCodes.Generate();                                 // 10 códigos como "7KQ2M-8XR4N"
+var codes = RecoveryCodes.Generate();                                 // 10 códigos como "7KQ2M-8XR4N-PD6WT-3HJ9B"
 user.RecoveryCodeHashes = codes
     .Select(code => SecureToken.Hash(RecoveryCodes.Normalize(code)))
     .ToList();
@@ -1128,7 +1255,18 @@ user.RecoveryCodeHashes.Remove(match);                                // cada c�
 ```
 
 O alfabeto não tem `0`/`O` nem `1`/`I`, então um código impresso é digitado sem ambiguidade. O `Generate` devolve
-códigos distintos, 10 de 10 caracteres por padrão (1 a 50 códigos, 8 a 32 caracteres).
+códigos distintos, 10 de 20 caracteres por padrão (1 a 50 códigos, 8 a 32 caracteres). O código é exibido em
+grupos de cinco caracteres separados por hífen: no tamanho padrão, `XXXXX-XXXXX-XXXXX-XXXXX`, com 23 caracteres
+contando os hífens. Cada caractere vale 5 bits, então o código padrão tem 100 bits.
+
+O tamanho padrão é 20 desde a v4.11.0. Até a v4.10.0 era 10 (`XXXXX-XXXXX`, 50 bits), pouco para um valor guardado
+com o hash rápido do `SecureToken`: com o banco vazado, a força bruta ficava ao alcance de quem tem GPU.
+
+- **Códigos já emitidos**: os de 10 caracteres continuam valendo. A conferência não depende do tamanho, e o que
+  vai ao banco é o hash, de tamanho fixo.
+- **Manter o tamanho anterior**: informe `RecoveryCodes.Generate(length: 10)`. Os códigos voltam a ter 50 bits.
+- **Ao atualizar**: confira a tela que exibe os códigos e qualquer validação de tamanho ou de formato no campo em
+  que o usuário digita o código.
 
 ---
 
@@ -1265,7 +1403,7 @@ public IActionResult ValidateToken([FromHeader] string authorization)
 #### Lendo claims extras
 
 As claims extras informadas no `Create` voltam no `UserTokenDto`. A propriedade `Claims` traz todas as
-claims do token — as do usuário, as extras e as registradas pelo emissor (`exp`, `iat`, `iss`, `aud`) — e
+claims do token — as do usuário, as extras e as registradas pelo emissor (`exp`, `iat`, `nbf`, `iss`, `aud`) — e
 os métodos abaixo leem uma claim pelo tipo. Como `Id`, `Login` e `Security`, uma claim ausente não lança
 exceção:
 
@@ -1488,7 +1626,7 @@ openssl genrsa -out private.pem 2048
 # Extrair chave pública
 openssl rsa -in private.pem -pubout -out public.pem
 
-# Converter para formato PKCS8 (recomendado)
+# Converter para formato PKCS8 (obrigatório: a PrivateKey só aceita PKCS#8)
 openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in private.pem -out private_pkcs8.pem
 
 # Obter chave em Base64 (sem headers)
@@ -1533,11 +1671,11 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                          | Versão   | Descrição                                               |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 4.x      | Exceções (ex.: `BadRequestException`)                   |
-| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 8.x/10.x | Autenticação JWT para ASP.NET Core                      |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 8.x/10.x | Data Protection, pacote avulso que roda no runtime base |
+| Pacote                                                                                                                          | Versão | Descrição                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                                           |
+| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core; traz a exigência do runtime do ASP.NET Core |
+| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base                         |
 
 ---
 
@@ -1550,14 +1688,14 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 3. **Use `Issuer` e `Audience`** - Previne uso indevido de tokens entre aplicações
 4. **Armazene chaves em Secret Manager** - Nunca commite chaves no código fonte
 5. **Registre `AddTooarkJwtBearer` em vez de um `AddJwtBearer` à mão** - Mesma chave, emissor e destinatário do emissor, validados no startup
-6. **Defina `EmitLegacyClaims` e `EmitStandardClaims` explicitamente** - Os padrões da v5 se invertem; sinalizadores explícitos mantêm os tokens estáveis na troca de versão
+6. **Defina `EmitLegacyClaims` e `EmitStandardClaims` explicitamente** - Sinalizadores explícitos mantêm os tokens estáveis nas trocas de versão; ligue o conjunto legado só enquanto houver leitores de `id`/`login`
 7. **Leia as claims por `TooarkClaimNames` ou `UserTokenDto`** - Eles seguem os dois conjuntos de nomes
 
 ### Criptografia
 
 1. **Prefira GCM sobre CBC** - GCM fornece autenticação integrada
 2. **Nunca use CBCUnsafe para novos dados** - Modo somente-descriptografia para compatibilidade com sistemas legados
-3. **Use `SecretBase64` com chave aleatória de 32 bytes** - A chave é usada diretamente, sem derivação; o `Secret` em texto está obsoleto e sai na v5
+3. **Use `SecretBase64` com chave aleatória de 32 bytes** - A chave é usada diretamente, sem derivação
 4. **Gere chaves aleatórias** - Use `openssl rand -base64 32` ou `RandomNumberGenerator.GetBytes(32)`
 5. **Adote `Keys` antes que a primeira rotação seja urgente** - Valores gravados com chaves identificadas rotacionam sem recriptografia em massa
 6. **Nunca remova uma chave com valores ainda cifrados por ela** - Confira com `KeyIdOf` ou recifre na leitura antes
@@ -1576,12 +1714,13 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 3. **Cifre o segredo TOTP em repouso** - Quem o lê gera códigos válidos; use o `ICryptographyService`
 4. **Persista o `matchedStep`** - Sem ele, um código interceptado dentro da janela é aceito duas vezes
 5. **Mostre os códigos de recuperação uma vez** - E invalide cada um no uso
+6. **Mantenha o tamanho padrão dos códigos de recuperação** - 20 caracteres (100 bits); com 10 caracteres (50 bits), um código guardado com hash rápido fica ao alcance de força bruta em GPU se o banco vazar
 
 ### Data Protection
 
 1. **Defina `ApplicationName`** - O isolamento fica igual em todas as instâncias, independente do caminho de instalação
 2. **Compartilhe o key ring entre as instâncias** - Volume persistente em `KeysPath`, os callbacks `ReadKeys` e `WriteKey` ou um armazenamento via `ConfigureDataProtection`
-3. **Ligue `RequirePersistentKeyStorage` em contêiner** - A aplicação deixa de subir com as chaves presas à instância
+3. **Não desligue `RequirePersistentKeyStorage` em contêiner sem motivo** - Ela vem ligada e impede a aplicação de subir com as chaves presas à instância; informe `false` só em quem não depende de chaves persistentes
 4. **Nos callbacks, só insira e leia tudo** - Chave sobrescrita, filtrada ou apagada torna ilegível o que ela protegeu
 5. **Proteja as chaves em repouso** - Com `KeysPath` ou callbacks e sem certificado, as chaves ficam gravadas sem criptografia, em qualquer sistema operacional
 6. **Não use para dados de longa duração** - Colunas criptografadas no banco ficam com o `ICryptographyService`
@@ -1590,60 +1729,66 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Serviço                    | Mensagem                                              | Descrição                                                   | Solução                                                               | Exception             |
-| -------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
-| `CryptographyService`      | `Options.NotConfigured`                               | `Options` não configurado                                   | Configure `CryptographyOptions`                                       | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | Nenhuma chave configurada                                   | Configure `Secret` ou `SecretBase64` em `CryptographyOptions`         | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` não é Base64 válido                          | Forneça um valor Base64 válido em `SecretBase64`                      | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.SecretBase64InvalidSize`        | `SecretBase64` não tem 32 bytes                             | Use uma chave de exatamente 32 bytes (AES-256)                        | `InternalServerError` |
-| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly`           | `CBCUnsafe` usado para criptografar                         | Use `CBCUnsafe` apenas para descriptografar dados legados             | `InternalServerError` |
-| `CryptographyService`      | `Cryptography.PlainTextNotProvided`                   | `PlainText` não fornecido                                   | Forneça o texto plano para criptografar                               | `BadRequest`          |
-| `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` não fornecido                                  | Forneça o texto criptografado para descriptografar                    | `BadRequest`          |
-| `CryptographyService`      | `Cryptography.InvalidCipherText`                      | `CipherText` inválido                                       | Forneça um texto criptografado válido para descriptografar            | `BadRequest`          |
-| `KeyedCryptographyService` | `Options.Cryptography.Keys.NotConfigured`             | Serviço identificado sem chaves                             | Preencha `Keys` ou use `Secret`/`SecretBase64` de chave única         | `InternalServerError` |
-| `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotConfigured`     | `Keys` sem `CurrentKeyId`                                   | Aponte `CurrentKeyId` para um dos identificadores de `Keys`           | `InternalServerError` |
-| `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotFound;{id}`     | `CurrentKeyId` fora de `Keys`                               | Use um identificador que exista em `Keys`                             | `InternalServerError` |
-| `KeyedCryptographyService` | `Options.Cryptography.KeyId.Invalid;{id}`             | Identificador com ponto, espaço ou outro caractere inválido | Use só letras, dígitos, hífen e sublinhado                            | `InternalServerError` |
-| `KeyedCryptographyService` | `Options.Cryptography.Keys.Invalid;{id}`              | Chave que não tem 32 bytes em Base64                        | Gere a chave com `openssl rand -base64 32`                            | `InternalServerError` |
-| `KeyedCryptographyService` | `Cryptography.KeyNotFound;{id}`                       | Valor cifrado com uma chave que não está configurada        | Devolva a chave a `Keys`; só remova chaves depois de recifrar         | `BadRequest`          |
-| `KeyedCryptographyService` | `Cryptography.LegacyKeyNotConfigured`                 | Valor sem prefixo e sem `Secret`/`SecretBase64`             | Mantenha a chave legada até recifrar todos os valores legados         | `BadRequest`          |
-| `PasswordHashService`      | `Options.NotConfigured`                               | `Options` não configurado                                   | Registre com `AddTooarkPasswordHash`                                  | `InternalServerError` |
-| `PasswordHashService`      | `Options.PasswordHash.IterationsTooLow;100000`        | `Iterations` abaixo do mínimo                               | Use ao menos 100.000 iterações (padrão 600.000)                       | `InternalServerError` |
-| `PasswordHashService`      | `Options.PasswordHash.SaltSizeTooSmall;16`            | `SaltSize` abaixo do mínimo                                 | Use ao menos 16 bytes                                                 | `InternalServerError` |
-| `PasswordHashService`      | `Options.PasswordHash.HashSizeTooSmall;32`            | `HashSize` abaixo do mínimo                                 | Use ao menos 32 bytes                                                 | `InternalServerError` |
-| `PasswordHashService`      | `PasswordHash.PasswordNotProvided`                    | Senha nula ou vazia em `Hash`                               | Valide a senha antes de gerar o hash                                  | `BadRequest`          |
-| `SecureToken`              | `SecureToken.TokenNotProvided`                        | Token nulo, vazio ou só com espaços em `Hash`               | Valide o token antes de gerar o hash                                  | `BadRequest`          |
-| `Totp`                     | `Totp.InvalidSecret`                                  | Segredo que não é um Base32 válido                          | Confira o segredo guardado; refaça o cadastro do segundo fator        | `InternalServerError` |
-| `Totp`                     | `Totp.IssuerNotProvided`                              | Emissor nulo ou vazio em `BuildUri`                         | Informe o nome da aplicação                                           | `BadRequest`          |
-| `Totp`                     | `Totp.AccountNotProvided`                             | Conta nula ou vazia em `BuildUri`                           | Informe a identificação da conta, como o e-mail                       | `BadRequest`          |
-| `AddTooarkDataProtection`  | `Options.DataProtection.KeyLifetimeTooShort;7`        | `KeyLifetimeDays` abaixo do mínimo                          | Use ao menos 7 dias, ou deixe nulo para os 90 dias padrão             | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` e `CertificateThumbprint` juntos          | Informe apenas um dos dois                                            | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` sem `CertificatePath`                 | Informe `CertificatePath` ou remova a senha                           | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{valor}`  | Arquivo ou thumbprint não encontrado                        | Confira o caminho, ou instale o certificado no repositório `My`       | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta                          | Confira o arquivo e `CertificatePassword`                             | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateWithoutPrivateKey` | Certificado sem chave privada                               | Exporte o `.pfx` com a chave privada                                  | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotRsa`            | Certificado sem chave RSA                                   | Use um certificado RSA                                                | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageNotConfigured`      | Trava ligada e nenhum armazenamento de chaves               | Informe `KeysPath`, os callbacks ou um armazenamento externo          | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.KeyCallbacksIncomplete`       | Só um dos callbacks `ReadKeys` e `WriteKey`                 | Informe os dois callbacks                                             | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` junto com `ReadKeys` e `WriteKey`                | Informe apenas um armazenamento                                       | `InternalServerError` |
-| `JwtTokenService`          | `Options.NotConfigured`                               | `Options` não configurado                                   | Configure `JwtOptions`                                                | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` não configurado                                    | Configure `Secret` dentro de `JwtOptions` para token simétrico        | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.SecretTooShort`                          | `Secret` abaixo do mínimo do algoritmo                      | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.KeysNotConfigured`                       | `Private` e `Public` não configurado                        | Configure as chaves dentro de `JwtOptions` para token assimétrico     | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidSize`                  | Tamanho da chave `Private` inválido                         | Use uma chave `Private` de pelo menos 2048 bits                       | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidSize`                   | Tamanho da chave `Public` inválido                          | Use uma chave `Public` de pelo menos 2048 bits                        | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidCurve`                 | Curva da chave `Private` inválida                           | Use uma chave `Private` com a curva correta                           | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidCurve`                  | Curva da chave `Public` inválida                            | Use uma chave `Public` com a curva correta                            | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.InvalidKey`                              | Chave inválida                                              | [Utilize chaves válidas](#-gerando-chaves) para o algoritmo escolhido | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.AlgorithmNotSupported`                   | Algoritmo não suportado                                     | [Utilize um algoritmo suportado](#-jwt---algoritmos-suportados)       | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PrivateKey`             | Chave `Private` não configurado                             | Configure `PrivateKey` dentro de `JwtOptions` para gerar um token     | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PublicKey`              | Chave `Public` não configurado                              | Configure `PublicKey` dentro de `JwtOptions` para validar um token    | `InternalServerError` |
-| `JwtTokenService`          | `Options.Jwt.ClaimsNotConfigured`                     | `EmitLegacyClaims` e `EmitStandardClaims` desligados        | Ligue ao menos um dos dois conjuntos de claims                        | `InternalServerError` |
-| `AddTooarkJwtBearer`       | `Options.Jwt.KeyNotConfigured;PublicKey`              | Sem chave de validação para o esquema `Bearer`              | Configure `Secret` (HMAC) ou `PublicKey` na seção `Jwt`               | `InternalServerError` |
-| `JwtTokenService`          | `Token.Expired`                                       | Token expirado                                              | Gere um novo token                                                    | N/A                   |
-| `JwtTokenService`          | `Token.InvalidSignature`                              | Token com assinatura inválida                               | Utilize apenas token com assinatura válida                            | N/A                   |
-| `JwtTokenService`          | `Token.Invalid`                                       | Token inválido                                              | Utilize apenas token válido                                           | N/A                   |
-| `JwtTokenService`          | `InternalServerError`                                 | Erro interno do servidor                                    | Analise os logs para mais detalhes                                    | N/A                   |
+| Serviço                    | Mensagem                                              | Descrição                                                                        | Solução                                                               | Exception             |
+| -------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
+| `AddTooark*`               | `Options.Configuration.UnknownKey;{seção};{chave}`    | Chave desconhecida em uma seção do pacote, com a configuração estrita ligada     | Corrija o nome da chave, ou tire-a da seção                           | `InternalServerError` |
+| `CryptographyService`      | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `CryptographyOptions`                                       | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.SecretNotConfigured`            | Nenhuma chave configurada                                                        | Configure `SecretBase64` (ou `Keys`) em `CryptographyOptions`         | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.SecretBase64Invalid`            | `SecretBase64` não é Base64 válido                                               | Forneça um valor Base64 válido em `SecretBase64`                      | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.SecretBase64InvalidSize`        | `SecretBase64` não tem 32 bytes                                                  | Use uma chave de exatamente 32 bytes (AES-256)                        | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.AlgorithmDecryptOnly;CBCUnsafe` | `CBCUnsafe` usado para criptografar                                              | Use `CBCUnsafe` apenas para descriptografar dados legados             | `InternalServerError` |
+| `CryptographyService`      | `Options.Cryptography.AlgorithmNotSupported;{valor}`  | `Algorithm` fora de `GCM`, `CBC` e `CBCUnsafe`                                   | Corrija o valor; ausente ou vazio vale `GCM`                          | `InternalServerError` |
+| `CryptographyService`      | `Cryptography.PlainTextNotProvided`                   | `PlainText` não fornecido                                                        | Forneça o texto plano para criptografar                               | `BadRequest`          |
+| `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` não fornecido                                                       | Forneça o texto criptografado para descriptografar                    | `BadRequest`          |
+| `CryptographyService`      | `Cryptography.InvalidCipherText`                      | `CipherText` inválido                                                            | Forneça um texto criptografado válido para descriptografar            | `BadRequest`          |
+| `KeyedCryptographyService` | `Options.Cryptography.Keys.NotConfigured`             | Serviço identificado sem chaves                                                  | Preencha `Keys` ou use o `SecretBase64` de chave única                | `InternalServerError` |
+| `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotConfigured`     | `Keys` sem `CurrentKeyId`                                                        | Aponte `CurrentKeyId` para um dos identificadores de `Keys`           | `InternalServerError` |
+| `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotFound;{id}`     | `CurrentKeyId` fora de `Keys`                                                    | Use um identificador que exista em `Keys`                             | `InternalServerError` |
+| `KeyedCryptographyService` | `Options.Cryptography.KeyId.Invalid;{id}`             | Identificador com ponto, espaço ou outro caractere inválido                      | Use só letras, dígitos, hífen e sublinhado                            | `InternalServerError` |
+| `KeyedCryptographyService` | `Options.Cryptography.Keys.Invalid;{id}`              | Chave que não tem 32 bytes em Base64                                             | Gere a chave com `openssl rand -base64 32`                            | `InternalServerError` |
+| `KeyedCryptographyService` | `Cryptography.KeyNotFound;{id}`                       | Valor cifrado com uma chave que não está configurada                             | Devolva a chave a `Keys`; só remova chaves depois de recifrar         | `BadRequest`          |
+| `KeyedCryptographyService` | `Cryptography.LegacyKeyNotConfigured`                 | Valor sem prefixo e sem `SecretBase64`                                           | Mantenha a chave legada até recifrar todos os valores legados         | `BadRequest`          |
+| `PasswordHashService`      | `Options.NotConfigured`                               | `Options` não configurado                                                        | Registre com `AddTooarkPasswordHash`                                  | `InternalServerError` |
+| `PasswordHashService`      | `Options.PasswordHash.IterationsTooLow;100000`        | `Iterations` abaixo do mínimo                                                    | Use ao menos 100.000 iterações (padrão 600.000)                       | `InternalServerError` |
+| `PasswordHashService`      | `Options.PasswordHash.SaltSizeTooSmall;16`            | `SaltSize` abaixo do mínimo                                                      | Use ao menos 16 bytes                                                 | `InternalServerError` |
+| `PasswordHashService`      | `Options.PasswordHash.HashSizeTooSmall;32`            | `HashSize` abaixo do mínimo                                                      | Use ao menos 32 bytes                                                 | `InternalServerError` |
+| `PasswordHashService`      | `PasswordHash.PasswordNotProvided`                    | Senha nula ou vazia em `Hash`                                                    | Valide a senha antes de gerar o hash                                  | `BadRequest`          |
+| `PasswordHashService`      | `PasswordHash.PasswordInvalid`                        | Substituto UTF-16 sem par na senha em `Hash`                                     | Recuse o texto antes de gerar o hash                                  | `BadRequest`          |
+| `SecureToken`              | `SecureToken.TokenNotProvided`                        | Token nulo, vazio ou só com espaços em `Hash`                                    | Valide o token antes de gerar o hash                                  | `BadRequest`          |
+| `Totp`                     | `Totp.InvalidSecret`                                  | Segredo que não é um Base32 válido                                               | Confira o segredo guardado; refaça o cadastro do segundo fator        | `InternalServerError` |
+| `Totp`                     | `Totp.IssuerNotProvided`                              | Emissor nulo ou vazio em `BuildUri`                                              | Informe o nome da aplicação                                           | `BadRequest`          |
+| `Totp`                     | `Totp.AccountNotProvided`                             | Conta nula ou vazia em `BuildUri`                                                | Informe a identificação da conta, como o e-mail                       | `BadRequest`          |
+| `AddTooarkDataProtection`  | `Options.DataProtection.KeyLifetimeTooShort;7`        | `KeyLifetimeDays` abaixo do mínimo                                               | Use ao menos 7 dias, ou deixe sem valor                               | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` e `CertificateThumbprint` juntos                               | Informe apenas um dos dois                                            | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` sem `CertificatePath`                                      | Informe `CertificatePath` ou remova a senha                           | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{valor}`  | Arquivo ou thumbprint não encontrado                                             | Confira o caminho, ou instale o certificado no repositório `My`       | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta                                               | Confira o arquivo e `CertificatePassword`                             | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateWithoutPrivateKey` | Certificado sem chave privada                                                    | Exporte o `.pfx` com a chave privada                                  | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotRsa`            | Certificado sem chave RSA                                                        | Use um certificado RSA                                                | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageNotConfigured`      | Trava ligada e nenhum armazenamento de chaves                                    | Informe `KeysPath`, os callbacks ou um armazenamento externo          | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.KeyCallbacksIncomplete`       | Só um dos callbacks `ReadKeys` e `WriteKey`                                      | Informe os dois callbacks                                             | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` junto com `ReadKeys` e `WriteKey`                                     | Informe apenas um armazenamento                                       | `InternalServerError` |
+| `JwtTokenService`          | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `JwtOptions`                                                | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` não configurado                                                         | Configure `Secret` dentro de `JwtOptions` para token simétrico        | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.SecretTooShort;{mínimo}`                 | `Secret` abaixo do mínimo do algoritmo                                           | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.KeysNotConfigured`                       | `Private` e `Public` não configurado                                             | Configure as chaves dentro de `JwtOptions` para token assimétrico     | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidFormat`                | `PrivateKey` fora do Base64 (outro formato PEM)                                  | Use o formato PKCS#8 (`BEGIN PRIVATE KEY`)                            | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidFormat`                 | `PublicKey` fora do Base64 (outro formato PEM)                                   | Use o formato SPKI (`BEGIN PUBLIC KEY`)                               | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidSize`                  | Tamanho da chave `Private` inválido                                              | Use uma chave `Private` de pelo menos 2048 bits                       | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidSize`                   | Tamanho da chave `Public` inválido                                               | Use uma chave `Public` de pelo menos 2048 bits                        | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PrivateKey.InvalidCurve`                 | Curva diferente da do algoritmo (P-256 no ES256, P-384 no ES384, P-521 no ES512) | Use uma chave `Private` na curva do algoritmo                         | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.PublicKey.InvalidCurve`                  | Curva diferente da do algoritmo (P-256 no ES256, P-384 no ES384, P-521 no ES512) | Use uma chave `Public` na curva do algoritmo                          | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.InvalidKey`                              | Chave inválida                                                                   | [Utilize chaves válidas](#-gerando-chaves) para o algoritmo escolhido | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.AlgorithmNotSupported;{valor}`           | Algoritmo não suportado ou em branco                                             | [Utilize um algoritmo suportado](#-jwt---algoritmos-suportados)       | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PrivateKey`             | Chave `Private` não configurado                                                  | Configure `PrivateKey` dentro de `JwtOptions` para gerar um token     | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.KeyNotConfigured;PublicKey`              | Chave `Public` não configurado                                                   | Configure `PublicKey` dentro de `JwtOptions` para validar um token    | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.ClaimsNotConfigured`                     | `EmitLegacyClaims` e `EmitStandardClaims` desligados                             | Ligue ao menos um dos dois conjuntos de claims                        | `InternalServerError` |
+| `JwtTokenService`          | `Options.Jwt.ExpirationTimeInvalid;{valor}`           | `ExpirationTime` zero ou negativo com chave que assina                           | Use uma validade maior que zero minuto                                | `InternalServerError` |
+| `AddTooarkJwtBearer`       | `Options.Jwt.KeyNotConfigured;PublicKey`              | Sem chave de validação para o esquema `Bearer`                                   | Configure `Secret` (HMAC) ou `PublicKey` na seção `Jwt`               | `InternalServerError` |
+| `JwtTokenService`          | `Token.Expired`                                       | Token expirado                                                                   | Gere um novo token                                                    | N/A                   |
+| `JwtTokenService`          | `Token.InvalidSignature`                              | Token com assinatura inválida                                                    | Utilize apenas token com assinatura válida                            | N/A                   |
+| `JwtTokenService`          | `Token.Invalid`                                       | Token inválido                                                                   | Utilize apenas token válido                                           | N/A                   |
+| `JwtTokenService`          | `InternalServerError`                                 | Erro interno do servidor                                                         | Analise os logs para mais detalhes                                    | N/A                   |
 
 ---
 

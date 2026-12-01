@@ -37,6 +37,15 @@ internal sealed class OutboundGuardPolicy
 
   #endregion
 
+  #region Properties
+
+  /// <summary>
+  /// Indica se, com um proxy de saída, o nome que a aplicação não consegue resolver passa sem conferência.
+  /// </summary>
+  internal bool AllowUnresolvedHostsBehindProxy { get; }
+
+  #endregion
+
   #region Constructor
 
   /// <summary>
@@ -45,11 +54,13 @@ internal sealed class OutboundGuardPolicy
   /// <param name="hosts">Nomes de host liberados por comparação exata.</param>
   /// <param name="suffixes">Sufixos liberados, com o ponto inicial.</param>
   /// <param name="networks">Redes liberadas da lista de bloqueio.</param>
-  private OutboundGuardPolicy(HashSet<string> hosts, string[] suffixes, IPNetwork[] networks)
+  /// <param name="allowUnresolvedHostsBehindProxy">Se o nome que não resolve passa quando há um proxy de saída.</param>
+  private OutboundGuardPolicy(HashSet<string> hosts, string[] suffixes, IPNetwork[] networks, bool allowUnresolvedHostsBehindProxy)
   {
     _hosts = hosts;
     _suffixes = suffixes;
     _networks = networks;
+    AllowUnresolvedHostsBehindProxy = allowUnresolvedHostsBehindProxy;
   }
 
   #endregion
@@ -92,7 +103,7 @@ internal sealed class OutboundGuardPolicy
       networks.Add(network);
     }
 
-    return new OutboundGuardPolicy(hosts, [.. suffixes], [.. networks]);
+    return new OutboundGuardPolicy(hosts, [.. suffixes], [.. networks], options.AllowUnresolvedHostsBehindProxy);
   }
 
   /// <summary>
@@ -188,7 +199,7 @@ internal sealed class OutboundGuardPolicy
   /// <remarks>
   /// O endereço que não é o da rede (<c>10.20.0.1/16</c>) é recusado, para não liberar por engano uma faixa maior que
   /// a pretendida. A leitura é feita aqui, e não pelo <see cref="IPNetwork.TryParse(string, out IPNetwork)"/>, porque
-  /// o do .NET 8 recusa esse endereço e o do .NET 10 o aceita, zerando os bits depois do prefixo.
+  /// ele aceita esse endereço, zerando os bits depois do prefixo.
   /// </remarks>
   /// <param name="entry">A entrada da lista.</param>
   /// <param name="network">A rede interpretada.</param>

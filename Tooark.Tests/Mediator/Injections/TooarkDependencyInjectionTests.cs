@@ -268,7 +268,7 @@ public class TooarkDependencyInjectionTests
     var exception = Assert.Throws<InternalServerErrorException>(
       () => services.AddTooarkMediator(typeof(TooarkDependencyInjectionTests).Assembly));
 
-    Assert.Contains("Handler.Duplicated", exception.Message);
+    Assert.StartsWith($"Handler.Duplicated;{typeof(TestQuery).FullName};", exception.Message);
     Assert.Contains(nameof(TestQueryHandler), exception.Message);
     Assert.Contains(nameof(TestCommandHandler), exception.Message);
   }

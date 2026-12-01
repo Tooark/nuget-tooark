@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Tooark for .NET
-description: Modular building blocks for .NET applications — validations, value objects, notifications, security, observability, mediator, sanitizers, cloud storage and secrets.
+description: Modular building blocks for .NET applications — validations, value objects, notifications, security, observability, mediator, sanitizers, outbound HTTP, cache, image and video variants, tenant isolation, cloud storage with direct upload and secrets.
 ---
 
 <!-- markdownlint-disable MD033 -- página inicial montada em HTML de propósito -->
@@ -12,8 +12,9 @@ description: Modular building blocks for .NET applications — validations, valu
   <p class="tk-eyebrow"><!-- tooark:frameworks --> · v<!-- tooark:version --></p>
   <h1>Tooark for .NET</h1>
   <p class="tk-lead">Modular building blocks for .NET applications: validations, value objects, notifications,
-  security, observability, mediator, sanitizers, cloud storage and secrets. Each one is a package, and all of
-  them are released together.</p>
+  security, observability, mediator, sanitizers, outbound HTTP, cache, image and video variants, tenant isolation,
+  cloud storage with direct upload from the browser and secrets. Each one is a package, and all of them are
+  released together.</p>
   <div class="tk-actions">
     <a class="tk-button tk-button-primary" href="packages/overview.md">Get started</a>
     <!-- tooark:api-button -->
@@ -29,7 +30,7 @@ description: Modular building blocks for .NET applications — validations, valu
 
 <div class="tk-install">
   <p>The <code>Tooark</code> aggregator brings every package except the storage and secrets providers, installed
-  apart for the cloud you use — or install only the packages you need:</p>
+  apart for the cloud you use, and the cache and media packages — or install only the packages you need:</p>
 
 ```bash
 dotnet add package Tooark
@@ -38,8 +39,8 @@ dotnet add package Tooark.Secrets.Aws   # secrets provider: Aws, Gcp or Vault
 ```
 
   <p>Installing through the aggregator does not register everything: <code>AddTooarkService</code> leaves out
-  what depends on your application — the unit of work, entity auditing, the ASP.NET Core responses, JWT Bearer
-  authentication, OpenID Connect SSO, the HTTP client, storage and secrets.
+  what depends on your application — the unit of work, entity auditing, the ASP.NET Core responses, the tenant
+  resolution, JWT Bearer authentication, OpenID Connect SSO, the HTTP client, storage and secrets.
   <a href="packages/tooark.md#-configuration">See how to set them up</a>.</p>
 </div>
 

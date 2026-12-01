@@ -4,7 +4,8 @@ using Tooark.Notifications;
 namespace Tooark.Exceptions;
 
 /// <summary>
-/// Classe para exceções para métodos buscar campo name, title e description.
+/// Representa a exceção lançada pelos métodos de GetInfo (Tooark.Utils) quando a propriedade pedida não é
+/// informada ou não existe no tipo.
 /// </summary>
 public class GetInfoException : TooarkException
 {

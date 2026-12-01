@@ -46,6 +46,38 @@ public class JwtOptionsTests
     Assert.Contains(ex.GetErrorMessages(), message => message.StartsWith("Options.Jwt.AlgorithmNotSupported"));
   }
 
+  // Teste para verificar que os espaços das pontas são ignorados antes do mapeamento
+  [Theory]
+  [InlineData(" RS256 ", "RS256")]
+  [InlineData("\tes384\n", "ES384")]
+  [InlineData("hs512 ", "HS512")]
+  public void Algorithm_SetValueWithSurroundingSpaces_MapsToExpectedAlgorithm(string input, string expected)
+  {
+    // Arrange & Act
+    var options = new JwtOptions
+    {
+      Algorithm = input
+    };
+
+    // Assert
+    Assert.Equal(expected, options.Algorithm);
+  }
+
+  // Teste para verificar que um valor em branco continua recusado: tirar os espaços não o transforma no padrão
+  [Theory]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("\t")]
+  public void Algorithm_SetBlankValue_ShouldThrowInternalServerErrorException(string input)
+  {
+    // Arrange & Act & Assert
+    var ex = Assert.Throws<InternalServerErrorException>(() => new JwtOptions
+    {
+      Algorithm = input
+    });
+    Assert.Equal("Options.Jwt.AlgorithmNotSupported;", ex.Message);
+  }
+
   // Teste para verificar o algoritmo padrão quando não configurado
   [Fact]
   public void Algorithm_DefaultValue_IsES256()
@@ -207,15 +239,15 @@ public class JwtOptionsTests
     Assert.Equal(10, options.ExpirationTime);
   }
 
-  // Testa se o padrão da 4.x emite as claims legadas e não as padrão; a v5 inverte os dois valores
+  // Testa se o padrão da v5 emite as claims padrão (sub, preferred_username) e não as legadas; a 4.x invertia os dois
   [Fact]
-  public void ClaimFlags_ShouldDefaultToLegacyOnly()
+  public void ClaimFlags_ShouldDefaultToStandardOnly()
   {
     // Arrange & Act
     var options = new JwtOptions();
 
     // Assert
-    Assert.True(options.EmitLegacyClaims);
-    Assert.False(options.EmitStandardClaims);
+    Assert.False(options.EmitLegacyClaims);
+    Assert.True(options.EmitStandardClaims);
   }
 }

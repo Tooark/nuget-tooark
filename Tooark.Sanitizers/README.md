@@ -44,8 +44,11 @@ small and tested against the known bypasses.
 - **Safe defaults**: the configuration section is optional, and the three sanitizers work without it.
 - **Guards the configuration cannot turn off**: `javascript:`, `vbscript:` and `data:` are never allowed; in HTML,
   neither are `<script>`, `<object>`, `<embed>` nor event attributes (`onclick`...).
-- **Fails at startup**: a configuration that tries to allow any of those is rejected at registration, not on the
-  first request.
+- **Safe mode on by default**: `<iframe>`, `srcdoc` and the form tags, which bring another site, a separate document
+  or a form that sends data elsewhere into the page, can only be listed with `SafeMode` turned off; the form tags also
+  leave the default list.
+- **Fails at startup**: a configuration that tries to allow any of those, or that has a blank item in a list, is
+  rejected at registration, not on the first request.
 - **No per-call state**: the services are singletons and safe for concurrent use.
 
 ---
@@ -102,40 +105,146 @@ builder.Services.AddTooarkSanitizers(options => options.Url.AllowRelative = true
 With both configuration and code, the code adjustment applies on top of the section. Calling the registration more
 than once does not duplicate the services.
 
+The section is read with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), on by
+default: an unknown key in `Sanitizers` (a typo such as `AllowedTag`) stops the application from starting, with
+`Options.Configuration.UnknownKey;Sanitizers;{key}`.
+
 ### HTML options — `Sanitizers:Html`
 
-Each list provided **replaces** HtmlSanitizer's default list. Missing or empty, the default stays, which is already a
-safe allowlist for formatting HTML.
+Each list provided is **everything that passes** in that group; a missing (null) list keeps the default in the
+table. The list in `appsettings.json` is the whole list: it does not add to the default. Items are used without the
+spaces at the ends. What is not accepted during sanitization is removed from the result, with no exception.
 
-Two attributes get special treatment (HtmlSanitizer 11). `contenteditable` is not in the default list: add it to
-`AllowedAttributes` if the content needs it. `name` is always removed from `embed`, `form`, `iframe`, `img` and
-`object`, even when allowed, because browsers expose those names as properties of `document` and `window` and a
-`<img name="getElementById">` would replace the page's function (DOM clobbering). On other elements, such as
-`<a name>` anchors and form fields, `name` follows the attribute list.
+- **An empty list is not the default**: with `[]`, nothing passes in that group. In `appsettings.json`, `[]`, `""`
+  and an empty environment variable also arrive as an empty list; to keep the default, leave the key out.
+- **Layered sources merge by position**: a source on top of another (`appsettings.Production.json` over
+  `appsettings.json`, an environment variable over both) does not remove the lower source's items with `[]` or an
+  empty value, and a shorter list replaces only the first positions: `["strong"]` over `["p", "a"]` becomes
+  `["strong", "a"]`. To empty or shorten a list in that case, change the lower source or use the
+  `Action<SanitizerOptions>` of `AddTooarkSanitizers`.
+- **A blank item has no meaning**: a list with an empty or whitespace-only item stops the application from starting,
+  with `Options.Sanitizers.Html.ItemEmpty`.
 
-| Property               | Type       | Default              | Description                                                                                                      |
-| ---------------------- | ---------- | -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `AllowedTags`          | `string[]` | HtmlSanitizer's list | Allowed tags. `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` are rejected |
-| `AllowedAttributes`    | `string[]` | HtmlSanitizer's list | Allowed attributes. Event attributes (`on*`) are rejected                                                        |
-| `AllowedSchemes`       | `string[]` | `http`, `https`      | Schemes in URL attributes (`href`, `src`...). `javascript`, `vbscript` and `data` are rejected                   |
-| `AllowedCssProperties` | `string[]` | HtmlSanitizer's list | CSS properties allowed in the `style` attribute                                                                  |
-| `AllowedClasses`       | `string[]` | none                 | Allowed classes. Providing the list allows the `class` attribute with only those                                 |
-| `KeepChildNodes`       | `bool`     | `false`              | Keeps the content of a removed tag. With `false`, the tag goes with its content                                  |
+| Property               | Type      | Default              | What it is for                                                                    |
+| ---------------------- | --------- | -------------------- | --------------------------------------------------------------------------------- |
+| `AllowedTags`          | string[]? | HtmlSanitizer's list | Tags that pass; the others go with their content                                  |
+| `AllowedAttributes`    | string[]? | HtmlSanitizer's list | Attributes that pass; the others leave the tag, and the tag stays                 |
+| `AllowedSchemes`       | string[]? | `http`, `https`      | Schemes accepted in the URLs of URL attributes (`href`, `src`...)                 |
+| `AllowedCssProperties` | string[]? | HtmlSanitizer's list | CSS properties accepted in the `style` attribute                                  |
+| `AllowedClasses`       | string[]? | `null`               | Classes accepted in `class`, or `["*"]` for any; without the list, `class` goes   |
+| `KeepChildNodes`       | bool      | `false`              | Keeps the content of a removed tag, not only the tag                              |
+| `SafeMode`             | bool      | `true`               | Refuses `iframe`, `srcdoc` and forms: they bring another site in or send data out |
+
+- **`AllowedTags`**: without the option, text, heading, list, table and image tags pass, and, with `SafeMode` off,
+  form tags too (`form`, `input`, `button`, `select`, `textarea`, `option` and `optgroup`). `script`, `iframe`, `style`
+  and `svg` go. To accept formatting only, provide the list: with `["p", "br", "strong", "em", "a"]`, a `<form>` sent
+  by the user leaves the result. With `[]`, no tag passes and only the text outside them stays: `a<p>b</p>c` becomes
+  `ac`, and `abc` with `KeepChildNodes`. `iframe` and the form tags can only be listed with `SafeMode` turned off.
+  `script`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `frame` and `frameset` cannot be allowed, not even
+  with `SafeMode` off, and stop the application from starting.
+- **`AllowedAttributes`**: without the option, `href`, `src`, `alt`, `title`, `style` and `target` pass, among others;
+  `class`, `id`, `contenteditable` and `data-*` go. In a list of your own, include `href` and `src` to keep links and
+  images, and `style` for `AllowedCssProperties` to have an effect: with `["href"]`, `title` and `style` leave the
+  tags. With `[]`, no attribute passes: `<a href="https://example.com">` becomes `<a>`. `class` follows
+  `AllowedClasses`. `name` is always removed from `embed`, `form`, `iframe`, `img` and `object`, even when allowed,
+  because browsers expose those names as properties of `document` and `window`, and a `<img name="getElementById">`
+  would replace the page's function (DOM clobbering). `srcdoc` can only be listed with `SafeMode` turned off. Event
+  attributes (`on*`) stop the application from starting, even with `SafeMode` off.
+- **`AllowedSchemes`**: applies to `href`, `src`, `action`, `formaction`, `poster`, `cite` and the other URL
+  attributes. A URL with another scheme loses the attribute, and the tag stays: with `["https", "mailto"]`,
+  `<a href="http://example.com">` becomes `<a>`. In `srcset`, when it is in `AllowedAttributes`, each entry is
+  checked on its own: an entry with another scheme leaves, the others stay, and the attribute goes only when no entry
+  is left. The list provided replaces `http` and `https`; with `[]`, no scheme is accepted and only URLs without a
+  scheme stay. A URL **without a scheme** is not checked and passes as is:
+  `/a.png`, `uploads/b.png` and also `//other-site.com/c.png`, which the browser fetches from another host. The
+  scheme is accepted with or without the colon and in any case. `javascript`, `vbscript` and `data` stop the
+  application from starting.
+- **`AllowedCssProperties`**: a declaration whose property is not in the list leaves the `style`, and the others
+  stay: with `["color"]`, `style="color: red; font-weight: bold"` keeps only the color. With `[]`, no declaration
+  passes and `style` leaves the tags. Values with `expression()` or with a `url()` whose scheme is not in
+  `AllowedSchemes` go too. It only has an effect with `style` in `AllowedAttributes`, which already holds without
+  that option.
+- **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
+  `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
+  the attribute. With `["*"]`, `class` passes with any class, unchecked: the content can use any class of the page's
+  CSS, including those that hide, overlay or imitate the page's own elements. `*` must be the only item; next to
+  other classes it stops the application from starting. With `[]`, no class passes and `class` leaves the tags, even
+  with `class` in `AllowedAttributes`. With `class` in `AllowedAttributes` and no list, every class passes, as with
+  `["*"]`.
+- **`KeepChildNodes`**: with `false`, `<p>a<custom><b>bold</b></custom>c</p>` becomes `<p>ac</p>`; with `true`, only
+  the tag goes, and the content stays and goes through the same rules: `<p>a<b>bold</b>c</p>`. The text of a removed
+  `<script>` also stays, as visible, escaped text that does not run: `a<script>alert(1)</script>b` becomes
+  `aalert(1)b`.
+- **`SafeMode`**: with `true`, `iframe`, `form`, `input`, `button`, `select`, `textarea`, `option` or `optgroup` in
+  `AllowedTags`, or `srcdoc` in `AllowedAttributes`, stops the application from starting: the item is never dropped
+  silently. Without those lists, the form tags leave the default list: a `<form>` sent by the user leaves the result
+  with its content, or only the tag with `KeepChildNodes`. With `false`, the form tags return to the default list, and
+  `iframe` and `srcdoc` can be listed and only pass when listed; the list provided replaces the whole default, so also
+  include the tags the content uses. Blocked tags and event attributes stay refused.
+
+  > **The risks of `iframe`.** An `<iframe src="https://...">` in HTML sent by a user opens another site inside your
+  > page, with your page's address and look:
+  >
+  > - **phishing**: a fake login screen, served by the attacker's site, shows up inside a trusted page and receives
+  >   whatever the user types;
+  > - **clickjacking**: a transparent or disguised frame over one of the page's buttons captures the user's click for
+  >   the other site;
+  > - **external content**: the framed site changes what it shows at any time, without going through the sanitizer
+  >   again, and receives the IP and browser of every visitor;
+  > - **separate document**: `srcdoc` draws a whole document inside the frame, with the page's origin and outside its
+  >   layout and CSS, which makes it easier to forge a complete screen. The `srcdoc` content goes through the same
+  >   sanitizer rules.
+  >
+  > Only the scheme of `src` is checked, by `AllowedSchemes`; the host is not. When you turn safe mode off, allow
+  > `iframe` only for content from trusted authors and limit the accepted hosts with the `frame-src` directive of the
+  > Content-Security-Policy of the page that shows the content.
+  >
+  > **The risks of forms.** A `<form action="https://...">` with a password field and a button imitates the page's
+  > login screen and sends whatever the user types to the attacker's site: only the scheme of `action` is checked.
+  > Turn safe mode off only for content from trusted authors and limit the destinations with the Content-Security-Policy
+  > `form-action` directive.
 
 ### URL options — `Sanitizers:Url`
 
-| Property           | Type       | Default         | Description                                                                                                              |
-| ------------------ | ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `AllowedSchemes`   | `string[]` | `http`, `https` | Schemes accepted in an absolute URL, such as `mailto` and `tel`. `javascript`, `vbscript` and `data` are rejected        |
-| `AllowRelative`    | `bool`     | `false`         | Accepts a relative URL prefixed with `/`, `#`, `?`, `./` or `../`. A path without a prefix (`uploads/x.png`) is rejected |
-| `AllowCredentials` | `bool`     | `false`         | Accepts a user and password in the URL. `https://bank.com@scam.com` leads to `scam.com` while showing another name       |
+They apply only to `IUrlSanitizerService`: the URL attributes of HTML follow `Sanitizers:Html:AllowedSchemes`, and
+the URLs in wysiwyg content follow the component's fixed rule.
+
+| Property           | Type      | Default         | What it is for                                                        |
+| ------------------ | --------- | --------------- | --------------------------------------------------------------------- |
+| `AllowedSchemes`   | string[]? | `http`, `https` | Schemes accepted in an absolute URL, such as `mailto` and `tel`       |
+| `AllowRelative`    | bool      | `false`         | Accepts a relative URL prefixed with `/`, `#`, `?`, `./` or `../`     |
+| `AllowCredentials` | bool      | `false`         | Accepts a user and password in the URL (`https://user:password@host`) |
+
+- **`AllowedSchemes`**: an absolute URL with another scheme is rejected (`Sanitize` returns empty text and `IsSafe`,
+  `false`); with the default, `mailto:` and `tel:` are rejected. The list provided replaces `http` and `https`: with
+  `["https", "mailto"]`, `http://example.com` becomes rejected. Same rules as the HTML lists: a missing (null) list
+  keeps `http` and `https`; with `[]` (also `[]`, `""` or an empty environment variable in configuration) no scheme
+  is accepted, every absolute URL is rejected and only relative URLs pass, with `AllowRelative`; a blank item stops
+  the application from starting, with `Options.Sanitizers.Url.ItemEmpty`. `javascript`, `vbscript` and `data` stop
+  the application from starting.
+- **`AllowRelative`**: with `true`, the relative URL passes as is. A path without a prefix (`uploads/x.png`) is still
+  rejected. A URL starting with `//` or `/\` (`//other-site.com/x`) also counts as relative and passes, even though
+  the browser takes it to another host (with a user and password before the host, only with `AllowCredentials`): do
+  not use the option to make sure a link stays on your own site.
+- **`AllowCredentials`**: with `false`, a URL with anything before the host's `@` is rejected, including
+  `https://bank.com@scam.com`, which leads to `scam.com` while showing another name. The same holds for a URL relative
+  to the scheme accepted by `AllowRelative` (`//bank.com@scam.com`, and `/\` or `///` instead of `//`, which the
+  browser reads the same way). In `mailto:`, what comes before the `@` is the address, and the URL passes. With
+  `true`, the URL passes as is, with the credentials.
 
 ### Wysiwyg options — `Sanitizers:Wysiwyg`
 
-| Property      | Type   | Default | Description                                                                 |
-| ------------- | ------ | ------- | --------------------------------------------------------------------------- |
-| `AllowImages` | `bool` | `true`  | Keeps image nodes. Turn it off when the editor toolbar has no `media` group |
-| `AllowVideos` | `bool` | `true`  | Keeps video nodes                                                           |
+| Property      | Type | Default | What it is for                   |
+| ------------- | ---- | ------- | -------------------------------- |
+| `AllowImages` | bool | `true`  | Keeps the document's image nodes |
+| `AllowVideos` | bool | `true`  | Keeps the document's video nodes |
+
+- **`AllowImages`** and **`AllowVideos`**: with `true`, the media stays when its `src` is accepted by the
+  component's rule, and goes entirely when it is not; a `poster` with a rejected URL goes on its own. With `false`,
+  every image (or every video) leaves the document, even with an accepted URL, and the rest of the content stays.
+  Turn them off when the editor toolbar has no `media` group: otherwise, JSON built outside the editor can still
+  bring an image pointing to a tracking server.
 
 The other wysiwyg rules are the component's and are not configurable: the content accepted on the server must be the
 same the editor and the viewer accept.
@@ -153,15 +262,16 @@ middle) and `expression()` in CSS do not survive.
 ### URL — `IUrlSanitizerService`
 
 `Sanitize(url)` returns the cleaned URL when it is accepted, or empty text when it is not; `IsSafe(url)` answers the
-same as a boolean. The rules are those of `isSafeUrl` in `@tooark/wysiwyg`, so a URL has the same destination in the
-browser and on the server:
+same as a boolean. The first three rules are those of `isSafeUrl` in `@tooark/wysiwyg`, so a URL has the same
+destination in the browser and on the server; the fourth is the package's own:
 
 1. control characters and whitespace are removed from the **whole** URL, because the browser ignores them and
    `java\tscript:` becomes `javascript:`;
 2. relative is a URL that starts with `/`, `#`, `?`, `./` or `../`, and it only passes with `AllowRelative`;
 3. absolute needs a scheme from the list;
-4. a user and password in the URL are rejected unless `AllowCredentials`. In `mailto`, what comes before the `@` is
-   the address, not a credential.
+4. a user and password in the URL are rejected unless `AllowCredentials`, also in a URL relative to the scheme
+   (`//bank.com@scam.com`, in any spelling the browser reads as `//`, such as `/\` or `///`). In `mailto`, what comes
+   before the `@` is the address, not a credential.
 
 The returned URL is the cleaned one, **not normalized**: what the browser will interpret is exactly what was
 validated.
@@ -197,12 +307,18 @@ The rules:
 
 - **a node or mark outside the schema** is dropped; a node goes with its children;
 - **URLs** (`href`, `src`, `poster`) follow the URL rule above with `http`, `https`, `mailto`, `tel` and prefixed
-  relative URLs, as in the component. A rejected link leaves the mark and the text stays; a rejected image or video
-  leaves the document; a rejected `poster` leaves alone;
+  relative URLs, as in the component. A user and password in the URL are always rejected, as with
+  `AllowCredentials` set to `false` (the option does not apply here): `https://bank.com@scam.com` goes to `scam.com`.
+  A rejected link leaves the mark and the text stays; a rejected image or video leaves the document; a rejected
+  `poster` leaves alone;
 - **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`. Others (`oklch()`, `var()`) are dropped, as in
   the component;
 - **`textAlign`** only in `left`, `center`, `right` and `justify`; the heading **`level`** becomes an integer between
   1 and 4, and 1 when it is not an integer;
+- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of
+  letters; **`language`** only with up to 32 letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and **`height`**
+  only as a positive number up to 100000, or as text with a number optionally followed by `px` or `%`. Another value
+  drops the attribute, and the node or mark stays;
 - **an empty text node** is dropped, because ProseMirror rejects it and the whole document would no longer open;
 - **a document that loses all its blocks** becomes the component's empty document (one paragraph);
 - **nesting** beyond 64 levels is cut.
@@ -303,12 +419,12 @@ var wysiwyg = new WysiwygSanitizerService(options);
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Description                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x      | Exceptions (`InternalServerErrorException`) |
-| [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x     | HTML sanitization, on top of AngleSharp     |
-| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 8.x/10.x | Reading the options from configuration      |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 8.x/10.x | Container registration                      |
+| Package                                                                                                                                         | Version | Description                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Exceptions (`InternalServerErrorException`) |
+| [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x    | HTML sanitization, on top of AngleSharp     |
+| [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x    | Reading the options from configuration      |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                      |
 
 ---
 
@@ -323,6 +439,8 @@ var wysiwyg = new WysiwygSanitizerService(options);
    `AllowVideos` set to `false` prevent an image pointing to a tracking server.
 5. **Do not use the URL sanitizer to validate redirects** — with `AllowRelative`, `//other.com` passes as relative, as
    in the component, and leads to another host. For a `returnUrl`, use ASP.NET Core's `Url.IsLocalUrl`.
+6. **Keep `SafeMode` on for user content** — turn it off only for trusted content that needs frames or forms, and
+   limit the destinations with the CSP `frame-src` and `form-action`.
 
 ---
 
@@ -332,12 +450,18 @@ The errors are configuration errors: `InternalServerErrorException` thrown **at 
 (`AddTooarkSanitizers`) or when creating the service without dependency injection. Sanitization itself does not
 throw: what is not accepted is removed.
 
-| Message                                              | Description                                         | Solution                                                     |
-| ---------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| `Options.Sanitizers.SchemeNotAllowed;{scheme}`       | `javascript`, `vbscript` or `data` in a scheme list | Remove the scheme; it runs code or embeds content            |
-| `Options.Sanitizers.SchemeInvalid;{scheme}`          | Scheme with invalid syntax                          | Use letters, digits, `+`, `-` or `.`, starting with a letter |
-| `Options.Sanitizers.Html.TagNotAllowed;{tag}`        | Blocked tag in `AllowedTags`                        | Remove the tag; it runs code or loads external content       |
-| `Options.Sanitizers.Html.AttributeNotAllowed;{name}` | Event attribute (`on*`) in `AllowedAttributes`      | Remove the attribute; it runs code on any tag                |
+| Message                                                       | Description                                                | Solution                                                                        |
+| ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `Options.Sanitizers.SchemeNotAllowed;{scheme}`                | `javascript`, `vbscript` or `data` in a scheme list        | Remove the scheme; it runs code or embeds content                               |
+| `Options.Sanitizers.SchemeInvalid;{scheme}`                   | Scheme with invalid syntax                                 | Use letters, digits, `+`, `-` or `.`, starting with a letter                    |
+| `Options.Sanitizers.Html.TagNotAllowed;{tag}`                 | Blocked tag in `AllowedTags`                               | Remove the tag; it runs code or loads external content                          |
+| `Options.Sanitizers.Html.AttributeNotAllowed;{name}`          | Event attribute (`on*`) in `AllowedAttributes`             | Remove the attribute; it runs code on any tag                                   |
+| `Options.Sanitizers.Html.TagRequiresSafeModeOff;{tag}`        | `iframe` or a form tag in `AllowedTags` with `SafeMode` on | Remove the tag, or set `SafeMode` to `false` after weighing the risks           |
+| `Options.Sanitizers.Html.AttributeRequiresSafeModeOff;{name}` | `srcdoc` in `AllowedAttributes` with `SafeMode` on         | Remove the attribute, or set `SafeMode` to `false` after weighing the risks     |
+| `Options.Sanitizers.Html.ClassWildcardNotAlone`               | `*` next to other classes in `AllowedClasses`              | Keep only `["*"]` to accept any class, or list only the classes                 |
+| `Options.Sanitizers.Html.ItemEmpty;{option}`                  | Empty or whitespace-only item in one of the HTML lists     | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
+| `Options.Sanitizers.Url.ItemEmpty;AllowedSchemes`             | Empty or whitespace-only item in `Url:AllowedSchemes`      | Remove the item; to keep the default, leave the key out; for no items, use `[]` |
+| `Options.Configuration.UnknownKey;Sanitizers;{key}`           | Unknown key in `Sanitizers`, with strict configuration on  | Fix the key name, or remove it from the section                                 |
 
 ---
 

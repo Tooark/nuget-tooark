@@ -1,6 +1,8 @@
+using System.Text.Json.Serialization;
 using Tooark.Validations;
 using Tooark.Validations.Messages;
 using Tooark.Validations.Patterns;
+using Tooark.ValueObjects.Serialization;
 
 namespace Tooark.ValueObjects;
 
@@ -8,10 +10,18 @@ namespace Tooark.ValueObjects;
 /// Representa uma senha válida com complexidade especificada.
 /// </summary>
 /// <remarks>
+/// <para>
 /// O valor só é alcançável por <see cref="Value"/>. Não existe conversão implícita para texto, e
-/// <see cref="ToString"/> devolve uma máscara: um tipo que guarda senha não pode vazar o conteúdo em um
-/// log, em uma interpolação ou em uma serialização acidental.
+/// <see cref="ToString"/> devolve uma máscara: o conteúdo não vaza num log nem numa interpolação.
+/// </para>
+/// <para>
+/// O System.Text.Json grava a mesma máscara (texto vazio na senha inválida), e não o <see cref="Value"/>: uma resposta
+/// da API ou uma mensagem numa fila com o objeto não levam a senha. Na leitura, um texto vira a senha com os critérios
+/// padrão. Um serializador que lê as propriedades públicas por reflexão, sem o conversor (o Newtonsoft.Json, ou a
+/// desestruturação <c>{@Objeto}</c> de alguns loggers), ainda grava o <see cref="Value"/>.
+/// </para>
 /// </remarks>
+[JsonConverter(typeof(PasswordJsonConverter))]
 public sealed class Password : ValueObject
 {
   #region Constants

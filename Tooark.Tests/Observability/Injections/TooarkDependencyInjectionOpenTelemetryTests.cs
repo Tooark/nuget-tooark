@@ -228,6 +228,43 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(envValue, env);
   }
 
+  // Teste para GetEnvironment: um valor em branco passa para a próxima fonte, e o valor vem sem espaços nas pontas
+  [Fact]
+  public void GetEnvironment_ShouldSkipBlankValues()
+  {
+    // Arrange
+    var config = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        ["ASPNETCORE_ENVIRONMENT"] = "   ",
+        ["DOTNET_ENVIRONMENT"] = " Staging "
+      })
+      .Build();
+
+    // Act
+    var env = TooarkDependencyInjection.GetEnvironment(config);
+
+    // Assert
+    Assert.Equal("Staging", env);
+  }
+
+  // Teste para ConfigureResource: um ServiceInstanceId em branco não vira um service.instance.id vazio
+  [Fact]
+  public void ConfigureResource_ShouldSkipBlankServiceInstanceId()
+  {
+    // Arrange
+    var config = new ConfigurationBuilder().Build();
+    var options = new ObservabilityOptions { ServiceName = "svc", ServiceInstanceId = "  " };
+
+    // Act
+    var attrs = TooarkDependencyInjection.ConfigureResource(config, options).Build().Attributes
+      .ToDictionary(k => k.Key, v => v.Value);
+
+    // Assert
+    var instanceId = Assert.IsType<string>(attrs["service.instance.id"]);
+    Assert.False(string.IsNullOrWhiteSpace(instanceId));
+  }
+
   // Teste para GetEnvironment utilizando DOTNET_ENVIRONMENT nas configurações.
   [Theory]
   [InlineData("Production")]
@@ -947,7 +984,8 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(2048, exporter.BatchExportProcessorOptions.MaxQueueSize);
     Assert.Equal(512, exporter.BatchExportProcessorOptions.MaxExportBatchSize);
     Assert.Equal(5000, exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, exporter.TimeoutMilliseconds);
     Assert.Null(exporter.Headers);
   }
 
@@ -976,6 +1014,7 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(512, exporter.BatchExportProcessorOptions.MaxExportBatchSize); // Default do OpenTelemetry
     Assert.Equal(5000, exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds); // Default do OpenTelemetry
     Assert.Equal(30000, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds); // Default do OpenTelemetry
+    Assert.Equal(new OtlpExporterOptions().TimeoutMilliseconds, exporter.TimeoutMilliseconds); // Simple: o Tooark não altera
     Assert.Null(exporter.Headers);
   }
 
@@ -1011,6 +1050,32 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(maxExportBatchSize, exporter.BatchExportProcessorOptions.MaxExportBatchSize);
     Assert.Equal(scheduledDelayMilliseconds, exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds);
     Assert.Equal(exporterTimeoutMilliseconds, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds);
+    Assert.Equal(exporterTimeoutMilliseconds, exporter.TimeoutMilliseconds);
+  }
+
+  // Teste para ConfigureOtlpExporter: o tempo limite do Batch vale para traces e logs, e não para as métricas.
+  [Fact]
+  public void ConfigureOtlpExporter_ExporterTimeout_AppliesToTracesAndLogsOnly()
+  {
+    // Arrange
+    var opt = new OtlpOptions
+    {
+      Endpoint = "https://collector.example.com:4317",
+      Batch = new OtlpBatchOptions { ExporterTimeoutMilliseconds = 25000 }
+    };
+    var traces = new OtlpExporterOptions();
+    var logs = new OtlpExporterOptions();
+    var metrics = new OtlpExporterOptions();
+
+    // Act
+    TooarkDependencyInjection.ConfigureOtlpExporter(traces, opt, TooarkDependencyInjection.OtlpTracesPath);
+    TooarkDependencyInjection.ConfigureOtlpExporter(logs, opt, TooarkDependencyInjection.OtlpLogsPath);
+    TooarkDependencyInjection.ConfigureOtlpExporter(metrics, opt, TooarkDependencyInjection.OtlpMetricsPath);
+
+    // Assert
+    Assert.Equal(25000, traces.TimeoutMilliseconds);
+    Assert.Equal(25000, logs.TimeoutMilliseconds);
+    Assert.Equal(new OtlpExporterOptions().TimeoutMilliseconds, metrics.TimeoutMilliseconds);
   }
 
   // Teste para ConfigureOtlpExporter com configuração serverless otimizada.
@@ -1034,7 +1099,8 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(512, exporter.BatchExportProcessorOptions!.MaxQueueSize);
     Assert.Equal(128, exporter.BatchExportProcessorOptions.MaxExportBatchSize);
     Assert.Equal(1000, exporter.BatchExportProcessorOptions.ScheduledDelayMilliseconds);
-    Assert.Equal(30000, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, exporter.BatchExportProcessorOptions.ExporterTimeoutMilliseconds);
+    Assert.Equal(10000, exporter.TimeoutMilliseconds);
     Assert.Null(exporter.Headers);
   }
 
@@ -1396,6 +1462,19 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Contains("Options.Otlp.Headers.SecurityRisk", ex.Message);
   }
 
+  // Teste para ValidateAndNormalizeOtlpHeaders com '=' no valor (preenchimento de Base64): separa no primeiro '='.
+  [Theory]
+  [InlineData("Authorization=Basic dXNlcjpzZW5oYQ==", "Authorization=Basic dXNlcjpzZW5oYQ==")]
+  [InlineData(" api-key = abc= , tenant-id=t1", "api-key=abc=,tenant-id=t1")]
+  public void ValidateAndNormalizeOtlpHeaders_WhenValueContainsEquals_KeepsWholeValue(string input, string expected)
+  {
+    // Act
+    var result = TooarkDependencyInjection.ValidateAndNormalizeOtlpHeaders(input);
+
+    // Assert
+    Assert.Equal(expected, result);
+  }
+
   // Teste para ValidateAndNormalizeOtlpHeaders com pares inválidos.
   [Theory]
   [InlineData("k1")]                // sem '='
@@ -1408,6 +1487,21 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     // Arrange & Act & Assert
     var ex = Assert.Throws<InternalServerErrorException>(() => TooarkDependencyInjection.ValidateAndNormalizeOtlpHeaders(input));
     Assert.Contains("Options.Otlp.Headers.Invalid", ex.Message);
+  }
+
+  // A mensagem do par inválido leva a posição dele, e nunca o texto: sem o '=', o par pode ser a própria credencial
+  [Theory]
+  [InlineData("Authorization Basic dXNlcjpzZW5oYQ", "Options.Otlp.Headers.Invalid;1")]
+  [InlineData("Authorization Basic dXNlcjpzZW5oYQ==", "Options.Otlp.Headers.InvalidKey;1")]
+  [InlineData("api-key=abc,Authorization Basic dXNlcjpzZW5oYQ==", "Options.Otlp.Headers.InvalidKey;2")]
+  public void ValidateAndNormalizeOtlpHeaders_ShouldNotPutThePairInTheMessage(string input, string mensagem)
+  {
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => TooarkDependencyInjection.ValidateAndNormalizeOtlpHeaders(input));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
+    Assert.DoesNotContain("dXNlcjpzZW5oYQ", ex.Message);
   }
 
   // Teste para ValidateAndNormalizeOtlpHeaders com chaves inválidas.

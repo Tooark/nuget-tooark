@@ -20,7 +20,7 @@ namespace Tooark.Sanitizers;
 /// <list type="bullet">
 /// <item>nós e marcas fora do schema do componente caem, com os filhos;</item>
 /// <item>links, imagens e vídeos só com URL em http(s), mailto, tel ou relativa (<c>/</c>, <c>#</c>, <c>?</c>,
-/// <c>./</c> e <c>../</c>); o link sai da marca e a mídia sai do documento;</item>
+/// <c>./</c> e <c>../</c>), e sem usuário e senha antes do host; o link sai da marca e a mídia sai do documento;</item>
 /// <item>cores só em hex, nome CSS ou <c>rgb()</c>/<c>hsl()</c>; <c>textAlign</c> só nos quatro alinhamentos; o
 /// <c>level</c> do título entre 1 e 4.</item>
 /// </list>
@@ -116,9 +116,14 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
   private static readonly Regex Dimension = new(@"^\d{1,5}(\.\d{1,2})?(px|%)?$", RegexOptions.CultureInvariant, RegexTimeout);
 
   /// <summary>
-  /// Regra de URL do componente: http(s), mailto, tel e relativa com prefixo.
+  /// Regra de URL do componente: http(s), mailto, tel e relativa com prefixo, sem usuário e senha na URL.
   /// </summary>
-  private static readonly UrlPolicy Urls = new(["http", "https", "mailto", "tel"], allowRelative: true, allowCredentials: true);
+  /// <remarks>
+  /// Usuário e senha na URL disfarçam o destino (<c>https://banco.com@golpe.com</c> leva a <c>golpe.com</c>): o
+  /// servidor os recusa, como o <c>IUrlSanitizerService</c> faz por padrão, mesmo que o componente os aceite no
+  /// navegador.
+  /// </remarks>
+  private static readonly UrlPolicy Urls = new(["http", "https", "mailto", "tel"], allowRelative: true, allowCredentials: false);
 
   /// <summary>
   /// Serialização do resultado: mantém letras acentuadas legíveis e escapa os caracteres sensíveis em HTML

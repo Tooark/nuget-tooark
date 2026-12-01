@@ -15,6 +15,15 @@ namespace Tooark.Sanitizers;
 /// </remarks>
 public sealed class HtmlSanitizerService : IHtmlSanitizerService
 {
+  #region Constants
+
+  /// <summary>
+  /// Atributo que carrega as classes CSS.
+  /// </summary>
+  private const string ClassAttribute = "class";
+
+  #endregion
+
   #region Private Fields
 
   /// <summary>
@@ -30,7 +39,7 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   /// Cria o serviço a partir das opções dos sanitizadores.
   /// </summary>
   /// <param name="options">As opções dos sanitizadores.</param>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de HTML liberam algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de HTML são inválidas ou liberam algo inseguro.</exception>
   public HtmlSanitizerService(IOptions<SanitizerOptions> options)
   {
     var html = options.Value.Html;
@@ -41,33 +50,35 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
       KeepChildNodes = html.KeepChildNodes
     };
 
-    // Cada lista informada substitui a padrão da biblioteca; ausente ou vazia, a padrão fica
-    if (html.AllowedTags is { Length: > 0 })
+    // Cada lista informada substitui a padrão da biblioteca, mesmo vazia; nula, a padrão fica
+    if (html.AllowedTags is not null)
     {
       Replace(_sanitizer.AllowedTags, html.AllowedTags);
     }
 
-    if (html.AllowedAttributes is { Length: > 0 })
+    if (html.AllowedAttributes is not null)
     {
       Replace(_sanitizer.AllowedAttributes, html.AllowedAttributes);
     }
 
-    if (html.AllowedSchemes is { Length: > 0 })
+    if (html.AllowedSchemes is not null)
     {
       Replace(_sanitizer.AllowedSchemes, SchemeRules.Normalize(html.AllowedSchemes));
     }
 
-    if (html.AllowedCssProperties is { Length: > 0 })
+    if (html.AllowedCssProperties is not null)
     {
       Replace(_sanitizer.AllowedCssProperties, html.AllowedCssProperties);
     }
 
-    // O atributo class não está na lista padrão da biblioteca: informar as classes é o que o libera
-    if (html.AllowedClasses is { Length: > 0 })
+    // As listas informadas já foram validadas; o modo seguro também tira os seus itens da lista padrão
+    if (html.SafeMode)
     {
-      Replace(_sanitizer.AllowedClasses, html.AllowedClasses);
-      _sanitizer.AllowedAttributes.Add("class");
+      _sanitizer.AllowedTags.ExceptWith(HtmlOptions.SafeModeTags);
+      _sanitizer.AllowedAttributes.ExceptWith(HtmlOptions.SafeModeAttributes);
     }
+
+    ApplyClasses(html.AllowedClasses);
   }
 
   #endregion
@@ -82,15 +93,45 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   #region Private Methods
 
   /// <summary>
-  /// Substitui o conteúdo de uma lista da biblioteca pelos valores informados, sem espaços nas pontas e sem itens
-  /// vazios.
+  /// Aplica a lista de classes: o atributo <c>class</c> só entra junto com a regra das classes.
+  /// </summary>
+  /// <remarks>
+  /// Com a lista de classes da biblioteca vazia, o <c>class</c> liberado aceita qualquer classe. Por isso o curinga
+  /// deixa a lista vazia e libera o atributo, e a lista vazia tira o atributo, mesmo que ele esteja nos atributos.
+  /// </remarks>
+  /// <param name="classes">As classes informadas, já validadas, ou nulo para o padrão.</param>
+  private void ApplyClasses(string[]? classes)
+  {
+    if (classes is null)
+    {
+      return;
+    }
+
+    _sanitizer.AllowedClasses.Clear();
+
+    if (classes.Length == 0)
+    {
+      _sanitizer.AllowedAttributes.Remove(ClassAttribute);
+      return;
+    }
+
+    if (!HtmlOptions.IsClassWildcard(classes))
+    {
+      _sanitizer.AllowedClasses.UnionWith(classes.Select(value => value.Trim()));
+    }
+
+    _sanitizer.AllowedAttributes.Add(ClassAttribute);
+  }
+
+  /// <summary>
+  /// Substitui o conteúdo de uma lista da biblioteca pelos valores informados, sem os espaços nas pontas.
   /// </summary>
   /// <param name="target">A lista da biblioteca.</param>
-  /// <param name="values">Os valores informados.</param>
+  /// <param name="values">Os valores informados, já validados.</param>
   private static void Replace(ISet<string> target, IEnumerable<string> values)
   {
     target.Clear();
-    target.UnionWith(values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()));
+    target.UnionWith(values.Select(value => value.Trim()));
   }
 
   #endregion

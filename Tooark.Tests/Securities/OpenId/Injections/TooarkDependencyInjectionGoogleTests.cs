@@ -137,6 +137,36 @@ public class TooarkDependencyInjectionGoogleTests
     Assert.Equal("Entra", authentication.DefaultChallengeScheme);
   }
 
+  // Teste para verificar que Entra e Google com os padrões respondem cada um nos próprios caminhos
+  [Fact]
+  public void AddTooarkGoogleSso_WithEntra_ShouldUseOwnCallbackPaths()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var entra = TooarkDependencyInjectionOpenIdTests.BuildConfiguration("Entra", new()
+    {
+      ["TenantId"] = "11111111-2222-3333-4444-555555555555",
+      ["ClientId"] = "entra-client",
+      ["ClientSecret"] = "entra-secret"
+    });
+
+    // Act
+    services.AddTooarkEntraSso(entra);
+    services.AddTooarkGoogleSso(GoogleConfiguration());
+    using var provider = services.BuildServiceProvider();
+    var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>();
+    var entraHandler = options.Get("Entra");
+    var googleHandler = options.Get("Google");
+
+    // Assert
+    Assert.Equal("/signin-entra", entraHandler.CallbackPath.Value);
+    Assert.Equal("/signout-callback-entra", entraHandler.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-entra", entraHandler.RemoteSignOutPath.Value);
+    Assert.Equal("/signin-google", googleHandler.CallbackPath.Value);
+    Assert.Equal("/signout-callback-google", googleHandler.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-google", googleHandler.RemoteSignOutPath.Value);
+  }
+
   #endregion
 
   #region AddTooarkGoogleBearer

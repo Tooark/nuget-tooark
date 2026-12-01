@@ -9,10 +9,15 @@ namespace Tooark.ValueObjects.Injections;
 public static partial class TooarkDependencyInjection
 {
   /// <summary>
-  /// Adiciona o serviço de localização de recursos com o tipo ValueObject ao container de injeção de dependência.
+  /// Adiciona os serviços do Tooark.Extensions ao container de injeção de dependência.
   /// </summary>
+  /// <remarks>
+  /// Apenas chama <c>AddTooarkExtensions</c>, que registra o localizador de strings baseado em arquivos JSON.
+  /// Os objetos de valor não dependem deste registro: eles guardam a chave da mensagem, e quem traduz é a
+  /// camada que monta a resposta.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
-  /// <returns>A coleção de serviços com o serviço de localização de recursos com o tipo ValueObject adicionado.</returns>
+  /// <returns>A coleção de serviços com os serviços do Tooark.Extensions adicionados.</returns>
   public static IServiceCollection AddTooarkValueObjects(this IServiceCollection services)
   {
     // Adiciona as dependências do Extensions

@@ -10,7 +10,7 @@ namespace Tooark.Securities.Interfaces;
 /// Os valores cifrados carregam o identificador da chave no formato <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>:
 /// <c>tk1</c> é a versão do formato, <c>id</c> é a chave usada e <c>payload</c> é o texto cifrado em Base64.
 /// Valores sem prefixo, gravados antes da adoção das chaves identificadas, continuam abrindo com a chave legada
-/// (<c>Secret</c> ou <c>SecretBase64</c>). <see cref="ICryptographyService.Encrypt"/> cifra com a chave corrente
+/// (<c>SecretBase64</c>). <see cref="ICryptographyService.Encrypt"/> cifra com a chave corrente
 /// e <see cref="ICryptographyService.Decrypt"/> abre com a chave indicada no prefixo.
 /// </remarks>
 public interface IKeyedCryptographyService : ICryptographyService
@@ -32,6 +32,7 @@ public interface IKeyedCryptographyService : ICryptographyService
   /// <param name="keyId">Identificador de uma das chaves configuradas.</param>
   /// <returns>Texto criptografado no formato <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>.</returns>
   /// <exception cref="BadRequestException">Quando o texto não é fornecido ou a chave não está configurada.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o algoritmo configurado é apenas para descriptografia (CBCUnsafe).</exception>
   string Encrypt(string plainText, string keyId);
 
   /// <summary>
@@ -56,5 +57,6 @@ public interface IKeyedCryptographyService : ICryptographyService
   /// <param name="cipherText">Texto criptografado com qualquer chave configurada, ou legado.</param>
   /// <returns>O texto criptografado com a chave corrente, ou o próprio valor quando ele já está na chave corrente.</returns>
   /// <exception cref="BadRequestException">Quando o texto não é fornecido, é inválido ou sua chave não está configurada.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o valor precisa ser recifrado e o algoritmo configurado é apenas para descriptografia (CBCUnsafe).</exception>
   string ReEncrypt(string cipherText);
 }

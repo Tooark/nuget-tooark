@@ -6,16 +6,22 @@ using Tooark.Utils;
 namespace Tooark.Extensions;
 
 /// <summary>
-/// Método de extensão para StringLocalizer que utiliza traduções em arquivos JSON.
+/// Implementação de <see cref="IStringLocalizer"/> que utiliza as traduções dos arquivos JSON.
 /// </summary>
 /// <remarks>
 /// A chave pode trazer parâmetros no formato <c>Chave;parametro1;parametro2</c>. Os parâmetros substituem
 /// os marcadores <c>{0}</c>, <c>{1}</c> e assim por diante do texto traduzido, e são eles próprios
 /// traduzidos quando correspondem a uma chave existente.
 /// <para>
-/// As traduções de cada idioma são lidas do disco uma única vez por processo e ficam em memória, indexadas
-/// por chave. Como consequência, arquivos de tradução alterados em disco só passam a valer no próximo
-/// início do processo.
+/// O idioma atual é o <see cref="Language.Current"/>, que acompanha a <c>CultureInfo.CurrentCulture</c> do
+/// fluxo de execução. A chave sem tradução no idioma atual é buscada no idioma padrão da aplicação
+/// (<see cref="Language.Default"/>, <c>en-US</c>).
+/// </para>
+/// <para>
+/// As traduções de cada idioma são lidas uma única vez por processo e ficam em memória, indexadas por chave:
+/// o arquivo <c>{idioma}.default.json</c> embutido no pacote e, por cima dele, chave a chave, o arquivo
+/// <c>Resources/{idioma}.json</c> da pasta da aplicação, quando existe. Como consequência, um arquivo de
+/// tradução alterado em disco só passa a valer no próximo início do processo.
 /// </para>
 /// </remarks>
 public class JsonStringLocalizerExtension : IStringLocalizer
@@ -37,7 +43,8 @@ public class JsonStringLocalizerExtension : IStringLocalizer
   /// <param name="name">Chave da string, com os parâmetros separados por ponto e vírgula.</param>
   /// <returns>
   /// A string localizada. Quando a chave não existe, <see cref="LocalizedString.ResourceNotFound"/> é
-  /// verdadeiro e o valor é o texto recebido, inalterado.
+  /// verdadeiro e o valor é o texto recebido, inalterado. Chave nula ou vazia devolve um valor vazio, com
+  /// <see cref="LocalizedString.ResourceNotFound"/> verdadeiro.
   /// </returns>
   public LocalizedString this[string name]
   {
@@ -60,9 +67,19 @@ public class JsonStringLocalizerExtension : IStringLocalizer
   /// <summary>
   /// Obtém a string localizada formatada com os argumentos fornecidos.
   /// </summary>
+  /// <remarks>
+  /// Os argumentos são convertidos com <c>ToString</c> e juntados à chave com ponto e vírgula, no mesmo
+  /// formato <c>Chave;parametro1;parametro2</c> da indexação por chave. Por isso, um argumento que corresponde
+  /// a uma chave existente também é traduzido, e um argumento que contém ponto e vírgula vira mais de um
+  /// parâmetro.
+  /// </remarks>
   /// <param name="name">Chave da string.</param>
   /// <param name="arguments">Parâmetros da string.</param>
-  /// <returns>A string localizada com os parâmetros substituídos.</returns>
+  /// <returns>
+  /// A string localizada com os parâmetros substituídos. Quando a chave não existe,
+  /// <see cref="LocalizedString.ResourceNotFound"/> é verdadeiro e o valor é a chave seguida dos argumentos,
+  /// separados por ponto e vírgula.
+  /// </returns>
   public LocalizedString this[string name, params object[] arguments]
   {
     get
@@ -91,10 +108,16 @@ public class JsonStringLocalizerExtension : IStringLocalizer
   #region Methods
 
   /// <summary>
-  /// Obtém todas as strings localizadas.
+  /// Obtém todas as strings localizadas de um idioma.
   /// </summary>
-  /// <param name="includeParentCultures">Utilizado para avaliar se é a cultura padrão (True) ou a cultura atual (False).</param>
-  /// <returns>Strings localizadas.</returns>
+  /// <param name="includeParentCultures">
+  /// Verdadeiro devolve as traduções do idioma padrão da aplicação (<see cref="Language.Default"/>); falso,
+  /// as do idioma atual (<see cref="Language.Current"/>).
+  /// </param>
+  /// <returns>
+  /// As traduções do idioma escolhido: as do pacote mescladas com as do arquivo da aplicação. Não há busca
+  /// no idioma padrão: um idioma sem arquivo próprio devolve uma sequência vazia.
+  /// </returns>
   public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures)
   {
     return _internalLocalizer.GetAllStrings(includeParentCultures);
@@ -104,7 +127,7 @@ public class JsonStringLocalizerExtension : IStringLocalizer
 }
 
 /// <summary>
-/// Método interno de extensão para StringLocalizer que utiliza traduções em arquivos JSON.
+/// Implementação interna do localizador que utiliza as traduções dos arquivos JSON.
 /// </summary>
 internal class InternalJsonStringLocalizer
 {
@@ -161,8 +184,8 @@ internal class InternalJsonStringLocalizer
   /// <summary>
   /// Obtém todas as strings localizadas.
   /// </summary>
-  /// <param name="includeParentCultures">Utilizado para avaliar se é a cultura padrão (True) ou a cultura atual (False).</param>
-  /// <returns>Strings localizadas.</returns>
+  /// <param name="includeParentCultures">Verdadeiro usa o idioma padrão da aplicação; falso, o idioma atual.</param>
+  /// <returns>Traduções do idioma escolhido, sem busca no idioma padrão.</returns>
   internal IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures)
   {
     // Obtém o código de idioma atual

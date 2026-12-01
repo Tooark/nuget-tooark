@@ -1,8 +1,8 @@
 name: CI
 
-# Valida pull requests antes do merge: formatação (.editorconfig), pares de pins do runtime, lista de pacotes
-# do release e grupos do site de documentação, build em Release (warnings são erros) e a suíte completa de
-# testes nos dois alvos, com cobertura.
+# Valida pull requests antes do merge: formatação (.editorconfig), lista de pacotes do release e grupos do site
+# de documentação, build em Release (warnings são erros), validação de pacote contra a baseline e a suíte
+# completa de testes, com cobertura.
 # A publicação continua exclusiva do workflow de release (tooark.yml), disparado no push em main. O job
 # "build-and-test" é status check obrigatório no ruleset da branch main: um pull request vermelho não pode ser
 # mesclado.
@@ -23,6 +23,19 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # Servidor RESP para os testes de integração do Tooark.Caching.Distributed (categoria Integration), que só rodam com
+    # a variável TOOARK_TEST_REDIS; sem ela, aparecem como ignorados.
+    services:
+      valkey:
+        image: valkey/valkey:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,18 +43,13 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore
 
       - name: Check formatting (.editorconfig)
         run: dotnet format --verify-no-changes --no-restore
-
-      - name: Check runtime-bound package pins are paired
-        run: bash scripts/check-package-pairs.sh
 
       - name: Check every packable project is in the release list
         run: bash scripts/check-release-packages.sh
@@ -52,7 +60,27 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
-      - name: Test (both target frameworks, with coverage)
+      # O pack roda a validação de pacote contra a baseline (PackageValidationBaselineVersion): uma quebra de API
+      # que não esteja no CompatibilitySuppressions.xml do pacote falha o pull request, e não só a publicação.
+      # Os pacotes gerados aqui são descartados; quem publica é o tooark.yml.
+      - name: Pack (package validation)
+        run: dotnet pack --configuration Release --no-build --output artifacts/packages
+
+      # Os testes do Tooark.Media.Video chamam o FFmpeg e o ffprobe da máquina; sem eles, aparecem como ignorados.
+      # As três últimas linhas registram no log os filtros da conversão do HDR, os decodificadores e os codificadores que
+      # o pacote usa; sem um deles, os testes com o FFmpeg aparecem como ignorados.
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -version | head -n 1
+          ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap|colorspace) ' || true
+          ffmpeg -hide_banner -decoders | grep -E ' (av1|libdav1d|libaom-av1|vp9|libvpx-vp9|hevc|h264) ' || true
+          ffmpeg -hide_banner -encoders | grep -E ' (libx264|libx265|libwebp|aac) ' || true
+
+      - name: Test (with coverage)
+        env:
+          TOOARK_TEST_REDIS: localhost:6379
         run: >-
           dotnet test --project Tooark.Tests/Tooark.Tests.csproj --configuration Release --no-build
           --
@@ -71,8 +99,8 @@ jobs:
       - name: Coverage summary
         run: |
           dotnet tool install -g dotnet-reportgenerator-globaltool
-          # Um arquivo por alvo: coverage.cobertura.xml e coverage.cobertura.<timestamp>.xml (o coverlet.MTP
-          # não sobrescreve o existente). O ReportGenerator funde os dois num relatório só.
+          # O glob cobre o coverage.cobertura.xml e um eventual coverage.cobertura.<timestamp>.xml (o coverlet.MTP
+          # não sobrescreve o existente). O ReportGenerator funde o que encontrar num relatório só.
           reportgenerator \
             -reports:"TestResults/coverage.cobertura*.xml" \
             -targetdir:coverage-report \

@@ -67,8 +67,8 @@ Para acrescentar ou sobrescrever traduções, coloque um `Resources/{idioma}.jso
 
 ### Dto
 
-Classe base dos DTOs que produzem mensagens traduzidas. Não tem membros públicos: serve para o
-`ResponseDto` e o `SearchDto` compartilharem o localizador.
+Classe base do `ResponseDto` e do `SearchDto`. Não tem membros públicos: guarda o localizador que o
+`ResponseDto` usa para traduzir as chaves de erro, criado sem o container de injeção de dependência.
 
 ### SearchDto
 
@@ -80,7 +80,7 @@ Parâmetros de busca com paginação.
 | `SearchNormalized`   | `string?`    | `Search` normalizado, calculado uma vez por valor. Não é vinculado nem serializado |
 | `PageIndex`          | `long`       | Índice da página, começando em 1. Valor menor assume 1. Padrão: 1                  |
 | `PageIndexLogical`   | `long`       | `PageIndex` menos um, para uso direto em `Skip`. Não é vinculado nem serializado   |
-| `PageSize`           | `long`       | Tamanho da página. Negativo assume 0, que significa ignorar o tamanho. Padrão: 10  |
+| `PageSize`           | `long`       | Tamanho da página. Negativo assume 0, que dá uma página vazia. Padrão: 10          |
 | `PageSizeMax`        | `long`       | `protected virtual`. Teto do `PageSize`. Padrão: `DefaultPageSizeMax`              |
 | `DefaultPageSizeMax` | `const long` | Teto padrão: 100                                                                   |
 
@@ -137,13 +137,13 @@ public sealed class RelatorioSearchDto : SearchDto
 }
 ```
 
-Use a forma de expressão. Uma propriedade automática com inicializador não serve: o limite é consultado pelo
-construtor da classe base, que roda antes dos inicializadores da classe derivada.
+Um `PageSize` acima do limite assume o próprio limite, sem erro.
 
 ### Links de paginação
 
-Os links reaproveitam a query string da requisição, trocando apenas o `PageIndex`, para que os filtros do
-endpoint sigam valendo na navegação.
+Os links reaproveitam a query string da requisição, trocando o `PageIndex` (e o `PageSize`, nas sobrecargas
+que o recebem; com o `SearchDto`, é o valor já limitado pelo teto, e o `Search` também é trocado quando tem
+valor), para que os filtros do endpoint sigam valendo na navegação.
 
 Duas consequências que valem conhecer:
 
@@ -215,6 +215,7 @@ A resposta:
 
 ```csharp
 using Tooark.Dtos;
+using Tooark.Extensions;
 
 [HttpGet]
 public IActionResult Listar([FromQuery] SearchOrderDto filtro)
@@ -244,7 +245,7 @@ Com o código do erro na frente da mensagem:
 
 ```csharp
 // ["T.VLD.STR5: O campo Nome é obrigatório"]
-return BadRequest(new ResponseDto<Pessoa>(pessoa.Notification, withCode: true));
+return BadRequest(new ResponseDto<Pessoa>(pessoa, withCode: true));
 ```
 
 As falhas de ModelState dos controllers com `[ApiController]` podem responder com este mesmo corpo: é o que faz
@@ -286,11 +287,11 @@ resposta.SetMetadata([new MetadataDto("origem", "cache")]);
 
 ## 📋 Dependências
 
-| Pacote                                                                                                          | Versão   | Descrição                                         |
-| --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 4.x      | Localização das mensagens e normalização da busca |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 4.x      | Notificações que viram os erros da resposta       |
-| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 8.x/10.x | `HttpRequest`, `QueryHelpers` e `BindNever`       |
+| Pacote                                                                                                          | Versão | Descrição                                         |
+| --------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------- |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 5.x    | Localização das mensagens e normalização da busca |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 5.x    | Notificações que viram os erros da resposta       |
+| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x   | `HttpRequest`, `QueryHelpers` e `BindNever`       |
 
 ---
 

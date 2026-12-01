@@ -21,7 +21,7 @@ public static partial class TooarkDependencyInjection
   /// </remarks>
   /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
   /// <param name="options">Opções de Observability.</param>
-  /// /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
+  /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
   internal static void ConfigureTracing(
     TracerProviderBuilder builder,
@@ -90,9 +90,9 @@ public static partial class TooarkDependencyInjection
   #region Configure OTLP Exporter
 
   /// <summary>
-  /// /// Configura os exportadores de tracing.
+  /// Configura os exportadores de tracing.
   /// </summary>
-  /// /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
+  /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
   /// <param name="options">Opções de Observability.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
   internal static void ConfigureTracingExporters(
@@ -139,17 +139,16 @@ public static partial class TooarkDependencyInjection
   /// <returns>Função de filtro.</returns>
   internal static Func<HttpContext, bool> BuildAspNetCoreFilter(ObservabilityOptions options)
   {
-    var prefix = options.Tracing.IgnorePathPrefix ?? string.Empty;
+    // Normaliza o prefixo: sem espaços e sem as barras das pontas, com uma barra no início; só espaços ou só barras
+    // valem como sem prefixo, e não como um prefixo que nenhum caminho tem
+    var prefix = (options.Tracing.IgnorePathPrefix ?? string.Empty).Trim().Trim('/');
+    prefix = prefix.Length == 0 ? string.Empty : "/" + prefix;
 
-    // Normaliza o prefixo: adiciona '/' no início se necessário e remove '/' do inicio e final
-    if (!string.IsNullOrWhiteSpace(prefix))
-    {
-      prefix = "/" + prefix.TrimStart('/').TrimEnd('/');
-    }
-
-    // Pré-computa os paths completos a serem ignorados (uma única vez, não a cada requisição)
+    // Pré-computa os paths completos a serem ignorados (uma única vez, não a cada requisição). Entradas em branco
+    // são descartadas: virariam "/" e não representam caminho nenhum
     var ignorePaths = options.Tracing.IgnorePaths
-      .Select(p => prefix + "/" + p.TrimStart('/').TrimEnd('/'))
+      .Where(p => !string.IsNullOrWhiteSpace(p) && !string.IsNullOrWhiteSpace(p.Trim().Trim('/')))
+      .Select(p => prefix + "/" + p.Trim().Trim('/'))
       .ToArray();
 
     // Sem paths a ignorar, rastreia todas as requisições
@@ -163,8 +162,29 @@ public static partial class TooarkDependencyInjection
       var path = httpContext.Request.Path.Value ?? string.Empty;
 
       // Retorna true se o path NÃO estiver na lista de ignorados
-      return !ignorePaths.Any(ignored => path.StartsWith(ignored, StringComparison.OrdinalIgnoreCase));
+      return !ignorePaths.Any(ignored => IsSameOrChildPath(path, ignored));
     };
+  }
+
+  /// <summary>
+  /// Indica se o caminho da requisição é o caminho ignorado ou fica abaixo dele, comparando segmentos inteiros.
+  /// </summary>
+  /// <param name="path">Caminho da requisição.</param>
+  /// <param name="ignored">Caminho ignorado, já normalizado (com '/' no início e sem '/' no fim).</param>
+  /// <returns>
+  /// Verdadeiro para <c>/health</c>, <c>/health/</c> e <c>/health/live</c> quando o ignorado é <c>/health</c>;
+  /// falso para <c>/healthcare</c>.
+  /// </returns>
+  internal static bool IsSameOrChildPath(string path, string ignored)
+  {
+    // O começo precisa conferir, sem diferenciar maiúsculas de minúsculas
+    if (!path.StartsWith(ignored, StringComparison.OrdinalIgnoreCase))
+    {
+      return false;
+    }
+
+    // Termina no mesmo ponto ou continua em um novo segmento: "/healthcare" não é "/health"
+    return path.Length == ignored.Length || path[ignored.Length] == '/';
   }
 
   /// <summary>

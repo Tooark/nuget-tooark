@@ -137,7 +137,7 @@ public sealed class OrderMaintenanceService(ISender sender)
 
 | Package                                                                 | Version | Description                             |
 | ----------------------------------------------------------------------- | ------- | --------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 4.x     | Exceptions (e.g. `BadRequestException`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) | 5.x     | Exceptions (e.g. `BadRequestException`) |
 
 ---
 

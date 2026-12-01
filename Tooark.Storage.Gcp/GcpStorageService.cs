@@ -1,8 +1,6 @@
-using System.Net;
 using Google;
 using Google.Cloud.Storage.V1;
 using Microsoft.Extensions.Options;
-using Tooark.Exceptions;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
 using Tooark.Storage.Gcp.Options;
@@ -16,11 +14,29 @@ namespace Tooark.Storage.Gcp;
 /// <remarks>
 /// Recebe o <see cref="StorageClient"/> pronto: o registro do pacote monta o cliente a partir das opções, e a
 /// aplicação que já registra o próprio cliente tem o dela usado. O <see cref="UrlSigner"/> só é criado na primeira
-/// URL assinada, porque nem toda credencial assina (a do <c>gcloud auth application-default login</c>, por exemplo),
-/// e isso não deve impedir o upload e o download.
+/// assinatura (de uma URL ou de um formulário), porque nem toda credencial assina (a do
+/// <c>gcloud auth application-default login</c>, por exemplo), e isso não deve impedir o upload e o download.
 /// </remarks>
 public sealed class GcpStorageService : StorageServiceBase
 {
+  #region Constants
+
+  /// <summary>
+  /// Bytes em um MiB.
+  /// </summary>
+  private const long BytesPerMegabyte = 1024 * 1024;
+
+  /// <summary>
+  /// Tamanho dos blocos em que o download é lido do Google e repassado a quem lê: 256 KiB.
+  /// </summary>
+  /// <remarks>
+  /// O cliente do Google só escreve no destino quando completa um bloco: um bloco pequeno devolve o stream mais cedo e
+  /// guarda menos bytes por download em andamento.
+  /// </remarks>
+  private const int DownloadChunkSize = 256 * 1024;
+
+  #endregion
+
   #region Private Fields
 
   /// <summary>
@@ -32,6 +48,11 @@ public sealed class GcpStorageService : StorageServiceBase
   /// O assinador de URLs, criado no primeiro uso.
   /// </summary>
   private readonly Lazy<UrlSigner> _signer;
+
+  /// <summary>
+  /// As opções do storage no Google Cloud.
+  /// </summary>
+  private readonly GcpStorageOptions _options;
 
   #endregion
 
@@ -59,6 +80,7 @@ public sealed class GcpStorageService : StorageServiceBase
   {
     _client = client;
     _signer = signer;
+    _options = options.Value;
   }
 
   #endregion
@@ -66,44 +88,60 @@ public sealed class GcpStorageService : StorageServiceBase
   #region Protected Methods
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// Usa o upload resumível do cliente do Google em blocos do <c>UploadPartSizeMegabytes</c> das opções: até esse
+  /// tamanho, o conteúdo sai num bloco; acima, em vários, e cada bloco fica em memória enquanto é enviado.
+  /// </remarks>
   protected override Task<StorageObjectDto> UploadCoreAsync(
     string bucket,
     string key,
     Stream content,
     string? contentType,
     CancellationToken cancellationToken
-  ) => Execute(async () =>
+  ) => GcsErrors.Execute(async () =>
   {
-    var uploaded = await _client.UploadObjectAsync(bucket, key, contentType, content, cancellationToken: cancellationToken);
+    var destination = new StorageObject
+    {
+      Bucket = bucket,
+      Name = key,
+      ContentType = contentType,
+      CacheControl = string.IsNullOrWhiteSpace(_options.CacheControl) ? null : _options.CacheControl.Trim()
+    };
+
+    // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: o envio é sempre do stream
+    // inteiro, como na AWS
+    if (content.CanSeek && content.Position != 0)
+    {
+      content.Seek(0, SeekOrigin.Begin);
+    }
+
+    // Um número inteiro de MiB é sempre múltiplo de 256 KiB, como o Google exige dos blocos
+    var options = new UploadObjectOptions { ChunkSize = (int)(_options.UploadPartSizeMegabytes * BytesPerMegabyte) };
+    var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken);
 
     return ToDto(bucket, key, uploaded);
   });
 
   /// <inheritdoc/>
+  /// <remarks>
+  /// O conteúdo chega em streaming, sem ficar inteiro em memória: o stream é devolvido quando o primeiro bloco
+  /// chega, e o download avança conforme a leitura. Um objeto inexistente ou um acesso negado saem daqui; uma falha
+  /// depois disso, inclusive a verificação de integridade do Google no fim do conteúdo, aparece na leitura com
+  /// <c>Storage.DownloadFailed</c>. Fechar o stream antes do fim cancela o download.
+  /// </remarks>
   protected override Task<Stream> DownloadCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute<Stream>(async () =>
-    {
-      // O cliente escreve num stream de destino; o conteúdo fica em memória e é devolvido do início
-      var content = new MemoryStream();
-
-      try
-      {
-        await _client.DownloadObjectAsync(bucket, key, content, cancellationToken: cancellationToken);
-      }
-      catch
-      {
-        await content.DisposeAsync();
-        throw;
-      }
-
-      content.Position = 0;
-
-      return content;
-    });
+    GcsErrors.Execute(() => StreamingDownload.OpenAsync(
+      (destination, token) => _client.DownloadObjectAsync(
+        bucket,
+        key,
+        destination,
+        new DownloadObjectOptions { ChunkSize = DownloadChunkSize },
+        token),
+      cancellationToken));
 
   /// <inheritdoc/>
   protected override Task<bool> DeleteCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute(async () =>
+    GcsErrors.Execute(async () =>
     {
       try
       {
@@ -111,7 +149,7 @@ public sealed class GcpStorageService : StorageServiceBase
 
         return true;
       }
-      catch (GoogleApiException e) when (IsObjectNotFound(e))
+      catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
       {
         return false;
       }
@@ -119,13 +157,13 @@ public sealed class GcpStorageService : StorageServiceBase
 
   /// <inheritdoc/>
   protected override Task<StorageObjectDto?> GetInfoCoreAsync(string bucket, string key, CancellationToken cancellationToken) =>
-    Execute<StorageObjectDto?>(async () =>
+    GcsErrors.Execute<StorageObjectDto?>(async () =>
     {
       try
       {
         return ToDto(bucket, key, await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken));
       }
-      catch (GoogleApiException e) when (IsObjectNotFound(e))
+      catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
       {
         return null;
       }
@@ -138,22 +176,12 @@ public sealed class GcpStorageService : StorageServiceBase
     TimeSpan expiration,
     ESignedUrlAccess access,
     CancellationToken cancellationToken
-  ) => Execute(async () =>
+  ) => GcsErrors.Execute(async () =>
   {
-    UrlSigner signer;
-
-    try
-    {
-      signer = _signer.Value;
-    }
-    catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
-    {
-      // A credencial resolvida não tem chave para assinar nem permissão para pedir a assinatura ao IAM
-      throw new InternalServerErrorException("Storage.SigningNotSupported", e);
-    }
+    var signer = GcsErrors.ResolveSigner(_signer);
 
     var method = access == ESignedUrlAccess.Write ? HttpMethod.Put : HttpMethod.Get;
-    var url = await signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken);
+    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken));
 
     return new Uri(url);
   });
@@ -169,7 +197,7 @@ public sealed class GcpStorageService : StorageServiceBase
   /// <param name="key">A chave do objeto.</param>
   /// <param name="source">O objeto devolvido pelo Google Cloud Storage.</param>
   /// <returns>Os dados do objeto.</returns>
-  private static StorageObjectDto ToDto(string bucket, string key, StorageObject source) => new()
+  internal static StorageObjectDto ToDto(string bucket, string key, StorageObject source) => new()
   {
     Bucket = bucket,
     Key = key,
@@ -178,58 +206,6 @@ public sealed class GcpStorageService : StorageServiceBase
     ETag = NormalizeETag(source.ETag),
     LastModified = source.UpdatedDateTimeOffset
   };
-
-  /// <summary>
-  /// Indica se o erro é de objeto inexistente, e não de bucket inexistente.
-  /// </summary>
-  /// <remarks>
-  /// O Google Cloud Storage responde 404 para os dois; só a mensagem os diferencia.
-  /// </remarks>
-  /// <param name="exception">O erro do Google Cloud Storage.</param>
-  /// <returns>Verdadeiro quando o objeto não existe.</returns>
-  private static bool IsObjectNotFound(GoogleApiException exception) =>
-    exception.HttpStatusCode == HttpStatusCode.NotFound && !IsBucketNotFound(exception);
-
-  /// <summary>
-  /// Indica se o erro é de bucket inexistente.
-  /// </summary>
-  /// <param name="exception">O erro do Google Cloud Storage.</param>
-  /// <returns>Verdadeiro quando o bucket não existe.</returns>
-  private static bool IsBucketNotFound(GoogleApiException exception) =>
-    exception.HttpStatusCode == HttpStatusCode.NotFound &&
-    (exception.Error?.Message ?? exception.Message).Contains("bucket does not exist", StringComparison.OrdinalIgnoreCase);
-
-  /// <summary>
-  /// Executa uma operação no Google Cloud Storage, trocando as exceções do SDK pelas do Tooark.
-  /// </summary>
-  /// <typeparam name="T">O tipo do resultado.</typeparam>
-  /// <param name="operation">A operação.</param>
-  /// <returns>O resultado da operação.</returns>
-  /// <exception cref="NotFoundException">Quando o objeto não existe.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o bucket não existe, o acesso é negado ou o serviço falha.</exception>
-  private static async Task<T> Execute<T>(Func<Task<T>> operation)
-  {
-    try
-    {
-      return await operation();
-    }
-    catch (GoogleApiException e) when (IsBucketNotFound(e))
-    {
-      throw new InternalServerErrorException("Storage.BucketNotFound", e);
-    }
-    catch (GoogleApiException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
-    {
-      throw new NotFoundException("Storage.ObjectNotFound", e);
-    }
-    catch (GoogleApiException e) when (e.HttpStatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
-    {
-      throw new InternalServerErrorException("Storage.AccessDenied", e);
-    }
-    catch (GoogleApiException e)
-    {
-      throw new InternalServerErrorException("Storage.OperationFailed", e);
-    }
-  }
 
   #endregion
 }

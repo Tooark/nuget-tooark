@@ -85,20 +85,30 @@ builder.Services.AddTooarkMediator(options =>
 
 ### Opções
 
-- `MediatorOptions`
-  - `NotifyPublishStrategy` (padrão: `ENotifyStrategy.ParallelWhenAll`)
-  - Registrado via padrão Options: chamadas múltiplas de `AddTooarkMediator` compõem as configurações em ordem de registro
-  - O `Mediator` recebe `IOptions<MediatorOptions>`. Para configurar fora do `AddTooarkMediator`, use
-    `services.Configure<MediatorOptions>(...)` — registrar `MediatorOptions` diretamente no container não tem efeito
+`MediatorOptions` só é definida por código, pela `Action<MediatorOptions>` do `AddTooarkMediator` ou por
+`services.Configure<MediatorOptions>(...)`: não há seção de configuração. Chamadas múltiplas de `AddTooarkMediator`
+compõem as configurações em ordem de registro. O `Mediator` recebe `IOptions<MediatorOptions>`: registrar
+`MediatorOptions` diretamente no container não tem efeito.
+
+| Propriedade             | Tipo            | Padrão            | Para que serve                                                       |
+| ----------------------- | --------------- | ----------------- | -------------------------------------------------------------------- |
+| `NotifyPublishStrategy` | ENotifyStrategy | `ParallelWhenAll` | Como os handlers de uma notificação são executados no `PublishAsync` |
 
 ### Estratégias de publicação
 
-- `ENotifyStrategy.ParallelWhenAll` (padrão): inicia todos os handlers e aguarda a conclusão de todos
-  com `Task.WhenAll`. Melhor latência quando os handlers são independentes. Todos os handlers são
-  iniciados mesmo que algum falhe ao iniciar, e a primeira falha é propagada ao chamador.
-- `ENotifyStrategy.Sequential`: inicia cada handler somente após o anterior concluir, na ordem de
-  registro. Se um handler falhar, os seguintes não são executados (fail-fast). Use quando a ordem dos
-  efeitos colaterais importa ou os handlers compartilham recursos não thread-safe.
+- `ENotifyStrategy.ParallelWhenAll` (padrão): inicia todos os handlers, um depois do outro, sem esperar o anterior
+  terminar, e aguarda todos com `Task.WhenAll`. Melhor latência quando os handlers são independentes. Os handlers
+  correm juntos a partir do primeiro `await` de cada um; um handler sem `await` roda inteiro antes de o próximo
+  começar. Se algum falha, mesmo ao iniciar, os demais continuam, e o chamador recebe, depois que todos terminam, só
+  a exceção do primeiro que falhou na ordem de registro (não na ordem do tempo); as dos demais não chegam a ele.
+- `ENotifyStrategy.Sequential`: inicia cada handler só depois que o anterior termina, na ordem de registro. O tempo
+  do `PublishAsync` é a soma dos tempos dos handlers. Se um handler falha, os seguintes não são executados
+  (fail-fast).
+
+Os handlers são resolvidos do escopo em que o mediador foi resolvido (o da requisição, numa API) e recebem as mesmas
+instâncias scoped. Com `ParallelWhenAll`, dois handlers que usam o mesmo `DbContext` ao mesmo tempo fazem o EF Core
+recusar a segunda operação com `InvalidOperationException`: use `Sequential` quando os handlers compartilham um
+recurso que não aceita uso simultâneo ou quando a ordem dos efeitos importa.
 
 ### Pipeline de behaviors
 
@@ -110,6 +120,10 @@ resposta do próprio behavior é devolvida ao chamador.
 Os behaviors se aplicam apenas a requisições; notificações não passam pelo pipeline. O handler é
 resolvido antes da montagem da cadeia, então `Handler.NotFound` continua falhando antes de qualquer
 behavior executar. Sem behaviors registrados, o despacho permanece sendo a invocação direta do handler.
+
+Behaviors prontos: a unidade de trabalho do Entity Framework Core, no
+[`Tooark.Mediator.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.EntityFrameworkCore/README.pt-BR.md), e o cache das consultas com
+a invalidação depois do commit, no [`Tooark.Mediator.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator.Caching/README.pt-BR.md).
 
 O `CancellationToken` é parâmetro obrigatório da etapa seguinte — repasse o token recebido para propagar
 o cancelamento, ou informe um token encadeado para aplicar um limite próprio.
@@ -123,8 +137,8 @@ para restrições sobre interfaces próprias da aplicação.
 
 Uma requisição é processada por um único handler. Se o scan ou o registro manual resultar em mais de um
 handler para a mesma requisição, `AddTooarkMediator` lança `InternalServerErrorException` com o código
-`Handler.Duplicated`, identificando a requisição e os handlers em conflito. Notificações continuam
-aceitando quantos handlers forem registrados.
+`Handler.Duplicated`, identificando a requisição e os handlers em conflito. A validação cobre os handlers
+registrados até essa chamada. Notificações continuam aceitando quantos handlers forem registrados.
 
 ### Desempenho do dispatch
 
@@ -349,12 +363,12 @@ rejeitar a requisição.
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                          | Versão   | Descrição                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 4.x      | Exceções (ex.: `BadRequestException`) |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 4.x      | Contratos base do padrão Mediator     |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 8.x/10.x | Abstrações de injeção de dependência  |
-| [`Microsoft.Extensions.Options`](https://www.nuget.org/packages/Microsoft.Extensions.Options)                                                   | 8.x/10.x | Padrão Options para `MediatorOptions` |
+| Pacote                                                                                                                                          | Versão | Descrição                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Exceções (ex.: `BadRequestException`) |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x    | Contratos base do padrão Mediator     |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Abstrações de injeção de dependência  |
+| [`Microsoft.Extensions.Options`](https://www.nuget.org/packages/Microsoft.Extensions.Options)                                                   | 10.x   | Padrão Options para `MediatorOptions` |
 
 ---
 

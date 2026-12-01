@@ -7,7 +7,9 @@ namespace Tooark.Attributes;
 /// Atributo de validação de URL.
 /// </summary>
 /// <remarks>
-/// A URL é aceita nos protocolos de email (envio e recebimento), FTP, HTTP e WebSocket.
+/// A URL é aceita nos protocolos de email (envio e recebimento), FTP, HTTP e WebSocket. Só o esquema do
+/// início é conferido (<c>smtp://</c>, <c>imap://</c>, <c>pop3://</c>, <c>ftp://</c>, <c>sftp://</c>,
+/// <c>http://</c>, <c>https://</c>, <c>ws://</c> ou <c>wss://</c>), não o restante do endereço.
 /// Valor ausente é reportado como campo obrigatório.
 /// </remarks>
 /// <param name="propertyName">Nome do campo usado na mensagem de erro. Padrão: "Url".</param>

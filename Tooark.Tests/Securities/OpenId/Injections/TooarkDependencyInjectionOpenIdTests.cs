@@ -53,6 +53,17 @@ public class TooarkDependencyInjectionOpenIdTests
     return services;
   }
 
+  /// <summary>
+  /// Obtém os marcadores de caminho de retorno registrados na coleção.
+  /// </summary>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <returns>Marcadores, na ordem de registro.</returns>
+  private static List<OpenIdCallbackPathMarker> PathMarkers(IServiceCollection services) => services
+    .Where(descriptor => descriptor.ServiceType == typeof(OpenIdCallbackPathMarker))
+    .Select(descriptor => descriptor.ImplementationInstance)
+    .OfType<OpenIdCallbackPathMarker>()
+    .ToList();
+
   #endregion
 
   #region SectionName / BindOptions
@@ -130,6 +141,33 @@ public class TooarkDependencyInjectionOpenIdTests
     Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.ClientIdNotConfigured");
   }
 
+  // Teste para verificar que o nome do provedor é atribuído antes da ação configure e não vem da configuração
+  [Fact]
+  public void BindOptions_ShouldSetNameBeforeConfigure()
+  {
+    // Arrange - a chave "Name" na seção não troca o nome nem é recusada pela configuração estrita
+    var configuration = BuildConfiguration("Keycloak", new()
+    {
+      ["Authority"] = "https://idp.example.com/realms/tooark",
+      ["ClientId"] = "client-id",
+      ["Name"] = "Outro"
+    });
+    string? seen = null;
+
+    // Act
+    var options = TooarkDependencyInjection.BindOptions<OpenIdOptions>(
+      configuration,
+      "Keycloak",
+      configure: options => seen = options.Name,
+      interactive: true
+    );
+
+    // Assert
+    Assert.Equal("Keycloak", seen);
+    Assert.Equal("Keycloak", options.Name);
+    Assert.Equal("/signin-keycloak", options.ResolveCallbackPath());
+  }
+
   #endregion
 
   #region AddTooarkOpenIdSso
@@ -165,6 +203,37 @@ public class TooarkDependencyInjectionOpenIdTests
     Assert.True(oidc.UsePkce);
     Assert.False(oidc.MapInboundClaims);
     Assert.Equal(CookieAuthenticationDefaults.AuthenticationScheme, oidc.SignInScheme);
+
+    // Assert - caminhos derivados do nome do esquema
+    Assert.Equal("/signin-keycloak", oidc.CallbackPath.Value);
+    Assert.Equal("/signout-callback-keycloak", oidc.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-keycloak", oidc.RemoteSignOutPath.Value);
+  }
+
+  // Teste para verificar que os caminhos informados na configuração chegam ao handler
+  [Fact]
+  public void AddTooarkOpenIdSso_WithConfiguredPaths_ShouldUseThem()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = BuildConfiguration("Keycloak", new()
+    {
+      ["Authority"] = "https://idp.example.com/realms/tooark",
+      ["ClientId"] = "client-id",
+      ["CallbackPath"] = "/signin-oidc",
+      ["SignedOutCallbackPath"] = "/signout-callback-oidc",
+      ["RemoteSignOutPath"] = "/signout-oidc"
+    });
+
+    // Act
+    services.AddTooarkOpenIdSso(configuration, "Keycloak");
+    using var provider = services.BuildServiceProvider();
+    var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Keycloak");
+
+    // Assert
+    Assert.Equal("/signin-oidc", oidc.CallbackPath.Value);
+    Assert.Equal("/signout-callback-oidc", oidc.SignedOutCallbackPath.Value);
+    Assert.Equal("/signout-oidc", oidc.RemoteSignOutPath.Value);
   }
 
   // Teste para verificar que o nome de exibição configurado é usado no esquema
@@ -204,6 +273,111 @@ public class TooarkDependencyInjectionOpenIdTests
     Assert.Contains("Segundo", all);
     Assert.Single(all, name => name == CookieAuthenticationDefaults.AuthenticationScheme);
     Assert.Equal("Primeiro", authentication.DefaultChallengeScheme);
+
+    // Assert - cada handler responde nos próprios caminhos
+    var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>();
+    Assert.Equal("/signin-primeiro", options.Get("Primeiro").CallbackPath.Value);
+    Assert.Equal("/signin-segundo", options.Get("Segundo").CallbackPath.Value);
+  }
+
+  // Teste para verificar que dois provedores com o mesmo caminho informado falham no registro
+  [Fact]
+  public void AddTooarkOpenIdSso_WithTwoProvidersOnSameCallbackPath_ShouldThrow()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkOpenIdSso(GenericConfiguration("Primeiro"), "Primeiro", options => options.CallbackPath = "/signin-oidc");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration("Segundo"), "Segundo", options => options.CallbackPath = "/signin-oidc"));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.CallbackPath.Duplicate;/signin-oidc;Primeiro");
+  }
+
+  // Teste para verificar que a comparação ignora maiúsculas e cruza os três tipos de caminho
+  [Fact]
+  public void AddTooarkOpenIdSso_WithPathOfAnotherKind_ShouldThrow()
+  {
+    // Arrange - o logout remoto do primeiro cai no retorno do login do segundo
+    var services = CreateServices();
+    services.AddTooarkOpenIdSso(GenericConfiguration("Primeiro"), "Primeiro", options => options.RemoteSignOutPath = "/auth/Retorno");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration("Segundo"), "Segundo", options => options.CallbackPath = "/auth/retorno"));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.CallbackPath.Duplicate;/auth/retorno;Primeiro");
+  }
+
+  // Teste para verificar que um caminho informado que coincide com o derivado de outro provedor também falha
+  [Fact]
+  public void AddTooarkOpenIdSso_WithExplicitPathEqualToDerived_ShouldThrow()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkOpenIdSso(GenericConfiguration("Entra"), "Entra");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration("Corp"), "Corp", options => options.CallbackPath = "/signin-entra"));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.CallbackPath.Duplicate;/signin-entra;Entra");
+  }
+
+  // Teste para verificar que dois caminhos iguais no mesmo provedor também falham
+  [Fact]
+  public void AddTooarkOpenIdSso_WithSamePathTwiceInOneProvider_ShouldThrow()
+  {
+    // Arrange
+    var services = CreateServices();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration(), "Keycloak", options =>
+      {
+        options.CallbackPath = "/auth";
+        options.SignedOutCallbackPath = "/auth";
+      }));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.CallbackPath.Duplicate;/auth;Keycloak");
+  }
+
+  // Teste para verificar que o provedor recusado não deixa marcadores para trás
+  [Fact]
+  public void AddTooarkOpenIdSso_WhenRejected_ShouldNotLeaveMarkers()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkOpenIdSso(GenericConfiguration("Primeiro"), "Primeiro");
+
+    // Act - o segundo colide só no último caminho; os dois primeiros não podem ficar registrados
+    Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration("Segundo"), "Segundo", options => options.RemoteSignOutPath = "/signin-primeiro"));
+
+    // Assert
+    var markers = PathMarkers(services);
+    Assert.Equal(3, markers.Count);
+    Assert.All(markers, marker => Assert.Equal("Primeiro", marker.Scheme));
+  }
+
+  // Teste para verificar que um nome que não cabe no caminho falha no registro do login interativo
+  [Fact]
+  public void AddTooarkOpenIdSso_WithNameInvalidForPath_ShouldThrow()
+  {
+    // Arrange
+    var services = CreateServices();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkOpenIdSso(GenericConfiguration("Entra Corp"), "Entra Corp"));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Name.Invalid;Entra Corp");
   }
 
   // Teste para verificar que um SignInScheme próprio dispensa o cookie do pacote
@@ -335,6 +509,41 @@ public class TooarkDependencyInjectionOpenIdTests
     Assert.NotNull(await schemes.GetSchemeAsync("Api"));
     Assert.Equal(CookieAuthenticationDefaults.AuthenticationScheme, authentication.DefaultScheme);
     Assert.Equal("Web", authentication.DefaultChallengeScheme);
+  }
+
+  // Teste para verificar que o handler de API não entra na conferência de caminhos
+  [Fact]
+  public void AddTooarkOpenIdSsoAndBearer_WithSameName_ShouldNotReportDuplicatePath()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = GenericConfiguration();
+
+    // Act - o JwtBearer não tem caminhos de retorno e não deixa marcador, nem com caminhos na mesma seção
+    services.AddTooarkOpenIdSso(configuration, "Keycloak");
+    services.AddTooarkOpenIdBearer(configuration, "Keycloak", options => options.CallbackPath = "/signin-keycloak");
+
+    // Assert
+    Assert.Equal(3, PathMarkers(services).Count);
+  }
+
+  // Teste para documentar que o ASP.NET Core recusa dois handlers com o mesmo nome de esquema, com ou sem Tooark
+  [Fact]
+  public async Task AddTooarkOpenIdSsoAndBearer_WithSameName_SchemeIsRejectedByAspNetCore()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = GenericConfiguration();
+    services.AddTooarkOpenIdSso(configuration, "Keycloak");
+    services.AddTooarkOpenIdBearer(configuration, "Keycloak");
+    using var provider = services.BuildServiceProvider();
+
+    // Act - o site e a API usam nomes diferentes (veja o exemplo do BFF no README)
+    var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+      provider.GetRequiredService<IAuthenticationSchemeProvider>().GetSchemeAsync("Keycloak"));
+
+    // Assert
+    Assert.Contains("Scheme already exists", ex.Message);
   }
 
   // Teste para verificar que o override programático chega ao handler de API
