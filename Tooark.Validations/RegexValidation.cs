@@ -97,7 +97,7 @@ public partial class Validation
   /// <param name="property">Propriedade a ser validada.</param>
   /// <returns>Validação.</returns>
   public Validation Match(string? value, string pattern, string property) =>
-    Match(value, pattern, property, ValidationErrorMessages.Match(property, pattern));
+    Match(value, pattern, property, ValidationErrorMessages.Match(property));
 
   /// <summary>
   /// Verifica se o valor corresponde ao padrão. Com mensagem padrão.
@@ -108,7 +108,7 @@ public partial class Validation
   /// <param name="options">Opções de regex para Case Sensitive.</param>
   /// <returns>Validação.</returns>
   public Validation Match(string? value, string pattern, string property, RegexOptions options) =>
-    Match(value, pattern, property, ValidationErrorMessages.Match(property, pattern), options);
+    Match(value, pattern, property, ValidationErrorMessages.Match(property), options);
 
   /// <summary>
   /// Verifica se o valor corresponde ao padrão.
@@ -139,7 +139,7 @@ public partial class Validation
   /// <param name="property">Propriedade a ser validada.</param>
   /// <returns>Validação.</returns>
   public Validation NotMatch(string? value, string pattern, string property) =>
-    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property, pattern));
+    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property));
 
   /// <summary>
   /// Verifica se o valor não corresponde ao padrão. Com mensagem padrão.
@@ -150,7 +150,7 @@ public partial class Validation
   /// <param name="options">Opções de regex para Case Sensitive.</param>
   /// <returns>Validação.</returns>
   public Validation NotMatch(string? value, string pattern, string property, RegexOptions options) =>
-    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property, pattern), options);
+    NotMatch(value, pattern, property, ValidationErrorMessages.NotMatch(property), options);
 
   /// <summary>
   /// Verifica se o valor não corresponde ao padrão.

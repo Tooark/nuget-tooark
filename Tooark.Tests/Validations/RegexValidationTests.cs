@@ -173,21 +173,21 @@ public class RegexValidationTests
     Assert.Single(notMatch.Notifications);
   }
 
-  // A mensagem padrão leva o padrão no lugar de {1}, como o texto diz, e não o valor digitado
+  // A mensagem padrão leva só a propriedade: nem o padrão nem o valor digitado, que um ponto e vírgula cortaria
   [Fact]
-  public void DefaultMessages_ShouldCarryThePattern()
+  public void DefaultMessages_ShouldCarryOnlyTheProperty()
   {
     // Arrange
     var match = new Validation();
     var notMatch = new Validation();
 
     // Act
-    match.Match("abc", @"^[0-9]*$", "Codigo");
-    notMatch.NotMatch("123", @"^[0-9]*$", "Codigo");
+    match.Match("a;b", @"^[0-9;]*$", "Codigo");
+    notMatch.NotMatch("1;2", @"^[0-9;]*$", "Codigo");
 
     // Assert
-    Assert.Equal(@"Validation.NotMatch;Codigo;^[0-9]*$", match.Notifications.First().Message);
-    Assert.Equal(@"Validation.Match;Codigo;^[0-9]*$", notMatch.Notifications.First().Message);
+    Assert.Equal("Validation.NotMatch;Codigo", match.Notifications.First().Message);
+    Assert.Equal("Validation.Match;Codigo", notMatch.Notifications.First().Message);
   }
 
   // Teste se a constante pública do tempo limite padrão está disponível para consulta externa com o valor esperado

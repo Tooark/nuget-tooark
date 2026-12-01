@@ -366,8 +366,8 @@
   "Validation.IsNull": "El valor de la propiedad {0} es nulo.",
   "Validation.IsNullOrEmpty": "El valor de la propiedad {0} es nulo o está vacío.",
   "Validation.IsNullOrWhiteSpace": "El valor de la propiedad {0} es nulo, vacío o espacio en blanco.",
-  "Validation.Match": "El valor de la propiedad {0} coincide con el patrón {1}.",
+  "Validation.Match": "El valor de la propiedad {0} coincide con un patrón que no se acepta.",
   "Validation.NotAll": "No todos los valores de la propiedad {0} son {1}.",
   "Validation.NotContains": "El valor de la propiedad {0} no contiene {1}.",
-  "Validation.NotMatch": "El valor de la propiedad {0} no coincide con el patrón {1}."
+  "Validation.NotMatch": "El valor de la propiedad {0} no coincide con el patrón esperado."
 }

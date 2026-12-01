@@ -269,10 +269,21 @@ public static class ValidationErrorMessages
   /// Mensagem de erro para validação se corresponde a um regex.
   /// </summary>
   /// <remarks>
-  /// O valor da propriedade {0} não corresponde ao padrão {1}.
+  /// O valor da propriedade {0} não corresponde ao padrão esperado.
   /// </remarks>
   /// <param name="property">Propriedade da validação.</param>
-  /// <param name="value">O padrão da validação, que vai no lugar de {1}.</param>
+  /// <returns>Mensagem de erro.</returns>
+  public static string Match(string property) => $"Validation.NotMatch;{PropertyNormalize(property)}";
+
+  /// <summary>
+  /// Mensagem de erro para validação se corresponde a um regex, com um segundo parâmetro.
+  /// </summary>
+  /// <remarks>
+  /// O texto padrão não usa o segundo parâmetro: nem o padrão nem o valor digitado vão para a mensagem, e um <c>;</c>
+  /// em qualquer um deles cortaria o texto. Um texto próprio da aplicação para a chave ainda pode usar o <c>{1}</c>.
+  /// </remarks>
+  /// <param name="property">Propriedade da validação.</param>
+  /// <param name="value">Valor que vai no lugar de {1}, quando o texto da aplicação o usa.</param>
   /// <returns>Mensagem de erro.</returns>
   public static string Match(string property, string value) => $"Validation.NotMatch;{PropertyNormalize(property)};{value}";
 
@@ -280,10 +291,20 @@ public static class ValidationErrorMessages
   /// Mensagem de erro para validação se não corresponde a um regex.
   /// </summary>
   /// <remarks>
-  /// O valor da propriedade {0} corresponde ao padrão {1}.
+  /// O valor da propriedade {0} corresponde a um padrão que não é aceito.
   /// </remarks>
   /// <param name="property">Propriedade da validação.</param>
-  /// <param name="value">O padrão da validação, que vai no lugar de {1}.</param>
+  /// <returns>Mensagem de erro.</returns>
+  public static string NotMatch(string property) => $"Validation.Match;{PropertyNormalize(property)}";
+
+  /// <summary>
+  /// Mensagem de erro para validação se não corresponde a um regex, com um segundo parâmetro.
+  /// </summary>
+  /// <remarks>
+  /// O texto padrão não usa o segundo parâmetro, como em <see cref="Match(string, string)"/>.
+  /// </remarks>
+  /// <param name="property">Propriedade da validação.</param>
+  /// <param name="value">Valor que vai no lugar de {1}, quando o texto da aplicação o usa.</param>
   /// <returns>Mensagem de erro.</returns>
   public static string NotMatch(string property, string value) => $"Validation.Match;{PropertyNormalize(property)};{value}";
 

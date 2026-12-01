@@ -366,8 +366,8 @@
   "Validation.IsNull": "The value of property {0} is null.",
   "Validation.IsNullOrEmpty": "The value of property {0} is null or empty.",
   "Validation.IsNullOrWhiteSpace": "The value of property {0} is null, empty or whitespace.",
-  "Validation.Match": "The value of property {0} matches the pattern {1}.",
+  "Validation.Match": "The value of property {0} matches a pattern that is not accepted.",
   "Validation.NotAll": "Not all values of property {0} are {1}.",
   "Validation.NotContains": "The value of property {0} does not contain {1}.",
-  "Validation.NotMatch": "The value of property {0} does not match the pattern {1}."
+  "Validation.NotMatch": "The value of property {0} does not match the expected pattern."
 }

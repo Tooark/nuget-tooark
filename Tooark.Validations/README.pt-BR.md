@@ -230,7 +230,8 @@ fragmento opcionais. Os demais tipos conferem só o esquema no início do valor 
 **Funcionalidade:**
 Validações para expressões regulares. O tempo limite padrão de avaliação é a constante pública
 `Validation.DefaultTimeout` (300 ms), disponível para consulta externa. Passado o tempo, não há resposta nem exceção: o
-`Match` e o `NotMatch` reprovam o valor. As mensagens padrão levam o padrão no `{1}`.
+`Match` e o `NotMatch` reprovam o valor. As mensagens padrão levam só a propriedade: nem o padrão nem o valor digitado
+vão para o texto.
 
 [**Exemplo de Uso**](#regex)
 
