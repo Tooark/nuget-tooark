@@ -218,8 +218,9 @@ internal static class InternalEnumerableExtensions
     // Cria uma expressão lambda para a condição de igualdade com nulo sobre a propriedade ou campo
     lambdaNull = LambdaNull(expression, propertyOrField) ?? lambdaNull;
 
-    // Verifica se o tipo é uma coleção
-    if (ElementType(propertyOrField.Type) is { } elementType)
+    // Uma coleção no caminho passa ao elemento dela, salvo quando o próximo passo é da própria coleção (Itens.Count)
+    if (ElementType(propertyOrField.Type) is { } elementType
+      && (index + 1 >= properties.Length || !HasMember(propertyOrField.Type, properties[index + 1])))
     {
       // Pega a expressão padrão
       Expression defaultExpression = propertyOrField;
@@ -307,10 +308,13 @@ internal static class InternalEnumerableExtensions
     Type type = typeof(T);
 
     // Itera sobre as propriedades a serem ordenadas
-    foreach (var property in properties)
+    for (var index = 0; index < properties.Length; index++)
     {
-      // Verifica se a propriedade é uma coleção, e passa ao tipo do elemento
-      if (ElementType(type) is { } element)
+      var property = properties[index];
+
+      // Depois de uma coleção, o passo é procurado primeiro nela (Itens.Count) e só então no elemento (Itens.Valor).
+      // O tipo da sequência nunca é trocado pelo elemento: o primeiro passo é sempre do próprio objeto
+      if (index > 0 && !HasMember(type, property) && ElementType(type) is { } element)
       {
         type = element;
       }
@@ -332,6 +336,14 @@ internal static class InternalEnumerableExtensions
     // Retorna verdadeiro se todas as propriedades ou campos existirem
     return true;
   }
+
+  /// <summary>
+  /// Indica se o tipo tem a propriedade ou o campo público.
+  /// </summary>
+  /// <param name="type">Tipo do objeto verificado.</param>
+  /// <param name="member">Nome da propriedade ou do campo.</param>
+  /// <returns>Verdadeiro quando o tipo tem o membro.</returns>
+  private static bool HasMember(Type type, string member) => (PropertyType(type, member) ?? FieldType(type, member)) is not null;
 
   /// <summary>
   /// Pega o tipo da propriedade do objeto.

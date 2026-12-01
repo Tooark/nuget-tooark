@@ -63,8 +63,9 @@ Sorts collections of objects by specific properties and by properties of nested 
 
 The name accepts public properties and fields and crosses nested objects with a dot (`Address.City`). A null
 object in the middle of the path sorts as the default value of the type. A step that is a collection (any
-`IEnumerable<T>`: a list, an array or a set, but not a string) uses its first element (`Items.Price`). A null, empty
-or unknown name returns the sequence unsorted.
+`IEnumerable<T>`: a list, an array or a set, but not a string) uses its first element (`Items.Price`), unless the
+next step is a member of the collection itself (`Items.Count`). A null, empty or unknown name returns the sequence
+unsorted.
 
 **Methods:**
 

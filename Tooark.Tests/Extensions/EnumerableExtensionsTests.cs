@@ -278,6 +278,26 @@ public class EnumerableExtensionsTests
     Assert.Equal(["a", "b"], new[] { new Pedido { Codigo = "b" }, new Pedido { Codigo = "a" } }.OrderByProperty("Codigo").Select(pedido => pedido.Codigo));
   }
 
+  // Um passo que é da própria coleção (Count, Length) ordena por ela, e não pelo elemento; e uma sequência cujo
+  // elemento já é uma coleção ordena pelos membros dele
+  [Fact]
+  public void OrderByProperty_SortsByMembersOfTheCollectionItself()
+  {
+    // Arrange
+    Pedido Com(int quantidade) => new()
+    {
+      Itens = [.. Enumerable.Range(0, quantidade).Select(valor => new Item { Valor = valor })],
+      Lista = [.. Enumerable.Range(0, quantidade).Select(valor => new Item { Valor = valor })],
+    };
+    var pedidos = new[] { Com(3), Com(1), Com(2) };
+    var grupos = new[] { "b1", "a1", "b2" }.GroupBy(texto => texto[..1]).ToList();
+
+    // Act & Assert
+    Assert.Equal([1, 2, 3], pedidos.OrderByProperty("Itens.Count").Select(pedido => pedido.Itens.Count));
+    Assert.Equal([1, 2, 3], pedidos.OrderByProperty("Lista.Length").Select(pedido => pedido.Lista.Length));
+    Assert.Equal(["a", "b"], grupos.OrderByProperty("Key").Select(grupo => grupo.Key));
+  }
+
   // Teste para ordenar por uma propriedade de uma classe dentro de uma lista
   [Fact]
   public void OrderByProperty_SortsByListDeepProperty()
