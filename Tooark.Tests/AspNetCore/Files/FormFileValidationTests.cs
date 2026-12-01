@@ -317,4 +317,17 @@ public class FormFileValidationTests
     // Assert
     Assert.False(result);
   }
+
+  // O arquivo nulo não é imagem, documento nem vídeo: o campo opcional que não veio não passa na validação
+  [Fact]
+  public void IsImageIsDocumentAndIsVideo_ShouldReturnFalse_WhenFileIsNull()
+  {
+    // Arrange
+    IFormFile? arquivo = null;
+
+    // Act & Assert
+    Assert.False(arquivo.IsImage());
+    Assert.False(arquivo.IsDocument());
+    Assert.False(arquivo.IsVideo());
+  }
 }

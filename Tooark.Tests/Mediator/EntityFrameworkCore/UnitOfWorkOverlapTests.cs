@@ -168,6 +168,33 @@ public sealed class UnitOfWorkOverlapTests : IDisposable
     Assert.False(externo.IsActive);
   }
 
+  // Testa os estados de borda do controle: o comando já encerrado que ficou na cadeia de chamadas (trabalho deixado
+  // sem aguardar) não é pai de ninguém, e sair de um comando que não é o da cadeia atual não mexe nela
+  [Fact]
+  public void Scope_ShouldIgnoreAFinishedCommandLeftInTheCallChain()
+  {
+    // Arrange
+    var scope = new UnitOfWorkScope();
+    var raiz = new UnitOfWorkCommand(null);
+
+    // Act: o primeiro termina sem passar pela saída do escopo, e fica como o comando da cadeia
+    var esquecido = scope.Enter(typeof(CreateGatedItem));
+    esquecido.Finish();
+    var seguinte = scope.Enter(typeof(CreateGatedItem));
+    scope.Exit(esquecido);
+    var aninhado = scope.Enter(typeof(CreateGatedItem));
+    scope.Exit(aninhado);
+    scope.Exit(seguinte);
+    raiz.Finish();
+
+    // Assert
+    Assert.True(seguinte.IsOutermost);
+    Assert.False(aninhado.IsOutermost);
+    Assert.Same(seguinte, aninhado.Parent);
+    Assert.False(raiz.IsOutermost);
+    Assert.False(raiz.IsActive);
+  }
+
   // Testa se dois comandos lado a lado no mesmo escopo são recusados, e se escopos diferentes não se enxergam
   [Fact]
   public async Task Scope_ShouldRefuseACommandBesideAnother()
