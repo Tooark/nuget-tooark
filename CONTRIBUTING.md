@@ -123,8 +123,8 @@ to run the security scanner locally.
 
 > Note: for every pull request, CI checks the formatting, builds in `Release`,
 > validates the packages against the baseline and runs the full test suite, with
-> FFmpeg installed; the distributed cache integration tests stay skipped, because
-> no workflow sets `TOOARK_TEST_REDIS`. The `build-and-test` check is required by
+> FFmpeg installed and a Valkey service container for the distributed cache
+> integration tests. The `build-and-test` check is required by
 > the `main` branch ruleset, so a red pull request cannot be merged. The
 > release pipeline additionally runs the security scanner before publishing.
 

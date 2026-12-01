@@ -69,8 +69,9 @@ resto da suíte roda normalmente:
   roda na coleção `FFmpeg`, sem paralelismo, porque a codificação ocupa a CPU.
 - **`Tooark.Caching.Distributed`** (trait `Category=Integration`): rodam contra um servidor RESP de verdade (Redis,
   Valkey ou Garnet) só quando a variável de ambiente `TOOARK_TEST_REDIS` traz a connection string dele. Cada teste
-  usa um nome de instância próprio, e as entradas vencem sozinhas. Nenhum workflow define a variável, então no CI
-  esses testes continuam ignorados.
+  usa um nome de instância próprio, e as entradas vencem sozinhas. No CI, o `ci.yml` sobe um contêiner de serviço do
+  Valkey e define a variável, então eles rodam em todo pull request; o workflow de publicação (`tooark.yml`) não, e
+  lá continuam ignorados.
 
 ```bash
 # Testes de integração do cache distribuído, contra um Valkey local

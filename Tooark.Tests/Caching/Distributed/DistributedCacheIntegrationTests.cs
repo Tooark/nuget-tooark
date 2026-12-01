@@ -15,7 +15,8 @@ namespace Tooark.Tests.Caching.Distributed;
 /// aparecem como ignorados. Ficam na categoria <c>Integration</c>, para o CI filtrar.
 /// </para>
 /// <para>
-/// No GitHub Actions, um job pode subir o Valkey como serviço e rodar só esta categoria:
+/// O <c>ci.yml</c> sobe o Valkey como serviço do job e informa a variável no passo dos testes. Para rodar só esta
+/// categoria num job próprio:
 /// </para>
 /// <code>
 /// services:

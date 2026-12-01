@@ -69,8 +69,9 @@ the reason, and the rest of the suite runs normally:
   The group runs in the `FFmpeg` collection, without parallelism, because encoding takes the CPU.
 - **`Tooark.Caching.Distributed`** (trait `Category=Integration`): they run against a real RESP server (Redis,
   Valkey or Garnet) only when the `TOOARK_TEST_REDIS` environment variable holds its connection string. Each test
-  uses its own instance name, and the entries expire by themselves. No workflow sets the variable, so in CI these
-  tests stay skipped.
+  uses its own instance name, and the entries expire by themselves. In CI, `ci.yml` starts a Valkey service
+  container and sets the variable, so they run on every pull request; the release workflow (`tooark.yml`) does not,
+  and there they stay skipped.
 
 ```bash
 # Distributed cache integration tests, against a local Valkey

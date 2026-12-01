@@ -23,6 +23,19 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # Servidor RESP para os testes de integração do Tooark.Caching.Distributed (categoria Integration), que só rodam com
+    # a variável TOOARK_TEST_REDIS; sem ela, aparecem como ignorados.
+    services:
+      valkey:
+        image: valkey/valkey:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -66,6 +79,8 @@ jobs:
           ffmpeg -hide_banner -encoders | grep -E ' (libx264|libx265|libwebp|aac) ' || true
 
       - name: Test (with coverage)
+        env:
+          TOOARK_TEST_REDIS: localhost:6379
         run: >-
           dotnet test --project Tooark.Tests/Tooark.Tests.csproj --configuration Release --no-build
           --
