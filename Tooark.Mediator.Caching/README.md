@@ -205,9 +205,14 @@ command ends; they remove nothing.
   A failure after the unit of work committed — in a behavior registered between the cache and the unit of work, for
   instance — leaves the data committed and the old response in the cache until it expires.
 - **Queries inside a command read the source.** They see the changes of the command not yet committed (a tracked
-  entity comes back already changed), which a rollback would undo, so they do not read nor write the cache.
-- **Sequential dispatch.** The control of the commands is scoped and assumes one dispatch at a time per scope, like the
-  unit of work of `Tooark.Mediator.EntityFrameworkCore`.
+  entity comes back already changed), which a rollback would undo, so they do not read nor write the cache. "Inside"
+  follows the call chain: a query running beside a command in the same scope, not dispatched by it, uses the cache.
+- **Simultaneous commands.** The control of the commands follows the call chain. A command dispatched from inside
+  another one, in the same scope, adds its removals to the outermost. Two commands running side by side in the same
+  scope (the handlers of a notification with `ParallelWhenAll`, for instance) each remove after their own end. A
+  command dispatched through another scope removes after its own end. The unit of work of
+  `Tooark.Mediator.EntityFrameworkCore` still assumes one dispatch at a time per scope: with it registered, do not
+  dispatch commands in parallel in the same scope.
 - **Responses are shared.** In memory, every caller gets the same instance: return immutable DTOs, never tracked
   entities. With the distributed level, the response must make the round trip through `System.Text.Json`.
 

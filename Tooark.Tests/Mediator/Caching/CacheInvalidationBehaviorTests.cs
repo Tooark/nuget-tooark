@@ -245,8 +245,9 @@ public class CacheInvalidationBehaviorTests
     Assert.Equal(0, host.Log.Count("handler:BlankTagCommand"));
   }
 
-  // Testa o controle do escopo: o comando mais externo começa sem nada pendente, mesmo depois de um que falhou, e a
-  // remoção repetida (de uma nova tentativa da transação, por exemplo) é guardada uma vez só
+  // Testa o controle do escopo: o comando aninhado soma ao mais externo, a remoção repetida (de uma nova tentativa da
+  // transação, por exemplo) é guardada uma vez só, e o comando seguinte começa sem nada pendente, mesmo depois de um
+  // que falhou
   [Fact]
   public void Scope_ShouldDedupeAndStartClean()
   {
@@ -254,24 +255,91 @@ public class CacheInvalidationBehaviorTests
     var scope = new CacheCommandScope();
 
     // Act
-    Assert.True(scope.Enter());
-    scope.Add(new PendingRemoval("a", false, ECacheScope.Tenant));
-    Assert.False(scope.Enter());
-    scope.Add(new PendingRemoval("a", false, ECacheScope.Tenant));
-    scope.Add(new PendingRemoval("a", true, ECacheScope.Tenant));
-    scope.Add(new PendingRemoval("a", false, ECacheScope.Shared));
-    scope.Exit();
-    var pendentes = scope.Drain();
-    scope.Exit();
+    var externo = scope.Enter(out var primeiro);
+    externo.Add(new PendingRemoval("a", false, ECacheScope.Tenant));
+    var aninhado = scope.Enter(out var segundo);
+    aninhado.Add(new PendingRemoval("a", false, ECacheScope.Tenant));
+    aninhado.Add(new PendingRemoval("a", true, ECacheScope.Tenant));
+    aninhado.Add(new PendingRemoval("a", false, ECacheScope.Shared));
+    var dentro = scope.InCommand;
+    var pendentes = externo.Drain();
+    scope.Exit(externo);
 
-    scope.Add(new PendingRemoval("resto", false, ECacheScope.Tenant));
-    Assert.True(scope.Enter());
-    var novo = scope.Drain();
-    scope.Exit();
+    // O que chega depois de o comando terminar não fica para o seguinte
+    externo.Add(new PendingRemoval("resto", false, ECacheScope.Tenant));
+    var falho = scope.Enter(out var terceiro);
+    falho.Add(new PendingRemoval("descartada", false, ECacheScope.Tenant));
+    scope.Exit(falho);
+    var novo = scope.Enter(out var quarto);
+    var vazio = novo.Drain();
+    scope.Exit(novo);
 
     // Assert
+    Assert.True(primeiro);
+    Assert.False(segundo);
+    Assert.Same(externo, aninhado);
+    Assert.True(dentro);
     Assert.Equal(3, pendentes.Length);
-    Assert.Empty(novo);
+    Assert.True(terceiro);
+    Assert.True(quarto);
+    Assert.NotSame(externo, novo);
+    Assert.Empty(vazio);
+    Assert.Empty(falho.Drain());
     Assert.False(scope.InCommand);
+  }
+
+  // Testa se o comando em andamento vale para a cadeia de chamadas dele, e não para quem corre ao lado no mesmo escopo
+  [Fact]
+  public async Task Scope_ShouldFollowTheCallChain()
+  {
+    // Arrange
+    var scope = new CacheCommandScope();
+    var portao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    async Task<(bool Externo, bool Dentro)> ComandoAsync()
+    {
+      var pendentes = scope.Enter(out var externo);
+
+      await portao.Task;
+
+      var dentro = scope.InCommand;
+      scope.Exit(pendentes);
+
+      return (externo, dentro);
+    }
+
+    // Act: dois comandos lado a lado, e a leitura de quem está fora dos dois
+    var primeiro = ComandoAsync();
+    var segundo = ComandoAsync();
+    var fora = scope.InCommand;
+    portao.SetResult();
+    var resultados = await Task.WhenAll(primeiro, segundo);
+
+    // Assert: cada um é o mais externo da própria cadeia
+    Assert.False(fora);
+    Assert.All(resultados, resultado => Assert.Equal((true, true), resultado));
+    Assert.False(scope.InCommand);
+  }
+
+  // Testa se os comandos aninhados em paralelo somam ao mais externo sem perder nem repetir remoções
+  [Fact]
+  public async Task Frame_ShouldKeepEveryRemoval_WhenNestedCommandsAddInParallel()
+  {
+    // Arrange
+    var pendentes = new CacheCommandFrame();
+
+    // Act
+    await Task.WhenAll(Enumerable.Range(0, 8).Select(tarefa => Task.Run(() =>
+    {
+      for (var indice = 0; indice < 500; indice++)
+      {
+        pendentes.Add(new PendingRemoval($"chave:{indice}", false, ECacheScope.Tenant));
+        pendentes.Add(new PendingRemoval($"propria:{tarefa}:{indice}", false, ECacheScope.Tenant));
+      }
+    }, TestContext.Current.CancellationToken)));
+
+    // Assert
+    Assert.Equal(500 + (8 * 500), pendentes.Drain().Length);
+    Assert.False(pendentes.IsOpen);
   }
 }

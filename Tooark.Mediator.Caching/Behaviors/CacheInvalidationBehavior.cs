@@ -25,7 +25,7 @@ namespace Tooark.Mediator.Caching.Behaviors;
 /// <typeparam name="TRequest">O tipo de comando que o behavior processa.</typeparam>
 /// <typeparam name="TResponse">O tipo de resposta do comando.</typeparam>
 /// <param name="cache">O cache da aplicação.</param>
-/// <param name="scope">Os comandos em andamento e as remoções pendentes do escopo.</param>
+/// <param name="scope">Os comandos em andamento no escopo, pela cadeia de chamadas.</param>
 internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheService cache, CacheCommandScope scope)
   : IPipelineBehavior<TRequest, TResponse>
   where TRequest : ICommand<TResponse>
@@ -33,13 +33,14 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
   /// <inheritdoc/>
   public async Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken = default)
   {
-    var isOutermost = scope.Enter();
+    // Aqui, antes de qualquer espera: o comando em andamento passa a valer para tudo o que este método despacha
+    var pending = scope.Enter(out var isOutermost);
 
     try
     {
       if (request is ICacheInvalidatingCommand<TResponse> command)
       {
-        Collect(command);
+        Collect(command, pending);
       }
 
       var response = await next(cancellationToken);
@@ -47,7 +48,7 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
       // Só o comando mais externo remove, e só depois de a unidade de trabalho (por dentro deste behavior) confirmar
       if (isOutermost)
       {
-        foreach (var removal in scope.Drain())
+        foreach (var removal in pending.Drain())
         {
           if (removal.IsTag)
           {
@@ -68,10 +69,8 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
       // aninhado que o externo captura não descarta: a unidade de trabalho do externo ainda grava o que ele alterou
       if (isOutermost)
       {
-        scope.Clear();
+        scope.Exit(pending);
       }
-
-      scope.Exit();
     }
   }
 
@@ -79,8 +78,9 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
   /// Confere e guarda as remoções pedidas pelo comando.
   /// </summary>
   /// <param name="command">O comando.</param>
+  /// <param name="pending">As remoções pendentes do comando mais externo da cadeia.</param>
   /// <exception cref="InternalServerErrorException">Quando uma chave ou tag está em branco, ou o escopo não está disponível.</exception>
-  private void Collect(ICacheInvalidatingCommand<TResponse> command)
+  private void Collect(ICacheInvalidatingCommand<TResponse> command, CacheCommandFrame pending)
   {
     var keys = command.InvalidatedCacheKeys ?? [];
     var tags = command.InvalidatedCacheTags ?? [];
@@ -116,12 +116,12 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
 
     foreach (var key in keys)
     {
-      scope.Add(new PendingRemoval(key, false, cacheScope));
+      pending.Add(new PendingRemoval(key, false, cacheScope));
     }
 
     foreach (var tag in tags)
     {
-      scope.Add(new PendingRemoval(tag, true, cacheScope));
+      pending.Add(new PendingRemoval(tag, true, cacheScope));
     }
   }
 }

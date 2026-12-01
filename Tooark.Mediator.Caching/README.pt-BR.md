@@ -205,9 +205,15 @@ termina; eles não removem nada.
   depois de a unidade de trabalho confirmar — num behavior registrado entre o cache e a unidade de trabalho, por
   exemplo — deixa o dado confirmado e a resposta antiga no cache até vencer.
 - **Consultas dentro de um comando leem a origem.** Elas enxergam as alterações do comando ainda não confirmadas (uma
-  entidade rastreada volta já alterada), que um rollback desfaria, então não leem nem gravam o cache.
-- **Despacho sequencial.** O controle dos comandos tem escopo e assume um despacho por vez em cada escopo, como a
-  unidade de trabalho do `Tooark.Mediator.EntityFrameworkCore`.
+  entidade rastreada volta já alterada), que um rollback desfaria, então não leem nem gravam o cache. "Dentro" é pela
+  cadeia de chamadas: a consulta que corre ao lado de um comando no mesmo escopo, sem ter sido despachada por ele, usa
+  o cache.
+- **Comandos simultâneos.** O controle dos comandos segue a cadeia de chamadas. O comando despachado de dentro de
+  outro, no mesmo escopo, soma as remoções ao mais externo. Dois comandos que correm lado a lado no mesmo escopo (os
+  handlers de uma notificação com `ParallelWhenAll`, por exemplo) removem cada um depois do próprio fim. O comando
+  despachado por outro escopo remove depois do próprio fim. A unidade de trabalho do
+  `Tooark.Mediator.EntityFrameworkCore` continua assumindo um despacho por vez em cada escopo: com ela registrada, não
+  despache comandos em paralelo no mesmo escopo.
 - **As respostas são compartilhadas.** Na memória, todo chamador recebe a mesma instância: devolva DTOs imutáveis,
   nunca entidades rastreadas. Com o nível distribuído, a resposta precisa ir e voltar pelo `System.Text.Json`.
 

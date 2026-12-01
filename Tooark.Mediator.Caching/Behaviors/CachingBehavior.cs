@@ -21,7 +21,7 @@ namespace Tooark.Mediator.Caching.Behaviors;
 /// <typeparam name="TRequest">O tipo de consulta que o behavior processa.</typeparam>
 /// <typeparam name="TResponse">O tipo de resposta da consulta.</typeparam>
 /// <param name="cache">O cache da aplicação.</param>
-/// <param name="scope">Os comandos em andamento no escopo.</param>
+/// <param name="scope">Os comandos em andamento no escopo, pela cadeia de chamadas.</param>
 internal sealed class CachingBehavior<TRequest, TResponse>(ICacheService cache, CacheCommandScope scope)
   : IPipelineBehavior<TRequest, TResponse>
   where TRequest : ICachedQuery<TResponse>
