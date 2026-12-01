@@ -125,6 +125,7 @@ internal sealed class ProcessRunner
     var stderr = new StringBuilder();
     var outputTask = ReadOutputAsync(process.StandardOutput, onOutputLine);
     var errorTask = ReadErrorAsync(process.StandardError, stderr);
+    var readers = Task.WhenAll(outputTask, errorTask);
 
     using var timeoutSource = new CancellationTokenSource(timeout);
     using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
@@ -135,7 +136,7 @@ internal sealed class ProcessRunner
 
       // O processo terminou, mas um filho com a saída aberta ainda seguraria as leituras: o tempo máximo e o
       // cancelamento continuam valendo até elas terminarem
-      await Task.WhenAll(outputTask, errorTask).WaitAsync(linkedSource.Token).ConfigureAwait(false);
+      await readers.WaitAsync(linkedSource.Token).ConfigureAwait(false);
     }
     catch (OperationCanceledException) when (linkedSource.IsCancellationRequested)
     {
@@ -144,7 +145,7 @@ internal sealed class ProcessRunner
       // As leituras terminam com o processo encerrado. A espera tem limite, para um filho que escapou do encerramento
       // com a saída aberta não segurar o trabalho, e a falha de quem recebe as linhas não toma o lugar do cancelamento
       // nem do tempo esgotado
-      await SettleAsync(Task.WhenAll(outputTask, errorTask), DrainTimeout).ConfigureAwait(false);
+      await SettleAsync(readers, DrainTimeout).ConfigureAwait(false);
 
       cancellationToken.ThrowIfCancellationRequested();
 

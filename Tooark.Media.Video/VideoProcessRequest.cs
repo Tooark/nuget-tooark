@@ -61,7 +61,11 @@ public sealed class VideoProcessRequest
   /// Guarda um MP4 por versão (<c>720p.mp4</c>), com o índice no início, pronto para download ou para um player simples.
   /// Padrão: true.
   /// </summary>
-  /// <remarks>Desligado, os MP4 ficam numa pasta de trabalho só até o HLS ser montado, e são apagados.</remarks>
+  /// <remarks>
+  /// Desligado, os MP4 ficam numa pasta de trabalho (<c>.tooark-work</c>, dentro da pasta de saída) só até o HLS ser
+  /// montado, e são apagados. Se a pasta não puder ser apagada (um arquivo em uso), o resultado é entregue mesmo assim
+  /// e ela fica.
+  /// </remarks>
   public bool Mp4 { get; init; } = true;
 
   /// <summary>
