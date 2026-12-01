@@ -238,6 +238,17 @@ public class FileSignatureTests
     Assert.Equal(expected, FileSignature.Detect(content));
   }
 
+  // Um texto com o nome de uma caixa do QuickTime nos bytes 4 a 7 continua sendo texto
+  [Theory]
+  [InlineData("The wide road goes on.")]
+  [InlineData("Too wide for the page")]
+  [InlineData("The moov atom is described below")]
+  [InlineData("Old mdat notes")]
+  public void Detect_ShouldNotTakeTextForLegacyQuickTime(string text)
+  {
+    Assert.Equal(EFileFormat.Text, FileSignature.Detect(Encoding.UTF8.GetBytes(text)));
+  }
+
   // Um XML sem o elemento svg é XML; uma tag que não é das marcas de HTML não é HTML
   [Theory]
   [InlineData("<?xml version=\"1.0\"?><nota><para>Ana</para></nota>", EFileFormat.Xml)]

@@ -485,8 +485,10 @@ internal static class InternalFileSignature
       return DetectFtyp(data);
     }
 
-    // QuickTime antigo, que começa direto por uma caixa de conteúdo, sem ftyp
-    if (data.Length >= 8 && QuickTimeAtoms.Contains(Ascii(data.Slice(4, 4))))
+    // QuickTime antigo, que começa direto por uma caixa de conteúdo, sem ftyp. Um texto também pode ter "wide" ou
+    // "moov" nos bytes 4 a 7 ("The wide road"): a caixa só vale quando o início não é texto puro, e o de um vídeo
+    // tem os bytes nulos do tamanho da caixa e do conteúdo
+    if (data.Length >= 8 && QuickTimeAtoms.Contains(Ascii(data.Slice(4, 4))) && DetectText(data) == EFileFormat.Unknown)
     {
       return EFileFormat.QuickTime;
     }
