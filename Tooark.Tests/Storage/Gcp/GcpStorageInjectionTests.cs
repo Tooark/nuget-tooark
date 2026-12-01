@@ -134,6 +134,35 @@ public class GcpStorageInjectionTests
     Assert.Contains("Options.Storage.Gcp.CredentialsInvalid", ex.GetErrorMessages());
   }
 
+  // Testa se a falha ao carregar a credencial não fica guardada: com o arquivo corrigido, o uso seguinte funciona
+  [Fact]
+  public void AddTooarkStorageGcp_ShouldLoadTheCredentialAgain_AfterAFailedFirstUse()
+  {
+    // Arrange
+    var caminho = Path.GetTempFileName();
+    File.WriteAllText(caminho, "ainda não é a chave");
+
+    try
+    {
+      var services = new ServiceCollection();
+      services.AddTooarkStorageGcp(Configuracao(new() { ["Storage:Bucket"] = "tooark", ["Storage:CredentialsPath"] = caminho }));
+      using var provider = services.BuildServiceProvider();
+
+      // Act
+      var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStorageService>());
+      File.WriteAllText(caminho, GcpStorageServiceTests.ContaDeServicoFalsa());
+      var servico = provider.GetRequiredService<IStorageService>();
+
+      // Assert
+      Assert.Contains("Options.Storage.Gcp.CredentialsInvalid", ex.GetErrorMessages());
+      Assert.IsType<GcpStorageService>(servico);
+    }
+    finally
+    {
+      File.Delete(caminho);
+    }
+  }
+
   // Testa se o registro repetido não duplica o serviço
   [Fact]
   public void AddTooarkStorageGcp_ShouldNotDuplicateServices_WhenCalledTwice()
