@@ -428,6 +428,38 @@ public class GcpStorageServiceTests
     Assert.NotEqual(leitura, escrita);
   }
 
+  // Assinador que pede a assinatura ao IAM e recebe a recusa informada
+  private sealed class AssinadorRecusado(HttpStatusCode status) : UrlSigner.IBlobSigner
+  {
+    public string Id => "conta@projeto.iam.gserviceaccount.com";
+
+    public string Algorithm => "GOOG4-RSA-SHA256";
+
+    public string CreateSignature(byte[] data, UrlSigner.BlobSignerParameters parameters) => throw ErroGcs(status, "signBlob");
+
+    public Task<string> CreateSignatureAsync(byte[] data, UrlSigner.BlobSignerParameters parameters, CancellationToken cancellationToken) =>
+      Task.FromException<string>(ErroGcs(status, "signBlob"));
+  }
+
+  // Testa se a recusa do IAM ao assinar (sem o Service Account Token Creator, ou com a API desligada) sai como falha
+  // da assinatura, e não como falta de acesso ao bucket; uma falha do serviço continua sendo falha da operação
+  [Theory]
+  [InlineData(HttpStatusCode.Forbidden, "Storage.SigningNotSupported")]
+  [InlineData(HttpStatusCode.NotFound, "Storage.SigningNotSupported")]
+  [InlineData(HttpStatusCode.InternalServerError, "Storage.OperationFailed")]
+  public async Task GetSignedUrlAsync_ShouldThrowSigningError_WhenIamRefusesTheSignature(HttpStatusCode status, string mensagem)
+  {
+    // Arrange
+    var assinador = new Lazy<UrlSigner>(() => UrlSigner.FromBlobSigner(new AssinadorRecusado(status)));
+    var servico = new GcpStorageService(new Mock<StorageClient>().Object, assinador, Microsoft.Extensions.Options.Options.Create(new GcpStorageOptions { Bucket = Bucket }));
+
+    // Act
+    var ex = await Assert.ThrowsAsync<InternalServerErrorException>(() => servico.GetSignedUrlAsync("a.txt", cancellationToken: TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal(mensagem, ex.Message);
+  }
+
   // Testa se a credencial que não assina vira erro de configuração só na URL assinada
   [Fact]
   public async Task GetSignedUrlAsync_ShouldThrow_WhenCredentialCannotSign()

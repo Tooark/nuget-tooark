@@ -229,7 +229,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     }
 
     var expiresAt = DateTimeOffset.UtcNow.Add(expiration);
-    var signed = await signer.SignAsync(policy, UrlSigner.Options.FromExpiration(expiresAt), cancellationToken);
+    var signed = await GcsErrors.Sign(() => signer.SignAsync(policy, UrlSigner.Options.FromExpiration(expiresAt), cancellationToken));
 
     return new UploadFormDto
     {

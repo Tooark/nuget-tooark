@@ -181,7 +181,7 @@ public sealed class GcpStorageService : StorageServiceBase
     var signer = GcsErrors.ResolveSigner(_signer);
 
     var method = access == ESignedUrlAccess.Write ? HttpMethod.Put : HttpMethod.Get;
-    var url = await signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken);
+    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken));
 
     return new Uri(url);
   });

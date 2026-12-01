@@ -52,6 +52,30 @@ internal static class GcsErrors
   }
 
   /// <summary>
+  /// Pede uma assinatura, trocando a recusa do IAM pela chave de mensagem da assinatura.
+  /// </summary>
+  /// <remarks>
+  /// Assinar não chama o Cloud Storage: com a conta de serviço do ambiente, a assinatura é pedida à API IAM Service
+  /// Account Credentials (<c>signBlob</c>). Sem o papel Service Account Token Creator, ou com a API desligada, o IAM
+  /// recusa o pedido, e a falha é da assinatura, e não de acesso ao bucket.
+  /// </remarks>
+  /// <typeparam name="T">O tipo do resultado.</typeparam>
+  /// <param name="sign">O pedido de assinatura.</param>
+  /// <returns>O resultado assinado.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o IAM recusa a assinatura.</exception>
+  internal static async Task<T> Sign<T>(Func<Task<T>> sign)
+  {
+    try
+    {
+      return await sign();
+    }
+    catch (GoogleApiException e) when (e.HttpStatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.NotFound)
+    {
+      throw new InternalServerErrorException("Storage.SigningNotSupported", e);
+    }
+  }
+
+  /// <summary>
   /// Executa uma operação no Google Cloud Storage, trocando as exceções do SDK pelas do Tooark.
   /// </summary>
   /// <typeparam name="T">O tipo do resultado.</typeparam>

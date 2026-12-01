@@ -116,8 +116,7 @@ upload direto não: o servidor a abre com uma escrita comum.
 Para assinar com a conta de serviço do ambiente, ela precisa do papel **Service Account Token Creator**
 (`roles/iam.serviceAccountTokenCreator`) sobre si mesma, e a API IAM Service Account Credentials precisa estar
 ativa no projeto. Sem isso, a credencial é criada, mas o Google recusa a assinatura quando ela é pedida, e a chamada
-falha como qualquer operação recusada (`Storage.AccessDenied` ou `Storage.OperationFailed`), e não com
-`Storage.SigningNotSupported`.
+falha com `Storage.SigningNotSupported`, como numa credencial que não assina.
 
 A identidade precisa de **Storage Object Admin** (`roles/storage.objectAdmin`) no bucket, ou das permissões
 `storage.objects.create`, `storage.objects.get` e `storage.objects.delete`. Abrir uma sessão de upload direto precisa
@@ -259,13 +258,13 @@ Os erros de configuração são `InternalServerErrorException`. Os de opções s
 estão no
 [README do `Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#️-códigos-de-erro-e-soluções).
 
-| Mensagem                                            | Quando       | Descrição                                               | Solução                                                             |
-| --------------------------------------------------- | ------------ | ------------------------------------------------------- | ------------------------------------------------------------------- |
-| `Options.Storage.Gcp.CredentialsAmbiguous`          | Registro     | `CredentialsJson` e `CredentialsPath` juntos            | Informe só um dos dois                                              |
-| `Options.Storage.Gcp.CredentialsNotFound;{caminho}` | Registro     | O arquivo de `CredentialsPath` não existe               | Confira o caminho e o volume montado                                |
-| `Options.Storage.Gcp.CredentialsInvalid`            | Primeiro uso | O JSON não é uma chave de conta de serviço válida       | Use a chave JSON gerada para a conta de serviço                     |
-| `Options.Storage.Gcp.CredentialsUnavailable`        | Primeiro uso | Sem chave nas opções e sem ADC no ambiente              | Informe a chave ou configure o Application Default Credentials      |
-| `Storage.SigningNotSupported`                       | Assinatura   | O tipo de credencial não assina (credencial de usuário) | Use uma chave de conta de serviço ou a conta de serviço do ambiente |
+| Mensagem                                            | Quando       | Descrição                                                                         | Solução                                                                      |
+| --------------------------------------------------- | ------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Options.Storage.Gcp.CredentialsAmbiguous`          | Registro     | `CredentialsJson` e `CredentialsPath` juntos                                      | Informe só um dos dois                                                       |
+| `Options.Storage.Gcp.CredentialsNotFound;{caminho}` | Registro     | O arquivo de `CredentialsPath` não existe                                         | Confira o caminho e o volume montado                                         |
+| `Options.Storage.Gcp.CredentialsInvalid`            | Primeiro uso | O JSON não é uma chave de conta de serviço válida                                 | Use a chave JSON gerada para a conta de serviço                              |
+| `Options.Storage.Gcp.CredentialsUnavailable`        | Primeiro uso | Sem chave nas opções e sem ADC no ambiente                                        | Informe a chave ou configure o Application Default Credentials               |
+| `Storage.SigningNotSupported`                       | Assinatura   | A credencial não assina (credencial de usuário), ou o Google recusou a assinatura | Use uma chave de conta de serviço ou conceda o Service Account Token Creator |
 
 ---
 
