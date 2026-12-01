@@ -23,7 +23,8 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// O cliente é montado a partir das opções e registrado como <see cref="StorageClient"/>. Se a aplicação já
   /// registrou um <see cref="StorageClient"/>, o dela é usado nas operações, e a credencial das opções vale só para
-  /// assinar URLs e formulários. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso.
+  /// assinar URLs e formulários. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso,
+  /// e a carga que falha não fica guardada: o uso seguinte tenta de novo.
   /// Os dois serviços usam o mesmo cliente, o mesmo assinador e as mesmas opções.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
