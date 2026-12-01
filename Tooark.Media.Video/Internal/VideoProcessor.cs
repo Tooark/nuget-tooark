@@ -23,6 +23,16 @@ internal sealed class VideoProcessor : IVideoProcessor
   internal const string WorkFolder = ".tooark-work";
 
   /// <summary>
+  /// Tentativas de apagar a pasta de trabalho.
+  /// </summary>
+  private const int WorkFolderAttempts = 3;
+
+  /// <summary>
+  /// Pausa entre as tentativas de apagar a pasta de trabalho.
+  /// </summary>
+  private static readonly TimeSpan WorkFolderRetryDelay = TimeSpan.FromMilliseconds(200);
+
+  /// <summary>
   /// Pasta do HLS dentro da saída.
   /// </summary>
   internal const string HlsFolder = "hls";
@@ -277,7 +287,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     if (!request.Mp4)
     {
-      Directory.Delete(Path.Combine(output, WorkFolder), recursive: true);
+      await RemoveWorkFolderAsync(Path.Combine(output, WorkFolder)).ConfigureAwait(false);
     }
 
     Notify(progress, new VideoProgress(EVideoStage.Completed, 100, limit));
@@ -623,6 +633,40 @@ internal sealed class VideoProcessor : IVideoProcessor
     Directory.CreateDirectory(output);
 
     return (output, true);
+  }
+
+  /// <summary>
+  /// Apaga a pasta de trabalho, sem falhar: nesse ponto o resultado já está pronto.
+  /// </summary>
+  /// <remarks>
+  /// Um antivírus ou um indexador pode estar com um MP4 recém-gravado aberto. São algumas tentativas com uma pausa
+  /// curta; se a pasta continuar lá, ela fica para a aplicação, e as versões são entregues.
+  /// </remarks>
+  /// <param name="folder">A pasta de trabalho.</param>
+  internal static async Task RemoveWorkFolderAsync(string folder)
+  {
+    for (var attempt = 1; ; attempt++)
+    {
+      try
+      {
+        Directory.Delete(folder, recursive: true);
+
+        return;
+      }
+      catch (DirectoryNotFoundException)
+      {
+        return;
+      }
+      catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+      {
+        if (attempt == WorkFolderAttempts)
+        {
+          return;
+        }
+      }
+
+      await Task.Delay(WorkFolderRetryDelay).ConfigureAwait(false);
+    }
   }
 
   /// <summary>

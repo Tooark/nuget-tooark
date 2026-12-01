@@ -27,6 +27,16 @@ public class ProcessRunnerTests
     ? (Environment.GetEnvironmentVariable("ComSpec") ?? Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "echo out_time_us=1& echo progress=end"])
     : ("/bin/sh", ["-c", "echo out_time_us=1; echo progress=end"]);
 
+  // Um programa que escreve uma linha e fica rodando por 15 segundos
+  private static (string Programa, string[] Argumentos) LinhaEDemora() => OperatingSystem.IsWindows()
+    ? (Environment.GetEnvironmentVariable("ComSpec") ?? Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "echo out_time_us=1& ping -n 15 127.0.0.1 >nul"])
+    : ("/bin/sh", ["-c", "echo out_time_us=1; sleep 15"]);
+
+  // Um programa que termina logo e deixa um filho rodando por 15 segundos com a saída aberta
+  private static (string Programa, string[] Argumentos) FilhoComASaida() => OperatingSystem.IsWindows()
+    ? (Environment.GetEnvironmentVariable("ComSpec") ?? Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "start /b ping -n 15 127.0.0.1"])
+    : ("/bin/sh", ["-c", "sleep 15 & echo out_time_us=1"]);
+
   // Passado o tempo máximo, o processo é encerrado e a falha diz que foi o tempo
   [Fact]
   public async Task RunAsync_ShouldKillTheProcess_WhenTheTimeoutExpires()
@@ -110,6 +120,67 @@ public class ProcessRunnerTests
     Assert.Equal("falha de quem recebe", excecao.Message);
     Assert.Equal(1, chamadas);
     Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(30));
+  }
+
+  // Com quem recebe as linhas já em falha, o tempo esgotado continua chegando como tempo esgotado
+  [Fact]
+  public async Task RunAsync_ShouldReportTheTimeout_EvenWhenTheLineCallbackThrew()
+  {
+    // Arrange
+    var (programa, argumentos) = LinhaEDemora();
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<FFmpegTimeoutException>(() => new ProcessRunner().RunAsync(
+      programa, argumentos, null, TimeSpan.FromSeconds(2), _ => throw new InvalidOperationException("falha de quem recebe"), Token));
+
+    // Assert
+    Assert.Contains("exceeded 2 seconds", excecao.Message);
+  }
+
+  // Com quem recebe as linhas já em falha, o cancelamento continua chegando como cancelamento
+  [Fact]
+  public async Task RunAsync_ShouldReportTheCancellation_EvenWhenTheLineCallbackThrew()
+  {
+    // Arrange
+    var (programa, argumentos) = LinhaEDemora();
+    using var cancelamento = CancellationTokenSource.CreateLinkedTokenSource(Token);
+    cancelamento.CancelAfter(TimeSpan.FromSeconds(2));
+
+    // Act e Assert
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new ProcessRunner().RunAsync(
+      programa, argumentos, null, TimeSpan.FromMinutes(5), _ => throw new InvalidOperationException("falha de quem recebe"), cancelamento.Token));
+  }
+
+  // Um filho que fica com a saída aberta depois de o processo terminar não segura o trabalho além do tempo máximo
+  [Fact]
+  public async Task RunAsync_ShouldNotWaitForever_WhenAChildKeepsTheOutputOpen()
+  {
+    // Arrange
+    var (programa, argumentos) = FilhoComASaida();
+    var executor = new ProcessRunner { DrainTimeout = TimeSpan.FromSeconds(1) };
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
+
+    // Act
+    await Assert.ThrowsAsync<FFmpegTimeoutException>(() => executor.RunAsync(programa, argumentos, null, TimeSpan.FromSeconds(1), null, Token));
+
+    // Assert: bem antes dos 15 segundos do filho
+    Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(12), relogio.Elapsed.ToString());
+  }
+
+  // A espera pelas leituras tem limite e não repassa a falha delas
+  [Fact]
+  public async Task SettleAsync_ShouldReturn_WhenTheReadersNeverEndOrFail()
+  {
+    // Arrange
+    var semFim = new TaskCompletionSource();
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
+
+    // Act
+    await ProcessRunner.SettleAsync(semFim.Task, TimeSpan.FromMilliseconds(200));
+    await ProcessRunner.SettleAsync(Task.FromException(new InvalidOperationException("falha de quem recebe")), TimeSpan.FromSeconds(5));
+
+    // Assert
+    Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(4), relogio.Elapsed.ToString());
   }
 
   // Um executável que não existe falha ao iniciar

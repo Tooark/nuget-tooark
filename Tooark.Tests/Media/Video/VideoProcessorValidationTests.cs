@@ -299,6 +299,46 @@ public sealed class VideoProcessorValidationTests : IDisposable
     Assert.Equal(TimeSpan.FromSeconds(10), adiantada);
   }
 
+  // A pasta de trabalho livre é apagada, e a que já não existe não é erro
+  [Fact]
+  public async Task RemoveWorkFolderAsync_ShouldRemoveTheFolder()
+  {
+    // Arrange
+    var trabalho = Path.Combine(_pasta, VideoProcessor.WorkFolder);
+    Directory.CreateDirectory(trabalho);
+    File.WriteAllText(Path.Combine(trabalho, "720p.mp4"), "conteúdo");
+
+    // Act
+    await VideoProcessor.RemoveWorkFolderAsync(trabalho);
+    await VideoProcessor.RemoveWorkFolderAsync(trabalho);
+
+    // Assert
+    Assert.False(Directory.Exists(trabalho));
+  }
+
+  // Com um arquivo da pasta de trabalho em uso (antivírus, indexador), a remoção não falha: o resultado já está pronto
+  [Fact]
+  public async Task RemoveWorkFolderAsync_ShouldNotThrow_WhenAFileIsInUse()
+  {
+    // Arrange
+    var trabalho = Path.Combine(_pasta, VideoProcessor.WorkFolder);
+    Directory.CreateDirectory(trabalho);
+    var arquivo = Path.Combine(trabalho, "720p.mp4");
+    File.WriteAllText(arquivo, "conteúdo");
+
+    // Act
+    Exception? excecao;
+
+    using (new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.None))
+    {
+      excecao = await Record.ExceptionAsync(() => VideoProcessor.RemoveWorkFolderAsync(trabalho));
+    }
+
+    // Assert: no Windows o arquivo em uso segura a pasta; nos demais sistemas ela sai mesmo assim
+    Assert.Null(excecao);
+    Assert.Equal(OperatingSystem.IsWindows(), Directory.Exists(trabalho));
+  }
+
   // O progresso é informativo: uma falha de quem o recebe não interrompe o processamento
   [Fact]
   public void ReportEncoding_ShouldIgnoreAFailingProgress()

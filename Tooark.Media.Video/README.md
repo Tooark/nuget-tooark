@@ -257,7 +257,8 @@ What each option changes in practice:
   supported ones fails at startup with `Options.Media.Video.CodecNotSupported`, and an empty list with
   `Options.Media.Video.CodecsRequired`. A video without audio passes with any list; the accepted audio becomes AAC.
 - **`TimeoutSeconds`:** past it, the ffmpeg process is stopped with its children and the processing fails with
-  `Media.Video.Timeout` (504), deleting what was written. It applies to each run: with the HDR series, the SDR and the
+  `Media.Video.Timeout` (504), deleting what was written. A child process that keeps the output open does not hold the
+  work beyond the limit. It applies to each run: with the HDR series, the SDR and the
   HDR encodings have the limit each. Two hours cover 30 minutes of 1080p video in H.264 with room to spare; the HDR
   series and a 4K original take much longer (in the measurement of the [HDR](#-hdr) section, 30 minutes of 4K would
   take about 96 minutes in the HDR run, on 12 threads). Measure on the worker machine and raise it together with
@@ -348,7 +349,9 @@ public interface IVideoProcessor
   write in the video, as `Tooark.Media.Image` does with the GPS of photos.
 - **One decode per series:** the renditions of a series come from one ffmpeg process that decodes the original once
   (the HDR series has its own process); the HLS is then packaged by copying the MP4s, in seconds. With `Mp4 = false`, the
-  MP4s are written to a work folder and deleted after packaging.
+  MP4s are written to a work folder (`.tooark-work`, inside the output folder) and deleted after packaging. If the
+  folder cannot be deleted (a file in use by an antivirus, for example), the result is delivered anyway and the folder
+  stays: skip it when publishing the output.
 - **Bitrate cap:** CRF with a ceiling of about 0.1 bit per pixel per frame at 30 fps (6.2 Mbit/s in 1080p, 2.8 in 720p,
   1.2 in 480p, 0.7 in 360p), following the frame rate from 0.5× (15 fps or less) to 1.5× (45 fps or more). AAC stereo
   at 128 kbit/s.

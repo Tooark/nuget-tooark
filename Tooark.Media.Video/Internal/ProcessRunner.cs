@@ -43,6 +43,15 @@ internal sealed class ProcessRunner
 
   #endregion
 
+  #region Properties
+
+  /// <summary>
+  /// Maior espera pelo fim das leituras depois de o processo ser encerrado.
+  /// </summary>
+  internal TimeSpan DrainTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+  #endregion
+
   #region Internal Methods
 
   /// <summary>
@@ -123,26 +132,53 @@ internal sealed class ProcessRunner
     try
     {
       await process.WaitForExitAsync(linkedSource.Token).ConfigureAwait(false);
+
+      // O processo terminou, mas um filho com a saída aberta ainda seguraria as leituras: o tempo máximo e o
+      // cancelamento continuam valendo até elas terminarem
+      await Task.WhenAll(outputTask, errorTask).WaitAsync(linkedSource.Token).ConfigureAwait(false);
     }
-    catch (OperationCanceledException)
+    catch (OperationCanceledException) when (linkedSource.IsCancellationRequested)
     {
       Kill(process);
 
-      // Espera o fim das leituras, que terminam com o processo encerrado
-      await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
+      // As leituras terminam com o processo encerrado. A espera tem limite, para um filho que escapou do encerramento
+      // com a saída aberta não segurar o trabalho, e a falha de quem recebe as linhas não toma o lugar do cancelamento
+      // nem do tempo esgotado
+      await SettleAsync(Task.WhenAll(outputTask, errorTask), DrainTimeout).ConfigureAwait(false);
 
       cancellationToken.ThrowIfCancellationRequested();
 
       throw new FFmpegTimeoutException($"The process {Path.GetFileName(fileName)} exceeded {timeout.TotalSeconds:0} seconds and was stopped.");
     }
 
-    await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
-
     if (process.ExitCode != 0)
     {
       throw new FFmpegProcessException(
         $"The process {Path.GetFileName(fileName)} exited with code {process.ExitCode}.{Environment.NewLine}{Tail(stderr)}"
       );
+    }
+  }
+
+  /// <summary>
+  /// Espera as leituras terminarem, por um tempo limitado e sem repassar a falha delas.
+  /// </summary>
+  /// <param name="readers">As leituras da saída padrão e da saída de erro.</param>
+  /// <param name="limit">A maior espera.</param>
+  internal static async Task SettleAsync(Task readers, TimeSpan limit)
+  {
+    try
+    {
+      await readers.WaitAsync(limit).ConfigureAwait(false);
+    }
+    catch (Exception)
+    {
+      // Passou do limite, ou quem recebe as linhas falhou: quem chamou já vai lançar o cancelamento ou o tempo
+      // esgotado. A falha que chegar depois fica observada, para não virar exceção de tarefa esquecida
+      _ = readers.ContinueWith(
+        static task => _ = task.Exception,
+        CancellationToken.None,
+        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+        TaskScheduler.Default);
     }
   }
 

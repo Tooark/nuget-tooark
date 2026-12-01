@@ -257,7 +257,8 @@ O que cada opção muda na prática:
   suportados falha no startup com `Options.Media.Video.CodecNotSupported`, e a lista vazia, com
   `Options.Media.Video.CodecsRequired`. O vídeo sem áudio passa com qualquer lista; o áudio aceito vira AAC.
 - **`TimeoutSeconds`:** passado o tempo, o processo do ffmpeg é encerrado com os filhos e o processamento falha com
-  `Media.Video.Timeout` (504), apagando o que foi gravado. Vale para cada execução: com a série HDR, a codificação SDR e
+  `Media.Video.Timeout` (504), apagando o que foi gravado. Um processo filho que fique com a saída aberta não segura o
+  trabalho além do limite. Vale para cada execução: com a série HDR, a codificação SDR e
   a HDR têm o limite cada uma. Duas horas cobrem com folga 30 minutos de vídeo em 1080p no H.264; a série HDR e um
   original em 4K levam bem mais (na medição da seção [HDR](#-hdr), 30 minutos de 4K levariam cerca de 96 minutos na
   execução HDR, com 12 threads). Meça na máquina do worker e aumente junto com o `MaxDurationSeconds`.
@@ -349,7 +350,9 @@ public interface IVideoProcessor
   celulares gravam no vídeo, como o `Tooark.Media.Image` faz com o GPS das fotos.
 - **Uma decodificação por série:** as versões de uma série saem de um processo do ffmpeg, que decodifica o original uma
   vez (a série HDR tem um processo próprio); o HLS é montado em seguida por cópia dos MP4, em segundos. Com
-  `Mp4 = false`, os MP4 ficam numa pasta de trabalho, apagada depois do empacotamento.
+  `Mp4 = false`, os MP4 ficam numa pasta de trabalho (`.tooark-work`, dentro da pasta de saída), apagada depois do
+  empacotamento. Se a pasta não puder ser apagada (um arquivo em uso por um antivírus, por exemplo), o resultado é
+  entregue mesmo assim e a pasta fica: ignore-a ao publicar a saída.
 - **Teto da taxa de bits:** CRF com um teto de cerca de 0,1 bit por pixel por quadro a 30 fps (6,2 Mbit/s em 1080p, 2,8
   em 720p, 1,2 em 480p e 0,7 em 360p), que acompanha os quadros por segundo de 0,5 vez (15 fps ou menos) a 1,5 vez
   (45 fps ou mais). AAC estéreo a 128 kbit/s.
