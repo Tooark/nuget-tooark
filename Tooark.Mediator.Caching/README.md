@@ -35,12 +35,12 @@ never before, and never on a rollback.
 
 ## 📖 Overview
 
-| Piece                          | What it does                                                                                 |
-| ------------------------------ | -------------------------------------------------------------------------------------------- |
-| `ICachedQuery<T>`              | A query whose response is cached under the key it declares                                   |
-| `ICacheInvalidatingCommand<T>` | A command that removes keys and tags from the cache once it is done and committed            |
-| `ICacheInvalidatingCommand`    | The same, without a response (`Unit`)                                                        |
-| `AddTooarkMediatorCaching`     | Adds both behaviors to the pipeline, at the position where it is called                      |
+| Piece                          | What it does                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| `ICachedQuery<T>`              | A query whose response is cached under the key it declares                        |
+| `ICacheInvalidatingCommand<T>` | A command that removes keys and tags from the cache once it is done and committed |
+| `ICacheInvalidatingCommand`    | The same, without a response (`Unit`)                                             |
+| `AddTooarkMediatorCaching`     | Adds both behaviors to the pipeline, at the position where it is called           |
 
 - **Queries:** the first run calls the handler and caches the response; the next ones return it without the handler,
   until the duration ends or a command removes the key. Simultaneous calls for the same key run the handler once.
@@ -85,9 +85,9 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 >    Called after `AddTooarkMediatorUnitOfWork`, `AddTooarkMediatorCaching` throws
 >    `Mediator.Caching.RegisteredAfterUnitOfWork` at registration.
 
-| Registration                  | What it registers                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `AddTooarkMediatorCaching()`  | The cache behavior (queries), the invalidation behavior (commands) and the scoped control of commands |
+| Registration                 | What it registers                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `AddTooarkMediatorCaching()` | The cache behavior (queries), the invalidation behavior (commands) and the scoped control of commands |
 
 It requires `AddTooarkCache` before (`Cache.NotRegistered;AddTooarkMediatorCaching` otherwise). The cache options —
 default duration, negative duration, fail-safe, tenant isolation, distributed level — come from
@@ -124,10 +124,10 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
 }
 ```
 
-| Member         | Default                                         | Description                                                                                        |
-| -------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `CacheKey`     | (required)                                      | The key of the response, without the tenant. Put in it everything that changes the response        |
-| `CacheOptions` | the cache options, without the eager refresh    | Duration, negative duration, tags and scope of the entry (`CacheEntryOptions` of `Tooark.Caching`) |
+| Member         | Default                                      | Description                                                                                        |
+| -------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `CacheKey`     | (required)                                   | The key of the response, without the tenant. Put in it everything that changes the response        |
+| `CacheOptions` | the cache options, without the eager refresh | Duration, negative duration, tags and scope of the entry (`CacheEntryOptions` of `Tooark.Caching`) |
 
 - **Key:** two queries with the same key get the same response. Include every parameter that changes it
   (`$"products:page:{Page}:{Size}"`). A blank key fails with `Cache.KeyRequired`.
@@ -169,11 +169,11 @@ public sealed class RenameProductHandler(AppDbContext context) : ICommandHandler
 }
 ```
 
-| Member                  | Default              | Description                                                            |
-| ----------------------- | -------------------- | ---------------------------------------------------------------------- |
-| `InvalidatedCacheKeys`  | none                 | Keys to remove, the same `CacheKey` of the queries                     |
-| `InvalidatedCacheTags`  | none                 | Tags to remove: every response with the tag leaves the cache           |
-| `InvalidationScope`     | `ECacheScope.Tenant` | `Tenant`: the entries of the current tenant. `Shared`: the shared ones |
+| Member                 | Default              | Description                                                            |
+| ---------------------- | -------------------- | ---------------------------------------------------------------------- |
+| `InvalidatedCacheKeys` | none                 | Keys to remove, the same `CacheKey` of the queries                     |
+| `InvalidatedCacheTags` | none                 | Tags to remove: every response with the tag leaves the cache           |
+| `InvalidationScope`    | `ECacheScope.Tenant` | `Tenant`: the entries of the current tenant. `Shared`: the shared ones |
 
 How it runs:
 
@@ -273,13 +273,13 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version | Description                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------- |
-| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                               | 5.x     | The cache                                       |
-| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x     | Behavior pipeline and registration              |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x     | Message contracts (`IQuery`, `ICommand`)        |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Configuration and usage errors                  |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                          |
+| Package                                                                                                                                         | Version | Description                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------- |
+| [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                               | 5.x     | The cache                                |
+| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x     | Behavior pipeline and registration       |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x     | Message contracts (`IQuery`, `ICommand`) |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Configuration and usage errors           |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                   |
 
 `Tooark.Mediator.EntityFrameworkCore` is **not** a dependency: the invalidation works without it (after the outermost
 command completes) and, with it, after its commit.
@@ -288,14 +288,14 @@ command completes) and, with it, after its commit.
 
 ## ⚠️ Error Codes and Solutions
 
-| Message                                        | When                     | Description                                                                 | Solution                                                         |
-| ---------------------------------------------- | ------------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `Cache.NotRegistered;AddTooarkMediatorCaching` | Registration             | `AddTooarkCache` was not called before                                      | Call `AddTooarkCache` first                                      |
-| `Mediator.Caching.RegisteredAfterUnitOfWork`   | Registration             | `AddTooarkMediatorUnitOfWork` was called before `AddTooarkMediatorCaching`  | Call `AddTooarkMediatorCaching` before the unit of work          |
-| `Mediator.Null.Service`                        | Registration             | The service collection is null                                              | Pass the service collection                                      |
-| `Cache.KeyRequired`                            | Query or command         | Blank `CacheKey` or blank key in `InvalidatedCacheKeys`                     | Build the key from the parameters                                |
-| `Cache.TagRequired`                            | Command, before handler  | Blank tag in `InvalidatedCacheTags`                                         | Leave the blank tag out                                          |
-| `Cache.Tenant.NotResolved`                     | Command, before handler  | Invalidation in the `Tenant` scope without a current tenant                 | Set the tenant of the scope, or use the `Shared` scope           |
+| Message                                        | When                    | Description                                                                | Solution                                                |
+| ---------------------------------------------- | ----------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `Cache.NotRegistered;AddTooarkMediatorCaching` | Registration            | `AddTooarkCache` was not called before                                     | Call `AddTooarkCache` first                             |
+| `Mediator.Caching.RegisteredAfterUnitOfWork`   | Registration            | `AddTooarkMediatorUnitOfWork` was called before `AddTooarkMediatorCaching` | Call `AddTooarkMediatorCaching` before the unit of work |
+| `Mediator.Null.Service`                        | Registration            | The service collection is null                                             | Pass the service collection                             |
+| `Cache.KeyRequired`                            | Query or command        | Blank `CacheKey` or blank key in `InvalidatedCacheKeys`                    | Build the key from the parameters                       |
+| `Cache.TagRequired`                            | Command, before handler | Blank tag in `InvalidatedCacheTags`                                        | Leave the blank tag out                                 |
+| `Cache.Tenant.NotResolved`                     | Command, before handler | Invalidation in the `Tenant` scope without a current tenant                | Set the tenant of the scope, or use the `Shared` scope  |
 
 The other messages of the cache are in [`Tooark.Caching`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#️-error-codes-and-solutions).
 

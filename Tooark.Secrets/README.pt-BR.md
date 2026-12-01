@@ -169,7 +169,11 @@ Ligado, um valor que é objeto JSON vira chaves filhas. É o que serve para **um
 segredo "chave e valor" do Secrets Manager:
 
 ```json
-{ "Jwt": { "Secret": "..." }, "Storage__SecretKey": "...", "OpenId": { "Entra": { "ClientSecret": "..." } } }
+{
+  "Jwt": { "Secret": "..." },
+  "Storage__SecretKey": "...",
+  "OpenId": { "Entra": { "ClientSecret": "..." } }
+}
 ```
 
 Guardado no segredo `arkuest/prod`, o próprio prefixo, ele vira `Jwt:Secret`, `Storage:SecretKey` e

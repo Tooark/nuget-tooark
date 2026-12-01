@@ -221,9 +221,9 @@ pedem mais explicação.
   `openssl rand -base64 64`.
 - **`PrivateKey`** e **`PublicKey`**: aceitam o Base64 puro ou o PEM com as linhas `-----BEGIN PRIVATE KEY-----`
   (PKCS#8) e `-----BEGIN PUBLIC KEY-----` (SPKI); as quebras de linha são removidas. Outros formatos PEM (`BEGIN RSA
-  PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN ENCRYPTED PRIVATE KEY`, `BEGIN RSA PUBLIC KEY`) não são aceitos e
+PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN ENCRYPTED PRIVATE KEY`, `BEGIN RSA PUBLIC KEY`) não são aceitos e
   falham com `Options.Jwt.PrivateKey.InvalidFormat` ou `Options.Jwt.PublicKey.InvalidFormat`: converta com `openssl
-  pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao menos 2048 bits; ECDSA, a curva do
+pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao menos 2048 bits; ECDSA, a curva do
   algoritmo: P-256 no `ES256`, P-384 no `ES384` e P-521 no `ES512` (outra curva, inclusive uma maior, falha com
   `InvalidCurve;{curva};{algoritmo};{exigida}`, que informa a curva da chave, o algoritmo e a curva exigida). Só
   com a `PublicKey`, o serviço valida e não emite; só com a `PrivateKey`, emite e não valida. O Tooark não confere
@@ -992,7 +992,7 @@ app.Run();
 > chave em `~/.aspnet/DataProtection-Keys`, dentro dele. Com a trava desligada (`false`, ou um contêiner que
 > não é detectado), nada falha no registro nem no startup: o log só avisa
 > `Storing keys in a directory '…' that may not be persisted outside of the container. Protected data will be
-> unavailable when container is destroyed.`
+unavailable when container is destroyed.`
 
 | Quando                                               | O que acontece                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

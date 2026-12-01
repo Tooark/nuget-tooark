@@ -40,19 +40,19 @@ changes, report bugs, and submit code.
 
 Each package lives in its own folder and follows the same structure:
 
-| Path                               | Purpose                                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                         |
-| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                         |
-| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                        |
-| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media    |
-| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                    |
-| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                          |
-| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme         |
-| `Media/`                           | Package icon and logo                                                                          |
-| `Shared/`                          | Source files compiled into several packages as internal types (`StrictConfiguration.cs`)       |
-| `scripts/`                         | `check-release-packages.sh` (run by CI), local SonarQube examples                              |
-| `.vscode/`                         | Editor task that renders the coverage report                                                   |
+| Path                               | Purpose                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                      |
+| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                      |
+| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                     |
+| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media |
+| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                 |
+| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                       |
+| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme      |
+| `Media/`                           | Package icon and logo                                                                       |
+| `Shared/`                          | Source files compiled into several packages as internal types (`StrictConfiguration.cs`)    |
+| `scripts/`                         | `check-release-packages.sh` (run by CI), local SonarQube examples                           |
+| `.vscode/`                         | Editor task that renders the coverage report                                                |
 
 Shared, repo-wide files:
 

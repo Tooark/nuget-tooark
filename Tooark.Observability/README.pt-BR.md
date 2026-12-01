@@ -411,6 +411,7 @@ configuração do Tooark:
 
   Se a aplicação tem uma rota de negócio com um desses nomes (`/logs`, por exemplo), troque a lista inteira por
   código: pelo `appsettings.json` os itens só se somam.
+
 - **`IgnorePathPrefix`**: para aplicações publicadas sob um caminho base. Com `"/api"`, o `/health` da lista passa a
   ignorar `/api/health`, e o `/health` sem o prefixo volta a ser rastreado. `"api/"` e `"/api"` têm o mesmo efeito.
 

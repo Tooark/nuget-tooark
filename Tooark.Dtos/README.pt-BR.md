@@ -287,11 +287,11 @@ resposta.SetMetadata([new MetadataDto("origem", "cache")]);
 
 ## 📋 Dependências
 
-| Pacote                                                                                                          | Versão   | Descrição                                         |
-| --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 5.x      | Localização das mensagens e normalização da busca |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 5.x      | Notificações que viram os erros da resposta       |
-| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x     | `HttpRequest`, `QueryHelpers` e `BindNever`       |
+| Pacote                                                                                                          | Versão | Descrição                                         |
+| --------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------- |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                         | 5.x    | Localização das mensagens e normalização da busca |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                                   | 5.x    | Notificações que viram os erros da resposta       |
+| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (framework compartilhado) | 10.x   | `HttpRequest`, `QueryHelpers` e `BindNever`       |
 
 ---
 

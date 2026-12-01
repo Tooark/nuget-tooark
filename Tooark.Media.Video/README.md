@@ -150,8 +150,26 @@ Every option has a default; the section can be left out.
       "MaxWidth": 4096,
       "MaxHeight": 4096,
       "AllowedContainers": ["mp4", "mov", "webm", "mkv"],
-      "AllowedVideoCodecs": ["h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "prores"],
-      "AllowedAudioCodecs": ["aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "pcm"],
+      "AllowedVideoCodecs": [
+        "h264",
+        "hevc",
+        "vp8",
+        "vp9",
+        "av1",
+        "mpeg4",
+        "prores"
+      ],
+      "AllowedAudioCodecs": [
+        "aac",
+        "mp3",
+        "opus",
+        "vorbis",
+        "flac",
+        "alac",
+        "ac3",
+        "eac3",
+        "pcm"
+      ],
       "TimeoutSeconds": 7200,
       "ProbeTimeoutSeconds": 30,
       "Threads": 0,
@@ -533,7 +551,11 @@ var info = await videos.ProbeAsync(path, cancellationToken);
   requests, which S3 and Google Cloud Storage do.
 
 ```html
-<video id="player" controls poster="https://cdn.example.com/videos/123/poster.webp"></video>
+<video
+  id="player"
+  controls
+  poster="https://cdn.example.com/videos/123/poster.webp"
+></video>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script>
   const video = document.getElementById("player");

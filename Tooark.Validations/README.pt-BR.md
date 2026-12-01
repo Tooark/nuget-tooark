@@ -87,15 +87,15 @@ Validações para documentos.
 
 **Tipos de Documentos:**
 
-| Documento        | Validação                                |
-| ---------------- | ---------------------------------------- |
-| `CPF`            | Formato e dígitos verificadores          |
-| `CNPJ`           | Formato e dígitos verificadores          |
-| `RG`             | Formato e dígito, quando informado       |
-| `CNH`            | Formato e dígitos verificadores          |
-| `CPF ou RG`      | Cada um com os dígitos verificadores     |
-| `CPF, RG ou CNH` | Cada um com os dígitos verificadores     |
-| `CPF ou CNPJ`    | Ambos com dígitos verificadores          |
+| Documento        | Validação                            |
+| ---------------- | ------------------------------------ |
+| `CPF`            | Formato e dígitos verificadores      |
+| `CNPJ`           | Formato e dígitos verificadores      |
+| `RG`             | Formato e dígito, quando informado   |
+| `CNH`            | Formato e dígitos verificadores      |
+| `CPF ou RG`      | Cada um com os dígitos verificadores |
+| `CPF, RG ou CNH` | Cada um com os dígitos verificadores |
+| `CPF ou CNPJ`    | Ambos com dígitos verificadores      |
 
 CPF e CNPJ são validados por formato **e** por dígitos verificadores. Sequências de um único caractere repetido (`111.111.111-11`, `00.000.000/0000-00`) satisfazem o módulo 11 e são rejeitadas por regra própria. RG e CNH também têm os dígitos verificadores conferidos. O dígito do RG é opcional: o RG informado sem ele, como `12.345.678`, é aceito só pelo formato.
 

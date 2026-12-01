@@ -160,13 +160,13 @@ the commit of the outermost command, and never on a rollback.
 
 ## 📋 Dependencies
 
-| Package                                                                                                                                         | Version  | Usage                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------- |
-| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x      | Behavior pipeline and registration    |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x      | Message contracts (`ICommand`)        |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x      | Configuration errors                  |
-| [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x     | Context, persistence and transactions |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Container registration                |
+| Package                                                                                                                                         | Version | Usage                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------- |
+| [`Tooark.Mediator`](https://www.nuget.org/packages/Tooark.Mediator)                                                                             | 5.x     | Behavior pipeline and registration    |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x     | Message contracts (`ICommand`)        |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Configuration errors                  |
+| [`Microsoft.EntityFrameworkCore`](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore)                                                 | 10.x    | Context, persistence and transactions |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                |
 
 The package is part of the `Tooark` aggregator, so whoever installs `Tooark` already gets it.
 

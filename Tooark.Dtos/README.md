@@ -288,11 +288,11 @@ response.SetMetadata([new MetadataDto("source", "cache")]);
 
 ## 📋 Dependencies
 
-| Package                                                                                                  | Version  | Description                                   |
-| -------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------- |
-| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                  | 5.x      | Message localization and search normalization |
-| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                            | 5.x      | Notifications that become the response errors |
-| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (shared framework) | 10.x     | `HttpRequest`, `QueryHelpers` and `BindNever` |
+| Package                                                                                                  | Version | Description                                   |
+| -------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------- |
+| [`Tooark.Extensions`](https://www.nuget.org/packages/Tooark.Extensions)                                  | 5.x     | Message localization and search normalization |
+| [`Tooark.Notifications`](https://www.nuget.org/packages/Tooark.Notifications)                            | 5.x     | Notifications that become the response errors |
+| [`Microsoft.AspNetCore.App`](https://www.nuget.org/packages/Microsoft.AspNetCore.App) (shared framework) | 10.x    | `HttpRequest`, `QueryHelpers` and `BindNever` |
 
 ---
 

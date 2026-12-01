@@ -172,7 +172,11 @@ On, a value that is a JSON object becomes child keys. That fits **one document w
 Manager "key/value" secret:
 
 ```json
-{ "Jwt": { "Secret": "..." }, "Storage__SecretKey": "...", "OpenId": { "Entra": { "ClientSecret": "..." } } }
+{
+  "Jwt": { "Secret": "..." },
+  "Storage__SecretKey": "...",
+  "OpenId": { "Entra": { "ClientSecret": "..." } }
+}
 ```
 
 Kept in the secret `arkuest/prod`, the prefix itself, it becomes `Jwt:Secret`, `Storage:SecretKey` and

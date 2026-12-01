@@ -255,7 +255,9 @@ Content-Type: application/problem+json
   "status": 404,
   "detail": "Usuário não encontrado",
   "instance": "/users/1",
-  "errors": [{ "code": "T.ERR", "key": "Unknown", "message": "Usuário não encontrado" }],
+  "errors": [
+    { "code": "T.ERR", "key": "Unknown", "message": "Usuário não encontrado" }
+  ],
   "traceId": "0HNPTVUT6D34Q"
 }
 ```
@@ -955,7 +957,9 @@ app.Run();
   "status": 404,
   "detail": "Usuário não encontrado",
   "instance": "/usuarios/3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "errors": [{ "code": "T.ERR", "key": "Unknown", "message": "Usuário não encontrado" }],
+  "errors": [
+    { "code": "T.ERR", "key": "Unknown", "message": "Usuário não encontrado" }
+  ],
   "traceId": "0HNPTVUT6D34Q"
 }
 ```
@@ -1011,7 +1015,13 @@ app.MapPost("/usuarios", (CriarUsuarioRequest request) =>
   "status": 400,
   "detail": "O campo E-mail é inválido",
   "instance": "/usuarios",
-  "errors": [{ "code": "T.VLD.RGX1", "key": "Email", "message": "O campo E-mail é inválido" }],
+  "errors": [
+    {
+      "code": "T.VLD.RGX1",
+      "key": "Email",
+      "message": "O campo E-mail é inválido"
+    }
+  ],
   "traceId": "0HNPTVUT6D34Q"
 }
 ```

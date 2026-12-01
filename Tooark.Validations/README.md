@@ -87,15 +87,15 @@ Validations for documents.
 
 **Document Types:**
 
-| Document         | Validation                               |
-| ---------------- | ---------------------------------------- |
-| `CPF`            | Format and check digits                  |
-| `CNPJ`           | Format and check digits                  |
-| `RG`             | Format and check digit, when provided    |
-| `CNH`            | Format and check digits                  |
-| `CPF or RG`      | Each one with its check digits           |
-| `CPF, RG or CNH` | Each one with its check digits           |
-| `CPF or CNPJ`    | Both with check digits                   |
+| Document         | Validation                            |
+| ---------------- | ------------------------------------- |
+| `CPF`            | Format and check digits               |
+| `CNPJ`           | Format and check digits               |
+| `RG`             | Format and check digit, when provided |
+| `CNH`            | Format and check digits               |
+| `CPF or RG`      | Each one with its check digits        |
+| `CPF, RG or CNH` | Each one with its check digits        |
+| `CPF or CNPJ`    | Both with check digits                |
 
 CPF and CNPJ are validated by format **and** by check digits. Sequences of a single repeated character (`111.111.111-11`, `00.000.000/0000-00`) satisfy modulo 11 and are rejected by a dedicated rule. RG and CNH also have their check digits verified. The RG check digit is optional: an RG provided without it, such as `12.345.678`, is accepted by format alone.
 

@@ -363,12 +363,12 @@ rejeitar a requisição.
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                          | Versão   | Descrição                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x      | Exceções (ex.: `BadRequestException`) |
-| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x      | Contratos base do padrão Mediator     |
-| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x     | Abstrações de injeção de dependência  |
-| [`Microsoft.Extensions.Options`](https://www.nuget.org/packages/Microsoft.Extensions.Options)                                                   | 10.x     | Padrão Options para `MediatorOptions` |
+| Pacote                                                                                                                                          | Versão | Descrição                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Exceções (ex.: `BadRequestException`) |
+| [`Tooark.Mediator.Abstractions`](https://www.nuget.org/packages/Tooark.Mediator.Abstractions)                                                   | 5.x    | Contratos base do padrão Mediator     |
+| [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Abstrações de injeção de dependência  |
+| [`Microsoft.Extensions.Options`](https://www.nuget.org/packages/Microsoft.Extensions.Options)                                                   | 10.x   | Padrão Options para `MediatorOptions` |
 
 ---
 

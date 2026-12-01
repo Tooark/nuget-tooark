@@ -36,12 +36,12 @@ change: it keeps using the `ICacheService` of
 
 ## 📖 Overview
 
-| Piece                        | What it does                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| Distributed level            | The entries go to the server too: a value loaded by one instance serves the others                |
-| Backplane                    | A write or a removal in one instance drops the memory copy of the others, through pub/sub         |
-| Distributed lock             | Only one instance at a time runs the factory of a key without a value                             |
-| `AddTooarkCacheDistributed`  | Registers the three over one connection, with the options of the `Cache:Distributed` section      |
+| Piece                       | What it does                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| Distributed level           | The entries go to the server too: a value loaded by one instance serves the others           |
+| Backplane                   | A write or a removal in one instance drops the memory copy of the others, through pub/sub    |
+| Distributed lock            | Only one instance at a time runs the factory of a key without a value                        |
+| `AddTooarkCacheDistributed` | Registers the three over one connection, with the options of the `Cache:Distributed` section |
 
 One connection serves the three. The values go to the server serialized with `System.Text.Json`. Each instance keeps
 the memory level of `Tooark.Caching` in front of the server, so a hot key does not reach the network at every read.
@@ -235,7 +235,10 @@ docker run -d --name valkey -p 6379:6379 valkey/valkey:8
 {
   "Cache": {
     "DefaultDurationSeconds": 60,
-    "Distributed": { "ConnectionString": "localhost:6379", "InstanceName": "orders-dev" }
+    "Distributed": {
+      "ConnectionString": "localhost:6379",
+      "InstanceName": "orders-dev"
+    }
   }
 }
 ```

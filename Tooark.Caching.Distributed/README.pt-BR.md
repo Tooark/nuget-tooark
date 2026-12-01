@@ -36,12 +36,12 @@ muda: continua usando o `ICacheService` do
 
 ## 📖 Visão Geral
 
-| Peça                        | O que faz                                                                                       |
-| --------------------------- | ----------------------------------------------------------------------------------------------- |
-| Nível distribuído           | As entradas vão também para o servidor: um valor carregado por uma instância serve as demais    |
-| Backplane                   | Uma gravação ou uma remoção numa instância descarta a cópia na memória das demais, por pub/sub  |
-| Trava distribuída           | Só uma instância por vez roda o factory de uma chave sem valor                                  |
-| `AddTooarkCacheDistributed` | Registra os três sobre uma conexão, com as opções da seção `Cache:Distributed`                  |
+| Peça                        | O que faz                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| Nível distribuído           | As entradas vão também para o servidor: um valor carregado por uma instância serve as demais   |
+| Backplane                   | Uma gravação ou uma remoção numa instância descarta a cópia na memória das demais, por pub/sub |
+| Trava distribuída           | Só uma instância por vez roda o factory de uma chave sem valor                                 |
+| `AddTooarkCacheDistributed` | Registra os três sobre uma conexão, com as opções da seção `Cache:Distributed`                 |
 
 Uma conexão atende os três. Os valores vão para o servidor serializados com o `System.Text.Json`. Cada instância
 mantém o nível de memória do `Tooark.Caching` na frente do servidor, então uma chave muito lida não vai à rede a cada
@@ -100,10 +100,10 @@ desconhecida, um valor fora da faixa ou uma connection string ilegível falha no
 registro, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar. Só o primeiro
 registro vale.
 
-| Registro                                               | O que registra                                                                                        |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `AddTooarkCacheDistributed(configuration, configure?)` | As opções de `Cache:Distributed`, a conexão, o nível distribuído, o backplane e a trava               |
-| `AddTooarkCacheDistributed(configure)`                 | O mesmo, sem ler a configuração; o `configure` informa `ConnectionString` e `InstanceName`            |
+| Registro                                               | O que registra                                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `AddTooarkCacheDistributed(configuration, configure?)` | As opções de `Cache:Distributed`, a conexão, o nível distribuído, o backplane e a trava    |
+| `AddTooarkCacheDistributed(configure)`                 | O mesmo, sem ler a configuração; o `configure` informa `ConnectionString` e `InstanceName` |
 
 ### Opções — `Cache:Distributed`
 
@@ -135,13 +135,13 @@ Qualquer servidor que fale RESP e aceite os comandos de cada recurso. O Memcache
 | Backplane         | Pub/sub (`PUBLISH`, `SUBSCRIBE`)            | `Backplane: false`       |
 | Trava distribuída | Scripts Lua (`EVAL`, `EVALSHA`)             | `DistributedLock: false` |
 
-| Servidor                                    | Observações                                                                                                              |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Redis, Valkey                               | Todos os recursos                                                                                                        |
-| Garnet                                      | A trava precisa do servidor com o Lua ligado (`--lua`); senão, use `DistributedLock: false`                              |
-| Amazon ElastiCache (Redis OSS, Valkey)      | `ssl=true` com criptografia em trânsito; o modo cluster funciona com o endpoint de configuração do cluster               |
-| Azure Cache for Redis / Azure Managed Redis | `ssl=true`, porta 6380 (Azure Cache) ou 10000 (Managed Redis), com a chave de acesso como `password`                     |
-| Google Memorystore (Redis, Valkey)          | `ssl=true` com criptografia em trânsito, e o `password` da string do AUTH                                                |
+| Servidor                                    | Observações                                                                                                |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Redis, Valkey                               | Todos os recursos                                                                                          |
+| Garnet                                      | A trava precisa do servidor com o Lua ligado (`--lua`); senão, use `DistributedLock: false`                |
+| Amazon ElastiCache (Redis OSS, Valkey)      | `ssl=true` com criptografia em trânsito; o modo cluster funciona com o endpoint de configuração do cluster |
+| Azure Cache for Redis / Azure Managed Redis | `ssl=true`, porta 6380 (Azure Cache) ou 10000 (Managed Redis), com a chave de acesso como `password`       |
+| Google Memorystore (Redis, Valkey)          | `ssl=true` com criptografia em trânsito, e o `password` da string do AUTH                                  |
 
 Cada operação usa uma única chave, então o modo cluster dos serviços gerenciados funciona. A autenticação por senha
 ou chave de acesso vai na connection string; a autenticação por token (Microsoft Entra ID, AWS IAM) não é coberta.
@@ -177,14 +177,14 @@ clustercfg.meu-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=toke
 
 O cache não derruba a aplicação junto:
 
-| O que falha                       | O que acontece                                                                                                              |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| O servidor no startup             | A aplicação sobe; a conexão é refeita em segundo plano (`abortConnect=false`)                                               |
-| A conexão, com a aplicação no ar  | Os comandos falham na hora, sem fila de espera; a instância segue com a memória e, sem valor, com o factory                 |
-| Uma operação que passa do tempo   | Conta como falha do servidor, com o mesmo efeito                                                                            |
-| Depois de uma falha               | O circuito abre por `CircuitBreakerSeconds`: a instância não tenta o servidor a cada chamada                                |
-| A trava                           | A instância roda o factory sem ela                                                                                          |
-| O backplane                       | As instâncias mantêm as cópias na memória até vencerem                                                                      |
+| O que falha                      | O que acontece                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| O servidor no startup            | A aplicação sobe; a conexão é refeita em segundo plano (`abortConnect=false`)                               |
+| A conexão, com a aplicação no ar | Os comandos falham na hora, sem fila de espera; a instância segue com a memória e, sem valor, com o factory |
+| Uma operação que passa do tempo  | Conta como falha do servidor, com o mesmo efeito                                                            |
+| Depois de uma falha              | O circuito abre por `CircuitBreakerSeconds`: a instância não tenta o servidor a cada chamada                |
+| A trava                          | A instância roda o factory sem ela                                                                          |
+| O backplane                      | As instâncias mantêm as cópias na memória até vencerem                                                      |
 
 Com o servidor fora do ar, cada instância serve a própria memória, e as instâncias podem divergir até ele voltar e as
 entradas vencerem. O [fail-safe](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#-fail-safe) do `Tooark.Caching`
@@ -236,7 +236,10 @@ docker run -d --name valkey -p 6379:6379 valkey/valkey:8
 {
   "Cache": {
     "DefaultDurationSeconds": 60,
-    "Distributed": { "ConnectionString": "localhost:6379", "InstanceName": "pedidos-dev" }
+    "Distributed": {
+      "ConnectionString": "localhost:6379",
+      "InstanceName": "pedidos-dev"
+    }
   }
 }
 ```
@@ -317,17 +320,17 @@ instância.
 
 Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCacheDistributed`):
 
-| Mensagem                                                      | Descrição                                                                       | Solução                                                                  |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Cache.NotRegistered;AddTooarkCacheDistributed`               | O `AddTooarkCache` não foi chamado antes                                        | Chame o `AddTooarkCache` primeiro                                        |
-| `Options.Cache.Distributed.ConnectionStringRequired`          | `Cache:Distributed:ConnectionString` não está configurada                       | Informe a connection string, por um cofre ou variável de ambiente        |
-| `Options.Cache.Distributed.ConnectionStringInvalid`           | A connection string não é legível, ou não tem host. O valor não é mostrado      | Use o formato do StackExchange.Redis: `host:6379,password=...,ssl=true`  |
-| `Options.Cache.Distributed.InstanceNameRequired`              | `Cache:Distributed:InstanceName` não está configurado                           | Informe o nome da aplicação, como `pedidos-prod`                         |
-| `Options.Cache.Distributed.InstanceNameInvalid;{value}`       | O nome tem outro caractere, mais de 64, ou começa ou termina com símbolo        | Use letras, dígitos, `.`, `-`, `_` e `:`                                 |
-| `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` fora de 100 a 60000                                       | Use um valor na faixa                                                    |
-| `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` fora de 100 a 60000                                   | Use um valor na faixa                                                    |
-| `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` fora de 0 a 3600                                        | Use um valor na faixa; `0` desliga o circuito                            |
-| `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Chave desconhecida em `Cache:Distributed`, com a configuração estrita           | Corrija o nome da chave, ou remova-a da seção                            |
+| Mensagem                                                      | Descrição                                                                  | Solução                                                                 |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `Cache.NotRegistered;AddTooarkCacheDistributed`               | O `AddTooarkCache` não foi chamado antes                                   | Chame o `AddTooarkCache` primeiro                                       |
+| `Options.Cache.Distributed.ConnectionStringRequired`          | `Cache:Distributed:ConnectionString` não está configurada                  | Informe a connection string, por um cofre ou variável de ambiente       |
+| `Options.Cache.Distributed.ConnectionStringInvalid`           | A connection string não é legível, ou não tem host. O valor não é mostrado | Use o formato do StackExchange.Redis: `host:6379,password=...,ssl=true` |
+| `Options.Cache.Distributed.InstanceNameRequired`              | `Cache:Distributed:InstanceName` não está configurado                      | Informe o nome da aplicação, como `pedidos-prod`                        |
+| `Options.Cache.Distributed.InstanceNameInvalid;{value}`       | O nome tem outro caractere, mais de 64, ou começa ou termina com símbolo   | Use letras, dígitos, `.`, `-`, `_` e `:`                                |
+| `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` fora de 100 a 60000                                  | Use um valor na faixa                                                   |
+| `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` fora de 100 a 60000                              | Use um valor na faixa                                                   |
+| `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` fora de 0 a 3600                                   | Use um valor na faixa; `0` desliga o circuito                           |
+| `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Chave desconhecida em `Cache:Distributed`, com a configuração estrita      | Corrija o nome da chave, ou remova-a da seção                           |
 
 ---
 

@@ -123,10 +123,10 @@ registro: uma chave desconhecida ou um valor fora da faixa falha no startup com 
 primeira leitura do cache. A subseção `Cache:Distributed` é do `Tooark.Caching.Distributed`, que a confere com as
 próprias opções. Só o primeiro registro vale.
 
-| Registro                                    | O que registra                                                                                                  |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `AddTooarkCache(configuration, configure?)` | As opções da seção `Cache`, o `ICacheService` (com escopo), o motor e o `ICacheBloomFilter` (singletons)        |
-| `AddTooarkCache(configure)`                 | O mesmo, sem ler a configuração; o `configure` precisa informar `DefaultDurationSeconds`                        |
+| Registro                                    | O que registra                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `AddTooarkCache(configuration, configure?)` | As opções da seção `Cache`, o `ICacheService` (com escopo), o motor e o `ICacheBloomFilter` (singletons) |
+| `AddTooarkCache(configure)`                 | O mesmo, sem ler a configuração; o `configure` precisa informar `DefaultDurationSeconds`                 |
 
 O `ICacheService` tem escopo porque lê o tenant da requisição. Num singleton ou num serviço em segundo plano, crie um
 escopo, como para o `DbContext`.
@@ -170,15 +170,15 @@ public sealed class ProductQueries(ICacheService cache, AppDbContext context)
 }
 ```
 
-| Método                                         | O que faz                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `GetOrSetAsync<T>(key, factory, options?)`     | Devolve o valor guardado ou roda o factory uma vez, guarda o resultado e o devolve                    |
-| `GetOrSetAsync<T>(key, factory → CacheResult)` | O mesmo, com o cache negativo: o factory diz se o valor existe                                        |
-| `TryGetAsync<T>(key, scope?)`                  | Lê sem consultar a origem: um valor, uma ausência guardada ou `Miss`                                  |
-| `SetAsync<T>(key, value, options?)`            | Guarda um valor, substituindo o que houver na chave                                                   |
-| `RemoveAsync(key, scope?)`                     | Remove a entrada, nesta instância, no nível distribuído e, com o backplane, nas demais                |
-| `RemoveByTagAsync(tag, scope?)`                | Remove todas as entradas com a tag, no escopo                                                         |
-| `IsScopeAvailable(scope)`                      | Diz se as entradas do escopo podem ser lidas, gravadas e removidas agora                              |
+| Método                                         | O que faz                                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GetOrSetAsync<T>(key, factory, options?)`     | Devolve o valor guardado ou roda o factory uma vez, guarda o resultado e o devolve     |
+| `GetOrSetAsync<T>(key, factory → CacheResult)` | O mesmo, com o cache negativo: o factory diz se o valor existe                         |
+| `TryGetAsync<T>(key, scope?)`                  | Lê sem consultar a origem: um valor, uma ausência guardada ou `Miss`                   |
+| `SetAsync<T>(key, value, options?)`            | Guarda um valor, substituindo o que houver na chave                                    |
+| `RemoveAsync(key, scope?)`                     | Remove a entrada, nesta instância, no nível distribuído e, com o backplane, nas demais |
+| `RemoveByTagAsync(tag, scope?)`                | Remove todas as entradas com a tag, no escopo                                          |
+| `IsScopeAvailable(scope)`                      | Diz se as entradas do escopo podem ser lidas, gravadas e removidas agora               |
 
 A chave é a da aplicação, sem o tenant, que o cache acrescenta. Uma chave em branco falha com `Cache.KeyRequired`.
 
@@ -241,12 +241,12 @@ O `TryGetAsync` distingue os três estados: `HasValue`, `IsNotFound` (uma ausên
 Com o fail-safe ligado (o padrão), cada entrada fica guardada por mais `FailSafe:MaxStaleSeconds` depois de vencer, só
 para ser devolvida quando a origem falha:
 
-| Com a entrada vencida, o factory...                            | Quem chamou recebe                                                                                       |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| devolve um valor                                               | O valor novo, guardado pelo tempo da entrada                                                             |
-| lança, e o valor vencido ainda está guardado                   | O valor vencido, válido por `FailSafe:ThrottleSeconds`: as leituras nesse tempo não rodam o factory      |
-| lança, e não há valor vencido                                  | A exceção, como foi lançada                                                                              |
-| lança uma `TooarkException` 4xx (menos 408 e 429)              | A exceção, mesmo com um valor vencido; o valor vencido é removido                                        |
+| Com a entrada vencida, o factory...               | Quem chamou recebe                                                                                  |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| devolve um valor                                  | O valor novo, guardado pelo tempo da entrada                                                        |
+| lança, e o valor vencido ainda está guardado      | O valor vencido, válido por `FailSafe:ThrottleSeconds`: as leituras nesse tempo não rodam o factory |
+| lança, e não há valor vencido                     | A exceção, como foi lançada                                                                         |
+| lança uma `TooarkException` 4xx (menos 408 e 429) | A exceção, mesmo com um valor vencido; o valor vencido é removido                                   |
 
 Uma `TooarkException` 4xx — `NotFoundException`, `ForbiddenException`, `BadRequestException`, `ConflictException` — é
 uma **resposta** da origem, e não uma falha: devolver o valor vencido no lugar dela serviria um registro excluído. O 408
@@ -265,12 +265,12 @@ O cache lê o mesmo `ITenantProvider` (do [`Tooark.Entities`](https://github.com
 pelo [`Tooark.AspNetCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md#resolução-do-tenant). Com um provedor registrado — antes ou
 depois do `AddTooarkCache` — e `Cache:TenantScope` ligado, o isolamento está ligado:
 
-| Situação                                          | Entrada no escopo `Tenant` (o padrão)                                       | Entrada no escopo `Shared`   |
-| ------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------- |
-| Com tenant corrente                               | Uma cópia por tenant: o tenant entra na chave; as tags também são do tenant | Uma cópia para todos         |
-| Sem tenant corrente (`null`, vazio)               | Não é lida nem gravada: o factory roda a cada chamada, e nada é guardado    | Uma cópia para todos         |
-| `RemoveAsync` / `RemoveByTagAsync` sem tenant     | Falha com `Cache.Tenant.NotResolved`                                        | Remove                       |
-| Nenhum `ITenantProvider` registrado               | Compartilhada: não há tenant a separar                                      | Compartilhada                |
+| Situação                                      | Entrada no escopo `Tenant` (o padrão)                                       | Entrada no escopo `Shared` |
+| --------------------------------------------- | --------------------------------------------------------------------------- | -------------------------- |
+| Com tenant corrente                           | Uma cópia por tenant: o tenant entra na chave; as tags também são do tenant | Uma cópia para todos       |
+| Sem tenant corrente (`null`, vazio)           | Não é lida nem gravada: o factory roda a cada chamada, e nada é guardado    | Uma cópia para todos       |
+| `RemoveAsync` / `RemoveByTagAsync` sem tenant | Falha com `Cache.Tenant.NotResolved`                                        | Remove                     |
+| Nenhum `ITenantProvider` registrado           | Compartilhada: não há tenant a separar                                      | Compartilhada              |
 
 **O cache nunca mistura tenants.** Os dados de um tenant nunca chegam a outro, nem a quem está sem tenant. Sem tenant,
 uma leitura ou uma gravação só perde o cache (a origem responde, e o filtro do Entity Framework Core não devolve nada);
@@ -511,32 +511,32 @@ await cache.RemoveByTagAsync("reports", cancellationToken: cancellationToken);  
 Os erros de configuração são `InternalServerErrorException` lançadas no registro (`AddTooarkCache`) e de novo na criação
 do motor, se um `services.Configure<CacheOptions>` alterou as opções depois:
 
-| Mensagem                                                   | Descrição                                                    | Solução                                       |
-| ---------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| `Options.Cache.DefaultDurationRequired`                    | `Cache:DefaultDurationSeconds` não está configurada          | Informe o tempo padrão, em segundos           |
-| `Options.Cache.DefaultDurationInvalid;{min};{max}`         | `DefaultDurationSeconds` fora de 1 a 31536000                | Use um valor na faixa                         |
-| `Options.Cache.NegativeDurationInvalid;{min};{max}`        | `NegativeDurationSeconds` fora de 1 a 86400                  | Use um valor na faixa                         |
-| `Options.Cache.JitterRatioInvalid`                         | `JitterRatio` fora de 0 a 0.5                                | Use uma fração, como `0.1`; `0` desliga       |
-| `Options.Cache.EagerRefreshThresholdInvalid`               | `EagerRefreshThreshold` fora do intervalo aberto de 0 a 1    | Use uma fração, como `0.9`                    |
-| `Options.Cache.FailSafe.MaxStaleInvalid;{min};{max}`       | `FailSafe:MaxStaleSeconds` fora de 1 a 604800                | Use um valor na faixa                         |
-| `Options.Cache.FailSafe.ThrottleInvalid;{min};{max}`       | `FailSafe:ThrottleSeconds` fora de 1 a 3600                  | Use um valor na faixa                         |
-| `Options.Cache.Bloom.ExpectedItemsInvalid;{min};{max}`     | `Bloom:ExpectedItems` fora de 1 a 100000000                  | Use um valor na faixa                         |
-| `Options.Cache.Bloom.FalsePositiveRateInvalid;{min};{max}` | `Bloom:FalsePositiveRate` fora de 0.0001 a 0.5               | Use uma fração na faixa                       |
-| `Options.Configuration.UnknownKey;Cache;{key}`             | Chave desconhecida em `Cache`, com a configuração estrita    | Corrija o nome da chave, ou remova-a da seção |
+| Mensagem                                                   | Descrição                                                 | Solução                                       |
+| ---------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------- |
+| `Options.Cache.DefaultDurationRequired`                    | `Cache:DefaultDurationSeconds` não está configurada       | Informe o tempo padrão, em segundos           |
+| `Options.Cache.DefaultDurationInvalid;{min};{max}`         | `DefaultDurationSeconds` fora de 1 a 31536000             | Use um valor na faixa                         |
+| `Options.Cache.NegativeDurationInvalid;{min};{max}`        | `NegativeDurationSeconds` fora de 1 a 86400               | Use um valor na faixa                         |
+| `Options.Cache.JitterRatioInvalid`                         | `JitterRatio` fora de 0 a 0.5                             | Use uma fração, como `0.1`; `0` desliga       |
+| `Options.Cache.EagerRefreshThresholdInvalid`               | `EagerRefreshThreshold` fora do intervalo aberto de 0 a 1 | Use uma fração, como `0.9`                    |
+| `Options.Cache.FailSafe.MaxStaleInvalid;{min};{max}`       | `FailSafe:MaxStaleSeconds` fora de 1 a 604800             | Use um valor na faixa                         |
+| `Options.Cache.FailSafe.ThrottleInvalid;{min};{max}`       | `FailSafe:ThrottleSeconds` fora de 1 a 3600               | Use um valor na faixa                         |
+| `Options.Cache.Bloom.ExpectedItemsInvalid;{min};{max}`     | `Bloom:ExpectedItems` fora de 1 a 100000000               | Use um valor na faixa                         |
+| `Options.Cache.Bloom.FalsePositiveRateInvalid;{min};{max}` | `Bloom:FalsePositiveRate` fora de 0.0001 a 0.5            | Use uma fração na faixa                       |
+| `Options.Configuration.UnknownKey;Cache;{key}`             | Chave desconhecida em `Cache`, com a configuração estrita | Corrija o nome da chave, ou remova-a da seção |
 
 Os erros de uso são `InternalServerErrorException` lançadas pelo `ICacheService`:
 
-| Mensagem                              | Descrição                                                                        | Solução                                                                        |
-| ------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Cache.KeyRequired`                   | Chave em branco, também no `ICacheBloomFilter`                                   | Informe a chave                                                                |
-| `Cache.TagRequired`                   | Tag em branco, no `RemoveByTagAsync` ou em `CacheEntryOptions.Tags`              | Informe a tag, ou tire a tag em branco                                         |
-| `Cache.Entry.DurationInvalid`         | `CacheEntryOptions.Duration` zero ou negativo                                    | Use um tempo positivo                                                          |
-| `Cache.Entry.NegativeDurationInvalid` | `CacheEntryOptions.NegativeDuration` zero ou negativo                            | Use um tempo positivo                                                          |
-| `Cache.Tenant.NotResolved`            | Remoção no escopo `Tenant` sem tenant corrente                                   | Informe o tenant do escopo, ou use o escopo `Shared` para dados sem tenant     |
-| `Cache.TypeMismatch;{key}`            | A chave guarda outro tipo, ou um "não existe" lido pelo `GetOrSetAsync` comum    | Use um tipo e uma forma por chave                                              |
-| `Cache.Factory.ResultInvalid`         | O factory do cache negativo devolveu `CacheResult<T>.Miss`                       | Devolva `Found(value)` ou `NotFound`                                           |
-| `Cache.BloomFilter.ResultRequired`    | `UseBloomFilter` no `GetOrSetAsync` comum                                        | Use o `GetOrSetAsync` cujo factory devolve `CacheResult<T>`                    |
-| `Cache.ScopeNotSupported;{scope}`     | Um valor fora de `ECacheScope`                                                   | Use `Tenant` ou `Shared`                                                       |
+| Mensagem                              | Descrição                                                                     | Solução                                                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `Cache.KeyRequired`                   | Chave em branco, também no `ICacheBloomFilter`                                | Informe a chave                                                            |
+| `Cache.TagRequired`                   | Tag em branco, no `RemoveByTagAsync` ou em `CacheEntryOptions.Tags`           | Informe a tag, ou tire a tag em branco                                     |
+| `Cache.Entry.DurationInvalid`         | `CacheEntryOptions.Duration` zero ou negativo                                 | Use um tempo positivo                                                      |
+| `Cache.Entry.NegativeDurationInvalid` | `CacheEntryOptions.NegativeDuration` zero ou negativo                         | Use um tempo positivo                                                      |
+| `Cache.Tenant.NotResolved`            | Remoção no escopo `Tenant` sem tenant corrente                                | Informe o tenant do escopo, ou use o escopo `Shared` para dados sem tenant |
+| `Cache.TypeMismatch;{key}`            | A chave guarda outro tipo, ou um "não existe" lido pelo `GetOrSetAsync` comum | Use um tipo e uma forma por chave                                          |
+| `Cache.Factory.ResultInvalid`         | O factory do cache negativo devolveu `CacheResult<T>.Miss`                    | Devolva `Found(value)` ou `NotFound`                                       |
+| `Cache.BloomFilter.ResultRequired`    | `UseBloomFilter` no `GetOrSetAsync` comum                                     | Use o `GetOrSetAsync` cujo factory devolve `CacheResult<T>`                |
+| `Cache.ScopeNotSupported;{scope}`     | Um valor fora de `ECacheScope`                                                | Use `Tenant` ou `Shared`                                                   |
 
 ---
 

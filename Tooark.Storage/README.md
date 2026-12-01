@@ -188,15 +188,15 @@ enum converter registered in the serializer options applies instead, and another
 
 `DirectUploadRequest` (input of `StartUploadAsync`):
 
-| Property       | Type        | Description                                                                                                         |
-| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| `Key`          | `string`    | Key of the object the upload creates; generate it on the server                                                     |
-| `Size`         | `long`      | Exact file size, from 1 byte to `MaxUploadSizeMegabytes`                                                            |
-| `ContentType`  | `string`    | Content type written on the object; the browser does not choose it                                                  |
-| `CacheControl` | `string?`   | `Cache-Control` of the object; without it, the options' one applies                                                 |
-| `Origin`       | `string?`   | Origin of the page, such as `https://app.example.com`; required for a browser on Google Cloud, only checked on AWS  |
-| `Expiration`   | `TimeSpan?` | Expiration of the part URLs (AWS); without it, `UploadSessionExpirationMinutes` applies                             |
-| `Bucket`       | `string?`   | Bucket; without it, the options' one applies                                                                        |
+| Property       | Type        | Description                                                                                                        |
+| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| `Key`          | `string`    | Key of the object the upload creates; generate it on the server                                                    |
+| `Size`         | `long`      | Exact file size, from 1 byte to `MaxUploadSizeMegabytes`                                                           |
+| `ContentType`  | `string`    | Content type written on the object; the browser does not choose it                                                 |
+| `CacheControl` | `string?`   | `Cache-Control` of the object; without it, the options' one applies                                                |
+| `Origin`       | `string?`   | Origin of the page, such as `https://app.example.com`; required for a browser on Google Cloud, only checked on AWS |
+| `Expiration`   | `TimeSpan?` | Expiration of the part URLs (AWS); without it, `UploadSessionExpirationMinutes` applies                            |
+| `Bucket`       | `string?`   | Bucket; without it, the options' one applies                                                                       |
 
 `DirectUploadSessionDto` (what the API returns to the browser):
 
@@ -402,19 +402,31 @@ public sealed class VideoUploadController(IDirectUploadService uploads, IPending
 The browser follows the mode of the session:
 
 ```ts
-const session = await api.post("/videos/uploads", { size: file.size, contentType: file.type });
+const session = await api.post("/videos/uploads", {
+  size: file.size,
+  contentType: file.type,
+});
 let parts: { partNumber: number; eTag: string }[] = [];
 
 if (session.mode === "Parts") {
   // AWS: one URL per part; four at a time, keeping the ETag of each response
   const queue = [...session.parts];
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let part = queue.shift(); part; part = queue.shift()) {
-      const response = await fetch(part.url, { method: "PUT", body: file.slice(part.offset, part.offset + part.size) });
-      if (!response.ok) throw new Error(`part ${part.partNumber}: ${response.status}`);
-      parts.push({ partNumber: part.partNumber, eTag: response.headers.get("ETag")! }); // bucket CORS exposes ETag
-    }
-  }));
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let part = queue.shift(); part; part = queue.shift()) {
+        const response = await fetch(part.url, {
+          method: "PUT",
+          body: file.slice(part.offset, part.offset + part.size),
+        });
+        if (!response.ok)
+          throw new Error(`part ${part.partNumber}: ${response.status}`);
+        parts.push({
+          partNumber: part.partNumber,
+          eTag: response.headers.get("ETag")!,
+        }); // bucket CORS exposes ETag
+      }
+    }),
+  );
 } else {
   // Google Cloud: one session, chunks in sequence; resumes from what Google persisted
   let offset = await persistedOffset(session.sessionUri, file.size);
@@ -428,9 +440,13 @@ if (session.mode === "Parts") {
     if (response.status === 308) {
       // Chunk received: continue from what was persisted, which can be less than what was sent
       const next = nextOffset(response);
-      if (next <= offset) throw new Error("Google persisted nothing new; check that the Range header is readable");
+      if (next <= offset)
+        throw new Error(
+          "Google persisted nothing new; check that the Range header is readable",
+        );
       offset = next;
-    } else if (response.ok) offset = file.size; // 200/201: the last chunk created the object
+    } else if (response.ok)
+      offset = file.size; // 200/201: the last chunk created the object
     else throw new Error(`chunk at ${offset}: ${response.status}`);
   }
 }
@@ -438,9 +454,19 @@ if (session.mode === "Parts") {
 await api.post("/videos/uploads/complete", { key: session.key, parts });
 
 // Asks Google how much it already has (after a reload or a network failure)
-async function persistedOffset(sessionUri: string, size: number): Promise<number> {
-  const response = await fetch(sessionUri, { method: "PUT", headers: { "Content-Range": `bytes */${size}` } });
-  return response.status === 308 ? nextOffset(response) : response.ok ? size : 0;
+async function persistedOffset(
+  sessionUri: string,
+  size: number,
+): Promise<number> {
+  const response = await fetch(sessionUri, {
+    method: "PUT",
+    headers: { "Content-Range": `bytes */${size}` },
+  });
+  return response.status === 308
+    ? nextOffset(response)
+    : response.ok
+      ? size
+      : 0;
 }
 
 // "Range: bytes=0-8388607" means 8388608 bytes persisted; without the header, nothing was persisted
@@ -480,9 +506,12 @@ public async Task<IActionResult> AvatarForm([FromQuery] string contentType, Canc
 ```
 
 ```ts
-const form = await api.post(`/profile/avatar-form?contentType=${encodeURIComponent(file.type)}`);
+const form = await api.post(
+  `/profile/avatar-form?contentType=${encodeURIComponent(file.type)}`,
+);
 const body = new FormData();
-for (const [name, value] of Object.entries(form.fields)) body.append(name, value as string);
+for (const [name, value] of Object.entries(form.fields))
+  body.append(name, value as string);
 body.append("file", file); // the file goes last
 const response = await fetch(form.url, { method: "POST", body });
 // 204: stored; 400 or 403: outside the signed rules (size, type, expired form)
@@ -566,14 +595,14 @@ The configuration of each provider is in its README
 ([AWS](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage.Aws/README.md#-direct-upload-and-cors),
 [Google Cloud](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage.Gcp/README.md#-direct-upload-and-cors)).
 
-| Limit                     | AWS                                                                  | Google Cloud                                                |
-| ------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Part or chunk             | 5 MiB to 5 GiB, except the last; option from 5 to 1024 MiB           | Multiple of 256 KiB, except the last; option in whole MiB   |
-| Parts per upload          | 10,000 (the direct upload part grows by itself)                      | No limit                                                    |
-| Direct upload file        | Up to `MaxUploadSizeMegabytes` (ceiling of 5 TiB)                    | Up to `MaxUploadSizeMegabytes` (ceiling of 5 TiB)           |
-| Upload form               | 5 GiB (a larger `MaxSize` is reduced)                                | Up to `MaxUploadSizeMegabytes`                              |
-| Part URLs or session      | `UploadSessionExpirationMinutes`, up to 7 days                       | One week, set by Google                                     |
-| Signed URL and form       | Up to 7 days                                                         | Up to 7 days                                                |
+| Limit                | AWS                                                        | Google Cloud                                              |
+| -------------------- | ---------------------------------------------------------- | --------------------------------------------------------- |
+| Part or chunk        | 5 MiB to 5 GiB, except the last; option from 5 to 1024 MiB | Multiple of 256 KiB, except the last; option in whole MiB |
+| Parts per upload     | 10,000 (the direct upload part grows by itself)            | No limit                                                  |
+| Direct upload file   | Up to `MaxUploadSizeMegabytes` (ceiling of 5 TiB)          | Up to `MaxUploadSizeMegabytes` (ceiling of 5 TiB)         |
+| Upload form          | 5 GiB (a larger `MaxSize` is reduced)                      | Up to `MaxUploadSizeMegabytes`                            |
+| Part URLs or session | `UploadSessionExpirationMinutes`, up to 7 days             | One week, set by Google                                   |
+| Signed URL and form  | Up to 7 days                                               | Up to 7 days                                              |
 
 ---
 

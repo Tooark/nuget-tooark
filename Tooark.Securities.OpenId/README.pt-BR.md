@@ -190,7 +190,15 @@ Cada provedor do login interativo responde nos próprios caminhos, derivados do 
 > subseção do provedor — com um provedor só, sem conflito:
 >
 > ```json
-> { "OpenId": { "Entra": { "CallbackPath": "/signin-oidc", "SignedOutCallbackPath": "/signout-callback-oidc", "RemoteSignOutPath": "/signout-oidc" } } }
+> {
+>   "OpenId": {
+>     "Entra": {
+>       "CallbackPath": "/signin-oidc",
+>       "SignedOutCallbackPath": "/signout-callback-oidc",
+>       "RemoteSignOutPath": "/signout-oidc"
+>     }
+>   }
+> }
 > ```
 
 ### Esquemas padrão
@@ -583,11 +591,11 @@ várias instâncias estão em
 
 ## 📋 Dependências
 
-| Pacote                                                                                                                                  | Versão   | Descrição                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 5.x      | Exceções (`InternalServerErrorException`) |
-| [`Microsoft.AspNetCore.Authentication.OpenIdConnect`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect) | 10.x     | Handler `OpenIdConnect` do ASP.NET Core   |
-| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer)         | 10.x     | Handler `JwtBearer` do ASP.NET Core       |
+| Pacote                                                                                                                                  | Versão | Descrição                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
+| [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                 | 5.x    | Exceções (`InternalServerErrorException`) |
+| [`Microsoft.AspNetCore.Authentication.OpenIdConnect`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect) | 10.x   | Handler `OpenIdConnect` do ASP.NET Core   |
+| [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer)         | 10.x   | Handler `JwtBearer` do ASP.NET Core       |
 
 O pacote declara o framework compartilhado `Microsoft.AspNetCore.App`: ele existe para configurar os handlers
 de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET Core.

@@ -412,6 +412,7 @@ configuration:
 
   If the application has a business route with one of these names (`/logs`, for example), replace the whole list
   in code: through `appsettings.json` items only add up.
+
 - **`IgnorePathPrefix`**: for applications published under a base path. With `"/api"`, the `/health` item ignores
   `/api/health`, and `/health` without the prefix is traced again. `"api/"` and `"/api"` have the same effect.
 

@@ -241,12 +241,12 @@ cached).
 With the fail-safe on (the default), each entry stays for `FailSafe:MaxStaleSeconds` more after it expires, only to be
 returned when the source fails:
 
-| When the entry expired, the factory...                         | The caller gets                                                                                        |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| returns a value                                                | The new value, cached for the duration of the entry                                                    |
-| throws, and the expired value is still kept                    | The expired value, valid for `FailSafe:ThrottleSeconds`: the reads in that time do not run the factory |
-| throws, and there is no expired value                          | The exception, as it was thrown                                                                        |
-| throws a `TooarkException` 4xx (except 408 and 429)            | The exception, even with an expired value; the expired value is removed                                |
+| When the entry expired, the factory...              | The caller gets                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| returns a value                                     | The new value, cached for the duration of the entry                                                    |
+| throws, and the expired value is still kept         | The expired value, valid for `FailSafe:ThrottleSeconds`: the reads in that time do not run the factory |
+| throws, and there is no expired value               | The exception, as it was thrown                                                                        |
+| throws a `TooarkException` 4xx (except 408 and 429) | The exception, even with an expired value; the expired value is removed                                |
 
 A `TooarkException` 4xx — `NotFoundException`, `ForbiddenException`, `BadRequestException`, `ConflictException` — is
 an **answer** of the source, not a failure: returning the expired value instead of it would serve a deleted record.
@@ -510,18 +510,18 @@ await cache.RemoveByTagAsync("reports", cancellationToken: cancellationToken);  
 Configuration errors are `InternalServerErrorException` thrown at registration (`AddTooarkCache`), and again when the
 engine is created, if `services.Configure<CacheOptions>` changed the options afterwards:
 
-| Message                                                    | Description                                              | Solution                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------- |
-| `Options.Cache.DefaultDurationRequired`                    | `Cache:DefaultDurationSeconds` is not configured         | Set the default duration, in seconds            |
-| `Options.Cache.DefaultDurationInvalid;{min};{max}`         | `DefaultDurationSeconds` outside 1 to 31536000           | Use a value in the range                        |
-| `Options.Cache.NegativeDurationInvalid;{min};{max}`        | `NegativeDurationSeconds` outside 1 to 86400             | Use a value in the range                        |
-| `Options.Cache.JitterRatioInvalid`                         | `JitterRatio` outside 0 to 0.5                           | Use a fraction, such as `0.1`; `0` turns it off |
-| `Options.Cache.EagerRefreshThresholdInvalid`               | `EagerRefreshThreshold` not between 0 and 1 (exclusive)  | Use a fraction, such as `0.9`                   |
-| `Options.Cache.FailSafe.MaxStaleInvalid;{min};{max}`       | `FailSafe:MaxStaleSeconds` outside 1 to 604800           | Use a value in the range                        |
-| `Options.Cache.FailSafe.ThrottleInvalid;{min};{max}`       | `FailSafe:ThrottleSeconds` outside 1 to 3600             | Use a value in the range                        |
-| `Options.Cache.Bloom.ExpectedItemsInvalid;{min};{max}`     | `Bloom:ExpectedItems` outside 1 to 100000000             | Use a value in the range                        |
-| `Options.Cache.Bloom.FalsePositiveRateInvalid;{min};{max}` | `Bloom:FalsePositiveRate` outside 0.0001 to 0.5          | Use a fraction in the range                     |
-| `Options.Configuration.UnknownKey;Cache;{key}`             | Unknown key in `Cache`, with strict configuration on     | Fix the key name, or remove it from the section |
+| Message                                                    | Description                                             | Solution                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------- |
+| `Options.Cache.DefaultDurationRequired`                    | `Cache:DefaultDurationSeconds` is not configured        | Set the default duration, in seconds            |
+| `Options.Cache.DefaultDurationInvalid;{min};{max}`         | `DefaultDurationSeconds` outside 1 to 31536000          | Use a value in the range                        |
+| `Options.Cache.NegativeDurationInvalid;{min};{max}`        | `NegativeDurationSeconds` outside 1 to 86400            | Use a value in the range                        |
+| `Options.Cache.JitterRatioInvalid`                         | `JitterRatio` outside 0 to 0.5                          | Use a fraction, such as `0.1`; `0` turns it off |
+| `Options.Cache.EagerRefreshThresholdInvalid`               | `EagerRefreshThreshold` not between 0 and 1 (exclusive) | Use a fraction, such as `0.9`                   |
+| `Options.Cache.FailSafe.MaxStaleInvalid;{min};{max}`       | `FailSafe:MaxStaleSeconds` outside 1 to 604800          | Use a value in the range                        |
+| `Options.Cache.FailSafe.ThrottleInvalid;{min};{max}`       | `FailSafe:ThrottleSeconds` outside 1 to 3600            | Use a value in the range                        |
+| `Options.Cache.Bloom.ExpectedItemsInvalid;{min};{max}`     | `Bloom:ExpectedItems` outside 1 to 100000000            | Use a value in the range                        |
+| `Options.Cache.Bloom.FalsePositiveRateInvalid;{min};{max}` | `Bloom:FalsePositiveRate` outside 0.0001 to 0.5         | Use a fraction in the range                     |
+| `Options.Configuration.UnknownKey;Cache;{key}`             | Unknown key in `Cache`, with strict configuration on    | Fix the key name, or remove it from the section |
 
 Call errors are `InternalServerErrorException` thrown by `ICacheService`:
 

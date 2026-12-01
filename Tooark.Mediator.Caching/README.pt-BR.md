@@ -35,12 +35,12 @@ nunca num rollback.
 
 ## 📖 Visão Geral
 
-| Peça                           | O que faz                                                                                      |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `ICachedQuery<T>`              | Uma consulta cuja resposta fica no cache, pela chave que ela declara                           |
-| `ICacheInvalidatingCommand<T>` | Um comando que remove chaves e tags do cache depois de concluído e confirmado                  |
-| `ICacheInvalidatingCommand`    | O mesmo, sem resposta (`Unit`)                                                                 |
-| `AddTooarkMediatorCaching`     | Acrescenta os dois behaviors ao pipeline, na posição em que é chamado                          |
+| Peça                           | O que faz                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `ICachedQuery<T>`              | Uma consulta cuja resposta fica no cache, pela chave que ela declara          |
+| `ICacheInvalidatingCommand<T>` | Um comando que remove chaves e tags do cache depois de concluído e confirmado |
+| `ICacheInvalidatingCommand`    | O mesmo, sem resposta (`Unit`)                                                |
+| `AddTooarkMediatorCaching`     | Acrescenta os dois behaviors ao pipeline, na posição em que é chamado         |
 
 - **Consultas:** a primeira execução chama o handler e guarda a resposta; as seguintes a devolvem sem o handler, até
   o tempo acabar ou um comando remover a chave. Chamadas simultâneas pela mesma chave rodam o handler uma vez.
@@ -85,9 +85,9 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>();
 >    do commit. Chamado depois do `AddTooarkMediatorUnitOfWork`, o `AddTooarkMediatorCaching` lança
 >    `Mediator.Caching.RegisteredAfterUnitOfWork` no registro.
 
-| Registro                     | O que registra                                                                                       |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `AddTooarkMediatorCaching()` | O behavior do cache (consultas), o da invalidação (comandos) e o controle dos comandos, com escopo   |
+| Registro                     | O que registra                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `AddTooarkMediatorCaching()` | O behavior do cache (consultas), o da invalidação (comandos) e o controle dos comandos, com escopo |
 
 Exige o `AddTooarkCache` antes (senão, `Cache.NotRegistered;AddTooarkMediatorCaching`). As opções do cache — tempo
 padrão, cache negativo, fail-safe, isolamento por tenant, nível distribuído — vêm do
@@ -124,10 +124,10 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
 }
 ```
 
-| Membro         | Padrão                                              | Descrição                                                                                             |
-| -------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `CacheKey`     | (obrigatório)                                       | A chave da resposta, sem o tenant. Ponha nela tudo o que muda a resposta                              |
-| `CacheOptions` | as opções do cache, sem a atualização antecipada    | Tempo, tempo do cache negativo, tags e escopo da entrada (`CacheEntryOptions` do `Tooark.Caching`)    |
+| Membro         | Padrão                                           | Descrição                                                                                          |
+| -------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `CacheKey`     | (obrigatório)                                    | A chave da resposta, sem o tenant. Ponha nela tudo o que muda a resposta                           |
+| `CacheOptions` | as opções do cache, sem a atualização antecipada | Tempo, tempo do cache negativo, tags e escopo da entrada (`CacheEntryOptions` do `Tooark.Caching`) |
 
 - **Chave:** duas consultas com a mesma chave recebem a mesma resposta. Inclua todo parâmetro que a muda
   (`$"products:page:{Page}:{Size}"`). Uma chave em branco falha com `Cache.KeyRequired`.
@@ -169,11 +169,11 @@ public sealed class RenameProductHandler(AppDbContext context) : ICommandHandler
 }
 ```
 
-| Membro                 | Padrão               | Descrição                                                                    |
-| ---------------------- | -------------------- | ---------------------------------------------------------------------------- |
-| `InvalidatedCacheKeys` | nenhuma              | Chaves a remover, as mesmas `CacheKey` das consultas                         |
-| `InvalidatedCacheTags` | nenhuma              | Tags a remover: toda resposta com a tag sai do cache                         |
-| `InvalidationScope`    | `ECacheScope.Tenant` | `Tenant`: as entradas do tenant corrente. `Shared`: as compartilhadas        |
+| Membro                 | Padrão               | Descrição                                                             |
+| ---------------------- | -------------------- | --------------------------------------------------------------------- |
+| `InvalidatedCacheKeys` | nenhuma              | Chaves a remover, as mesmas `CacheKey` das consultas                  |
+| `InvalidatedCacheTags` | nenhuma              | Tags a remover: toda resposta com a tag sai do cache                  |
+| `InvalidationScope`    | `ECacheScope.Tenant` | `Tenant`: as entradas do tenant corrente. `Shared`: as compartilhadas |
 
 Como roda:
 

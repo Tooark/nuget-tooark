@@ -149,14 +149,14 @@ configuração estrita do Tooark, ligada por padrão, uma chave da seção que o
 
 Toda operação aceita `bucket` (opcional: sem ele, vale o das opções) e um `CancellationToken`.
 
-| Método                                               | Retorno             | Descrição                                                                                                           |
-| ---------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `UploadAsync(key, content, contentType?)`            | `StorageObjectDto`  | Envia o objeto, substituindo o que existir na chave; conteúdo grande sai em partes. O stream não é fechado          |
-| `DownloadAsync(key)`                                 | `Stream`            | Entrega o conteúdo em streaming; quem chama fecha o stream. Objeto inexistente lança `NotFoundException`            |
-| `DeleteAsync(key)`                                   | `bool`              | Exclui o objeto: verdadeiro quando excluiu, falso quando ele não existia                                            |
-| `ExistsAsync(key)`                                   | `bool`              | Indica se o objeto existe                                                                                           |
-| `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Dados do objeto sem baixar o conteúdo; nulo quando ele não existe                                                   |
-| `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | URL temporária para ler (GET) ou escrever (PUT) sem credencial. Sem `expiration`, vale a das opções                 |
+| Método                                               | Retorno             | Descrição                                                                                                  |
+| ---------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `UploadAsync(key, content, contentType?)`            | `StorageObjectDto`  | Envia o objeto, substituindo o que existir na chave; conteúdo grande sai em partes. O stream não é fechado |
+| `DownloadAsync(key)`                                 | `Stream`            | Entrega o conteúdo em streaming; quem chama fecha o stream. Objeto inexistente lança `NotFoundException`   |
+| `DeleteAsync(key)`                                   | `bool`              | Exclui o objeto: verdadeiro quando excluiu, falso quando ele não existia                                   |
+| `ExistsAsync(key)`                                   | `bool`              | Indica se o objeto existe                                                                                  |
+| `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Dados do objeto sem baixar o conteúdo; nulo quando ele não existe                                          |
+| `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | URL temporária para ler (GET) ou escrever (PUT) sem credencial. Sem `expiration`, vale a das opções        |
 
 A URL assinada é calculada **localmente**, sem consultar o storage: gerá-la não confere se o objeto existe.
 
@@ -174,10 +174,10 @@ as mesmas opções. É uma interface separada, para não quebrar quem já implem
 
 ### `EDirectUploadMode`
 
-| Modo        | Provedor                 | O que o navegador faz                                                                                                                        |
-| ----------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Parts`     | AWS e compatíveis com S3 | Envia cada parte com `PUT` na URL dela (em paralelo, em qualquer ordem), guarda o `ETag` de cada resposta e devolve os números e os ETags    |
-| `Resumable` | Google Cloud             | Envia blocos de `PartSize` bytes em sequência com `PUT` na `SessionUri`, com `Content-Range`; o último bloco cria o objeto                   |
+| Modo        | Provedor                 | O que o navegador faz                                                                                                                     |
+| ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `Parts`     | AWS e compatíveis com S3 | Envia cada parte com `PUT` na URL dela (em paralelo, em qualquer ordem), guarda o `ETag` de cada resposta e devolve os números e os ETags |
+| `Resumable` | Google Cloud             | Envia blocos de `PartSize` bytes em sequência com `PUT` na `SessionUri`, com `Content-Range`; o último bloco cria o objeto                |
 
 Com o `System.Text.Json`, o modo sai pelo nome (`"Parts"`, `"Resumable"`), com ou sem política de nomes. Um conversor de
 enum registrado nas opções do serializador vale no lugar deste, e outro serializador segue a própria regra.
@@ -222,14 +222,14 @@ pedido quando o provedor tem um teto, como os 5 GiB do POST no S3) e `ExpiresAt`
 
 ### `StorageObjectDto`
 
-| Propriedade    | Tipo              | Descrição                                                              |
-| -------------- | ----------------- | ---------------------------------------------------------------------- |
-| `Bucket`       | `string`          | Bucket do objeto                                                       |
-| `Key`          | `string`          | Chave (nome) do objeto                                                 |
-| `Size`         | `long?`           | Tamanho em bytes; nulo no upload de um stream sem busca no S3          |
-| `ContentType`  | `string?`         | Tipo do conteúdo (MIME)                                                |
-| `ETag`         | `string?`         | Versão do conteúdo, sem aspas; o formato varia entre provedores        |
-| `LastModified` | `DateTimeOffset?` | Data da última alteração, quando o provedor a informa                  |
+| Propriedade    | Tipo              | Descrição                                                       |
+| -------------- | ----------------- | --------------------------------------------------------------- |
+| `Bucket`       | `string`          | Bucket do objeto                                                |
+| `Key`          | `string`          | Chave (nome) do objeto                                          |
+| `Size`         | `long?`           | Tamanho em bytes; nulo no upload de um stream sem busca no S3   |
+| `ContentType`  | `string?`         | Tipo do conteúdo (MIME)                                         |
+| `ETag`         | `string?`         | Versão do conteúdo, sem aspas; o formato varia entre provedores |
+| `LastModified` | `DateTimeOffset?` | Data da última alteração, quando o provedor a informa           |
 
 ### `ESignedUrlAccess`
 
@@ -401,19 +401,31 @@ public sealed class UploadDeVideoController(IDirectUploadService uploads, IUploa
 O navegador segue o modo da sessão:
 
 ```ts
-const sessao = await api.post("/videos/uploads", { tamanho: arquivo.size, tipo: arquivo.type });
+const sessao = await api.post("/videos/uploads", {
+  tamanho: arquivo.size,
+  tipo: arquivo.type,
+});
 let partes: { partNumber: number; eTag: string }[] = [];
 
 if (sessao.mode === "Parts") {
   // AWS: uma URL por parte; quatro por vez, guardando o ETag de cada resposta
   const fila = [...sessao.parts];
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let parte = fila.shift(); parte; parte = fila.shift()) {
-      const resposta = await fetch(parte.url, { method: "PUT", body: arquivo.slice(parte.offset, parte.offset + parte.size) });
-      if (!resposta.ok) throw new Error(`parte ${parte.partNumber}: ${resposta.status}`);
-      partes.push({ partNumber: parte.partNumber, eTag: resposta.headers.get("ETag")! }); // o CORS do bucket expõe o ETag
-    }
-  }));
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let parte = fila.shift(); parte; parte = fila.shift()) {
+        const resposta = await fetch(parte.url, {
+          method: "PUT",
+          body: arquivo.slice(parte.offset, parte.offset + parte.size),
+        });
+        if (!resposta.ok)
+          throw new Error(`parte ${parte.partNumber}: ${resposta.status}`);
+        partes.push({
+          partNumber: parte.partNumber,
+          eTag: resposta.headers.get("ETag")!,
+        }); // o CORS do bucket expõe o ETag
+      }
+    }),
+  );
 } else {
   // Google Cloud: uma sessão, blocos em sequência; retoma do que o Google gravou
   let posicao = await posicaoGravada(sessao.sessionUri, arquivo.size);
@@ -421,15 +433,21 @@ if (sessao.mode === "Parts") {
     const fim = Math.min(posicao + sessao.partSize, arquivo.size);
     const resposta = await fetch(sessao.sessionUri, {
       method: "PUT",
-      headers: { "Content-Range": `bytes ${posicao}-${fim - 1}/${arquivo.size}` },
+      headers: {
+        "Content-Range": `bytes ${posicao}-${fim - 1}/${arquivo.size}`,
+      },
       body: arquivo.slice(posicao, fim),
     });
     if (resposta.status === 308) {
       // Bloco recebido: segue do que foi gravado, que pode ser menos que o enviado
       const proxima = proximaPosicao(resposta);
-      if (proxima <= posicao) throw new Error("o Google não gravou nada novo; confira se o cabeçalho Range é legível");
+      if (proxima <= posicao)
+        throw new Error(
+          "o Google não gravou nada novo; confira se o cabeçalho Range é legível",
+        );
       posicao = proxima;
-    } else if (resposta.ok) posicao = arquivo.size; // 200/201: o último bloco criou o objeto
+    } else if (resposta.ok)
+      posicao = arquivo.size; // 200/201: o último bloco criou o objeto
     else throw new Error(`bloco em ${posicao}: ${resposta.status}`);
   }
 }
@@ -437,9 +455,19 @@ if (sessao.mode === "Parts") {
 await api.post("/videos/uploads/concluir", { chave: sessao.key, partes });
 
 // Pergunta ao Google quanto ele já tem (depois de recarregar a página ou de uma falha de rede)
-async function posicaoGravada(sessionUri: string, tamanho: number): Promise<number> {
-  const resposta = await fetch(sessionUri, { method: "PUT", headers: { "Content-Range": `bytes */${tamanho}` } });
-  return resposta.status === 308 ? proximaPosicao(resposta) : resposta.ok ? tamanho : 0;
+async function posicaoGravada(
+  sessionUri: string,
+  tamanho: number,
+): Promise<number> {
+  const resposta = await fetch(sessionUri, {
+    method: "PUT",
+    headers: { "Content-Range": `bytes */${tamanho}` },
+  });
+  return resposta.status === 308
+    ? proximaPosicao(resposta)
+    : resposta.ok
+      ? tamanho
+      : 0;
 }
 
 // "Range: bytes=0-8388607" quer dizer 8388608 bytes gravados; sem o cabeçalho, nada foi gravado
@@ -479,9 +507,12 @@ public async Task<IActionResult> FormularioAvatar([FromQuery] string tipo, Cance
 ```
 
 ```ts
-const formulario = await api.post(`/perfil/formulario-avatar?tipo=${encodeURIComponent(arquivo.type)}`);
+const formulario = await api.post(
+  `/perfil/formulario-avatar?tipo=${encodeURIComponent(arquivo.type)}`,
+);
 const corpo = new FormData();
-for (const [nome, valor] of Object.entries(formulario.fields)) corpo.append(nome, valor as string);
+for (const [nome, valor] of Object.entries(formulario.fields))
+  corpo.append(nome, valor as string);
 corpo.append("file", arquivo); // o arquivo vai por último
 const resposta = await fetch(formulario.url, { method: "POST", body: corpo });
 // 204: gravado; 400 ou 403: fora das regras assinadas (tamanho, tipo, formulário vencido)
@@ -565,14 +596,14 @@ A configuração de cada provedor está no README dele
 ([AWS](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage.Aws/README.pt-BR.md#-upload-direto-e-cors),
 [Google Cloud](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage.Gcp/README.pt-BR.md#-upload-direto-e-cors)).
 
-| Limite                      | AWS                                                                | Google Cloud                                                  |
-| --------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| Parte ou bloco              | 5 MiB a 5 GiB, menos a última; opção de 5 a 1024 MiB               | Múltiplo de 256 KiB, menos o último; opção em MiB inteiros    |
-| Partes por upload           | 10.000 (a parte do upload direto sobe sozinha)                     | Sem limite                                                    |
-| Arquivo do upload direto    | Até o `MaxUploadSizeMegabytes` (teto de 5 TiB)                     | Até o `MaxUploadSizeMegabytes` (teto de 5 TiB)                |
-| Formulário de upload        | 5 GiB (um `MaxSize` maior é reduzido)                              | Até o `MaxUploadSizeMegabytes`                                |
-| URLs das partes ou sessão   | `UploadSessionExpirationMinutes`, até 7 dias                       | Uma semana, fixada pelo Google                                |
-| URL e formulário assinados  | Até 7 dias                                                         | Até 7 dias                                                    |
+| Limite                     | AWS                                                  | Google Cloud                                               |
+| -------------------------- | ---------------------------------------------------- | ---------------------------------------------------------- |
+| Parte ou bloco             | 5 MiB a 5 GiB, menos a última; opção de 5 a 1024 MiB | Múltiplo de 256 KiB, menos o último; opção em MiB inteiros |
+| Partes por upload          | 10.000 (a parte do upload direto sobe sozinha)       | Sem limite                                                 |
+| Arquivo do upload direto   | Até o `MaxUploadSizeMegabytes` (teto de 5 TiB)       | Até o `MaxUploadSizeMegabytes` (teto de 5 TiB)             |
+| Formulário de upload       | 5 GiB (um `MaxSize` maior é reduzido)                | Até o `MaxUploadSizeMegabytes`                             |
+| URLs das partes ou sessão  | `UploadSessionExpirationMinutes`, até 7 dias         | Uma semana, fixada pelo Google                             |
+| URL e formulário assinados | Até 7 dias                                           | Até 7 dias                                                 |
 
 ---
 
