@@ -138,6 +138,28 @@ Without installing it, call the executable that already came with the package, a
 CI runs the same collection on every pull request, uploads the Cobertura files and the report as the
 `coverage` artifact and writes the summary on the job page.
 
+### Coverage floor
+
+The target is always 100%. A floor per package keeps the coverage from dropping unnoticed, and CI fails
+the pull request below it:
+
+- **General:** 85% of lines and 85% of branches in every package.
+- **Business rules:** 95% of lines and 90% of branches in the packages of validations, value objects,
+  entities, DTOs, security and the mediator pipeline (the `HIGHER` table in
+  [`scripts/check-coverage.py`](https://github.com/Tooark/nuget-tooark/blob/main/scripts/check-coverage.py)).
+
+Check it locally with the same script CI runs:
+
+```bash
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
+  --coverlet --coverlet-output-format cobertura --results-directory TestResults
+python scripts/check-coverage.py "TestResults/coverage.cobertura*.xml"
+```
+
+Lines are counted per file and line number. A shared source file compiled into several packages
+(`Shared/StrictConfiguration.cs`, for instance) counts in each of them, so its tests exercise every
+compiled copy.
+
 ### Goal
 
 100% of lines, branches and methods on the reviewed packages. Where that was not possible, the reason

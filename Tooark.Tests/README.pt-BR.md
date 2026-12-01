@@ -139,6 +139,28 @@ Sem instalá-la, chame o executável que já veio com o pacote, em
 O CI faz a mesma coleta em todo pull request, publica os arquivos Cobertura e o relatório como o
 artefato `coverage` e escreve o resumo na página do job.
 
+### Piso de cobertura
+
+O alvo é sempre 100%. Um piso por pacote impede a cobertura de cair sem ninguém ver, e o CI reprova o
+pull request abaixo dele:
+
+- **Geral:** 85% de linhas e 85% de ramos em todo pacote.
+- **Regra de negócio:** 95% de linhas e 90% de ramos nos pacotes de validações, objetos de valor,
+  entidades, DTOs, segurança e pipeline do mediador (a tabela `HIGHER` do
+  [`scripts/check-coverage.py`](https://github.com/Tooark/nuget-tooark/blob/main/scripts/check-coverage.py)).
+
+Confira localmente com o mesmo script que o CI roda:
+
+```bash
+dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- \
+  --coverlet --coverlet-output-format cobertura --results-directory TestResults
+python scripts/check-coverage.py "TestResults/coverage.cobertura*.xml"
+```
+
+As linhas são contadas por arquivo e por número. Um arquivo compartilhado, compilado dentro de vários
+pacotes (o `Shared/StrictConfiguration.cs`, por exemplo), conta em cada um deles, então os testes dele
+exercitam cada cópia compilada.
+
 ### Meta
 
 100% de linhas, branches e métodos nos pacotes revisados. Onde não foi possível, o motivo fica

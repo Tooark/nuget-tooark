@@ -107,6 +107,11 @@ jobs:
             -reporttypes:"MarkdownSummaryGithub;Cobertura"
           cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
+      # Piso de cobertura por pacote: 85% de linhas e de ramos, e mais nos pacotes de regra de negócio (a tabela
+      # está no script). O alvo é 100%; o piso só impede a cobertura de cair sem ninguém ver.
+      - name: Coverage floor
+        run: python3 scripts/check-coverage.py "TestResults/coverage.cobertura*.xml"
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:

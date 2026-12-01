@@ -354,7 +354,7 @@ Before opening a PR, confirm:
 - [ ] `dotnet build --configuration Release` passes with no warnings
 - [ ] `dotnet test --project Tooark.Tests/Tooark.Tests.csproj` passes
 - [ ] `dotnet pack --configuration Release` passes (package validation); an intentional break is in the release notes and in the `CompatibilitySuppressions.xml` of the package
-- [ ] New behavior is covered by tests
+- [ ] New behavior is covered by tests, and the coverage floor passes (`python scripts/check-coverage.py`)
 - [ ] New message keys are translated in `en-US`, `pt-BR` and `es-ES`
 - [ ] Package `README.md` and `README.pt-BR.md` updated **and in sync** when the public surface, options or behavior changed
 - [ ] Root `README.md` and `README.pt-BR.md` updated **and in sync** when the root docs changed

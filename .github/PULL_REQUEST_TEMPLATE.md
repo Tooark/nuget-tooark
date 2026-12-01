@@ -51,7 +51,7 @@ Example: "Closes #46 — adds Tooark.Securities.OpenId with the Entra and Google
 - [ ] `dotnet format --verify-no-changes` passes (`.editorconfig`)
 - [ ] `dotnet build --configuration Release` passes with no warnings
 - [ ] `dotnet test --project Tooark.Tests/Tooark.Tests.csproj` passes
-- [ ] New behavior is covered by tests
+- [ ] New behavior is covered by tests, and the coverage floor passes (`python scripts/check-coverage.py`)
 - [ ] New message keys are translated in `en-US`, `pt-BR` and `es-ES`
 - [ ] Package `README.md` and `README.pt-BR.md` updated **and in sync** (if the public surface, options or behavior changed)
 - [ ] Root `README.md` and `README.pt-BR.md` updated **and in sync** (if the root docs changed)
