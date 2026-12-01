@@ -200,8 +200,8 @@ public static class DocumentDigit
       return false;
     }
 
-    // Registro composto apenas por zeros não é uma CNH válida
-    if (IsRepeated(digits) && digits[0] == '0')
+    // Sequências de um único dígito repetido não são CNH válida, mesmo quando satisfazem o cálculo
+    if (IsRepeated(digits))
     {
       return false;
     }

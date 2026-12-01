@@ -12,6 +12,10 @@ public class LinkVideoValidationTests
   [InlineData("texto https://vimeo.com/24812648")]
   [InlineData("texto https://youtu.be/b6-JNeXxN3s")]
   [InlineData("texto https://dai.ly/x9fbqre")]
+  [InlineData("https://vimeo.com/24812648 texto")]
+  [InlineData("https://youtu.be/b6-JNeXxN3s texto")]
+  [InlineData("https://dai.ly/x9fbqre texto")]
+  [InlineData("https://www.dailymotion.com/video/x9fbqre/../outro texto")]
   [InlineData("")]
   [InlineData(null)]
   public void IsLinkVideo_ShouldAddNotification_WhenValueNotIsLinkVideo(string? valueParam)
@@ -41,6 +45,10 @@ public class LinkVideoValidationTests
   [InlineData("https://www.dailymotion.com/video/x9fbqre")]
   [InlineData("https://dai.ly/x9fbqre")]
   [InlineData("https://geo.dailymotion.com/player.html?video=x9fbqre")]
+  [InlineData("https://vimeo.com/24812648/abcdef1234")]
+  [InlineData("https://vimeo.com/24812648#t=10s")]
+  [InlineData("https://www.dailymotion.com/video/x9fbqre?playlist=x6hynp")]
+  [InlineData("https://geo.dailymotion.com/player.html?video=x9fbqre&mute=true")]
   public void IsLinkVideo_ShouldNotAddNotification_WhenValueIsLinkVideo(string valueParam)
   {
     // Arrange
