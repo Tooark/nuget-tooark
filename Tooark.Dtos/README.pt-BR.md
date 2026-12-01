@@ -80,7 +80,7 @@ Parâmetros de busca com paginação.
 | `SearchNormalized`   | `string?`    | `Search` normalizado, calculado uma vez por valor. Não é vinculado nem serializado |
 | `PageIndex`          | `long`       | Índice da página, começando em 1. Valor menor assume 1. Padrão: 1                  |
 | `PageIndexLogical`   | `long`       | `PageIndex` menos um, para uso direto em `Skip`. Não é vinculado nem serializado   |
-| `PageSize`           | `long`       | Tamanho da página. Negativo assume 0, que significa ignorar o tamanho. Padrão: 10  |
+| `PageSize`           | `long`       | Tamanho da página. Negativo assume 0, que dá uma página vazia. Padrão: 10          |
 | `PageSizeMax`        | `long`       | `protected virtual`. Teto do `PageSize`. Padrão: `DefaultPageSizeMax`              |
 | `DefaultPageSizeMax` | `const long` | Teto padrão: 100                                                                   |
 

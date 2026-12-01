@@ -80,7 +80,7 @@ Search parameters with pagination.
 | `SearchNormalized`   | `string?`    | Normalized `Search`, computed once per value. Neither bound nor serialized    |
 | `PageIndex`          | `long`       | Page index, starting at 1. A smaller value assumes 1. Default: 1              |
 | `PageIndexLogical`   | `long`       | `PageIndex` minus one, for direct use in `Skip`. Neither bound nor serialized |
-| `PageSize`           | `long`       | Page size. Negative assumes 0, which means ignoring the size. Default: 10     |
+| `PageSize`           | `long`       | Page size. Negative assumes 0, which gives an empty page. Default: 10         |
 | `PageSizeMax`        | `long`       | `protected virtual`. Ceiling of `PageSize`. Default: `DefaultPageSizeMax`     |
 | `DefaultPageSizeMax` | `const long` | Default ceiling: 100                                                          |
 
@@ -136,7 +136,8 @@ public sealed class ReportSearchDto : SearchDto
 }
 ```
 
-A `PageSize` above the limit assumes the limit itself, without an error.
+A `PageSize` above the limit assumes the limit itself, without an error. Zero is not "no limit": the page comes
+out empty (`Take(0)`) and there are no pagination links.
 
 ### Pagination links
 

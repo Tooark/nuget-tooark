@@ -339,12 +339,19 @@ public class KeycloakOptions : OpenIdOptions
   public override void ConfigureHandler(OpenIdConnectOptions target)
   {
     base.ConfigureHandler(target);
+
+    // The claim actions read the userinfo response: without it, they map nothing
+    target.GetClaimsFromUserInfoEndpoint = true;
     target.ClaimActions.MapJsonSubKey("realm_roles", "realm_access", "roles");
   }
 }
 
 builder.Services.AddTooarkOpenIdSso<KeycloakOptions>(builder.Configuration, "Keycloak");
 ```
+
+ASP.NET Core runs the `ClaimActions` only on the JSON of the userinfo endpoint, never on the token: the example turns
+`GetClaimsFromUserInfoEndpoint` on, and Keycloak must include the roles in the userinfo (the "Add to userinfo" switch
+of the realm roles mapper).
 
 Available virtual members: `Authority`, `ResolveValidIssuers()`, `ResolveValidAudiences()`,
 `ResolveIssuerValidator()`, `Validate(bool interactive)`, `ConfigureHandler(OpenIdConnectOptions)` and

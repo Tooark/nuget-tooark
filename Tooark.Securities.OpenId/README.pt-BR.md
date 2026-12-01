@@ -335,12 +335,19 @@ public class KeycloakOptions : OpenIdOptions
   public override void ConfigureHandler(OpenIdConnectOptions target)
   {
     base.ConfigureHandler(target);
+
+    // As claim actions leem a resposta do userinfo: sem ela, não mapeiam nada
+    target.GetClaimsFromUserInfoEndpoint = true;
     target.ClaimActions.MapJsonSubKey("realm_roles", "realm_access", "roles");
   }
 }
 
 builder.Services.AddTooarkOpenIdSso<KeycloakOptions>(builder.Configuration, "Keycloak");
 ```
+
+O ASP.NET Core roda as `ClaimActions` só sobre o JSON do endpoint de userinfo, nunca sobre o token: o exemplo liga o
+`GetClaimsFromUserInfoEndpoint`, e o Keycloak precisa incluir os papéis no userinfo (a chave "Add to userinfo" do
+mapeador de papéis do realm).
 
 Membros virtuais disponíveis: `Authority`, `ResolveValidIssuers()`, `ResolveValidAudiences()`,
 `ResolveIssuerValidator()`, `Validate(bool interactive)`, `ConfigureHandler(OpenIdConnectOptions)` e

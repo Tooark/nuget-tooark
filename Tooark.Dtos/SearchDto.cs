@@ -167,8 +167,9 @@ public class SearchDto : Dto
   /// Tamanho da paginação.
   /// </summary>
   /// <remarks>
-  /// Valor negativo assume 0, que significa ignorar o tamanho. Valor acima de <see cref="PageSizeMax"/>
-  /// assume o próprio limite.
+  /// Valor negativo assume 0. Com 0, a página fica vazia (<c>Take(0)</c>) e não há links de paginação: o pacote
+  /// não trata o zero como "sem limite", e quem precisa de páginas maiores sobrescreve o <see cref="PageSizeMax"/>.
+  /// Valor acima de <see cref="PageSizeMax"/> assume o próprio limite.
   /// </remarks>
   /// <value>Parâmetro padrão é 10.</value>
   public long PageSize
