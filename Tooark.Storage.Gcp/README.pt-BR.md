@@ -65,7 +65,9 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration, options => options.B
 ```
 
 O registro valida as opções e falha no startup quando elas são inválidas. A credencial é carregada no primeiro uso, e
-o cliente é registrado como `StorageClient`, com uma instância para toda a aplicação.
+o cliente é registrado como `StorageClient`, com uma instância para toda a aplicação. A carga que falha não fica
+guardada: o uso seguinte tenta de novo, então um arquivo de chave que ainda não estava pronto ou uma credencial do
+ambiente indisponível não exige reiniciar a aplicação.
 
 ### Propriedades de `GcpStorageOptions`
 
@@ -86,7 +88,8 @@ subir, com `Options.Storage.Gcp.CredentialsAmbiguous`.
 - **`CredentialsPath`**: para uma chave entregue como arquivo, como um volume de segredo montado no contêiner; tem o
   mesmo efeito de `CredentialsJson`. O arquivo precisa existir no registro, senão a aplicação não sobe, com
   `Options.Storage.Gcp.CredentialsNotFound;{caminho}`; um caminho relativo parte do diretório de trabalho do processo.
-  O conteúdo é lido uma vez, no primeiro uso: um arquivo trocado depois disso só vale com a aplicação reiniciada.
+  O conteúdo é lido no primeiro uso e fica guardado: um arquivo trocado depois disso só vale com a aplicação
+  reiniciada.
 
 ---
 

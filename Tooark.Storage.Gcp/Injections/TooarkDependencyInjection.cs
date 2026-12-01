@@ -23,7 +23,8 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// O cliente é montado a partir das opções e registrado como <see cref="StorageClient"/>. Se a aplicação já
   /// registrou um <see cref="StorageClient"/>, o dela é usado nas operações, e a credencial das opções vale só para
-  /// assinar URLs. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso.
+  /// assinar URLs. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso, e a carga que
+  /// falha não fica guardada: o uso seguinte tenta de novo.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
@@ -50,13 +51,14 @@ public static partial class TooarkDependencyInjection
 
     services.AddOptions<GcpStorageOptions>().Configure(Apply);
 
-    // A credencial é lida uma vez, no primeiro uso: o Application Default Credentials consulta o ambiente
-    var credential = new Lazy<GoogleCredential>(() => CreateCredential(options));
+    // A credencial é lida no primeiro uso: o Application Default Credentials consulta o ambiente. A leitura que falha
+    // não fica guardada (um arquivo ainda não montado, o servidor de metadados fora): o uso seguinte tenta de novo
+    var credential = new Lazy<GoogleCredential>(() => CreateCredential(options), LazyThreadSafetyMode.PublicationOnly);
 
     services.TryAddSingleton(_ => StorageClient.Create(credential.Value));
     services.TryAddSingleton<IStorageService>(provider => new GcpStorageService(
       provider.GetRequiredService<StorageClient>(),
-      new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value)),
+      new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value), LazyThreadSafetyMode.PublicationOnly),
       provider.GetRequiredService<IOptions<GcpStorageOptions>>()
     ));
 
