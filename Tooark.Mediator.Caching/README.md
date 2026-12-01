@@ -211,8 +211,8 @@ command ends; they remove nothing.
   another one, in the same scope, adds its removals to the outermost. Two commands running side by side in the same
   scope (the handlers of a notification with `ParallelWhenAll`, for instance) each remove after their own end. A
   command dispatched through another scope removes after its own end. The unit of work of
-  `Tooark.Mediator.EntityFrameworkCore` still assumes one dispatch at a time per scope: with it registered, do not
-  dispatch commands in parallel in the same scope.
+  `Tooark.Mediator.EntityFrameworkCore` takes one command at a time per scope: with it registered, a command
+  dispatched beside another one in the same scope is refused with `UnitOfWork.CommandOverlap`.
 - **Responses are shared.** In memory, every caller gets the same instance: return immutable DTOs, never tracked
   entities. With the distributed level, the response must make the round trip through `System.Text.Json`.
 

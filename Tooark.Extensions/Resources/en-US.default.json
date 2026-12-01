@@ -339,6 +339,7 @@
   "Totp.IssuerNotProvided": "The TOTP issuer was not provided.",
   "True": "True",
   "Unauthorized": "Not authenticated",
+  "UnitOfWork.CommandOverlap": "The command {0} was dispatched while another command of the same scope was still in progress. The unit of work takes one command at a time per scope: dispatch the commands in sequence or use one scope per command.",
   "UnitOfWork.StrategyNotSupported": "Unit of work strategy {0} is not supported.",
   "Validation.All": "All values of property {0} are {1}.",
   "Validation.AreEquals": "The value of property {0} is equal to {1}.",

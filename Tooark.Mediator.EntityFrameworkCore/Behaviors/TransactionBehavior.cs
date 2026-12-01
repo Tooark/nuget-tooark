@@ -26,11 +26,12 @@ internal sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitO
   public async Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken = default)
   {
     // Comando aninhado participa da transação aberta pelo comando mais externo
-    var isOutermost = scope.Enter();
+    // e o comando que chega com outro ainda em andamento no escopo é recusado aqui, antes do handler
+    var command = scope.Enter(typeof(TRequest));
 
     try
     {
-      if (!isOutermost)
+      if (!command.IsOutermost)
       {
         return await next(cancellationToken);
       }
@@ -39,7 +40,7 @@ internal sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitO
     }
     finally
     {
-      scope.Exit();
+      scope.Exit(command);
     }
   }
 }

@@ -212,8 +212,8 @@ termina; eles não removem nada.
   outro, no mesmo escopo, soma as remoções ao mais externo. Dois comandos que correm lado a lado no mesmo escopo (os
   handlers de uma notificação com `ParallelWhenAll`, por exemplo) removem cada um depois do próprio fim. O comando
   despachado por outro escopo remove depois do próprio fim. A unidade de trabalho do
-  `Tooark.Mediator.EntityFrameworkCore` continua assumindo um despacho por vez em cada escopo: com ela registrada, não
-  despache comandos em paralelo no mesmo escopo.
+  `Tooark.Mediator.EntityFrameworkCore` aceita um comando por vez em cada escopo: com ela registrada, o comando
+  despachado ao lado de outro no mesmo escopo é recusado com `UnitOfWork.CommandOverlap`.
 - **As respostas são compartilhadas.** Na memória, todo chamador recebe a mesma instância: devolva DTOs imutáveis,
   nunca entidades rastreadas. Com o nível distribuído, a resposta precisa ir e voltar pelo `System.Text.Json`.
 

@@ -95,6 +95,15 @@ Na estratégia `Transaction`, a transação é aberta dentro da estratégia de r
 
 Um comando despachado de dentro de outro comando participa da unidade de trabalho já iniciada: apenas o comando mais externo persiste. Sem esse controle, o comando interno gravaria no meio da operação do externo, e uma falha posterior deixaria o banco em estado parcial.
 
+### Um comando por vez em cada escopo
+
+O `DbContext` não aceita uso simultâneo e tem um único conjunto de alterações, então a unidade de trabalho aceita um comando por vez em cada escopo. O aninhamento é o da cadeia de chamadas: o comando despachado de dentro de outro, e aguardado por ele, é aninhado. O comando despachado enquanto outro, que não é quem o despachou, ainda está em andamento no mesmo escopo é recusado antes de o handler rodar, com `UnitOfWork.CommandOverlap;{comando}` (`InternalServerErrorException`, 500).
+
+O caso mais comum são os handlers de uma notificação com `ParallelWhenAll` (o padrão), cada um despachando um comando. Até a v5.0.0, o segundo comando era tratado como aninhado: o primeiro a terminar gravava as alterações pela metade do outro, e o que o outro alterasse depois não era gravado, sem erro. Para despachar os comandos, use uma destas saídas:
+
+- `NotifyPublishStrategy = ENotifyStrategy.Sequential`, e os handlers rodam um depois do outro;
+- um escopo por comando (`IServiceScopeFactory.CreateScope()`), e cada um tem o próprio `DbContext` e a própria unidade de trabalho.
+
 ### Comportamento com notificações
 
 Notificações não passam pelo pipeline: os handlers delas executam dentro do handler do comando, portanto **antes** da persistência. O que escreverem no `DbContext` é gravado junto, na mesma unidade de trabalho.

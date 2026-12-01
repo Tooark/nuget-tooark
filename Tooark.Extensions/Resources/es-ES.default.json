@@ -339,6 +339,7 @@
   "Totp.IssuerNotProvided": "No se proporcionó el emisor del TOTP.",
   "True": "Verdadero",
   "Unauthorized": "Sin autenticar",
+  "UnitOfWork.CommandOverlap": "El comando {0} se despachó mientras otro comando del mismo ámbito seguía en curso. La unidad de trabajo admite un comando a la vez por ámbito: despache los comandos en secuencia o use un ámbito por comando.",
   "UnitOfWork.StrategyNotSupported": "La estrategia de unidad de trabajo {0} no es compatible.",
   "Validation.All": "Todos los valores de la propiedad {0} son {1}.",
   "Validation.AreEquals": "El valor de la propiedad {0} es igual a {1}.",

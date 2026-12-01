@@ -27,7 +27,9 @@ public sealed class MediatorOptions
   /// <see cref="ENotifyStrategy.ParallelWhenAll"/>, dois handlers que usam o mesmo <c>DbContext</c> ao mesmo tempo
   /// fazem o EF Core recusar a segunda operação com <c>InvalidOperationException</c>: use
   /// <see cref="ENotifyStrategy.Sequential"/> quando os handlers compartilham um recurso que não aceita uso
-  /// simultâneo ou quando a ordem dos efeitos importa.
+  /// simultâneo ou quando a ordem dos efeitos importa. Com a unidade de trabalho do
+  /// <c>Tooark.Mediator.EntityFrameworkCore</c>, o comando que um handler despacha enquanto o de outro handler ainda
+  /// está em andamento no mesmo escopo é recusado com <c>UnitOfWork.CommandOverlap</c>.
   /// </para>
   /// </remarks>
   public ENotifyStrategy NotifyPublishStrategy { get; set; } = ENotifyStrategy.ParallelWhenAll;

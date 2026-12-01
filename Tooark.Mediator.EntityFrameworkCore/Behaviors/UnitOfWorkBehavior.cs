@@ -26,14 +26,15 @@ internal sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOf
   public async Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken = default)
   {
     // Comando aninhado participa da unidade de trabalho iniciada pelo comando mais externo
-    var isOutermost = scope.Enter();
+    // e o comando que chega com outro ainda em andamento no escopo é recusado aqui, antes do handler
+    var command = scope.Enter(typeof(TRequest));
 
     try
     {
       var response = await next(cancellationToken);
 
       // Persiste apenas ao concluir o comando mais externo, mantendo a operação como uma unidade
-      if (isOutermost)
+      if (command.IsOutermost)
       {
         await unitOfWork.SaveChangesAsync(cancellationToken);
       }
@@ -42,7 +43,7 @@ internal sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOf
     }
     finally
     {
-      scope.Exit();
+      scope.Exit(command);
     }
   }
 }

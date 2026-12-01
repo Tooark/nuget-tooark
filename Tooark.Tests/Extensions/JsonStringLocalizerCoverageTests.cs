@@ -124,6 +124,7 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("File.SizeExceeded;5242880")]
   [InlineData("Exceptions.MessageNullEmpty")]
   [InlineData("Notifications.NotificationNull")]
+  [InlineData("UnitOfWork.CommandOverlap;Pedidos.CriarPedido")]
   [InlineData("UnitOfWork.StrategyNotSupported;Desconhecida")]
   [InlineData("Cryptography.InvalidCipherText")]
   [InlineData("Options.Otlp.Endpoint.Invalid")]
