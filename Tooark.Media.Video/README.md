@@ -220,7 +220,8 @@ What each option changes in practice:
 - **`MaxDurationSeconds`:** checked in the duration the container declares, before encoding, which is the expensive step
   (`Media.Video.DurationExceeded`, 422). The declared duration comes from the file and can lie: the output is also cut at
   it, and without a declared duration (WebM recorded by a browser) at this limit.
-- **`MaxWidth` and `MaxHeight`:** checked after the rotation. 4096 fits phone 4K (3840×2160 landscape or 2160×3840
+- **`MaxWidth` and `MaxHeight`:** checked on the displayed size, after the rotation and the pixel aspect ratio (a
+  1440×1080 video with 4:3 pixels counts, and comes out, as 1920×1080). 4096 fits phone 4K (3840×2160 landscape or 2160×3840
   portrait) and cinema 4K (`Media.Video.DimensionsExceeded`, 422).
 - **`AllowedContainers`:** the container is the real one, recognized by the bytes: an AVI or an HLS playlist named
   `video.mp4` is refused with `Media.Video.FormatNotAllowed` (415) before FFmpeg runs. The given list replaces the
@@ -341,7 +342,8 @@ public interface IVideoProcessor
 `IProgress<VideoProgress>` receives the stage (`Encoding`, `Packaging`, `Poster`, `Completed`) and, while encoding, the
 percentage of the duration and the position. Without a declared duration, the percentage is null. With both series
 (`HdrOutput` and `HdrSdrFallback`), each run takes half of the percentage: the SDR one goes from 0 to 50, and the HDR
-one from 50 to 100.
+one from 50 to 100. Within a run, the percentage never goes back. Progress is informative: an exception thrown by `Report` is ignored and does not stop the
+processing.
 
 ---
 

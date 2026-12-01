@@ -279,6 +279,44 @@ public sealed class VideoProcessorValidationTests : IDisposable
     Assert.Null(recebidos[2].Percent);
   }
 
+  // Com várias saídas, o ffmpeg informa posições fora de ordem: o progresso de uma execução nunca volta
+  [Fact]
+  public void ReportEncoding_ShouldNeverGoBackwards()
+  {
+    // Arrange
+    var recebidos = new List<VideoProgress>();
+    var progresso = new ProgressoSincrono(recebidos.Add);
+    var adiantada = TimeSpan.Zero;
+
+    // Act
+    foreach (var posicao in new[] { 8_000_000, 9_000_000, 7_500_000, 9_000_000, 10_000_000 })
+    {
+      VideoProcessor.ReportEncoding($"out_time_us={posicao}", TimeSpan.FromSeconds(10), progresso, 1, 2, ref adiantada);
+    }
+
+    // Assert
+    Assert.Equal([90.0, 95.0, 95.0, 100.0], recebidos.Select(item => item.Percent!.Value));
+    Assert.Equal(TimeSpan.FromSeconds(10), adiantada);
+  }
+
+  // O progresso é informativo: uma falha de quem o recebe não interrompe o processamento
+  [Fact]
+  public void ReportEncoding_ShouldIgnoreAFailingProgress()
+  {
+    // Arrange
+    var progresso = new ProgressoSincrono(_ => throw new InvalidOperationException("banco fora do ar"));
+
+    // Act
+    var excecao = Record.Exception(() =>
+    {
+      VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso);
+      VideoProcessor.Notify(progresso, new VideoProgress(EVideoStage.Completed, 100, TimeSpan.Zero));
+    });
+
+    // Assert
+    Assert.Null(excecao);
+  }
+
   // Com a série HDR, cada execução ocupa a sua metade do percentual
   [Fact]
   public void ReportEncoding_ShouldSplitThePercent_BetweenThePasses()

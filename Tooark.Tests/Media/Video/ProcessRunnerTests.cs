@@ -92,6 +92,26 @@ public class ProcessRunnerTests
     Assert.Equal(["out_time_us=1", "progress=end"], linhas);
   }
 
+  // Quem recebe as linhas pode falhar: a leitura continua até o processo terminar, e a falha aparece no fim, sem
+  // deixar o processo bloqueado na saída até o tempo máximo
+  [Fact]
+  public async Task RunAsync_ShouldKeepReading_WhenTheLineCallbackThrows()
+  {
+    // Arrange
+    var (programa, argumentos) = Linhas();
+    var chamadas = 0;
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<InvalidOperationException>(() => new ProcessRunner().RunAsync(
+      programa, argumentos, null, TimeSpan.FromMinutes(1), _ => { chamadas++; throw new InvalidOperationException("falha de quem recebe"); }, Token));
+
+    // Assert: uma chamada só, e sem esperar o tempo máximo
+    Assert.Equal("falha de quem recebe", excecao.Message);
+    Assert.Equal(1, chamadas);
+    Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(30));
+  }
+
   // Um executável que não existe falha ao iniciar
   [Fact]
   public async Task RunAsync_ShouldFailToStart_WhenTheBinaryIsMissing()

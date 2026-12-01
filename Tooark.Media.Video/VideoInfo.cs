@@ -24,13 +24,16 @@ public sealed class VideoInfo
   public required TimeSpan? Duration { get; init; }
 
   /// <summary>
-  /// Largura de exibição, em pixels, já com a rotação aplicada.
+  /// Largura de exibição, em pixels, já com a rotação e a proporção do pixel aplicadas.
   /// </summary>
-  /// <remarks>Um vídeo de celular em pé, gravado em 1920x1080 com rotação de 90 graus, tem largura 1080.</remarks>
+  /// <remarks>
+  /// Um vídeo de celular em pé, gravado em 1920x1080 com rotação de 90 graus, tem largura 1080. Um 1440x1080 com pixel
+  /// 4:3 (HDV) tem largura 1920, e as versões saem com pixel quadrado.
+  /// </remarks>
   public required int Width { get; init; }
 
   /// <summary>
-  /// Altura de exibição, em pixels, já com a rotação aplicada.
+  /// Altura de exibição, em pixels, já com a rotação e a proporção do pixel aplicadas.
   /// </summary>
   public required int Height { get; init; }
 

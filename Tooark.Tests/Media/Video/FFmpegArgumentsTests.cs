@@ -289,6 +289,21 @@ public class FFmpegArgumentsTests
     Assert.Equal(Lista, Valor(argumentos, "-codec_whitelist"));
   }
 
+  // A codificação e o pôster leem o fluxo que a análise escolheu, e não o primeiro vídeo do arquivo
+  [Fact]
+  public void EncodeAndPoster_ShouldReadTheChosenStream()
+  {
+    // Act
+    var codificacao = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, Planos, ["720p.mp4", "360p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(10), Lista, VideoColor.Sdr, "0:2");
+    var convertida = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(10), Lista, Hlg, "0:2");
+    var poster = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.Zero, 1280, 720, EVideoPoster.Jpeg, "poster.jpg", Lista, VideoColor.Sdr, "0:2");
+
+    // Assert
+    Assert.StartsWith("[0:2]split=2", Valor(codificacao, "-filter_complex"));
+    Assert.StartsWith("[0:2]scale=1280:720,zscale=", Valor(convertida, "-filter_complex"));
+    Assert.Equal("0:2", Valor(poster, "-map"));
+  }
+
   // Uma duração negativa nunca vira argumento negativo
   [Fact]
   public void Seconds_ShouldNotBeNegative()

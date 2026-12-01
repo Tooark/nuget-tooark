@@ -77,7 +77,7 @@ public interface IVideoProcessor
   /// <param name="inputPath">Caminho completo do vídeo, num disco local.</param>
   /// <param name="outputDirectory">Caminho completo da pasta de saída, vazia ou inexistente.</param>
   /// <param name="request">As resoluções, as saídas e o pôster. Nulo vale o pedido padrão.</param>
-  /// <param name="progress">Recebe o progresso, ou nulo.</param>
+  /// <param name="progress">Recebe o progresso, ou nulo. Uma exceção lançada pelo <c>Report</c> é ignorada.</param>
   /// <param name="cancellationToken">Token de cancelamento: cancelado, o ffmpeg é encerrado e a saída é apagada.</param>
   /// <returns>A análise do original, as versões, o HLS, o pôster e a lista de arquivos.</returns>
   /// <exception cref="BadRequestException">Quando o vídeo está vazio ou o pedido é inválido.</exception>

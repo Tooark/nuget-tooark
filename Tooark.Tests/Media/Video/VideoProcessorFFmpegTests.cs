@@ -71,6 +71,30 @@ public sealed class VideoProcessorFFmpegTests : IDisposable
   private static string[] Segmentos(string playlist) =>
     [.. File.ReadAllLines(playlist).Where(linha => linha.StartsWith("#EXTINF:", StringComparison.Ordinal))];
 
+  // Um vídeo com pixel não quadrado sai na proporção de exibição, com pixel quadrado: 360x240 com pixel 4:3 é 480x240
+  [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
+  public async Task ProcessAsync_ShouldKeepTheDisplayAspect_OfNonSquarePixels()
+  {
+    // Arrange
+    var entrada = Path.Combine(_pasta, "anamorfico.mp4");
+    FFmpegDeTeste.Executar(
+      "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=360x240:rate=30", "-t", "1",
+      "-vf", "setsar=4/3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", entrada);
+    var saida = Path.Combine(_pasta, "saida");
+
+    // Act
+    var info = await Servico().ProbeAsync(entrada, Token);
+    var resultado = await Servico().ProcessAsync(entrada, saida, new VideoProcessRequest { Resolutions = [240], Hls = false, Poster = EVideoPoster.Jpeg }, cancellationToken: Token);
+
+    // Assert
+    Assert.Equal((480, 240), (info.Width, info.Height));
+    Assert.Equal((480, 240), (resultado.Renditions[0].Width, resultado.Renditions[0].Height));
+    Assert.Equal((480, 240), (resultado.Poster!.Width, resultado.Poster.Height));
+
+    var versao = await Servico().ProbeAsync(Path.Combine(saida, "240p.mp4"), Token);
+    Assert.Equal((480, 240), (versao.Width, versao.Height));
+  }
+
   // De um vídeo em HDR, a série SDR sai em H.264 de 8 bits com os tons convertidos e marcada como BT.709
   [Fact(Skip = FFmpegDeTeste.Motivo, SkipUnless = nameof(FFmpegDeTeste.Disponivel), SkipType = typeof(FFmpegDeTeste))]
   public async Task ProcessAsync_ShouldToneMapAnHdrVideo_ToSdr()

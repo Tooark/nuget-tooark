@@ -61,6 +61,60 @@ public class FFprobeParserTests
     Assert.Equal(new VideoColor(esperada, primariasEsperadas, matrizEsperada, completa), dados!.Color);
   }
 
+  // A proporção do pixel entra na largura de exibição: um 1440x1080 com pixel 4:3 é exibido como 1920x1080; com a
+  // rotação, a largura já alargada vira a altura. Um valor ausente, zerado ou fora do razoável vale pixel quadrado
+  [Theory]
+  [InlineData("4:3", 0, 1920, 1080)]
+  [InlineData("4:3", 90, 1080, 1920)]
+  [InlineData("8:9", 0, 1280, 1080)]
+  [InlineData("1:1", 0, 1440, 1080)]
+  [InlineData("0:1", 0, 1440, 1080)]
+  [InlineData("N/A", 0, 1440, 1080)]
+  [InlineData("1000:1", 0, 1440, 1080)]
+  [InlineData("4:3,scale=1", 0, 1440, 1080)]
+  [InlineData(null, 0, 1440, 1080)]
+  public void Parse_ShouldApplyThePixelAspectRatio(string? proporcao, int rotacao, int largura, int altura)
+  {
+    // Arrange
+    var sar = proporcao is null ? string.Empty : $", \"sample_aspect_ratio\": \"{proporcao}\"";
+    var json = $$"""
+      { "streams": [ { "index": 0, "codec_name": "h264", "codec_type": "video", "width": 1440, "height": 1080{{sar}},
+          "side_data_list": [ { "rotation": {{rotacao}} } ] } ], "format": {} }
+      """;
+
+    // Act
+    FFprobeParser.Parse(json, out var dados);
+
+    // Assert
+    Assert.Equal((largura, altura), (dados!.DisplayWidth, dados.DisplayHeight));
+  }
+
+  // O fluxo que vai para o ffmpeg é o que a análise escolheu, pelo índice: com a capa embutida antes do vídeo, não é
+  // o primeiro vídeo do arquivo
+  [Fact]
+  public void Parse_ShouldKeepTheIndexOfTheChosenVideoStream()
+  {
+    // Arrange
+    const string capaPrimeiro = """
+      { "streams": [
+          { "index": 0, "codec_name": "h264", "codec_type": "video", "width": 600, "height": 600, "disposition": { "attached_pic": 1 } },
+          { "index": 1, "codec_name": "aac", "codec_type": "audio" },
+          { "index": 2, "codec_name": "h264", "codec_type": "video", "width": 1920, "height": 1080, "disposition": { "attached_pic": 0 } }
+        ], "format": {} }
+      """;
+    const string semIndice = """
+      { "streams": [ { "codec_name": "h264", "codec_type": "video", "width": 1920, "height": 1080 } ], "format": {} }
+      """;
+
+    // Act
+    FFprobeParser.Parse(capaPrimeiro, out var escolhido);
+    FFprobeParser.Parse(semIndice, out var padrao);
+
+    // Assert
+    Assert.Equal(("0:2", 1920), (escolhido!.VideoStream, escolhido.Width));
+    Assert.Equal("0:v:0", padrao!.VideoStream);
+  }
+
   // A rotação da matriz de exibição troca largura e altura; o iPhone em pé grava -90
   [Theory]
   [InlineData(-90, 270, 1080, 1920)]

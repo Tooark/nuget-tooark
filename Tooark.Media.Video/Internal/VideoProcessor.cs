@@ -96,7 +96,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     var input = ValidateInput(inputPath);
     var container = DetectContainer(input);
     var tools = await _tools.GetAsync(cancellationToken).ConfigureAwait(false);
-    var (info, _) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
+    var (info, _, _) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
 
     return info;
   }
@@ -122,7 +122,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       tools.Require("libwebp");
     }
 
-    var (info, color) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
+    var (info, color, stream) = await ProbeCoreAsync(tools, input, container, cancellationToken).ConfigureAwait(false);
     var plans = RenditionPlanner.Plan(info.Width, info.Height, info.FrameRate, request.Resolutions, _options.MaxFrameRate);
 
     // O vídeo em HDR sai também numa série HDR com o HdrOutput, e a série SDR fica, salvo sem o HdrSdrFallback
@@ -144,7 +144,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     try
     {
-      return await RunAsync(tools, input, container, info, color, series, request, output, progress, cancellationToken).ConfigureAwait(false);
+      return await RunAsync(tools, input, container, info, color, stream, series, request, output, progress, cancellationToken).ConfigureAwait(false);
     }
     catch
     {
@@ -168,6 +168,7 @@ internal sealed class VideoProcessor : IVideoProcessor
     EVideoContainer container,
     VideoInfo info,
     VideoColor color,
+    string stream,
     IReadOnlyList<IReadOnlyList<RenditionPlan>> series,
     VideoProcessRequest request,
     string output,
@@ -190,7 +191,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       Directory.CreateDirectory(Path.Combine(output, WorkFolder));
     }
 
-    progress?.Report(new VideoProgress(EVideoStage.Encoding, info.Duration is null ? null : 0, TimeSpan.Zero));
+    Notify(progress, new VideoProgress(EVideoStage.Encoding, info.Duration is null ? null : 0, TimeSpan.Zero));
 
     // Uma execução do ffmpeg por série: os codificadores das duas no mesmo processo disputam os núcleos
     var first = 0;
@@ -198,14 +199,15 @@ internal sealed class VideoProcessor : IVideoProcessor
     for (var pass = 0; pass < series.Count; pass++)
     {
       var current = pass;
+      var furthest = TimeSpan.Zero;
       var paths = mp4Paths.GetRange(first, series[pass].Count);
 
       await RunFFmpegAsync(
         tools.FFmpeg,
-        FFmpegArguments.Encode(input, container, series[pass], paths, _options, limit, _codecs.Whitelist, color),
+        FFmpegArguments.Encode(input, container, series[pass], paths, _options, limit, _codecs.Whitelist, color, stream),
         output,
         timeout,
-        line => ReportEncoding(line, info.Duration, progress, current, series.Count),
+        line => ReportEncoding(line, info.Duration, progress, current, series.Count, ref furthest),
         cancellationToken
       ).ConfigureAwait(false);
 
@@ -216,7 +218,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     if (request.Hls)
     {
-      progress?.Report(new VideoProgress(EVideoStage.Packaging, 0, limit));
+      Notify(progress, new VideoProgress(EVideoStage.Packaging, 0, limit));
 
       var hls = Path.Combine(output, HlsFolder);
       Directory.CreateDirectory(hls);
@@ -241,7 +243,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     if (request.Poster != EVideoPoster.None)
     {
-      progress?.Report(new VideoProgress(EVideoStage.Poster, 0, limit));
+      Notify(progress, new VideoProgress(EVideoStage.Poster, 0, limit));
 
       var name = request.Poster == EVideoPoster.Jpeg ? "poster.jpg" : "poster.webp";
       var largest = plans[0];
@@ -249,7 +251,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
       Task RunPosterAsync(TimeSpan at) => RunFFmpegAsync(
         tools.FFmpeg,
-        FFmpegArguments.Poster(input, container, at, largest.Width, largest.Height, request.Poster, name, _codecs.Whitelist, color),
+        FFmpegArguments.Poster(input, container, at, largest.Width, largest.Height, request.Poster, name, _codecs.Whitelist, color, stream),
         output,
         timeout,
         null,
@@ -278,7 +280,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       Directory.Delete(Path.Combine(output, WorkFolder), recursive: true);
     }
 
-    progress?.Report(new VideoProgress(EVideoStage.Completed, 100, limit));
+    Notify(progress, new VideoProgress(EVideoStage.Completed, 100, limit));
 
     return new VideoProcessResult
     {
@@ -307,8 +309,8 @@ internal sealed class VideoProcessor : IVideoProcessor
   /// <summary>
   /// Analisa o vídeo com o ffprobe e confere os codecs, o fluxo de vídeo, as dimensões e a duração.
   /// </summary>
-  /// <returns>A análise e as cores do fluxo de vídeo.</returns>
-  private async Task<(VideoInfo Info, VideoColor Color)> ProbeCoreAsync(FFmpegToolSet tools, string input, EVideoContainer container, CancellationToken cancellationToken)
+  /// <returns>A análise, as cores do fluxo de vídeo e o fluxo escolhido, para o ffmpeg.</returns>
+  private async Task<(VideoInfo Info, VideoColor Color, string Stream)> ProbeCoreAsync(FFmpegToolSet tools, string input, EVideoContainer container, CancellationToken cancellationToken)
   {
     var json = new StringBuilder();
     var truncated = false;
@@ -409,7 +411,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       Length = new FileInfo(input).Length,
     };
 
-    return (info, color);
+    return (info, color, probe.VideoStream);
   }
 
   /// <summary>
@@ -734,6 +736,26 @@ internal sealed class VideoProcessor : IVideoProcessor
   /// <param name="passes">O número de execuções.</param>
   internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress, int pass = 0, int passes = 1)
   {
+    var furthest = TimeSpan.Zero;
+
+    ReportEncoding(line, duration, progress, pass, passes, ref furthest);
+  }
+
+  /// <summary>
+  /// Lê uma linha do progresso do ffmpeg e informa o percentual, sem deixar o progresso voltar.
+  /// </summary>
+  /// <remarks>
+  /// Com várias versões no mesmo processo, o ffmpeg informa a posição ora de uma saída, ora de outra, e ela pode vir
+  /// menor que a anterior: uma posição atrás da mais adiantada já informada na execução é descartada.
+  /// </remarks>
+  /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
+  /// <param name="duration">A duração, quando conhecida.</param>
+  /// <param name="progress">Quem recebe o progresso.</param>
+  /// <param name="pass">A execução atual, a partir de zero.</param>
+  /// <param name="passes">O número de execuções.</param>
+  /// <param name="furthest">A posição mais adiantada já informada nesta execução.</param>
+  internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress, int pass, int passes, ref TimeSpan furthest)
+  {
     const string Key = "out_time_us=";
 
     if (progress is null || !line.StartsWith(Key, StringComparison.Ordinal)
@@ -744,9 +766,39 @@ internal sealed class VideoProcessor : IVideoProcessor
     }
 
     var position = TimeSpan.FromMicroseconds(microseconds);
+
+    if (position < furthest)
+    {
+      return;
+    }
+
+    furthest = position;
+
     double? percent = duration is { } total && total > TimeSpan.Zero ? (pass + Math.Min(1, position / total)) * 100 / passes : null;
 
-    progress.Report(new VideoProgress(EVideoStage.Encoding, percent, position));
+    Notify(progress, new VideoProgress(EVideoStage.Encoding, percent, position));
+  }
+
+  /// <summary>
+  /// Informa o progresso sem deixar uma falha de quem o recebe interromper o processamento.
+  /// </summary>
+  /// <remarks>
+  /// O progresso é informativo. Uma exceção do <see cref="IProgress{T}.Report"/> (uma gravação no banco que falha, por
+  /// exemplo) é ignorada: lançada no meio da leitura da saída do ffmpeg, ela pararia a leitura e deixaria o ffmpeg
+  /// bloqueado até o tempo máximo.
+  /// </remarks>
+  /// <param name="progress">Quem recebe o progresso, ou nulo.</param>
+  /// <param name="value">O progresso.</param>
+  internal static void Notify(IProgress<VideoProgress>? progress, VideoProgress value)
+  {
+    try
+    {
+      progress?.Report(value);
+    }
+    catch (Exception)
+    {
+      // Quem recebe o progresso cuida das próprias falhas
+    }
   }
 
   /// <summary>

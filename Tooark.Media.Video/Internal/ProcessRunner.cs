@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Tooark.Media.Video.Internal;
@@ -179,11 +180,28 @@ internal sealed class ProcessRunner
   private static async Task ReadOutputAsync(StreamReader reader, Action<string>? onLine)
   {
     string? line;
+    ExceptionDispatchInfo? failure = null;
 
     while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) is not null)
     {
-      onLine?.Invoke(line);
+      if (failure is not null)
+      {
+        continue;
+      }
+
+      try
+      {
+        onLine?.Invoke(line);
+      }
+      catch (Exception exception)
+      {
+        // A leitura continua até o fim: com a saída parada, o processo bloquearia ao escrever, até o tempo máximo. A
+        // falha de quem recebe as linhas aparece quando o processo termina
+        failure = ExceptionDispatchInfo.Capture(exception);
+      }
     }
+
+    failure?.Throw();
   }
 
   /// <summary>

@@ -129,6 +129,7 @@ internal static class FFmpegArguments
   /// <param name="limit">Duração máxima da saída.</param>
   /// <param name="whitelist">Os decodificadores liberados, separados por vírgula.</param>
   /// <param name="source">As cores do original.</param>
+  /// <param name="stream">O fluxo de vídeo escolhido pela análise, como <c>0:1</c>.</param>
   /// <returns>Os argumentos.</returns>
   internal static IReadOnlyList<string> Encode(
     string input,
@@ -138,7 +139,8 @@ internal static class FFmpegArguments
     MediaVideoOptions options,
     TimeSpan limit,
     string whitelist,
-    VideoColor source
+    VideoColor source,
+    string stream = "0:v:0"
   )
   {
     var arguments = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-y" };
@@ -152,7 +154,7 @@ internal static class FFmpegArguments
     var toneMap = !hdr && source.DynamicRange != EVideoDynamicRange.Sdr ? ToneMap(source) : null;
 
     arguments.AddRange(Input(input, container, whitelist));
-    arguments.AddRange(["-filter_complex", FilterGraph(plans, toneMap)]);
+    arguments.AddRange(["-filter_complex", FilterGraph(plans, toneMap, stream)]);
 
     var keyframes = $"expr:gte(t,n_forced*{Number(options.SegmentDurationSeconds)})";
 
@@ -256,6 +258,7 @@ internal static class FFmpegArguments
   /// <param name="output">Caminho relativo do pôster.</param>
   /// <param name="whitelist">Os decodificadores liberados, separados por vírgula.</param>
   /// <param name="source">As cores do original: de um original em HDR, o pôster tem os tons convertidos para SDR.</param>
+  /// <param name="stream">O fluxo de vídeo escolhido pela análise, como <c>0:1</c>.</param>
   /// <returns>Os argumentos.</returns>
   internal static IReadOnlyList<string> Poster(
     string input,
@@ -266,7 +269,8 @@ internal static class FFmpegArguments
     EVideoPoster format,
     string output,
     string whitelist,
-    VideoColor source
+    VideoColor source,
+    string stream = "0:v:0"
   )
   {
     var arguments = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", Seconds(position) };
@@ -275,7 +279,7 @@ internal static class FFmpegArguments
     arguments.AddRange(Input(input, container, whitelist));
     arguments.AddRange(
     [
-      "-map", "0:v:0", "-frames:v", "1",
+      "-map", stream, "-frames:v", "1",
       "-vf", source.DynamicRange == EVideoDynamicRange.Sdr ? $"{scale},setsar=1" : $"{scale},{ToneMap(source)},setsar=1",
       "-map_metadata", "-1",
     ]);
@@ -296,11 +300,12 @@ internal static class FFmpegArguments
   /// </remarks>
   /// <param name="plans">As versões, todas com a mesma faixa dinâmica.</param>
   /// <param name="toneMap">A conversão do HDR para SDR, ou nula.</param>
+  /// <param name="stream">O fluxo de vídeo escolhido pela análise, como <c>0:1</c>.</param>
   /// <returns>O grafo, como <c>[0:v:0]split=2[s0][s1];[s0]scale=1280:720,setsar=1[v0];...</c>.</returns>
-  internal static string FilterGraph(IReadOnlyList<RenditionPlan> plans, string? toneMap = null)
+  internal static string FilterGraph(IReadOnlyList<RenditionPlan> plans, string? toneMap = null, string stream = "0:v:0")
   {
     var tenBits = plans[0].Hdr ? ",format=yuv420p10le" : string.Empty;
-    var head = toneMap is null ? "[0:v:0]" : $"[0:v:0]scale={Number(plans[0].Width)}:{Number(plans[0].Height)},{toneMap},";
+    var head = toneMap is null ? $"[{stream}]" : $"[{stream}]scale={Number(plans[0].Width)}:{Number(plans[0].Height)},{toneMap},";
 
     if (plans.Count == 1)
     {

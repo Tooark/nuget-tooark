@@ -220,7 +220,8 @@ O que cada opção muda na prática:
 - **`MaxDurationSeconds`:** conferida na duração que o contêiner declara, antes da codificação, que é a etapa cara
   (`Media.Video.DurationExceeded`, 422). A duração declarada vem do arquivo e pode mentir: a saída também é cortada nela,
   e sem duração declarada (WebM gravado pelo navegador), neste limite.
-- **`MaxWidth` e `MaxHeight`:** conferidas depois da rotação. 4096 cabe o 4K de celular (3840×2160 deitado ou 2160×3840
+- **`MaxWidth` e `MaxHeight`:** conferidas no tamanho de exibição, depois da rotação e da proporção do pixel (um
+  vídeo 1440×1080 com pixel 4:3 conta, e sai, como 1920×1080). 4096 cabe o 4K de celular (3840×2160 deitado ou 2160×3840
   em pé) e o 4K de cinema (`Media.Video.DimensionsExceeded`, 422).
 - **`AllowedContainers`:** o contêiner é o real, reconhecido pelos bytes: um AVI ou uma playlist HLS chamada `video.mp4`
   é recusado com `Media.Video.FormatNotAllowed` (415) antes de o FFmpeg ser chamado. A lista informada substitui a padrão;
@@ -341,7 +342,8 @@ public interface IVideoProcessor
 
 O `IProgress<VideoProgress>` recebe a etapa (`Encoding`, `Packaging`, `Poster`, `Completed`) e, durante a codificação, o
 percentual da duração e a posição. Sem duração declarada, o percentual fica nulo. Com as duas séries (`HdrOutput` e
-`HdrSdrFallback`), cada execução ocupa metade do percentual: a SDR vai de 0 a 50, e a HDR, de 50 a 100.
+`HdrSdrFallback`), cada execução ocupa metade do percentual: a SDR vai de 0 a 50, e a HDR, de 50 a 100. Dentro de uma
+execução, o percentual nunca volta. O progresso é informativo: uma exceção lançada pelo `Report` é ignorada e não interrompe o processamento.
 
 ---
 

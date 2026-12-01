@@ -16,6 +16,8 @@ namespace Tooark.Media.Video.Internal;
 /// <param name="FrameRate">Quadros por segundo, ou nulo.</param>
 /// <param name="Bitrate">Taxa de bits total, ou nula.</param>
 /// <param name="Color">As cores do fluxo de vídeo.</param>
+/// <param name="VideoIndex">Índice do fluxo de vídeo no arquivo, ou nulo quando o ffprobe não o informa.</param>
+/// <param name="PixelAspect">Proporção do pixel (largura sobre altura): 1 no pixel quadrado.</param>
 internal sealed record ProbeData(
   int Width,
   int Height,
@@ -25,9 +27,23 @@ internal sealed record ProbeData(
   TimeSpan? Duration,
   double? FrameRate,
   long? Bitrate,
-  VideoColor? Color = null
+  VideoColor? Color = null,
+  int? VideoIndex = null,
+  double PixelAspect = 1
 )
 {
+  /// <summary>
+  /// Fluxo de vídeo para o ffmpeg: o que a análise escolheu, pelo índice, e não o primeiro vídeo do arquivo, que pode
+  /// ser uma capa embutida.
+  /// </summary>
+  internal string VideoStream => VideoIndex is { } index ? $"0:{index.ToString(CultureInfo.InvariantCulture)}" : "0:v:0";
+
+  /// <summary>
+  /// Largura do quadro com o pixel quadrado: a guardada vezes a proporção do pixel.
+  /// </summary>
+  /// <remarks>Um 1440x1080 com pixel 4:3 (HDV) é exibido como 1920x1080.</remarks>
+  internal int SquareWidth => Math.Max(1, (int)Math.Round(Width * PixelAspect, MidpointRounding.AwayFromZero));
+
   /// <summary>
   /// Indica se a rotação troca a largura pela altura.
   /// </summary>
@@ -36,12 +52,12 @@ internal sealed record ProbeData(
   /// <summary>
   /// Largura de exibição.
   /// </summary>
-  internal int DisplayWidth => Swaps ? Height : Width;
+  internal int DisplayWidth => Swaps ? Height : SquareWidth;
 
   /// <summary>
   /// Altura de exibição.
   /// </summary>
-  internal int DisplayHeight => Swaps ? Width : Height;
+  internal int DisplayHeight => Swaps ? SquareWidth : Height;
 }
 
 /// <summary>
@@ -186,7 +202,9 @@ internal static class FFprobeParser
         Seconds(format, "duration") ?? Seconds(video, "duration"),
         Rate(video, "avg_frame_rate") ?? Rate(video, "r_frame_rate"),
         Long(format, "bit_rate"),
-        VideoColor.From(Text(video, "color_transfer"), Text(video, "color_primaries"), Text(video, "color_space"), Text(video, "color_range"))
+        VideoColor.From(Text(video, "color_transfer"), Text(video, "color_primaries"), Text(video, "color_space"), Text(video, "color_range")),
+        Integer(video, "index") is >= 0 and var index ? index : null,
+        PixelAspectRatio(Text(video, "sample_aspect_ratio"))
       );
 
       return ProbeOutcome.Video;
@@ -208,6 +226,32 @@ internal static class FFprobeParser
     var quarter = (int)Math.Round(degrees / 90, MidpointRounding.AwayFromZero);
 
     return ((quarter % 4) + 4) % 4 * 90;
+  }
+
+  /// <summary>
+  /// Lê a proporção do pixel do ffprobe, como <c>4:3</c>; ausente, <c>N/A</c>, <c>0:1</c> ou fora do razoável vale 1.
+  /// </summary>
+  /// <remarks>
+  /// O valor vem do arquivo: só uma proporção entre 1:10 e 10:1 é aceita, e as dimensões de exibição ainda passam pelos
+  /// limites das opções.
+  /// </remarks>
+  /// <param name="text">O <c>sample_aspect_ratio</c>.</param>
+  /// <returns>A largura do pixel sobre a altura.</returns>
+  internal static double PixelAspectRatio(string? text)
+  {
+    var parts = text?.Split(':');
+
+    if (parts is not { Length: 2 }
+      || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var numerator)
+      || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var denominator)
+      || numerator <= 0 || denominator <= 0)
+    {
+      return 1;
+    }
+
+    var ratio = (double)numerator / denominator;
+
+    return ratio is >= 0.1 and <= 10 ? ratio : 1;
   }
 
   /// <summary>
