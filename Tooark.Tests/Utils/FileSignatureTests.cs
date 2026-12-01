@@ -249,6 +249,19 @@ public class FileSignatureTests
     Assert.Equal(EFileFormat.Text, FileSignature.Detect(Encoding.UTF8.GetBytes(text)));
   }
 
+  // O escape (0x1B) é caractere de controle: um log com sequências de cor de terminal não passa como texto puro
+  [Fact]
+  public void Detect_ShouldNotTakeTextWithTerminalColorsForText()
+  {
+    // Act
+    var colorido = FileSignature.Detect(Encoding.UTF8.GetBytes("\u001b[31mERRO\u001b[0m falha ao gravar o arquivo"));
+    var semCor = FileSignature.Detect(Encoding.UTF8.GetBytes("ERRO falha ao gravar o arquivo"));
+
+    // Assert
+    Assert.Equal(EFileFormat.Unknown, colorido);
+    Assert.Equal(EFileFormat.Text, semCor);
+  }
+
   // Um XML sem o elemento svg é XML; uma tag que não é das marcas de HTML não é HTML
   [Theory]
   [InlineData("<?xml version=\"1.0\"?><nota><para>Ana</para></nota>", EFileFormat.Xml)]

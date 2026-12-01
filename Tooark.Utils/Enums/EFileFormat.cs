@@ -121,7 +121,8 @@ public enum EFileFormat
   /// </summary>
   /// <remarks>
   /// Qualquer codificação de 8 bits passa, inclusive o Windows-1252 dos CSVs exportados pelo Excel. HTML, SVG e XML
-  /// são conferidos antes do texto puro, também em UTF-16 com a marca de ordem.
+  /// são conferidos antes do texto puro, também em UTF-16 com a marca de ordem. O caractere de escape (ESC, 0x1B) é um
+  /// caractere de controle: um arquivo com sequências de cor de terminal (ANSI) nos bytes examinados não é texto puro.
   /// </remarks>
   Text = 17,
 

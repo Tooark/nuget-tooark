@@ -812,7 +812,8 @@ internal static class InternalFileSignature
 
     foreach (var value in data)
     {
-      // Tabulação, quebra de linha, tabulação vertical, avanço de página e retorno de carro são texto
+      // Tabulação, quebra de linha, tabulação vertical, avanço de página e retorno de carro são texto. O escape
+      // (0x1B) não é: um arquivo com sequências de cor de terminal não passa como texto puro
       if (value < 0x20 && value is not (0x09 or 0x0A or 0x0B or 0x0C or 0x0D))
       {
         return EFileFormat.Unknown;
