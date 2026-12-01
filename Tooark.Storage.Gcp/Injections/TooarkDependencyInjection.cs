@@ -51,11 +51,12 @@ public static partial class TooarkDependencyInjection
 
     services.AddOptions<GcpStorageOptions>().Configure(Apply);
 
-    // A credencial é lida uma vez, no primeiro uso: o Application Default Credentials consulta o ambiente
-    var credential = new Lazy<GoogleCredential>(() => CreateCredential(options));
+    // A credencial é lida no primeiro uso: o Application Default Credentials consulta o ambiente. A leitura que falha
+    // não fica guardada (um arquivo ainda não montado, o servidor de metadados fora): o uso seguinte tenta de novo
+    var credential = new Lazy<GoogleCredential>(() => CreateCredential(options), LazyThreadSafetyMode.PublicationOnly);
 
     // O assinador também é criado no primeiro uso, porque nem toda credencial assina
-    var signer = new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value));
+    var signer = new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value), LazyThreadSafetyMode.PublicationOnly);
 
     services.TryAddSingleton(_ => StorageClient.Create(credential.Value));
     services.TryAddSingleton<IStorageService>(provider => new GcpStorageService(
