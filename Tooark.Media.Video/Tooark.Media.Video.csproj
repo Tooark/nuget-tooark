@@ -9,11 +9,6 @@
     <Summary>Video variants for .NET with FFmpeg: probe, HLS (CMAF) and MP4 renditions, HDR to SDR or an HEVC HDR series, and a WebP poster.</Summary>
     <PackageDescription>Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with container and codec allowlists and limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC with HDR tone mapped to SDR, an optional HEVC HDR series, and a WebP poster, without upscaling, with a startup check, progress, timeout and cancellation that stops ffmpeg.</PackageDescription>
     <Description>Library that turns one uploaded video into streaming renditions by calling the ffmpeg and ffprobe the application installs: probe with container and codec allowlists and limits, HLS with CMAF segments and MP4 per resolution in H.264 and AAC with HDR tone mapped to SDR, an optional HEVC HDR series, and a WebP poster, without upscaling, with a startup check, progress, timeout and cancellation that stops ffmpeg.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

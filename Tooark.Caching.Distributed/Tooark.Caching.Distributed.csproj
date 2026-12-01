@@ -9,11 +9,6 @@
     <Summary>Distributed level of Tooark.Caching over any RESP server: Redis, Valkey, Garnet and the managed services.</Summary>
     <PackageDescription>Library that adds the distributed level to Tooark.Caching over one connection string to a RESP server (Redis, Valkey, Garnet, Amazon ElastiCache, Azure Cache for Redis, Google Memorystore): shared cache, backplane between instances and distributed stampede lock.</PackageDescription>
     <Description>Library that adds the distributed level to Tooark.Caching over one connection string to a RESP server (Redis, Valkey, Garnet, Amazon ElastiCache, Azure Cache for Redis, Google Memorystore): shared cache, backplane between instances and distributed stampede lock.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -9,11 +9,6 @@
     <Summary>Application cache for .NET: get-or-set with stampede protection, fail-safe, negative caching, tags and tenant isolation.</Summary>
     <PackageDescription>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</PackageDescription>
     <Description>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

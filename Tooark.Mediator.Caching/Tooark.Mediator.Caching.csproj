@@ -9,11 +9,6 @@
     <Summary>Query caching and cache invalidation after the commit for the Tooark.Mediator pipeline.</Summary>
     <PackageDescription>Library that caches Tooark.Mediator queries with Tooark.Caching and removes the keys and tags declared by the commands once, after the outermost command completes and its unit of work is committed.</PackageDescription>
     <Description>Library that caches Tooark.Mediator queries with Tooark.Caching and removes the keys and tags declared by the commands once, after the outermost command completes and its unit of work is committed.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

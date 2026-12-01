@@ -9,11 +9,6 @@
     <Summary>Image variants for .NET with Magick.NET: JPEG, PNG, GIF, WebP, HEIC and AVIF in; WebP, AVIF, JPEG and PNG out.</Summary>
     <PackageDescription>Library that turns one uploaded image into resized variants with Magick.NET: HEIC (iPhone photos), JPEG, PNG, GIF, WebP and AVIF in; WebP, AVIF, JPEG and PNG out. The real format is confirmed by the bytes, the EXIF orientation is applied, the metadata (GPS) is removed and the colors are converted to sRGB, under resource limits and a restrictive ImageMagick policy.</PackageDescription>
     <Description>Library that turns one uploaded image into resized variants with Magick.NET: HEIC (iPhone photos), JPEG, PNG, GIF, WebP and AVIF in; WebP, AVIF, JPEG and PNG out. The real format is confirmed by the bytes, the EXIF orientation is applied, the metadata (GPS) is removed and the colors are converted to sRGB, under resource limits and a restrictive ImageMagick policy.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
