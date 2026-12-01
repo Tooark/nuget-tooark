@@ -148,7 +148,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     CancellationToken cancellationToken
   ) => GcsErrors.Execute(async () =>
   {
-    var session = ValidateSessionUri(uploadId);
+    var session = ValidateSessionUri(uploadId, bucket, key);
     var uploaded = await QuerySessionAsync(session, cancellationToken);
 
     // A sessão é de outro objeto: o identificador não pertence a esta chave
@@ -185,13 +185,14 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
 
   /// <inheritdoc/>
   /// <remarks>
-  /// Cancela a sessão com um <c>DELETE</c> na URI dela, que só é enviado ao mesmo endereço do cliente do Google, para
-  /// que a credencial do cliente não vá para outro host.
+  /// Cancela a sessão com um <c>DELETE</c> na URI dela, que só é enviado ao caminho de upload do bucket da chamada, no
+  /// mesmo endereço do cliente do Google: a credencial do cliente não vai para outro host nem alcança outro objeto. A
+  /// URI da sessão já é a credencial dela no Google, que a cancela para quem a tiver, sem outra autenticação.
   /// </remarks>
   protected override Task<bool> AbortUploadCoreAsync(string bucket, string key, string uploadId, CancellationToken cancellationToken) =>
     GcsErrors.Execute(async () =>
     {
-      var session = ValidateSessionUri(uploadId);
+      var session = ValidateSessionUri(uploadId, bucket, key);
 
       using var request = new HttpRequestMessage(HttpMethod.Delete, session);
       using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken);
@@ -294,16 +295,26 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
   }
 
   /// <summary>
-  /// Confere que o identificador é a URI de uma sessão resumível do mesmo endereço do cliente do Google.
+  /// Confere que o identificador é a URI de uma sessão resumível deste bucket, no mesmo endereço do cliente do Google.
   /// </summary>
   /// <remarks>
-  /// O identificador pode vir de fora da aplicação. Aceitar outro host faria o servidor enviar uma requisição, com a
-  /// credencial do cliente, para um endereço escolhido por terceiros.
+  /// <para>
+  /// O identificador pode vir de fora da aplicação, e o servidor envia a requisição com a credencial do cliente. Aceitar
+  /// outro host mandaria a credencial a um endereço escolhido por terceiros; aceitar outro caminho no mesmo host faria o
+  /// servidor apagar ou tocar um objeto qualquer (<c>/storage/v1/b/outro/o/arquivo</c>). Só passa o caminho de upload do
+  /// bucket da chamada, com o <c>upload_id</c> como parâmetro de verdade.
+  /// </para>
+  /// <para>
+  /// A URI da sessão não traz a chave quando o Google a recebe no corpo da abertura; quando traz (<c>name</c>), ela
+  /// precisa ser a da chamada. A conclusão confere a chave pelo objeto que a sessão criou.
+  /// </para>
   /// </remarks>
   /// <param name="uploadId">O identificador do upload.</param>
+  /// <param name="bucket">O bucket da chamada.</param>
+  /// <param name="key">A chave da chamada.</param>
   /// <returns>A URI da sessão.</returns>
-  /// <exception cref="BadRequestException">Quando o identificador não é uma URI de sessão do mesmo endereço.</exception>
-  private Uri ValidateSessionUri(string uploadId)
+  /// <exception cref="BadRequestException">Quando o identificador não é uma URI de sessão deste bucket e desta chave.</exception>
+  private Uri ValidateSessionUri(string uploadId, string bucket, string key)
   {
     var service = new Uri(_client.Service.BaseUri);
 
@@ -311,7 +322,39 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
         session.Scheme != service.Scheme ||
         !string.Equals(session.Host, service.Host, StringComparison.OrdinalIgnoreCase) ||
         session.Port != service.Port ||
-        !session.Query.Contains("upload_id=", StringComparison.Ordinal))
+        session.UserInfo.Length > 0 ||
+        session.Fragment.Length > 0)
+    {
+      throw new BadRequestException("Storage.UploadIdInvalid");
+    }
+
+    // O caminho de upload do bucket: o da API com /upload na frente (/upload/storage/v1/b/{bucket}/o)
+    var expected = $"/upload{service.AbsolutePath.TrimEnd('/')}/b/{bucket}/o";
+
+    if (!string.Equals(Uri.UnescapeDataString(session.AbsolutePath), expected, StringComparison.Ordinal))
+    {
+      throw new BadRequestException("Storage.UploadIdInvalid");
+    }
+
+    string? id = null;
+    string? name = null;
+
+    foreach (var pair in session.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+      var parts = pair.Split('=', 2);
+      var value = parts.Length == 2 ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
+
+      if (parts[0] == "upload_id")
+      {
+        id = value;
+      }
+      else if (parts[0] == "name")
+      {
+        name = value;
+      }
+    }
+
+    if (string.IsNullOrEmpty(id) || (name is not null && !string.Equals(name, key, StringComparison.Ordinal)))
     {
       throw new BadRequestException("Storage.UploadIdInvalid");
     }

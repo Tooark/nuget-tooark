@@ -282,6 +282,52 @@ public class GcpDirectUploadServiceTests
     Assert.Equal("Storage.OperationFailed", ex.Message);
   }
 
+  // Testa se um identificador que aponta para outro caminho do host, outro bucket ou outra chave é recusado antes de
+  // qualquer requisição: o servidor não envia a credencial para apagar ou tocar um objeto qualquer
+  [Theory]
+  [InlineData("https://storage.googleapis.com/storage/v1/b/tooark-testes/o/segredo.pdf?x=upload_id=1")]
+  [InlineData("https://storage.googleapis.com/storage/v1/b/tooark-testes/o/segredo.pdf?upload_id=1")]
+  [InlineData("https://storage.googleapis.com/upload/storage/v1/b/outro-bucket/o?uploadType=resumable&upload_id=ABC123")]
+  [InlineData("https://storage.googleapis.com/upload/storage/v1/b/tooark-testes/o/../../outro/o?upload_id=ABC123")]
+  [InlineData("https://storage.googleapis.com/upload/storage/v1/b/tooark-testes/o?uploadType=resumable&upload_id=")]
+  [InlineData("https://storage.googleapis.com/upload/storage/v1/b/tooark-testes/o?uploadType=resumable&xupload_id=ABC123")]
+  [InlineData("https://storage.googleapis.com/upload/storage/v1/b/tooark-testes/o?name=videos%2Foutro.mp4&upload_id=ABC123")]
+  [InlineData("https://usuario@storage.googleapis.com/upload/storage/v1/b/tooark-testes/o?upload_id=ABC123")]
+  public async Task AbortAndComplete_ShouldRefuseAnUploadIdOutsideTheBucketUploadPath(string uploadId)
+  {
+    // Arrange
+    var handler = new HandlerFalso(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+    var servico = Criar(ClienteComHttp(handler).Object);
+
+    // Act
+    var abort = await Assert.ThrowsAsync<BadRequestException>(() => servico.AbortUploadAsync("videos/a.mp4", uploadId, cancellationToken: TestContext.Current.CancellationToken));
+    var conclusao = await Assert.ThrowsAsync<BadRequestException>(() => servico.CompleteUploadAsync(
+      new DirectUploadCompleteRequest { Key = "videos/a.mp4", UploadId = uploadId, Size = MiB },
+      TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal("Storage.UploadIdInvalid", abort.Message);
+    Assert.Equal("Storage.UploadIdInvalid", conclusao.Message);
+    Assert.Empty(handler.Requisicoes);
+  }
+
+  // Testa se a sessão com a chave na URI (name) passa quando é a chave da chamada
+  [Fact]
+  public async Task AbortUploadAsync_ShouldAcceptTheSessionOfTheSameKey()
+  {
+    // Arrange
+    var handler = new HandlerFalso(_ => new HttpResponseMessage((HttpStatusCode)499));
+    var servico = Criar(ClienteComHttp(handler).Object);
+    const string sessao = "https://storage.googleapis.com/upload/storage/v1/b/tooark-testes/o?uploadType=resumable&name=videos%2Fa.mp4&upload_id=ABC123";
+
+    // Act
+    var cancelada = await servico.AbortUploadAsync("videos/a.mp4", sessao, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.True(cancelada);
+    Assert.Single(handler.Requisicoes);
+  }
+
   // Testa se o abort cancela a sessão com DELETE na URI dela
   [Theory]
   [InlineData(499, true)]

@@ -194,8 +194,11 @@ não depois dos bytes enviados. O último bloco responde `200` ou `201` e cria o
   objeto.
 - **Abort** — o `AbortUploadAsync` cancela a sessão com um `DELETE` na URI dela (o Google responde `499`); uma sessão
   já terminada, cancelada ou vencida devolve `false`. O `DELETE` e a conclusão só aceitam um `UploadId` com o mesmo
-  esquema, host e porta do cliente do Google, para que a credencial do cliente nunca vá a um endereço escolhido por
-  terceiros (`Storage.UploadIdInvalid`).
+  esquema, host e porta do cliente do Google e no caminho de upload do bucket da chamada
+  (`/upload/storage/v1/b/{bucket}/o`), com o `upload_id` como parâmetro de verdade: a credencial do cliente nunca vai a
+  um endereço escolhido por terceiros nem alcança outro objeto do host (`Storage.UploadIdInvalid`). A URI da sessão nem
+  sempre traz a chave; quando traz (`name`), ela precisa ser a da chamada. A própria URI é a credencial da sessão no
+  Google, que a cancela para quem a tiver.
 
 ### CORS do bucket
 

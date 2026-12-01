@@ -195,8 +195,11 @@ after the bytes sent. The last chunk answers `200` or `201` and creates the obje
   returns the same object.
 - **Abort** — `AbortUploadAsync` cancels the session with a `DELETE` to its URI (Google answers `499`); a session
   already finished, cancelled or expired returns `false`. The `DELETE` and the completion only accept an `UploadId` on
-  the same scheme, host and port as the Google client, so the client's credential never goes to an address chosen by
-  someone else (`Storage.UploadIdInvalid`).
+  the same scheme, host and port as the Google client and on the upload path of the bucket of the call
+  (`/upload/storage/v1/b/{bucket}/o`), with a real `upload_id` parameter: the client's credential never goes to an
+  address chosen by someone else nor reaches another object of the host (`Storage.UploadIdInvalid`). The session URI
+  does not always carry the key; when it does (`name`), it must be the key of the call. The URI itself is the
+  credential of the session at Google, which cancels it for whoever holds it.
 
 ### Bucket CORS
 
