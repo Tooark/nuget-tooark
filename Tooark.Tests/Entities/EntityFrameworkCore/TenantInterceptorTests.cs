@@ -300,6 +300,43 @@ public class TenantInterceptorTests : TenantTestBase
 
   #endregion
 
+  #region Referências entre tenants
+
+  // Testa a chave estrangeira para a linha de outro tenant: o interceptor confere o TenantId de cada entrada, e não as
+  // referências dela, então a gravação passa
+  [Fact]
+  public async Task Add_ShouldAcceptForeignKeyToRowOfAnotherTenant()
+  {
+    // Arrange
+    var interceptor = BuildInterceptorProvider();
+    var connection = OpenConnection();
+
+    TenantRelationDbContext NewRelationContext(Guid? tenant) =>
+      NewStandaloneContext<TenantRelationDbContext>(options => new TenantRelationDbContext(options, new TestTenantProvider(tenant)), connection, interceptor);
+
+    var projectOfA = new Project { Name = "A" };
+    var contextA = NewRelationContext(TenantA);
+
+    contextA.Projects.Add(projectOfA);
+    await contextA.SaveChangesAsync(Token);
+
+    var contextB = NewRelationContext(TenantB);
+
+    contextB.Milestones.Add(new Milestone { ProjectId = projectOfA.Id, Title = "Marco de B" });
+
+    // Act
+    await contextB.SaveChangesAsync(Token);
+
+    // Assert - a linha de B aponta para o projeto de A, que B não enxerga
+    var stored = await NewRelationContext(null).Milestones.IgnoreQueryFilters(TenantFilter).SingleAsync(Token);
+
+    Assert.Equal(TenantB, stored.TenantId);
+    Assert.Equal(projectOfA.Id, stored.ProjectId);
+    Assert.Null(await NewRelationContext(TenantB).Projects.FindAsync([projectOfA.Id], Token));
+  }
+
+  #endregion
+
   #region Tipos owned
 
   // Testa a parte que divide a tabela com a entidade com tenant: o token de concorrência do tenant vale também para ela

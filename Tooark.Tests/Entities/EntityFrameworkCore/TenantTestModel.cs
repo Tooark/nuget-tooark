@@ -81,6 +81,18 @@ public class Boat : Vehicle, ITenantEntity
   public Guid TenantId { get; private set; }
 }
 
+// Entidade com tenant que referencia, pela chave estrangeira, o projeto de um tenant
+public class Milestone : DetailedEntity, ITenantEntity
+{
+  public Guid TenantId { get; private set; }
+
+  public Guid ProjectId { get; set; }
+
+  public Project? Project { get; set; }
+
+  public string Title { get; set; } = string.Empty;
+}
+
 // Contexto com tenant: lê o tenant do provedor recebido no construtor
 public class TenantDbContext(DbContextOptions<TenantDbContext> options, ITenantProvider tenantProvider) : DbContext(options), ITenantDbContext
 {
@@ -111,6 +123,24 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, ITenantP
     modelBuilder.Entity<Contract>().OwnsOne(contract => contract.Address);
     modelBuilder.Entity<Category>();
     modelBuilder.Entity<Setting>();
+
+    modelBuilder.ApplyTooarkConventions(this);
+  }
+}
+
+// Contexto com uma relação entre duas entidades com tenant, num modelo à parte do TenantDbContext
+public class TenantRelationDbContext(DbContextOptions<TenantRelationDbContext> options, ITenantProvider tenantProvider)
+  : DbContext(options), ITenantDbContext
+{
+  public Guid? CurrentTenantId => tenantProvider.TenantId;
+
+  public DbSet<Project> Projects => Set<Project>();
+
+  public DbSet<Milestone> Milestones => Set<Milestone>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder)
+  {
+    modelBuilder.Entity<Milestone>().HasOne(milestone => milestone.Project).WithMany().HasForeignKey(milestone => milestone.ProjectId);
 
     modelBuilder.ApplyTooarkConventions(this);
   }
