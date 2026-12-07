@@ -121,10 +121,16 @@ internal sealed class VideoProcessor : IVideoProcessor
     CancellationToken cancellationToken = default
   )
   {
+    ArgumentNullException.ThrowIfNull(inputPath);
+    ArgumentNullException.ThrowIfNull(outputDirectory);
+
     request ??= new VideoProcessRequest();
     ValidateRequest(request);
 
+    // Os dois caminhos são conferidos antes de abrir o arquivo e de executar o FFmpeg; a pasta de saída só é criada
+    // depois da análise
     var input = ValidateInput(inputPath);
+    var output = ValidateOutput(outputDirectory);
     var container = DetectContainer(input);
     var tools = await _tools.GetAsync(cancellationToken).ConfigureAwait(false);
 
@@ -150,8 +156,8 @@ internal sealed class VideoProcessor : IVideoProcessor
       series.Add([.. plans.Select(plan => plan with { Name = $"{plan.Name}-hdr", DynamicRange = color.DynamicRange })]);
     }
 
-    // A pasta só é preparada depois das conferências: um vídeo recusado não deixa pasta nenhuma
-    var (output, created) = PrepareOutput(outputDirectory);
+    // A pasta só é criada depois das conferências: um vídeo recusado não deixa pasta nenhuma
+    var created = CreateOutput(output);
 
     try
     {
@@ -604,36 +610,58 @@ internal sealed class VideoProcessor : IVideoProcessor
   }
 
   /// <summary>
-  /// Prepara a pasta de saída: cria a que não existe e recusa a que já tem conteúdo.
+  /// Confere a pasta de saída, sem criá-la: um caminho completo que não é um arquivo e, se a pasta já existe, vazia.
   /// </summary>
   /// <param name="outputDirectory">O caminho informado.</param>
-  /// <returns>O caminho completo e se a pasta foi criada agora.</returns>
+  /// <returns>O caminho completo.</returns>
   /// <exception cref="InternalServerErrorException">Quando o caminho é inválido ou a pasta não está vazia.</exception>
-  private static (string Path, bool Created) PrepareOutput(string outputDirectory)
+  private static string ValidateOutput(string outputDirectory)
   {
-    ArgumentNullException.ThrowIfNull(outputDirectory);
-
     var output = ValidatePath(outputDirectory);
 
+    CheckOutput(output);
+
+    return output;
+  }
+
+  /// <summary>
+  /// Cria a pasta de saída que não existe, conferindo de novo a que já existe: a análise rodou entre a conferência e
+  /// este ponto, e outro processo pode ter gravado na pasta.
+  /// </summary>
+  /// <param name="output">O caminho completo, já conferido.</param>
+  /// <returns>Se a pasta foi criada agora.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o caminho virou um arquivo ou a pasta não está mais vazia.</exception>
+  internal static bool CreateOutput(string output)
+  {
+    CheckOutput(output);
+
+    if (Directory.Exists(output))
+    {
+      return false;
+    }
+
+    Directory.CreateDirectory(output);
+
+    return true;
+  }
+
+  /// <summary>
+  /// Recusa a saída que é um arquivo ou uma pasta com conteúdo.
+  /// </summary>
+  /// <param name="output">O caminho completo.</param>
+  /// <exception cref="InternalServerErrorException">Quando o caminho é um arquivo ou a pasta não está vazia.</exception>
+  private static void CheckOutput(string output)
+  {
     if (File.Exists(output))
     {
       throw new InternalServerErrorException("Media.Video.PathInvalid");
     }
 
-    if (Directory.Exists(output))
+    // Uma pasta com conteúdo misturaria as versões com o que já estava lá, e a limpeza de uma falha apagaria tudo
+    if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
     {
-      // Uma pasta com conteúdo misturaria as versões com o que já estava lá, e a limpeza de uma falha apagaria tudo
-      if (Directory.EnumerateFileSystemEntries(output).Any())
-      {
-        throw new InternalServerErrorException("Media.Video.OutputDirectoryNotEmpty");
-      }
-
-      return (output, false);
+      throw new InternalServerErrorException("Media.Video.OutputDirectoryNotEmpty");
     }
-
-    Directory.CreateDirectory(output);
-
-    return (output, true);
   }
 
   /// <summary>

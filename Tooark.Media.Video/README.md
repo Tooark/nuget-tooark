@@ -332,8 +332,10 @@ public interface IVideoProcessor
   stream, the dimensions and the duration, and reports the dynamic range (`Sdr`, `Pq` or `Hlg`). It takes less than a
   second.
 - **`ProcessAsync`** takes local file paths (download the upload to a temporary file first) and writes into an
-  **empty or new** output folder. On failure, timeout or cancellation, ffmpeg is stopped with its children and everything
-  written to the folder is deleted: no half-done rendition is ever left looking complete.
+  **empty or new** output folder. Both paths are checked before the video is opened and before ffmpeg runs, so a wrong
+  output folder fails right away; the folder is only created after the probe, and a refused video leaves none behind. On
+  failure, timeout or cancellation, ffmpeg is stopped with its children and everything written to the folder is deleted:
+  no half-done rendition is ever left looking complete.
 
 ### Request — `VideoProcessRequest`
 

@@ -332,8 +332,10 @@ public interface IVideoProcessor
 - **`ProbeAsync`** confere o caminho, o tamanho, o contêiner pelos bytes e, depois do ffprobe, os codecs, o fluxo de
   vídeo, as dimensões e a duração, e informa a faixa dinâmica (`Sdr`, `Pq` ou `Hlg`). Leva menos de um segundo.
 - **`ProcessAsync`** recebe caminhos de arquivos locais (baixe o envio para um arquivo temporário antes) e grava numa
-  pasta de saída **vazia ou nova**. Numa falha, num tempo esgotado ou no cancelamento, o ffmpeg é encerrado com os filhos
-  e tudo o que foi gravado na pasta é apagado: nunca sobra uma versão pela metade que pareça completa.
+  pasta de saída **vazia ou nova**. Os dois caminhos são conferidos antes de o vídeo ser aberto e de o ffmpeg rodar, e
+  uma pasta de saída errada falha na hora; a pasta só é criada depois da análise, e um vídeo recusado não deixa pasta
+  nenhuma. Numa falha, num tempo esgotado ou no cancelamento, o ffmpeg é encerrado com os filhos e tudo o que foi gravado
+  na pasta é apagado: nunca sobra uma versão pela metade que pareça completa.
 
 ### Pedido — `VideoProcessRequest`
 

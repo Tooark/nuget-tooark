@@ -218,6 +218,76 @@ public sealed class VideoProcessorValidationTests : IDisposable
     await Assert.ThrowsAsync<ArgumentNullException>(() => Servico().ProcessAsync(null!, _pasta, cancellationToken: Token));
   }
 
+  // Testa se a pasta de saída é conferida antes do FFmpeg: com o binário ausente, o erro é o da saída, e nenhuma pasta
+  // é criada
+  [Theory]
+  [InlineData("nula", null)]
+  [InlineData("relativa", "Media.Video.PathInvalid")]
+  [InlineData("arquivo", "Media.Video.PathInvalid")]
+  [InlineData("cheia", "Media.Video.OutputDirectoryNotEmpty")]
+  public async Task ProcessAsync_ShouldCheckTheOutputBeforeFFmpeg(string caso, string? mensagem)
+  {
+    // Arrange
+    var entrada = Arquivo("video.mp4", CabecalhoMp4());
+    var cheia = Path.Combine(_pasta, "cheia");
+    Directory.CreateDirectory(cheia);
+    File.WriteAllText(Path.Combine(cheia, "importante.txt"), "não apagar");
+    var saida = caso switch
+    {
+      "nula" => null!,
+      "relativa" => "saida",
+      "arquivo" => entrada,
+      _ => cheia,
+    };
+    var servico = Servico(options =>
+    {
+      options.FFmpegPath = Ausente;
+      options.FFprobePath = Ausente;
+    });
+
+    // Act
+    var excecao = await Record.ExceptionAsync(() => servico.ProcessAsync(entrada, saida, cancellationToken: Token));
+
+    // Assert
+    if (mensagem is null)
+    {
+      Assert.Equal("outputDirectory", Assert.IsType<ArgumentNullException>(excecao).ParamName);
+    }
+    else
+    {
+      Assert.Equal(mensagem, Assert.IsType<InternalServerErrorException>(excecao).Message);
+    }
+
+    Assert.Equal(["cheia", "video.mp4"], Directory.EnumerateFileSystemEntries(_pasta).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    Assert.True(File.Exists(Path.Combine(cheia, "importante.txt")));
+  }
+
+  // Testa se a criação da pasta de saída cria a que falta, aceita a vazia e confere de novo a que mudou desde a
+  // conferência
+  [Fact]
+  public void CreateOutput_ShouldCreateOrRecheckTheFolder()
+  {
+    // Arrange
+    var nova = Path.Combine(_pasta, "nova");
+    var vazia = Directory.CreateDirectory(Path.Combine(_pasta, "vazia")).FullName;
+    var cheia = Directory.CreateDirectory(Path.Combine(_pasta, "cheia")).FullName;
+    File.WriteAllText(Path.Combine(cheia, "outro.mp4"), "gravado por outro processo");
+    var arquivo = Arquivo("saida", [1]);
+
+    // Act
+    var criada = VideoProcessor.CreateOutput(nova);
+    var existente = VideoProcessor.CreateOutput(vazia);
+    var naoVazia = Assert.Throws<InternalServerErrorException>(() => VideoProcessor.CreateOutput(cheia));
+    var virouArquivo = Assert.Throws<InternalServerErrorException>(() => VideoProcessor.CreateOutput(arquivo));
+
+    // Assert
+    Assert.True(criada);
+    Assert.True(Directory.Exists(nova));
+    Assert.False(existente);
+    Assert.Equal("Media.Video.OutputDirectoryNotEmpty", naoVazia.Message);
+    Assert.Equal("Media.Video.PathInvalid", virouArquivo.Message);
+  }
+
   // O tipo de cada arquivo gerado, pela extensão que o pacote escolhe
   [Theory]
   [InlineData("hls/master.m3u8", "application/vnd.apple.mpegurl")]
