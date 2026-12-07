@@ -64,12 +64,14 @@ IConfiguration configuration = new ConfigurationBuilder()
 services.AddTooarkService(configuration);
 ```
 
-That single call registers `Tooark.Dtos`, `Tooark.Extensions`, `Tooark.ValueObjects`, `Tooark.Mediator`
-and `Tooark.Sanitizers`. The rest depends on the configuration:
+That single call registers the message localizer (`Tooark.Extensions`, which also serves `Tooark.Dtos` and
+`Tooark.ValueObjects`), `Tooark.Mediator`, `Tooark.Sanitizers` and the password hashing of `Tooark.Securities`, which
+have safe defaults without configuration (the `PasswordHash` section is read when it exists). The rest depends on the
+configuration:
 
-- with the `Jwt` or `Cryptography` section, it registers `Tooark.Securities`: the JWT token service and the
-  cryptography service (each one when its own section exists), password hashing and, when the `DataProtection`
-  section exists, Data Protection;
+- with the `Jwt` or `Cryptography` section, it registers the rest of `Tooark.Securities`: the JWT token service and
+  the cryptography service (each one when its own section exists) and, when the `DataProtection` section exists,
+  Data Protection;
 - with the `Observability` section, it registers `Tooark.Observability`.
 
 A mistyped key in one of those sections stops the application from starting: that is
@@ -79,6 +81,16 @@ on by default (`"Tooark": { "StrictConfiguration": false }` turns it off).
 What depends on your application stays out and is registered on its own: the unit of work, entity auditing on
 Entity Framework Core, the ASP.NET Core responses, the tenant resolution, JWT Bearer authentication, OpenID Connect
 SSO, the HTTP client, storage and secrets. The sections below show each one.
+
+| Library                               | Registered by the application with                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Mediator.EntityFrameworkCore` | `AddTooarkMediatorUnitOfWork<TContext>()`                                                                                                     |
+| `Tooark.Entities.EntityFrameworkCore` | `AddTooarkEntityFrameworkCore<TUser>()` and `AddTooarkInterceptors(provider)` on the context                                                  |
+| `Tooark.AspNetCore`                   | `AddTooarkModelStateEnvelope()`, `AddTooarkProblemDetails()`, `AddTooarkValidationAttributes()`, `AddTooarkTenant()` with `UseTooarkTenant()` |
+| `Tooark.Securities`                   | `AddTooarkJwtBearer(configuration)`; `AddTooarkDataProtection(configuration)` when there is no `Jwt` or `Cryptography` section                |
+| `Tooark.Securities.OpenId`            | `AddTooarkOpenIdSso`, `AddTooarkOpenIdBearer`, `AddTooarkEntraSso`, `AddTooarkEntraBearer`, `AddTooarkGoogleSso`, `AddTooarkGoogleBearer`     |
+| `Tooark.Http`                         | `AddTooarkHttpClient(configuration)`, `AddTooarkNamedHttpClient(...)`                                                                         |
+| Storage and secrets providers         | The registration of the provider package, installed apart (`AddTooarkStorageAws`, `AddTooarkSecretsAws`, …)                                   |
 
 ### Where the mediator handlers are looked up
 

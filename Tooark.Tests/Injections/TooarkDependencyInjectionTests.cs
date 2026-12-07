@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Tooark.Dtos;
 using Tooark.Extensions.Factories;
+using Tooark.Extensions.Injections;
 using Tooark.Injections;
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Enums;
@@ -268,6 +269,77 @@ public class TooarkDependencyInjectionTests
     var cryptographyService = serviceProvider.GetService<ICryptographyService>();
     Assert.NotNull(jwtService);
     Assert.NotNull(cryptographyService);
+  }
+
+  // Testa se o hash de senha é registrado sem configuração e sem as seções do JWT e da criptografia, lendo a seção
+  // PasswordHash quando ela existe
+  [Fact]
+  public void AddTooarkService_ShouldRegisterPasswordHash_WithoutJwtOrCryptographySections()
+  {
+    // Arrange
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { [$"{PasswordHashOptions.Section}:Iterations"] = "700000" })
+      .Build();
+    var semConfiguracao = new ServiceCollection();
+    var comConfiguracao = new ServiceCollection();
+
+    // Act
+    semConfiguracao.AddTooarkService(configuration: null);
+    comConfiguracao.AddTooarkService(configuration);
+    using var providerSem = semConfiguracao.BuildServiceProvider();
+    using var providerCom = comConfiguracao.BuildServiceProvider();
+
+    // Assert
+    Assert.NotNull(providerSem.GetService<IPasswordHashService>());
+    Assert.NotNull(providerCom.GetService<IPasswordHashService>());
+    Assert.Equal(700000, providerCom.GetRequiredService<IOptions<PasswordHashOptions>>().Value.Iterations);
+    Assert.Null(providerCom.GetService<IJwtTokenService>());
+  }
+
+  // Testa se o hash de senha é registrado uma vez só quando o Securities inteiro é registrado pela seção do JWT
+  [Fact]
+  public void AddTooarkService_ShouldRegisterPasswordHashOnce_WhenJwtSectionExists()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { $"{JwtOptions.Section}:Algorithm", "HS256" },
+        { $"{JwtOptions.Section}:Issuer", "issuer-test" },
+        { $"{JwtOptions.Section}:Audience", "audience-test" },
+        { $"{JwtOptions.Section}:Secret", "secret-test-with-minimum-length!" }
+      })
+      .Build();
+
+    // Act
+    services.AddTooarkService(configuration);
+
+    // Assert
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IPasswordHashService));
+  }
+
+  // Testa se o agregador registra o localizador das mensagens uma vez só: os mesmos descritores de um único
+  // AddTooarkExtensions, sem os repasses do AddTooarkDtos e do AddTooarkValueObjects
+  [Fact]
+  public void AddTooarkService_ShouldRegisterLocalizerOnce()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var single = new ServiceCollection();
+
+    single.AddTooarkExtensions();
+
+    // Act
+    services.AddTooarkService();
+
+    // Assert
+    Assert.Equal(
+      single.Count(descriptor => descriptor.ServiceType == typeof(IStringLocalizerFactory)),
+      services.Count(descriptor => descriptor.ServiceType == typeof(IStringLocalizerFactory)));
+    Assert.Equal(
+      single.Count(descriptor => descriptor.ServiceType == typeof(IStringLocalizer)),
+      services.Count(descriptor => descriptor.ServiceType == typeof(IStringLocalizer)));
   }
 
   // Testa se o método AddTooarkService registra Observability quando existe seção Observability

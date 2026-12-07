@@ -64,12 +64,12 @@ IConfiguration configuration = new ConfigurationBuilder()
 services.AddTooarkService(configuration);
 ```
 
-Essa única chamada registra `Tooark.Dtos`, `Tooark.Extensions`, `Tooark.ValueObjects`, `Tooark.Mediator`
-e `Tooark.Sanitizers`. O restante depende da configuração:
+Essa única chamada registra o localizador das mensagens (`Tooark.Extensions`, que atende também o `Tooark.Dtos` e o
+`Tooark.ValueObjects`), o `Tooark.Mediator`, o `Tooark.Sanitizers` e o hash de senha do `Tooark.Securities`, que têm
+padrão seguro sem configuração (a seção `PasswordHash` é lida quando existe). O restante depende da configuração:
 
-- com a seção `Jwt` ou `Cryptography`, registra o `Tooark.Securities`: o serviço de token JWT e a criptografia
-  (cada um quando a própria seção existe), o hash de senha e, quando a seção `DataProtection` existe, o Data
-  Protection;
+- com a seção `Jwt` ou `Cryptography`, registra o resto do `Tooark.Securities`: o serviço de token JWT e a
+  criptografia (cada um quando a própria seção existe) e, quando a seção `DataProtection` existe, o Data Protection;
 - com a seção `Observability`, registra o `Tooark.Observability`.
 
 Uma chave digitada errada em uma dessas seções impede a aplicação de subir: é a
@@ -79,6 +79,16 @@ ligada por padrão (`"Tooark": { "StrictConfiguration": false }` desliga).
 O que depende da sua aplicação fica de fora e é registrado à parte: a unidade de trabalho, a auditoria das
 entidades no Entity Framework Core, as respostas do ASP.NET Core, a resolução do tenant, a autenticação JWT Bearer,
 o SSO com OpenID Connect, o cliente HTTP, o storage e os segredos. As seções abaixo mostram cada um.
+
+| Lib                                   | Registrada pela aplicação com                                                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tooark.Mediator.EntityFrameworkCore` | `AddTooarkMediatorUnitOfWork<TContext>()`                                                                                                    |
+| `Tooark.Entities.EntityFrameworkCore` | `AddTooarkEntityFrameworkCore<TUser>()` e `AddTooarkInterceptors(provider)` no contexto                                                      |
+| `Tooark.AspNetCore`                   | `AddTooarkModelStateEnvelope()`, `AddTooarkProblemDetails()`, `AddTooarkValidationAttributes()`, `AddTooarkTenant()` com `UseTooarkTenant()` |
+| `Tooark.Securities`                   | `AddTooarkJwtBearer(configuration)`; `AddTooarkDataProtection(configuration)` quando não há seção `Jwt` nem `Cryptography`                   |
+| `Tooark.Securities.OpenId`            | `AddTooarkOpenIdSso`, `AddTooarkOpenIdBearer`, `AddTooarkEntraSso`, `AddTooarkEntraBearer`, `AddTooarkGoogleSso`, `AddTooarkGoogleBearer`    |
+| `Tooark.Http`                         | `AddTooarkHttpClient(configuration)`, `AddTooarkNamedHttpClient(...)`                                                                        |
+| Provedores de storage e de segredos   | O registro do pacote do provedor, instalado à parte (`AddTooarkStorageAws`, `AddTooarkSecretsAws`, …)                                        |
 
 ### Onde os manipuladores do mediador são procurados
 
