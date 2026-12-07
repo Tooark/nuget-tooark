@@ -69,7 +69,8 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration, options => options.B
 O registro valida as opções e falha no startup quando elas são inválidas. A credencial é carregada no primeiro uso, e
 o cliente é registrado como `StorageClient`, com uma instância para toda a aplicação. A carga que falha não fica
 guardada: o uso seguinte tenta de novo, então um arquivo de chave que ainda não estava pronto ou uma credencial do
-ambiente indisponível não exige reiniciar a aplicação.
+ambiente indisponível não exige reiniciar a aplicação. Só o primeiro registro vale: uma segunda chamada confere as
+próprias opções e não troca as opções, a credencial nem o cliente.
 
 ### Propriedades de `GcpStorageOptions`
 

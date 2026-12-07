@@ -70,7 +70,8 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration, options => options.B
 The registration validates the options and fails at startup when they are invalid. The credential is loaded on first
 use, and the client is registered as `StorageClient`, with one instance for the whole application. A load that fails
 is not kept: the next use tries again, so a key file that was not ready yet or an environment credential that was
-unavailable does not require a restart.
+unavailable does not require a restart. Only the first registration counts: a second call checks its own options and
+does not replace the options, the credential or the client.
 
 ### `GcpStorageOptions` properties
 

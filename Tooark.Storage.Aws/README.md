@@ -69,7 +69,8 @@ builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.B
 
 The registration validates the options and fails at startup when they are incomplete. The S3 client is registered as
 `IAmazonS3`, with one instance for the whole application, and serves both `IStorageService` and
-`IDirectUploadService`.
+`IDirectUploadService`. Only the first registration counts: a second call checks its own options and profile and does
+not replace the options or the client.
 
 ### `AwsStorageOptions` properties
 

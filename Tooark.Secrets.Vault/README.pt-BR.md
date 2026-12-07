@@ -69,7 +69,8 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 ```
 
 O `AddTooarkSecretsVault` do `IConfigurationBuilder` exige o `Path`. O do `IServiceCollection` registra o
-`ISecretService`, que lê qualquer caminho do KV.
+`ISecretService`, que lê qualquer caminho do KV. Só o primeiro registro vale: uma segunda chamada confere as próprias
+opções e não troca as opções nem o serviço.
 
 Criar o `VaultSecretService` direto, sem o registro, valida as opções do mesmo jeito e falha com as mesmas chaves de
 mensagem, como `Options.Secrets.Vault.AddressNotConfigured`. As variáveis `VAULT_*` e `BAO_*` só entram pelo registro

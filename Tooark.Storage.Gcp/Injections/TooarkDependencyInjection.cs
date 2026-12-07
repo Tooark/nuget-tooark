@@ -27,11 +27,14 @@ public static partial class TooarkDependencyInjection
   /// assinar URLs e formulários. As opções são validadas aqui, no registro; a credencial é carregada no primeiro uso,
   /// e a carga que falha não fica guardada: o uso seguinte tenta de novo.
   /// Os dois serviços usam o mesmo cliente, o mesmo assinador e as mesmas opções.
+  /// Só o primeiro registro vale: uma segunda chamada confere as próprias opções e não troca as opções, a credencial
+  /// nem o cliente.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o storage adicionado.</returns>
+  /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
   /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkStorageGcp(
     this IServiceCollection services,
@@ -39,6 +42,9 @@ public static partial class TooarkDependencyInjection
     Action<GcpStorageOptions>? configure = null
   )
   {
+    ArgumentNullException.ThrowIfNull(services);
+    ArgumentNullException.ThrowIfNull(configuration);
+
     // Carrega da configuração e aplica os overrides programáticos por cima
     void Apply(GcpStorageOptions options)
     {
@@ -50,6 +56,16 @@ public static partial class TooarkDependencyInjection
     var options = new GcpStorageOptions();
     Apply(options);
     options.Validate();
+
+    // Um segundo registro empilharia outro Configure e misturaria as opções das duas chamadas: a configuração dele foi
+    // conferida acima, e só o primeiro registro vale. O marcador é do método, e não do serviço, para que um serviço ou
+    // um cliente que a aplicação registrou antes continue valendo com as opções registradas aqui
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(StorageGcpRegistration)))
+    {
+      return services;
+    }
+
+    services.AddSingleton<StorageGcpRegistration>();
 
     services.AddOptions<GcpStorageOptions>().Configure(Apply);
 
@@ -74,4 +90,9 @@ public static partial class TooarkDependencyInjection
 
     return services;
   }
+
+  /// <summary>
+  /// Marca que o registro do provedor já foi feito no container.
+  /// </summary>
+  private sealed class StorageGcpRegistration;
 }

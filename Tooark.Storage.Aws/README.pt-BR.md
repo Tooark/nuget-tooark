@@ -68,7 +68,8 @@ builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.B
 ```
 
 O registro valida as opções e falha no startup quando elas estão incompletas. O cliente do S3 é registrado como
-`IAmazonS3`, com uma instância para toda a aplicação, e atende o `IStorageService` e o `IDirectUploadService`.
+`IAmazonS3`, com uma instância para toda a aplicação, e atende o `IStorageService` e o `IDirectUploadService`. Só o
+primeiro registro vale: uma segunda chamada confere as próprias opções e o perfil e não troca as opções nem o cliente.
 
 ### Propriedades de `AwsStorageOptions`
 

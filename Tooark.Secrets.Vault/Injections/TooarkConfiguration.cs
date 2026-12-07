@@ -22,6 +22,7 @@ public static class TooarkConfiguration
   /// <param name="builder">O builder da configuração.</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>O builder, com a fonte do Vault.</returns>
+  /// <exception cref="ArgumentNullException">Quando o builder é nulo.</exception>
   /// <exception cref="InternalServerErrorException">
   /// Quando as opções são inválidas, quando o <c>Path</c> não foi informado, ou quando a carga falha e a fonte não é
   /// opcional.
@@ -81,6 +82,8 @@ public static class TooarkConfiguration
     HttpMessageHandler? handler
   )
   {
+    ArgumentNullException.ThrowIfNull(builder);
+
     var options = SecretsOptionsReader.Read(builder, configure);
     options.ApplyEnvironment(environment);
     options.Validate();

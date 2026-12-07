@@ -65,7 +65,8 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration);
 
 The `IConfigurationBuilder` `AddTooarkSecretsGcp` requires `SecretsPrefix`, `ParametersPrefix` or both. The
 `IServiceCollection` one registers `ISecretService`; the Secret Manager client is created on first use, and a
-`SecretManagerServiceClient` already registered by the application is used instead.
+`SecretManagerServiceClient` already registered by the application is used instead. Only the first registration
+counts: a second call checks its own options and does not replace the options or the service.
 
 Creating `GcpSecretService` directly, without the registration, also validates the options: without `ProjectId`, it
 fails with `Options.Secrets.Gcp.ProjectIdNotConfigured`.

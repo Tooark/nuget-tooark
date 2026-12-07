@@ -65,7 +65,8 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration);
 
 O `AddTooarkSecretsAws` do `IConfigurationBuilder` exige `SecretsPrefix`, `ParametersPath` ou os dois. O do
 `IServiceCollection` registra o `ISecretService` e o cliente do Secrets Manager como `IAmazonSecretsManager`; um
-cliente já registrado pela aplicação é mantido.
+cliente já registrado pela aplicação é mantido. Só o primeiro registro vale: uma segunda chamada confere as próprias
+opções e o perfil e não troca as opções nem o cliente.
 
 ### Propriedades de `AwsSecretsOptions`
 

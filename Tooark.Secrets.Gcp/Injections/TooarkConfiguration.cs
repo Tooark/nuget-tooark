@@ -22,12 +22,15 @@ public static class TooarkConfiguration
   /// <param name="builder">O builder da configuração.</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>O builder, com a fonte do Google Cloud.</returns>
+  /// <exception cref="ArgumentNullException">Quando o builder é nulo.</exception>
   /// <exception cref="InternalServerErrorException">
   /// Quando as opções são inválidas, quando nem <c>SecretsPrefix</c> nem <c>ParametersPrefix</c> foi informado, ou
   /// quando a carga falha e a fonte não é opcional.
   /// </exception>
   public static IConfigurationBuilder AddTooarkSecretsGcp(this IConfigurationBuilder builder, Action<GcpSecretsOptions>? configure = null)
   {
+    ArgumentNullException.ThrowIfNull(builder);
+
     var options = SecretsOptionsReader.Read(builder, configure);
     options.Validate();
 

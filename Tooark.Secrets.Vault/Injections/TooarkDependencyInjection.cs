@@ -19,11 +19,13 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <remarks>
   /// Para carregar os segredos na configuração, use o <c>AddTooarkSecretsVault</c> do <c>IConfigurationBuilder</c>.
+  /// Só o primeiro registro vale: uma segunda chamada confere as próprias opções e não troca as opções nem o serviço.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o serviço de segredos adicionado.</returns>
+  /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
   /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkSecretsVault(
     this IServiceCollection services,
@@ -31,6 +33,9 @@ public static partial class TooarkDependencyInjection
     Action<VaultSecretsOptions>? configure = null
   )
   {
+    ArgumentNullException.ThrowIfNull(services);
+    ArgumentNullException.ThrowIfNull(configuration);
+
     // Carrega da configuração, completa com o ambiente e aplica os overrides programáticos por cima
     void Apply(VaultSecretsOptions options)
     {
@@ -44,6 +49,16 @@ public static partial class TooarkDependencyInjection
     Apply(options);
     options.Validate();
 
+    // Um segundo registro empilharia outro Configure e misturaria as opções das duas chamadas: a configuração dele foi
+    // conferida acima, e só o primeiro registro vale. O marcador é do método, e não do serviço, para que um serviço ou
+    // um cliente que a aplicação registrou antes continue valendo com as opções registradas aqui
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(SecretsVaultRegistration)))
+    {
+      return services;
+    }
+
+    services.AddSingleton<SecretsVaultRegistration>();
+
     services.AddOptions<VaultSecretsOptions>().Configure(Apply);
 
     // Pela factory, e não pelo tipo: o contêiner escolheria o construtor com handler se a aplicação registrasse um
@@ -55,4 +70,9 @@ public static partial class TooarkDependencyInjection
 
     return services;
   }
+
+  /// <summary>
+  /// Marca que o registro do provedor já foi feito no container.
+  /// </summary>
+  private sealed class SecretsVaultRegistration;
 }

@@ -23,11 +23,14 @@ public static partial class TooarkDependencyInjection
   /// registrou um <see cref="IAmazonS3"/>, o dela é usado, e região, credenciais e endereço das opções não se
   /// aplicam. As opções são validadas aqui, no registro, para que uma configuração incompleta falhe no startup. Os
   /// dois serviços usam o mesmo cliente e as mesmas opções.
+  /// Só o primeiro registro vale: uma segunda chamada confere as próprias opções e o perfil e não troca as opções nem o
+  /// cliente.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o storage adicionado.</returns>
+  /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
   /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkStorageAws(
     this IServiceCollection services,
@@ -35,6 +38,9 @@ public static partial class TooarkDependencyInjection
     Action<AwsStorageOptions>? configure = null
   )
   {
+    ArgumentNullException.ThrowIfNull(services);
+    ArgumentNullException.ThrowIfNull(configuration);
+
     // Carrega da configuração e aplica os overrides programáticos por cima
     void Apply(AwsStorageOptions options)
     {
@@ -50,6 +56,16 @@ public static partial class TooarkDependencyInjection
     // O perfil é lido no startup: um nome errado falha aqui, e não na primeira operação
     var profile = AwsSdkSupport.ResolveProfile(options.Profile, "Options.Storage.Aws");
 
+    // Um segundo registro empilharia outro Configure e misturaria as opções das duas chamadas: a configuração dele foi
+    // conferida acima, e só o primeiro registro vale. O marcador é do método, e não do serviço, para que um serviço ou
+    // um cliente que a aplicação registrou antes continue valendo com as opções registradas aqui
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(StorageAwsRegistration)))
+    {
+      return services;
+    }
+
+    services.AddSingleton<StorageAwsRegistration>();
+
     services.AddOptions<AwsStorageOptions>().Configure(Apply);
 
     // O cliente é thread-safe e caro de criar: uma instância atende a aplicação
@@ -59,4 +75,9 @@ public static partial class TooarkDependencyInjection
 
     return services;
   }
+
+  /// <summary>
+  /// Marca que o registro do provedor já foi feito no container.
+  /// </summary>
+  private sealed class StorageAwsRegistration;
 }
