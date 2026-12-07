@@ -98,5 +98,16 @@ internal static class StorageGuard
       CacheControlHeaderValue.TryParse(trimmed, out _);
   }
 
+  /// <summary>
+  /// Remove os espaços nas pontas e as aspas que o provedor devolve em volta do ETag.
+  /// </summary>
+  /// <remarks>
+  /// A base do <c>IStorageService</c> e a do <c>IDirectUploadService</c> usam a mesma regra: o mesmo objeto sai com o
+  /// mesmo ETag pelos dois serviços.
+  /// </remarks>
+  /// <param name="etag">O ETag do provedor.</param>
+  /// <returns>O ETag sem espaços nas pontas e sem aspas, ou nulo quando vazio.</returns>
+  internal static string? NormalizeETag(string? etag) => string.IsNullOrEmpty(etag) ? null : etag.Trim().Trim('"');
+
   #endregion
 }

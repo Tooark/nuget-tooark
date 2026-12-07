@@ -211,9 +211,10 @@ public class StorageServiceBaseTests
     Assert.Contains("Storage.SignedUrlExpirationInvalid;10080", ex.GetErrorMessages());
   }
 
-  // Testa se as aspas do ETag saem
+  // Testa se as aspas e os espaços do ETag saem, com a mesma regra da base do upload direto
   [Theory]
   [InlineData("\"abc123\"", "abc123")]
+  [InlineData(" \"abc123\" ", "abc123")]
   [InlineData("CJ7s9Z8CEAE=", "CJ7s9Z8CEAE=")]
   [InlineData("", null)]
   [InlineData(null, null)]
