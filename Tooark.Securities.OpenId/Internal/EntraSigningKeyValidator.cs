@@ -2,8 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using Tooark.Securities.OpenId.Options;
 
-namespace Tooark.Securities.OpenId.Options;
+namespace Tooark.Securities.OpenId.Internal;
 
 /// <summary>
 /// Conferência do emissor da chave que assinou o token do Entra ID, para tokens de qualquer tenant

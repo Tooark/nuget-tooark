@@ -10,6 +10,7 @@ using Tooark.Exceptions;
 using Tooark.Securities.Dtos;
 using Tooark.Securities.Extensions;
 using Tooark.Securities.Interfaces;
+using Tooark.Securities.Internal;
 using Tooark.Securities.Options;
 
 namespace Tooark.Securities;

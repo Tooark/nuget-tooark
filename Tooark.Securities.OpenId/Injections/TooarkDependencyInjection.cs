@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
+using Tooark.Securities.OpenId.Internal;
 using Tooark.Securities.OpenId.Options;
 
 namespace Tooark.Securities.OpenId.Injections;
@@ -261,17 +262,3 @@ public static partial class TooarkDependencyInjection
 
   #endregion
 }
-
-/// <summary>
-/// Marcador que indica que o esquema de cookie padrão já foi registrado por este pacote.
-/// </summary>
-internal sealed class OpenIdCookieSchemeMarker
-{
-}
-
-/// <summary>
-/// Marcador de um caminho de retorno já atendido por um provedor registrado por este pacote.
-/// </summary>
-/// <param name="Path">Caminho de retorno.</param>
-/// <param name="Scheme">Esquema do provedor que atende o caminho.</param>
-internal sealed record OpenIdCallbackPathMarker(string Path, string Scheme);

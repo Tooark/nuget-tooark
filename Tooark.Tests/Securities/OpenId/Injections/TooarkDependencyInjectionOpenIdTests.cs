@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Tooark.Exceptions;
 using Tooark.Securities.OpenId.Injections;
+using Tooark.Securities.OpenId.Internal;
 using Tooark.Securities.OpenId.Options;
 
 namespace Tooark.Tests.Securities.OpenId.Injections;

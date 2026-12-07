@@ -1,5 +1,6 @@
 using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
+using Tooark.Securities.OpenId.Internal;
 
 namespace Tooark.Securities.OpenId.Options;
 

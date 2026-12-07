@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using Tooark.Securities.OpenId.Internal;
 using Tooark.Securities.OpenId.Options;
 
 namespace Tooark.Tests.Securities.OpenId.Options;

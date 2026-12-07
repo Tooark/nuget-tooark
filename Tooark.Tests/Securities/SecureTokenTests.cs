@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Tooark.Exceptions;
 using Tooark.Securities;
+using Tooark.Securities.Internal;
 
 namespace Tooark.Tests.Securities;
 

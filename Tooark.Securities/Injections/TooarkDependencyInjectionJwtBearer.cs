@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
+using Tooark.Securities.Internal;
 using Tooark.Securities.Options;
 
 namespace Tooark.Securities.Injections;

@@ -1,8 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Tooark.Securities.OpenId.Options;
 
-namespace Tooark.Securities.OpenId.Options;
+namespace Tooark.Securities.OpenId.Internal;
 
 /// <summary>
 /// Validador de emissor do Entra ID para tokens de qualquer tenant (<see cref="EntraOptions.AllowAnyTenant"/>).

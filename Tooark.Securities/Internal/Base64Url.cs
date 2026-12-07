@@ -1,4 +1,4 @@
-namespace Tooark.Securities;
+namespace Tooark.Securities.Internal;
 
 /// <summary>
 /// Codificação Base64Url (RFC 4648, seção 5) sem preenchimento, segura para URL, cabeçalho e banco.

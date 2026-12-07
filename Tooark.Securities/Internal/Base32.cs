@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Tooark.Securities;
+namespace Tooark.Securities.Internal;
 
 /// <summary>
 /// Codificação Base32 (RFC 4648, seção 6) sem preenchimento, o formato dos segredos TOTP.

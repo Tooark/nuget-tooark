@@ -1,7 +1,7 @@
 using Microsoft.IdentityModel.Tokens;
 using Tooark.Securities.Options;
 
-namespace Tooark.Securities;
+namespace Tooark.Securities.Internal;
 
 /// <summary>
 /// Parâmetros de validação do JWT montados a partir das opções.

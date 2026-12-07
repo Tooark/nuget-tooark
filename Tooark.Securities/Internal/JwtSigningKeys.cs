@@ -4,7 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 using Tooark.Securities.Options;
 
-namespace Tooark.Securities;
+namespace Tooark.Securities.Internal;
 
 /// <summary>
 /// Chaves de assinatura e de validação carregadas das opções do JWT.
