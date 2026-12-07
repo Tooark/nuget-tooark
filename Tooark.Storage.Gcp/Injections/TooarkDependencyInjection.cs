@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
+using Tooark.Storage.Gcp.Internal;
 using Tooark.Storage.Gcp.Options;
 using Tooark.Storage.Interfaces;
 using Tooark.Storage.Options;
@@ -54,7 +55,7 @@ public static partial class TooarkDependencyInjection
 
     // A credencial é lida no primeiro uso: o Application Default Credentials consulta o ambiente. A leitura que falha
     // não fica guardada (um arquivo ainda não montado, o servidor de metadados fora): o uso seguinte tenta de novo
-    var credential = new Lazy<GoogleCredential>(() => CreateCredential(options), LazyThreadSafetyMode.PublicationOnly);
+    var credential = new Lazy<GoogleCredential>(() => GcsCredentialFactory.Create(options), LazyThreadSafetyMode.PublicationOnly);
 
     // O assinador também é criado no primeiro uso, porque nem toda credencial assina
     var signer = new Lazy<UrlSigner>(() => UrlSigner.FromCredential(credential.Value), LazyThreadSafetyMode.PublicationOnly);
@@ -72,46 +73,5 @@ public static partial class TooarkDependencyInjection
     ));
 
     return services;
-  }
-
-  /// <summary>
-  /// Carrega a credencial a partir das opções.
-  /// </summary>
-  /// <param name="options">As opções já validadas.</param>
-  /// <returns>A credencial da conta de serviço, ou a do Application Default Credentials.</returns>
-  /// <exception cref="InternalServerErrorException">
-  /// Quando a chave informada não é de uma conta de serviço válida, ou quando não há chave nas opções nem credencial
-  /// no ambiente.
-  /// </exception>
-  internal static GoogleCredential CreateCredential(GcpStorageOptions options)
-  {
-    // Sem chave nas opções, vale a credencial do ambiente
-    if (string.IsNullOrWhiteSpace(options.CredentialsJson) && string.IsNullOrWhiteSpace(options.CredentialsPath))
-    {
-      try
-      {
-        return GoogleCredential.GetApplicationDefault();
-      }
-      catch (InvalidOperationException e)
-      {
-        throw new InternalServerErrorException("Options.Storage.Gcp.CredentialsUnavailable", e);
-      }
-    }
-
-    try
-    {
-      // Só conta de serviço: carregar qualquer tipo de credencial de um JSON externo é o que o Google desaconselha
-      var credential = string.IsNullOrWhiteSpace(options.CredentialsJson)
-        ? CredentialFactory.FromFile<ServiceAccountCredential>(options.CredentialsPath!)
-        : CredentialFactory.FromJson<ServiceAccountCredential>(options.CredentialsJson);
-
-      return credential.ToGoogleCredential();
-    }
-    catch (Exception e)
-    {
-      // JSON malformado, tipo de credencial diferente ou chave privada ilegível: a biblioteca lança tipos variados,
-      // inclusive do serializador que ela usa por dentro, e todos significam a mesma coisa aqui
-      throw new InternalServerErrorException("Options.Storage.Gcp.CredentialsInvalid", e);
-    }
   }
 }

@@ -5,7 +5,6 @@ using Amazon.Runtime.CredentialManagement;
 using Amazon.S3;
 using Tooark.Exceptions;
 using Tooark.Storage.Aws;
-using Tooark.Storage.Aws.Injections;
 using Tooark.Storage.Aws.Options;
 
 namespace Tooark.Tests.Storage.Aws;
@@ -54,7 +53,9 @@ public class AwsStorageClientCreationTests
 
   // Cria o cliente do S3 a partir das opções e do perfil
   private static AmazonS3Client Cliente(AwsStorageOptions opcoes, object? perfil = null) =>
-    (AmazonS3Client)Chamar(typeof(TooarkDependencyInjection), "CreateClient", opcoes, perfil)!;
+    (AmazonS3Client)Chamar(
+      typeof(AwsStorageService).Assembly.GetType("Tooark.Storage.Aws.Internal.S3ClientFactory", throwOnError: true)!,
+      "Create", opcoes, perfil)!;
 
   // Sem nome de perfil, não há perfil: vale a cadeia padrão de credenciais
   [Theory]
