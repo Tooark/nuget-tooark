@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Tooark.AspNetCore.ExceptionHandling;
+using Tooark.AspNetCore.Internal;
 using Tooark.Exceptions;
 
 namespace Tooark.AspNetCore.Injections;

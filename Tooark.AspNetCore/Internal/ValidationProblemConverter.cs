@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Tooark.AspNetCore.ExceptionHandling;
 using Tooark.AspNetCore.Extensions;
-using Tooark.AspNetCore.Internal;
 
-namespace Tooark.AspNetCore.ExceptionHandling;
+namespace Tooark.AspNetCore.Internal;
 
 /// <summary>
 /// Converte o problema de validação do ASP.NET Core no Problem Details do Tooark, quando

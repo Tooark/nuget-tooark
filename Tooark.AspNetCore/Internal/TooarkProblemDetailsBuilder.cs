@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Localization;
+using Tooark.AspNetCore.ExceptionHandling;
 using Tooark.Notifications;
 
-namespace Tooark.AspNetCore.ExceptionHandling;
+namespace Tooark.AspNetCore.Internal;
 
 /// <summary>
 /// Monta o <see cref="ProblemDetails"/> do Tooark a partir dos itens de notificação.

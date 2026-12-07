@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using Tooark.AspNetCore.Tenancy;
 using Tooark.Exceptions;
 
-namespace Tooark.AspNetCore.Middlewares;
+namespace Tooark.AspNetCore.Internal;
 
 /// <summary>
 /// Middleware que resolve o tenant do usuário autenticado uma vez por requisição e o guarda no

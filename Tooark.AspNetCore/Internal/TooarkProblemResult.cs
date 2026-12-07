@@ -1,11 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
-using Tooark.AspNetCore.ExceptionHandling;
-using Tooark.AspNetCore.Internal;
 using Tooark.Notifications;
 
-namespace Tooark.AspNetCore.Results;
+namespace Tooark.AspNetCore.Internal;
 
 /// <summary>
 /// Resultado de minimal API que escreve um <see cref="ProblemDetails"/> do Tooark.

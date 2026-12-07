@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Tooark.Attributes;
 
-namespace Tooark.AspNetCore.ModelBinding;
+namespace Tooark.AspNetCore.Internal;
 
 /// <summary>
 /// Retira o <see cref="RequiredAttribute"/> que o MVC infere nos membros validados por um atributo do
