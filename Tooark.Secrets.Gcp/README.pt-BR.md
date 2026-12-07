@@ -132,6 +132,9 @@ precisa ler esses segredos.
 - **Nome igual** — com o mesmo nome num segredo e num parâmetro, o segredo vence.
 - **`ISecretService`** — o nome é o identificador do segredo no projeto das opções; segredo inexistente, ou com a
   versão `latest` desabilitada, devolve nulo.
+- **Cancelamento** — quando quem chama cancela o `CancellationToken`, a leitura lança `OperationCanceledException`,
+  com o erro do gRPC na `InnerException`, como nos provedores da AWS e do Vault. Um `Cancelled` do Google com o token
+  ainda ativo é falha, `Secrets.OperationFailed`.
 
 ---
 

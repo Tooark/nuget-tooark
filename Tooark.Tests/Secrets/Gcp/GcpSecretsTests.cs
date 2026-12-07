@@ -186,6 +186,7 @@ public class GcpSecretsTests
   [InlineData(StatusCode.PermissionDenied, "Secrets.AccessDenied")]
   [InlineData(StatusCode.Unauthenticated, "Secrets.AccessDenied")]
   [InlineData(StatusCode.Unavailable, "Secrets.OperationFailed")]
+  [InlineData(StatusCode.Cancelled, "Secrets.OperationFailed")]
   public async Task Service_ShouldMapGoogleErrors(StatusCode status, string chave)
   {
     // Arrange
@@ -198,6 +199,25 @@ public class GcpSecretsTests
 
     // Assert
     Assert.Contains(chave, ex.GetErrorMessages());
+    Assert.Same(erro, ex.InnerException);
+  }
+
+  // Testa se o cancelamento de quem chama, que o gRPC entrega como erro Cancelled, sai como cancelamento
+  [Fact]
+  public async Task Service_ShouldThrowOperationCanceled_WhenTheCallerCancels()
+  {
+    // Arrange
+    using var cancelamento = new CancellationTokenSource();
+    await cancelamento.CancelAsync();
+    var erro = new RpcException(new Status(StatusCode.Cancelled, "cancelado"));
+    var cliente = new Mock<IGcpSecretsClient>();
+    cliente.Setup(c => c.AccessLatestSecretAsync(Projeto, "app", It.IsAny<CancellationToken>())).ThrowsAsync(erro);
+
+    // Act
+    var ex = await Assert.ThrowsAsync<OperationCanceledException>(() => Servico(cliente.Object).GetAsync("app", cancelamento.Token));
+
+    // Assert
+    Assert.Equal(cancelamento.Token, ex.CancellationToken);
     Assert.Same(erro, ex.InnerException);
   }
 

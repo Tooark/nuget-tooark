@@ -132,6 +132,9 @@ those secrets.
 - **Same name** — with the same name in a secret and a parameter, the secret wins.
 - **`ISecretService`** — the name is the secret's identifier in the options' project; a missing secret, or one whose
   `latest` version is disabled, returns null.
+- **Cancellation** — when the caller cancels the `CancellationToken`, the read throws `OperationCanceledException`,
+  with the gRPC error in `InnerException`, as in the AWS and Vault providers. A `Cancelled` from Google with the token
+  still active is a failure, `Secrets.OperationFailed`.
 
 ---
 

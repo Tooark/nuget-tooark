@@ -65,11 +65,16 @@ public sealed class GcpSecretService : SecretServiceBase
   {
     try
     {
-      return await _client.AccessLatestSecretAsync(_projectId, name, cancellationToken);
+      return await _client.AccessLatestSecretAsync(_projectId, name, cancellationToken).ConfigureAwait(false);
     }
     catch (RpcException e) when (e.StatusCode is StatusCode.PermissionDenied or StatusCode.Unauthenticated)
     {
       throw new InternalServerErrorException("Secrets.AccessDenied", e);
+    }
+    catch (RpcException e) when (e.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
+    {
+      // O gRPC entrega o cancelamento de quem chamou como erro: ele sai como cancelamento, como na AWS e no Vault
+      throw new OperationCanceledException(null, e, cancellationToken);
     }
     catch (RpcException e)
     {
