@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Tooark.AspNetCore.ExceptionHandling;
+using Tooark.AspNetCore.Internal;
 using Tooark.Notifications;
 
 namespace Tooark.AspNetCore.Results;
@@ -52,8 +52,10 @@ internal sealed class TooarkProblemResult(int statusCode, IReadOnlyList<Notifica
     ArgumentNullException.ThrowIfNull(httpContext);
 
     // O localizador da aplicação, quando registrado, traduz como no manipulador; o instance e as extensões que quem
-    // chamou acrescentou ficam
-    if (httpContext.RequestServices?.GetService<IStringLocalizer>() is { } localizer && !ReferenceEquals(localizer, defaultLocalizer))
+    // chamou acrescentou ficam. Sem registro, o localizador é o mesmo que já traduziu, e nada muda
+    var localizer = LocalizerResolver.Resolve(httpContext);
+
+    if (!ReferenceEquals(localizer, defaultLocalizer))
     {
       var translated = TooarkProblemDetailsBuilder.Build(statusCode, notifications, localizer, ProblemDetails.Instance);
 

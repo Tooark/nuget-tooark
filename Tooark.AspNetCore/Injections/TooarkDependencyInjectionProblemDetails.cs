@@ -56,15 +56,9 @@ public static partial class TooarkDependencyInjection
     Action<ProblemDetailsOptions>? configure = null
   )
   {
-    // O serviço de Problem Details do ASP.NET Core, com as opções da aplicação quando informadas
-    if (configure is null)
-    {
-      services.AddProblemDetails();
-    }
-    else
-    {
-      services.AddProblemDetails(configure);
-    }
+    // O serviço de Problem Details do ASP.NET Core, com as opções da aplicação quando informadas (nulo não configura
+    // nada, como no AddProblemDetails sem argumentos)
+    services.AddProblemDetails(configure);
 
     // As opções do Problem Details são lidas pelo escritor do ASP.NET Core; o host já as registra, mas um
     // container montado à mão não

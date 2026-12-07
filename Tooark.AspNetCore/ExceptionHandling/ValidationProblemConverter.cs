@@ -2,10 +2,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Tooark.AspNetCore.Extensions;
-using Tooark.Extensions;
+using Tooark.AspNetCore.Internal;
 
 namespace Tooark.AspNetCore.ExceptionHandling;
 
@@ -15,15 +14,6 @@ namespace Tooark.AspNetCore.ExceptionHandling;
 /// </summary>
 internal static class ValidationProblemConverter
 {
-  #region Private Fields
-
-  /// <summary>
-  /// Localizador usado quando o container não tem um <see cref="IStringLocalizer"/>, como no manipulador.
-  /// </summary>
-  private static readonly IStringLocalizer DefaultLocalizer = new JsonStringLocalizerExtension();
-
-  #endregion
-
   #region Internal Methods
 
   /// <summary>
@@ -48,7 +38,8 @@ internal static class ValidationProblemConverter
   /// <returns>O Problem Details com a lista <c>errors</c> do Tooark.</returns>
   internal static ProblemDetails Convert(HttpValidationProblemDetails source, HttpContext httpContext)
   {
-    var localizer = httpContext.RequestServices?.GetService<IStringLocalizer>() ?? DefaultLocalizer;
+    // O localizador da aplicação, como no manipulador, ou o padrão quando o container não tem um
+    var localizer = LocalizerResolver.Resolve(httpContext);
 
     // O problema de validação sempre é um erro do cliente; sem status, vale o da resposta ou o 400 padrão
     var statusCode = source.Status

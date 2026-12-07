@@ -5,8 +5,8 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Tooark.AspNetCore.Internal;
 using Tooark.Exceptions;
-using Tooark.Extensions;
 
 namespace Tooark.AspNetCore.ExceptionHandling;
 
@@ -86,7 +86,7 @@ public sealed class TooarkExceptionHandler : IExceptionHandler
   {
     _logger = logger ?? NullLogger<TooarkExceptionHandler>.Instance;
     _problemDetailsService = problemDetailsService;
-    _localizer = localizer ?? new JsonStringLocalizerExtension();
+    _localizer = localizer ?? LocalizerResolver.Default;
   }
 
   #endregion
