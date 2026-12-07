@@ -410,9 +410,42 @@ creates it:
 
 - All packages share the version in `Directory.Build.props` and are released
   together. **SemVer**: breaking changes bump the major, new features the
-  minor, fixes the patch. A new public constant is a minor; a change of
-  behavior that consumers may rely on is a major, even when it looks like a
-  fix — document it in the release notes under "Mudanças Incompatíveis".
+  minor, fixes the patch. A new public member or constant is a minor.
+- **Changes of behavior.** The test is whether code that uses the package
+  correctly, as documented, keeps working with the same result.
+  - **Major:** a correct use changes its result or starts to fail. Examples:
+    another default value; another output for a valid input (a token, a
+    file, a stored value, a message key); a configuration that was accepted
+    and is now refused; an exception type the documentation promises; a
+    public member removed or renamed. Document it under "Mudanças
+    Incompatíveis", with the migration.
+  - **Minor, with a note:** only code that was already broken, or that
+    relied on something outside the documented contract, notices the change:
+    - a silent failure or a wrong result is fixed or becomes an explicit
+      error (a lost write, an ignored option, a conflicting second
+      registration);
+    - an error that already happened moves earlier, with the same message
+      (from the first use to the registration or the startup);
+    - the package starts to follow a convention of this file that it did
+      not follow (`TryAdd*`, `ConfigureAwait(false)`, options validated in
+      the public constructor), or the documented behavior of its sibling
+      packages;
+    - a service that was missing is registered, without replacing one the
+      application registered;
+    - an input that was refused is accepted, or a serialized result gains a
+      property.
+
+    Document each one under "⚠️ Mudança de comportamento (Package)", with
+    what happened, what happens now, who is affected and how to adjust. A
+    change that only shows in an edge case (a log level, whitespace trimmed
+    from a value) goes under "Mudanças menores de comportamento". These
+    changes need at least a minor, never a patch.
+  - **Patch:** a fix whose old behavior contradicted the documentation, with
+    no new public member and nothing a correct use depended on.
+  - When in doubt, it is a major. A change that would break correct uses can
+    still come earlier behind an option that is off by default, with the new
+    default recorded for the next major (`TenantForeignKeys` in 5.1.0,
+    planned to be on by default in v6).
 - Package versions are managed **centrally** in `Directory.Packages.props`.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
   `Microsoft.Extensions.*`, `Microsoft.EntityFrameworkCore*`) stay
@@ -507,8 +540,10 @@ unsigned commits. A commit already made without it is fixed with
   keep the contents list in step with the headings (anchors of headings with
   ⚙️ or ⚠️ start with `#️-`, because of the emoji's variation selector).
 - Release notes live in `Notes/vX.Y.Z.md`, in Portuguese, and follow the
-  existing layout (summary, breaking changes, added, changed, fixed, impact,
-  additional information). The file becomes the body of the GitHub Release.
+  existing layout (summary, breaking changes, changes of behavior, added,
+  changed, fixed, impact, additional information; see
+  [Versioning and dependencies](#versioning-and-dependencies) for which
+  section a change goes to). The file becomes the body of the GitHub Release.
 - **The documentation site** ([tooark.com/nuget-tooark](https://tooark.com/nuget-tooark/))
   is generated from the READMEs by [`docs/build.py`](docs/build.py) with
   DocFX, and published by [`.github/workflows/pages.yml`](.github/workflows/pages.yml)
@@ -598,7 +633,7 @@ Before opening a PR, confirm:
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
 - [ ] A new package is registered in every place listed in [Adding a package](#adding-a-package)
 - [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration, `TryAdd*`, `ConfigureAwait(false)`, keys translated
-- [ ] Breaking changes are called out in the release notes with a migration note
+- [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
 - [ ] Linked to at least one issue (`Closes #123`) when applicable
 
 ---
