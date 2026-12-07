@@ -233,6 +233,11 @@ Validações para expressões regulares. O tempo limite padrão de avaliação �
 `Match` e o `NotMatch` reprovam o valor. As mensagens padrão levam só a propriedade: nem o padrão nem o valor digitado
 vão para o texto.
 
+Cada expressão compilada fica em um cache por padrão, opções e tempo limite, e o padrão não é compilado de novo a cada
+validação. O cache guarda até `Validation.RegexCacheLimit` (256) combinações. Depois de cheio, não recebe novas: uma
+combinação fora dele é compilada a cada validação e descartada em seguida, e um padrão montado com dado variável não faz
+o cache crescer sem limite.
+
 [**Exemplo de Uso**](#regex)
 
 ### 17. String

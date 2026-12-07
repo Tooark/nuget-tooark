@@ -233,6 +233,11 @@ Validations for regular expressions. The default evaluation timeout is the publi
 exception: both `Match` and `NotMatch` reject the value. The default messages carry only the property: neither the
 pattern nor the typed value goes into the text.
 
+Each compiled expression is kept in a cache by pattern, options and timeout, so the pattern is not compiled again on
+every validation. The cache holds up to `Validation.RegexCacheLimit` (256) combinations. Once full, it takes no new
+ones: a combination outside it is compiled on each validation and then discarded, so a pattern built from variable data
+does not make the cache grow without limit.
+
 [**Usage Example**](#regex)
 
 ### 17. String
