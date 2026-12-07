@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Tooark.Caching.Distributed.Internal;
 using Tooark.Caching.Distributed.Options;
@@ -122,42 +123,41 @@ public static partial class TooarkDependencyInjection
     Apply(options);
     options.Validate();
 
-    // Um segundo registro não abre outra conexão nem troca as opções
-    if (services.Any(descriptor => descriptor.ServiceType == typeof(DistributedRegistration)))
+    // Um segundo registro não abre outra conexão nem troca as opções: a conexão única marca o primeiro
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(RedisConnection)))
     {
       return services;
     }
 
-    services.AddSingleton<DistributedRegistration>();
     services.AddOptions<DistributedCacheOptions>().Configure(Apply);
 
     var redis = options.CreateConfiguration();
 
     // A conexão única, aberta no primeiro pedido e descartada com o contêiner
-    services.AddSingleton(_ => new RedisConnection(redis));
+    services.TryAddSingleton(_ => new RedisConnection(redis));
 
     // O motor lê estas opções nomeadas e aplica as do núcleo por cima: prefixo, canal, tempos limite e circuito são
     // do nível distribuído
     services.AddOptions<FusionCacheOptions>(EngineName).Configure(engine => Configure(engine, options));
 
-    services.AddKeyedSingleton<IDistributedCache>(EngineName, (provider, _) => new RedisCache(
+    services.TryAddKeyedSingleton<IDistributedCache>(EngineName, (provider, _) => new RedisCache(
       MicrosoftOptions.Create(new RedisCacheOptions
       {
         ConnectionMultiplexerFactory = provider.GetRequiredService<RedisConnection>().GetAsync
       })));
 
-    services.AddKeyedSingleton<IFusionCacheSerializer>(EngineName, (_, _) => new FusionCacheSystemTextJsonSerializer());
+    services.TryAddKeyedSingleton<IFusionCacheSerializer>(EngineName, (_, _) => new FusionCacheSystemTextJsonSerializer());
 
     if (options.Backplane)
     {
-      services.AddKeyedSingleton<IFusionCacheBackplane>(EngineName, (provider, _) => new RedisBackplane(
+      services.TryAddKeyedSingleton<IFusionCacheBackplane>(EngineName, (provider, _) => new RedisBackplane(
         new RedisBackplaneOptions { ConnectionMultiplexerFactory = provider.GetRequiredService<RedisConnection>().GetAsync },
         provider.GetService<ILogger<RedisBackplane>>()));
     }
 
     if (options.DistributedLock)
     {
-      services.AddKeyedSingleton<IFusionCacheDistributedLocker>(EngineName, (provider, _) => new RedisDistributedLocker(
+      services.TryAddKeyedSingleton<IFusionCacheDistributedLocker>(EngineName, (provider, _) => new RedisDistributedLocker(
         new RedisDistributedLockerOptions { ConnectionMultiplexerFactory = provider.GetRequiredService<RedisConnection>().GetAsync },
         provider.GetService<ILogger<RedisDistributedLocker>>()));
     }
@@ -198,9 +198,4 @@ public static partial class TooarkDependencyInjection
       engine.TagsDefaultEntryOptions.MemoryCacheDuration = TagMemoryDurationWithoutBackplane;
     }
   }
-
-  /// <summary>
-  /// Marca que o nível distribuído já foi registrado na coleção de serviços.
-  /// </summary>
-  private sealed class DistributedRegistration;
 }
