@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
 using Tooark.Securities.OpenId.Internal;
 using Tooark.Securities.OpenId.Options;
@@ -56,11 +59,33 @@ public static partial class TooarkDependencyInjection
   /// </remarks>
   /// <exception cref="InternalServerErrorException">Quando as opções do provedor são inválidas.</exception>
   /// <exception cref="InternalServerErrorException">Quando um caminho de retorno já é atendido por outro provedor do pacote.</exception>
+  /// <exception cref="InternalServerErrorException">No startup, quando <see cref="OpenIdOptions.RequirePersistentKeyStorage"/> está ligado e não há armazenamento de chaves do Data Protection.</exception>
   public static IServiceCollection AddTooarkOpenIdSso<TOptions>(
     this IServiceCollection services,
     IConfiguration configuration,
     string name,
     Action<TOptions>? configure = null
+  ) where TOptions : OpenIdOptions, new()
+    => AddTooarkOpenIdSsoCore(services, configuration, name, configure, ContainerEnvironment.IsRunningInContainer());
+
+  /// <summary>
+  /// Adiciona o login interativo com o ambiente já resolvido, para os testes fixarem se há contêiner ou não.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções do provedor, derivado de <see cref="OpenIdOptions"/>.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
+  /// <param name="name">Nome do provedor: subseção <c>OpenId:{nome}</c> e esquema de autenticação.</param>
+  /// <param name="configure">Ação opcional para configurar programaticamente as opções do provedor.</param>
+  /// <param name="runningInContainer">Indica se a aplicação roda em contêiner, o que liga o aviso por padrão.</param>
+  /// <returns>A coleção de serviços com o provedor adicionado.</returns>
+  /// <exception cref="InternalServerErrorException">Quando as opções do provedor são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando um caminho de retorno já é atendido por outro provedor do pacote.</exception>
+  internal static IServiceCollection AddTooarkOpenIdSsoCore<TOptions>(
+    IServiceCollection services,
+    IConfiguration configuration,
+    string name,
+    Action<TOptions>? configure,
+    bool runningInContainer
   ) where TOptions : OpenIdOptions, new()
   {
     // Carrega e valida as opções (falha no startup, não no primeiro login)
@@ -68,6 +93,9 @@ public static partial class TooarkDependencyInjection
 
     // Caminhos de retorno: cada um com um único dono, conferido antes de qualquer registro
     AddCallbackPathMarkers(services, name, options);
+
+    // Armazenamento das chaves que protegem o state, a correlação e a sessão: trava ou aviso no startup
+    AddKeyStorageGuard(services, name, options.RequirePersistentKeyStorage, runningInContainer);
 
     // Sessão: cookie padrão do pacote ou o esquema que a aplicação já registrou
     var signInScheme = options.SignInScheme ?? CookieAuthenticationDefaults.AuthenticationScheme;
@@ -258,6 +286,52 @@ public static partial class TooarkDependencyInjection
     {
       services.AddSingleton(marker);
     }
+  }
+
+  /// <summary>
+  /// Registra a conferência do armazenamento de chaves do Data Protection para um provedor interativo.
+  /// </summary>
+  /// <remarks>
+  /// A conferência fica para o startup porque o armazenamento pode ser registrado depois desta chamada
+  /// (<c>AddTooarkDataProtection</c> ou <c>services.AddDataProtection().PersistKeysTo*</c>). Com <c>true</c>, a
+  /// falta do repositório lança <c>Options.OpenId.KeyStorageNotConfigured;{nome}</c>; sem valor e em contêiner, sai
+  /// um aviso; com <c>false</c>, o provedor só cala o aviso dos demais. A validação só é registrada quando há o que
+  /// conferir, e uma vez só para todos os provedores.
+  /// </remarks>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="name">Nome do provedor (esquema).</param>
+  /// <param name="required">Valor de <see cref="OpenIdOptions.RequirePersistentKeyStorage"/> do provedor.</param>
+  /// <param name="runningInContainer">Indica se a aplicação roda em contêiner.</param>
+  private static void AddKeyStorageGuard(IServiceCollection services, string name, bool? required, bool runningInContainer)
+  {
+    switch (required)
+    {
+      case true:
+        services.Configure<OpenIdKeyStorageOptions>(storage =>
+        {
+          storage.Informed = true;
+          storage.RequiredBy.Add(name);
+        });
+        break;
+
+      case false:
+        // Quem aceita o risco não registra a validação, mas cala o aviso de outro provedor sem valor
+        services.Configure<OpenIdKeyStorageOptions>(storage => storage.Informed = true);
+        return;
+
+      default:
+        // Fora de contêiner, sem valor, não há o que conferir
+        if (!runningInContainer)
+        {
+          return;
+        }
+
+        services.Configure<OpenIdKeyStorageOptions>(storage => storage.WarnBy.Add(name));
+        break;
+    }
+
+    services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<KeyManagementOptions>, OpenIdKeyStorageValidator>());
+    services.AddOptions<KeyManagementOptions>().ValidateOnStart();
   }
 
   #endregion

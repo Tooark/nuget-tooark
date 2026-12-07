@@ -234,6 +234,7 @@
   "Options.OpenId.Entra.Instance.Invalid": "La instancia de Microsoft Entra {0} no es válida.",
   "Options.OpenId.Entra.MultiTenantRequiresValidIssuers": "El tenant multi-tenant de Microsoft Entra {0} requiere emisores válidos explícitos o AllowAnyTenant.",
   "Options.OpenId.Entra.TenantIdNotConfigured": "El tenant id de Microsoft Entra no está configurado.",
+  "Options.OpenId.KeyStorageNotConfigured": "El proveedor OpenID Connect {0} requiere un almacenamiento persistente de las claves de Data Protection, y no hay ninguno configurado. Llame a AddTooarkDataProtection con un KeysPath compartido o los callbacks ReadKeys y WriteKey, o persista las claves con un método PersistKeysTo*. Si la aplicación no depende de claves persistentes, indique RequirePersistentKeyStorage como false en la sección del proveedor.",
   "Options.OpenId.MetadataAddress.Invalid": "La dirección de metadatos OpenID Connect {0} no es válida.",
   "Options.OpenId.Name.Invalid": "El nombre del proveedor OpenID Connect {0} no es válido en una ruta. Use solo letras, dígitos, -, ., _ y ~, o configure las rutas.",
   "Options.OpenId.NameNotConfigured": "El nombre del proveedor OpenID Connect no está configurado.",

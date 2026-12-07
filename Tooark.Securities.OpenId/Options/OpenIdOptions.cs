@@ -262,6 +262,41 @@ public class OpenIdOptions
   /// </summary>
   public string? Prompt { get; set; }
 
+  /// <summary>
+  /// Exige, no startup, um armazenamento de chaves do Data Protection configurado para o login interativo.
+  /// Padrão: nenhum (aviso em contêiner).
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// O <c>state</c> do OpenID Connect, o cookie de correlação e o cookie de sessão são protegidos com as chaves do
+  /// Data Protection. Sem um repositório de chaves (<c>KeysPath</c> ou os callbacks do <c>AddTooarkDataProtection</c>,
+  /// ou um <c>PersistKeysTo*</c>), o ASP.NET Core guarda as chaves no perfil do usuário ou na memória: em contêiner
+  /// elas morrem com a instância, e recriar o contêiner, ou ter mais de uma réplica, derruba as sessões e os logins
+  /// em andamento.
+  /// </para>
+  /// <list type="bullet">
+  /// <item><description><c>null</c> (padrão): em contêiner, sem repositório de chaves, registra um aviso
+  /// (<c>Warning</c>) uma vez no startup; fora de contêiner, nada;</description></item>
+  /// <item><description><c>true</c>: sem repositório de chaves, o startup falha com
+  /// <c>Options.OpenId.KeyStorageNotConfigured;{nome}</c>, dentro ou fora de contêiner;</description></item>
+  /// <item><description><c>false</c>: nada, nem aviso, para quem aceita o risco.</description></item>
+  /// </list>
+  /// <para>
+  /// Vale só para o login interativo (<c>AddTooarkOpenIdSso</c>, <c>AddTooarkEntraSso</c> e
+  /// <c>AddTooarkGoogleSso</c>); os registros de API (<c>AddTooark*Bearer</c>) a ignoram, porque o <c>JwtBearer</c>
+  /// não usa o Data Protection. Com mais de um provedor interativo, a trava vale quando algum informa <c>true</c>, e
+  /// o aviso sai só quando nenhum informa valor. A conferência só vê se existe um repositório: um caminho local em
+  /// cada réplica passa e continua sem compartilhar as chaves. Convive com a
+  /// <c>DataProtection:RequirePersistentKeyStorage</c> do <c>Tooark.Securities</c>, e vale a mais restritiva.
+  /// </para>
+  /// <para>
+  /// ⚠️ <b>Mudança prevista para a v6:</b> com o valor nulo, a trava passa a valer por padrão em contêiner, e um login
+  /// interativo sem repositório de chaves deixa de subir. Quem não depende de chaves persistentes informa
+  /// <c>false</c>, o que já pode ser feito nesta versão.
+  /// </para>
+  /// </remarks>
+  public bool? RequirePersistentKeyStorage { get; set; }
+
   #endregion
 
   #region Callbacks

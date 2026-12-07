@@ -155,6 +155,7 @@ propriedade tem efeito.
 | `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Destinatários aceitos. Bearer: padrão `ClientId`; Entra soma `api://{ClientId}`        |
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
+| `RequirePersistentKeyStorage`   | bool?     | `null`                     |  ✔  |        | Chaves: `null` avisa em contêiner, `true` falha sem elas no startup, `false` desliga   |
 | `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome na lista de provedores externos de login. Presets: `Microsoft Entra ID`, `Google` |
 | `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback sobre `OpenIdConnectOptions`, executado depois dos padrões Tooark             |
 | `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback sobre `JwtBearerOptions`, executado depois dos padrões Tooark                 |
@@ -587,6 +588,51 @@ Com `RequirePersistentKeyStorage`, a aplicação não sobe sem o armazenamento d
 várias instâncias estão em
 [Clusters, contêineres e autoscale](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Securities/README.pt-BR.md#clusters-contêineres-e-autoscale).
 
+Mesmo com uma instância só, recriar o contêiner sem armazenamento de chaves invalida todas as sessões e todos os
+logins em andamento. Por isso os registros interativos (`AddTooarkOpenIdSso`, `AddTooarkEntraSso`,
+`AddTooarkGoogleSso`) conferem no startup se há um armazenamento de chaves do Data Protection configurado
+(`KeyManagementOptions.XmlRepository`), a mesma conferência da trava do `Tooark.Securities`.
+`RequirePersistentKeyStorage`, na subseção do provedor (`OpenId:{nome}`), define o que acontece sem ele:
+
+| Valor           | Em contêiner                                                        | Fora de contêiner |
+| --------------- | ------------------------------------------------------------------- | ----------------- |
+| `null` (padrão) | Um aviso no log, no startup                                         | Nada              |
+| `true`          | O startup falha com `Options.OpenId.KeyStorageNotConfigured;{nome}` | Falha, igual      |
+| `false`         | Nada, nem o aviso                                                   | Nada              |
+
+```json
+{
+  "OpenId": {
+    "Entra": {
+      "TenantId": "11111111-1111-1111-1111-111111111111",
+      "ClientId": "client-id",
+      "RequirePersistentKeyStorage": true
+    }
+  }
+}
+```
+
+- **Contêiner:** detectado por `DOTNET_RUNNING_IN_CONTAINER` (imagens oficiais do .NET) ou
+  `KUBERNETES_SERVICE_HOST` (pod do Kubernetes), como no `Tooark.Securities`.
+- **Quando roda:** no startup (`ValidateOnStart`), então vale um armazenamento registrado depois do provedor:
+  `AddTooarkDataProtection` com `KeysPath` ou os callbacks de chaves, ou `services.AddDataProtection().PersistKeysTo*`.
+  Sem host, roda no primeiro uso do Data Protection.
+- **Mais de um provedor interativo:** o startup falha quando algum deles informa `true`. O aviso sai uma vez, com
+  o nome dos provedores, e só quando nenhum deles informa `true` ou `false`.
+- **O aviso** tem o nível `Warning` e a categoria `Tooark.Securities.OpenId.Options.OpenIdOptions`, que pode ser
+  filtrada em `Logging:LogLevel`. Ele cita os provedores e a saída, e nada mais.
+- **Com o `AddTooarkDataProtection`:** as duas travas conferem a mesma coisa, e vale a mais restritiva.
+  `DataProtection:RequirePersistentKeyStorage: false` com `OpenId:{nome}:RequirePersistentKeyStorage: true` falha
+  no startup.
+- **API:** os registros `*Bearer` ignoram a opção, porque o handler `JwtBearer` não usa o Data Protection.
+- **Limite:** a conferência só vê se existe um armazenamento de chaves. Um caminho local em cada réplica passa e
+  continua sem compartilhar as chaves entre elas.
+
+> ⚠️ **Previsto para a v6:** com a opção em `null`, a conferência deve passar a falhar no startup por padrão em
+> contêiner, com `Options.OpenId.KeyStorageNotConfigured`, como o `AddTooarkDataProtection` já faz desde a v5. A
+> aplicação que não depende de chaves persistentes informa `"RequirePersistentKeyStorage": false`; o valor já é
+> aceito, então a mudança pode ser feita antes da v6.
+
 ---
 
 ## 📋 Dependências
@@ -618,15 +664,18 @@ de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET
 7. **`RequireHttpsMetadata = false` só em desenvolvimento** — e nunca no `appsettings.json` versionado; use
    `appsettings.Development.json`.
 8. **Key ring compartilhado com mais de uma instância** — sem ele, o login falha quando o balanceador troca de
-   instância no meio do fluxo; veja [Várias instâncias ou contêineres](#várias-instâncias-ou-contêineres).
+   instância no meio do fluxo. `RequirePersistentKeyStorage: true` no provedor impede a aplicação de subir sem
+   armazenamento de chaves; veja [Várias instâncias ou contêineres](#várias-instâncias-ou-contêineres).
 
 ---
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). As
-rejeições de domínio, de tenant e de chave de assinatura ocorrem na validação do token e resultam em falha de
-autenticação: 401 na API (`*Bearer`) e falha remota do login no handler interativo (`*Sso`).
+Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). A exceção é
+`Options.OpenId.KeyStorageNotConfigured`, lançada **no startup**, quando o host sobe, porque o armazenamento de
+chaves pode ser registrado depois do provedor. As rejeições de domínio, de tenant e de chave de assinatura
+ocorrem na validação do token e resultam em falha de autenticação: 401 na API (`*Bearer`) e falha remota do
+login no handler interativo (`*Sso`).
 
 | Mensagem                                                          | Descrição                                                                 | Solução                                                                                   |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -643,6 +692,7 @@ autenticação: 401 na API (`*Bearer`) e falha remota do login no handler intera
 | `Options.OpenId.CallbackPath.Duplicate;{caminho};{esquema}`       | Dois provedores do pacote no mesmo caminho                                | Informe um caminho próprio para um deles, ou deixe o derivado do nome                     |
 | `Options.OpenId.Name.Invalid;{nome}`                              | Nome com caractere inválido em caminho derivado                           | Use letras, dígitos, `-`, `.`, `_` e `~`, ou informe os três caminhos                     |
 | `Options.OpenId.ClockSkew.Invalid;{valor}`                        | `ClockSkewSeconds` negativo                                               | Use zero ou um valor positivo                                                             |
+| `Options.OpenId.KeyStorageNotConfigured;{nome}`                   | `RequirePersistentKeyStorage = true` sem armazenamento de chaves          | Configure o armazenamento (`AddTooarkDataProtection`, `PersistKeysTo*`) ou use `false`    |
 | `Options.OpenId.Entra.TenantIdNotConfigured`                      | `TenantId` ausente                                                        | Configure o GUID ou domínio do tenant                                                     |
 | `Options.OpenId.Entra.Instance.Invalid;{valor}`                   | `Instance` não é URL HTTPS absoluta                                       | Use a instância da nuvem, ex.: `https://login.microsoftonline.com/`                       |
 | `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}`   | Tenant multi-tenant sem `ValidIssuers` nem `AllowAnyTenant`               | Liste os emissores dos tenants aceitos, ligue `AllowAnyTenant` ou use o GUID de um tenant |

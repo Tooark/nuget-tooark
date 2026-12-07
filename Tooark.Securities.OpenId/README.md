@@ -156,6 +156,7 @@ property takes effect.
 | `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Accepted audiences. Bearer: default `ClientId`; Entra adds `api://{ClientId}`          |
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Clock skew tolerance in lifetime validation                                            |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | `prompt` parameter of the login screen (`login`, `select_account`...)                  |
+| `RequirePersistentKeyStorage`   | bool?     | `null`                     |  ✔  |        | Key storage: `null` warns in container, `true` fails without it, `false` turns it off  |
 | `DisplayName`                   | string?   | scheme name                |  ✔  |        | Name in the external login provider lists. Presets: `Microsoft Entra ID`, `Google`     |
 | `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback over `OpenIdConnectOptions`, run after the Tooark defaults                    |
 | `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback over `JwtBearerOptions`, run after the Tooark defaults                        |
@@ -591,6 +592,52 @@ With `RequirePersistentKeyStorage`, the application does not start without the k
 multiple instances are in
 [Clusters, containers and autoscaling](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Securities/README.md#clusters-containers-and-autoscaling).
 
+Even with a single instance, recreating the container without a key storage invalidates every session and every
+login in progress. That is why the interactive registrations (`AddTooarkOpenIdSso`, `AddTooarkEntraSso`,
+`AddTooarkGoogleSso`) check on startup that a Data Protection key storage is configured
+(`KeyManagementOptions.XmlRepository`), the same check as the `Tooark.Securities` guard.
+`RequirePersistentKeyStorage`, in the provider subsection (`OpenId:{name}`), sets what happens without one:
+
+| Value            | In a container                                                     | Outside a container |
+| ---------------- | ------------------------------------------------------------------ | ------------------- |
+| `null` (default) | A warning in the log on startup                                    | Nothing             |
+| `true`           | Startup fails with `Options.OpenId.KeyStorageNotConfigured;{name}` | Fails, the same     |
+| `false`          | Nothing, not even the warning                                      | Nothing             |
+
+```json
+{
+  "OpenId": {
+    "Entra": {
+      "TenantId": "11111111-1111-1111-1111-111111111111",
+      "ClientId": "client-id",
+      "RequirePersistentKeyStorage": true
+    }
+  }
+}
+```
+
+- **Container:** detected by `DOTNET_RUNNING_IN_CONTAINER` (official .NET images) or `KUBERNETES_SERVICE_HOST`
+  (Kubernetes pod), as in `Tooark.Securities`.
+- **When it runs:** on startup (`ValidateOnStart`), so a storage registered after the provider counts:
+  `AddTooarkDataProtection` with `KeysPath` or the key callbacks, or `services.AddDataProtection().PersistKeysTo*`.
+  Without a host, it runs on the first use of Data Protection.
+- **More than one interactive provider:** the startup fails when any of them sets `true`. The warning comes out
+  once, naming the providers, and only when none of them sets `true` or `false`.
+- **The warning** has the `Warning` level and the category `Tooark.Securities.OpenId.Options.OpenIdOptions`, which
+  can be filtered in `Logging:LogLevel`. It names the providers and the way out, nothing else.
+- **With `AddTooarkDataProtection`:** the two guards check the same thing, and the stricter one wins.
+  `DataProtection:RequirePersistentKeyStorage: false` with `OpenId:{name}:RequirePersistentKeyStorage: true` fails
+  on startup.
+- **API:** the `*Bearer` registrations ignore the option, because the `JwtBearer` handler does not use Data
+  Protection.
+- **Limit:** the check only sees that a key storage exists. A local path on each replica passes and still does not
+  share the keys between them.
+
+> ⚠️ **Planned for v6:** with the option in `null`, the check is planned to fail on startup by default in a
+> container, with `Options.OpenId.KeyStorageNotConfigured`, as `AddTooarkDataProtection` already does since v5. An
+> application that does not depend on persistent keys sets `"RequirePersistentKeyStorage": false`; the value is
+> already accepted, so the change can be made before v6.
+
 ---
 
 ## 📋 Dependencies
@@ -623,15 +670,18 @@ authentication handlers and has no use outside an ASP.NET Core application.
 7. **`RequireHttpsMetadata = false` only in development** — and never in the versioned `appsettings.json`; use
    `appsettings.Development.json`.
 8. **A shared key ring with more than one instance** — without it, the login fails when the load balancer
-   switches instances in the middle of the flow; see [Multiple instances or containers](#multiple-instances-or-containers).
+   switches instances in the middle of the flow. `RequirePersistentKeyStorage: true` in the provider keeps the
+   application from starting without a key storage; see [Multiple instances or containers](#multiple-instances-or-containers).
 
 ---
 
 ## ⚠️ Error Codes and Solutions
 
-Configuration errors are `InternalServerErrorException`s thrown **on registration** (`Program.cs`). The domain,
-tenant and signing key rejections happen during token validation and result in an authentication failure: 401
-in the API (`*Bearer`) and a remote login failure in the interactive handler (`*Sso`).
+Configuration errors are `InternalServerErrorException`s thrown **on registration** (`Program.cs`). The exception
+is `Options.OpenId.KeyStorageNotConfigured`, thrown **on startup**, when the host starts, because the key storage
+can be registered after the provider. The domain, tenant and signing key rejections happen during token
+validation and result in an authentication failure: 401 in the API (`*Bearer`) and a remote login failure in the
+interactive handler (`*Sso`).
 
 | Message                                                           | Description                                                                         | Solution                                                                                |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -648,6 +698,7 @@ in the API (`*Bearer`) and a remote login failure in the interactive handler (`*
 | `Options.OpenId.CallbackPath.Duplicate;{path};{scheme}`           | Two providers of the package on the same path                                       | Set a path of its own for one of them, or keep the one derived from the name            |
 | `Options.OpenId.Name.Invalid;{name}`                              | Name with a character not valid in a derived path                                   | Use letters, digits, `-`, `.`, `_` and `~`, or set the three paths                      |
 | `Options.OpenId.ClockSkew.Invalid;{value}`                        | Negative `ClockSkewSeconds`                                                         | Use zero or a positive value                                                            |
+| `Options.OpenId.KeyStorageNotConfigured;{name}`                   | `RequirePersistentKeyStorage = true` without a Data Protection key storage          | Configure the key storage (`AddTooarkDataProtection`, `PersistKeysTo*`) or set `false`  |
 | `Options.OpenId.Entra.TenantIdNotConfigured`                      | Missing `TenantId`                                                                  | Configure the tenant GUID or domain                                                     |
 | `Options.OpenId.Entra.Instance.Invalid;{value}`                   | `Instance` is not an absolute HTTPS URL                                             | Use the cloud instance, e.g. `https://login.microsoftonline.com/`                       |
 | `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}`   | Multi-tenant tenant without `ValidIssuers` or `AllowAnyTenant`                      | List the issuers of the accepted tenants, turn on `AllowAnyTenant` or use a tenant GUID |

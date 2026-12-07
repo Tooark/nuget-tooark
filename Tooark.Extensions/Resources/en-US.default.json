@@ -234,6 +234,7 @@
   "Options.OpenId.Entra.Instance.Invalid": "The Microsoft Entra instance {0} is invalid.",
   "Options.OpenId.Entra.MultiTenantRequiresValidIssuers": "The multi-tenant Microsoft Entra tenant {0} requires explicit valid issuers or AllowAnyTenant.",
   "Options.OpenId.Entra.TenantIdNotConfigured": "The Microsoft Entra tenant id is not configured.",
+  "Options.OpenId.KeyStorageNotConfigured": "The OpenID Connect provider {0} requires a persistent Data Protection key storage, and none is configured. Call AddTooarkDataProtection with a shared KeysPath or the ReadKeys and WriteKey callbacks, or persist the keys with a PersistKeysTo* method. If the application does not depend on persistent keys, set RequirePersistentKeyStorage to false in the provider section.",
   "Options.OpenId.MetadataAddress.Invalid": "The OpenID Connect metadata address {0} is invalid.",
   "Options.OpenId.Name.Invalid": "The OpenID Connect provider name {0} is not valid in a path. Use only letters, digits, -, ., _ and ~, or configure the paths.",
   "Options.OpenId.NameNotConfigured": "The OpenID Connect provider name is not configured.",
