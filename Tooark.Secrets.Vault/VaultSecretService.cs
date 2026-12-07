@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Tooark.Exceptions;
 using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
@@ -27,10 +28,17 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
   /// <summary>
   /// Cria o serviço a partir das opções.
   /// </summary>
+  /// <remarks>
+  /// As opções são validadas aqui, como no registro: sem endereço, ou com o método de autenticação incompleto, a
+  /// criação falha com a chave de mensagem da opção. As variáveis <c>VAULT_*</c> e <c>BAO_*</c> só entram pelo
+  /// registro e pela fonte de configuração; aqui valem as opções como vieram.
+  /// </remarks>
   /// <param name="options">As opções dos segredos no Vault.</param>
   /// <param name="timeProvider">O relógio do cache. Opcional.</param>
+  /// <exception cref="ArgumentNullException">Quando as opções são nulas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
   public VaultSecretService(IOptions<VaultSecretsOptions> options, TimeProvider? timeProvider = null)
-    : this(new VaultClient(options.Value), options, timeProvider)
+    : this(new VaultClient(Validated(options)), options, timeProvider)
   {
   }
 
@@ -60,6 +68,25 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
   /// <inheritdoc/>
   protected override async Task<string?> ReadAsync(string name, CancellationToken cancellationToken) =>
     (await _client.ReadAsync(name.Trim('/'), cancellationToken))?.GetRawText();
+
+  #endregion
+
+  #region Private Methods
+
+  /// <summary>
+  /// Valida as opções antes de o cliente usá-las.
+  /// </summary>
+  /// <param name="options">As opções dos segredos no Vault.</param>
+  /// <returns>As opções validadas.</returns>
+  /// <exception cref="ArgumentNullException">Quando as opções são nulas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
+  private static VaultSecretsOptions Validated(IOptions<VaultSecretsOptions> options)
+  {
+    ArgumentNullException.ThrowIfNull(options);
+    options.Value.Validate();
+
+    return options.Value;
+  }
 
   #endregion
 }

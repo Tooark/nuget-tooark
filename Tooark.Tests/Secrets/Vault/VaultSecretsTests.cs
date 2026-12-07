@@ -352,4 +352,31 @@ public class VaultSecretsTests
     // Assert
     Assert.IsType<VaultSecretService>(provider.GetRequiredService<ISecretService>());
   }
+
+  // Testa se o serviço criado direto, sem o registro, valida as opções e falha com a chave de mensagem
+  [Theory]
+  [InlineData(null, "token-raiz", "Options.Secrets.Vault.AddressNotConfigured")]
+  [InlineData(Endereco, null, "Options.Secrets.Vault.TokenNotConfigured")]
+  public void Service_ShouldValidateOptions_WhenCreatedDirectly(string? endereco, string? token, string chave)
+  {
+    // Arrange
+    var opcoes = Microsoft.Extensions.Options.Options.Create(new VaultSecretsOptions { Address = endereco, Token = token });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new VaultSecretService(opcoes));
+
+    // Assert
+    Assert.Contains(chave, ex.GetErrorMessages());
+  }
+
+  // Testa se o serviço criado direto recusa opções nulas
+  [Fact]
+  public void Service_ShouldThrow_WhenOptionsAreNull()
+  {
+    // Arrange & Act
+    var ex = Assert.Throws<ArgumentNullException>(() => new VaultSecretService(null!));
+
+    // Assert
+    Assert.Equal("options", ex.ParamName);
+  }
 }

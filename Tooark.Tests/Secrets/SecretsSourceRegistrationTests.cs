@@ -3,6 +3,7 @@ using Amazon.Runtime;
 using Google.Cloud.SecretManager.V1;
 using Microsoft.Extensions.Configuration;
 using Moq;
+using Tooark.Exceptions;
 using Tooark.Secrets.Aws;
 using Tooark.Secrets.Aws.Injections;
 using Tooark.Secrets.Aws.Internal;
@@ -93,6 +94,31 @@ public class SecretsSourceRegistrationTests
 
     // Assert
     Assert.NotNull(servico);
+  }
+
+  // O serviço do Google Cloud criado direto, sem o registro, valida as opções e falha com a chave de mensagem
+  [Fact]
+  public void GcpSecretService_ShouldValidateOptions_WhenCreatedDirectly()
+  {
+    // Arrange
+    var opcoes = Microsoft.Extensions.Options.Options.Create(new GcpSecretsOptions());
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new GcpSecretService(new Mock<SecretManagerServiceClient>().Object, opcoes));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Gcp.ProjectIdNotConfigured", ex.GetErrorMessages());
+  }
+
+  // O serviço do Google Cloud criado direto recusa opções nulas
+  [Fact]
+  public void GcpSecretService_ShouldThrow_WhenOptionsAreNull()
+  {
+    // Arrange & Act
+    var ex = Assert.Throws<ArgumentNullException>(() => new GcpSecretService(new Mock<SecretManagerServiceClient>().Object, null!));
+
+    // Assert
+    Assert.Equal("options", ex.ParamName);
   }
 
   // O cliente do Parameter Store usa a região das opções e, sem ela, a do perfil

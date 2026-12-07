@@ -67,6 +67,9 @@ O `AddTooarkSecretsGcp` do `IConfigurationBuilder` exige `SecretsPrefix`, `Param
 `IServiceCollection` registra o `ISecretService`; o cliente do Secret Manager é criado no primeiro uso, e um
 `SecretManagerServiceClient` já registrado pela aplicação é usado no lugar dele.
 
+Criar o `GcpSecretService` direto, sem o registro, também valida as opções: sem `ProjectId`, falha com
+`Options.Secrets.Gcp.ProjectIdNotConfigured`.
+
 ### Propriedades de `GcpSecretsOptions`
 
 Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.pt-BR.md#propriedades-de-secretsoptions):
