@@ -63,9 +63,26 @@ public class CryptographyService : ICryptographyService
       ?? throw new InternalServerErrorException("Options.NotConfigured");
 
     _algorithm = _options.Algorithm;
+    _aesKey = ReadKey(_options);
+  }
 
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Lê e confere a chave de <see cref="CryptographyOptions.SecretBase64"/>, para falhar no registro e não na
+  /// primeira injeção.
+  /// </summary>
+  /// <param name="options">Opções de configuração de criptografia.</param>
+  /// <returns>A chave AES-256 binária.</returns>
+  /// <exception cref="InternalServerErrorException">Quando SecretBase64 não está configurado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando SecretBase64 não é um Base64 válido.</exception>
+  /// <exception cref="InternalServerErrorException">Quando SecretBase64 não representa uma chave de 32 bytes (AES-256).</exception>
+  internal static byte[] ReadKey(CryptographyOptions options)
+  {
     // A chave é obrigatória e validada no startup (fail-fast, nunca troca de chave silenciosamente)
-    if (string.IsNullOrWhiteSpace(_options.SecretBase64))
+    if (string.IsNullOrWhiteSpace(options.SecretBase64))
     {
       throw new InternalServerErrorException("Options.Cryptography.SecretNotConfigured");
     }
@@ -74,7 +91,7 @@ public class CryptographyService : ICryptographyService
 
     try
     {
-      keyBytes = Convert.FromBase64String(_options.SecretBase64);
+      keyBytes = Convert.FromBase64String(options.SecretBase64);
     }
     catch (FormatException)
     {
@@ -87,7 +104,7 @@ public class CryptographyService : ICryptographyService
       throw new InternalServerErrorException("Options.Cryptography.SecretBase64InvalidSize");
     }
 
-    _aesKey = keyBytes;
+    return keyBytes;
   }
 
   #endregion

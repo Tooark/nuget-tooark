@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Tooark.Securities.Internal;
 using Tooark.Securities.Options;
 
 namespace Tooark.Securities.Injections;
@@ -14,11 +16,13 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <remarks>
   /// O serviço de hash de senha é registrado sempre, porque tem padrão seguro e não exige seção; a seção
-  /// <c>PasswordHash</c> é lida quando existe. Os demais serviços dependem da própria seção existir.
+  /// <c>PasswordHash</c> é lida quando existe. Os demais serviços dependem da própria seção existir, e as opções de
+  /// cada um são conferidas aqui, no startup.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>A coleção de serviços com os serviços de Securities adicionados.</returns>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções de uma seção existente são inválidas.</exception>
   public static IServiceCollection AddTooarkSecurities(this IServiceCollection services, IConfiguration configuration)
   {
     // Verifica se a seção de configuração do JWT existe antes de registrar os serviços relacionados
@@ -43,5 +47,48 @@ public static partial class TooarkDependencyInjection
     AddTooarkPasswordHash(services, configuration);
 
     return services;
+  }
+
+  /// <summary>
+  /// Registra as opções lidas de uma seção e acrescenta a ação do chamador.
+  /// </summary>
+  /// <remarks>
+  /// A leitura da seção é registrada uma única vez por seção e configuração: o binder acrescenta itens em arrays,
+  /// e ler a mesma seção duas vezes nas mesmas opções repetiria os valores. As ações de cada chamada rodam depois,
+  /// na ordem das chamadas. A troca da configuração em tempo de execução continua chegando ao
+  /// <see cref="IOptionsMonitor{TOptions}"/>, como no <c>services.Configure&lt;T&gt;(section)</c>.
+  /// </remarks>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
+  /// <param name="section">Caminho da seção.</param>
+  /// <param name="configure">Ação opcional de configuração programática.</param>
+  private static void AddSectionOptions<TOptions>(
+    IServiceCollection services,
+    IConfiguration configuration,
+    string section,
+    Action<TOptions>? configure
+  ) where TOptions : class
+  {
+    // A mesma seção da mesma configuração já registrada por outro método deste pacote
+    var registered = services.Any(descriptor =>
+      descriptor.ServiceType == typeof(IConfigureOptions<TOptions>)
+      && !descriptor.IsKeyedService
+      && descriptor.ImplementationInstance is SectionConfigureOptions<TOptions> existing
+      && ReferenceEquals(existing.Configuration, configuration)
+      && string.Equals(existing.Section, section, StringComparison.Ordinal));
+
+    if (!registered)
+    {
+      services.AddOptions();
+      services.AddSingleton<IConfigureOptions<TOptions>>(new SectionConfigureOptions<TOptions>(configuration, section));
+      services.AddSingleton<IOptionsChangeTokenSource<TOptions>>(
+        new ConfigurationChangeTokenSource<TOptions>(Microsoft.Extensions.Options.Options.DefaultName, configuration.GetSection(section)));
+    }
+
+    if (configure is not null)
+    {
+      services.Configure(configure);
+    }
   }
 }

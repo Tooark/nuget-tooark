@@ -62,7 +62,7 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal("Options.Configuration.UnknownKey;Cryptography;Secret", exception.Message);
   }
 
-  // Testa se, com a configuração estrita desligada, o Secret em texto esquecido é ignorado e o serviço falha
+  // Testa se, com a configuração estrita desligada, o Secret em texto esquecido é ignorado e o registro falha
   // por falta de chave, em vez de cifrar com uma chave que ninguém configurou
   [Fact]
   public void AddTooarkCryptography_WithOnlyTheRemovedTextSecret_ShouldFailForMissingKey_WhenStrictConfigurationIsOff()
@@ -77,14 +77,135 @@ public class TooarkDependencyInjectionCryptographyTests
       })
       .Build();
 
-    services.AddTooarkCryptography(configuration);
-    using var provider = services.BuildServiceProvider();
-
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ICryptographyService>());
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
 
     // Assert
     Assert.Equal("Options.Cryptography.SecretNotConfigured", exception.Message);
+    Assert.Empty(services);
+  }
+
+  // Testa se a chave única fora do formato falha no registro, e não na primeira injeção do serviço
+  [Theory]
+  [InlineData("not-base64!", "Options.Cryptography.SecretBase64Invalid")]
+  [InlineData("AAAA", "Options.Cryptography.SecretBase64InvalidSize")]
+  public void AddTooarkCryptography_WithInvalidSecretBase64_ShouldThrowAtRegistration(string secret, string expected)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    IConfiguration configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { $"{CryptographyOptions.Section}:SecretBase64", secret }
+      })
+      .Build();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
+
+    // Assert
+    Assert.Equal(expected, exception.Message);
+  }
+
+  // Testa se a chave legada informada junto com as chaves identificadas também é conferida no registro
+  [Fact]
+  public void AddTooarkCryptography_WithKeysAndInvalidLegacyKey_ShouldThrowAtRegistration()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() =>
+      services.AddTooarkCryptography(KeyedConfiguration(), options => options.SecretBase64 = "AAAA"));
+
+    // Assert
+    Assert.Equal("Options.Cryptography.SecretBase64InvalidSize", exception.Message);
+  }
+
+  // Testa se a ação roda depois da leitura da seção e decide o modo: chaves acrescentadas por código registram o
+  // serviço de chaves identificadas, com a chave da seção como legada
+  [Fact]
+  public void AddTooarkCryptography_WithConfigure_ShouldDecideTheModeWithTheConfiguredOptions()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    // Act
+    services.AddTooarkCryptography(SingleKeyConfiguration(), options =>
+    {
+      options.Keys["k9"] = key;
+      options.CurrentKeyId = "k9";
+    });
+    using var provider = services.BuildServiceProvider();
+    var cryptography = provider.GetRequiredService<ICryptographyService>();
+    var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<CryptographyOptions>>().Value;
+
+    // Assert
+    Assert.IsType<KeyedCryptographyService>(cryptography);
+    Assert.StartsWith("tk1.k9.", cryptography.Encrypt("texto"));
+    Assert.Equal(CryptographyTestKeys.FromText("initialization-vector-test"), options.SecretBase64);
+  }
+
+  // Testa se a ação completa uma seção sem chave: a conferência do registro vê as opções já com a ação
+  [Fact]
+  public void AddTooarkCryptography_WithConfigure_ShouldValidateTheConfiguredOptions()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { $"{CryptographyOptions.Section}:Algorithm", "CBC" }
+      })
+      .Build();
+
+    // Act
+    services.AddTooarkCryptography(configuration, options =>
+      options.SecretBase64 = CryptographyTestKeys.FromText("initialization-vector-test"));
+    using var provider = services.BuildServiceProvider();
+    var cryptography = provider.GetRequiredService<ICryptographyService>();
+
+    // Assert
+    Assert.Equal("texto", cryptography.Decrypt(cryptography.Encrypt("texto")));
+    Assert.Equal("CBC", provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<CryptographyOptions>>().Value.Algorithm);
+  }
+
+  // Testa se a sobrecarga sem ação continua com a assinatura original, e a nova não tem valor padrão
+  [Fact]
+  public void AddTooarkCryptography_Overloads_ShouldKeepTheOriginalSignature()
+  {
+    // Arrange
+    var original = typeof(TooarkDependencyInjection).GetMethod(
+      nameof(TooarkDependencyInjection.AddTooarkCryptography), [typeof(IServiceCollection), typeof(IConfiguration)]);
+    var withConfigure = typeof(TooarkDependencyInjection).GetMethod(
+      nameof(TooarkDependencyInjection.AddTooarkCryptography), [typeof(IServiceCollection), typeof(IConfiguration), typeof(Action<CryptographyOptions>)]);
+
+    // Act
+    var result = new ServiceCollection().AddTooarkCryptography(SingleKeyConfiguration(), null);
+
+    // Assert
+    Assert.NotNull(original);
+    Assert.NotNull(withConfigure);
+    Assert.False(withConfigure.GetParameters()[2].HasDefaultValue);
+    Assert.Single(result, descriptor => descriptor.ServiceType == typeof(ICryptographyService));
+  }
+
+  // Testa se AddTooarkSecurities seguido de AddTooarkCryptography lê a seção uma vez só
+  [Fact]
+  public void AddTooarkCryptography_AfterAddTooarkSecurities_ShouldReadTheSectionOnce()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = SingleKeyConfiguration();
+
+    // Act
+    services.AddTooarkSecurities(configuration);
+    services.AddTooarkCryptography(configuration);
+
+    // Assert
+    Assert.Single(services, descriptor =>
+      descriptor.ServiceType == typeof(Microsoft.Extensions.Options.IConfigureOptions<CryptographyOptions>));
   }
 
   // Testa se um algoritmo digitado errado na configuração falha no registro, em vez de cair em GCM em silêncio

@@ -212,16 +212,15 @@ pedem mais explicação.
 | `EmitLegacyClaims`   | bool      | `false` | Emite as claims `id` e `login` (nomes do Tooark na linha 4.x)                   |
 | `EmitStandardClaims` | bool      | `true`  | Emite as claims `sub` e `preferred_username` (nomes do JWT e do OpenID Connect) |
 
-- **Quando as chaves são conferidas**: o `AddTooarkJwtBearer` carrega e confere a chave no registro, e a aplicação
-  não sobe com uma chave inválida. Com o `AddTooarkJwtToken`, a conferência acontece na criação do
-  `JwtTokenService`, na primeira vez em que ele é injetado. As mensagens estão em
+- **Quando as chaves são conferidas**: o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` carregam e conferem as chaves
+  no registro, com a configuração estrita ligada ou desligada, e a aplicação não sobe com uma chave inválida (desde
+  a 5.1.0; na 5.0.0, o `AddTooarkJwtToken` só as conferia na criação do `JwtTokenService`, na primeira vez em que
+  ele era injetado). Criar o `JwtTokenService` direto, fora do registro, confere de novo. As mensagens estão em
   [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
   Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
-  `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração: no registro, com o `AddTooarkJwtBearer` ou com
-  o `AddTooarkJwtToken` sob a configuração estrita (ligada por padrão); fora disso, na criação do
-  `JwtTokenService`.
+  `Options.Jwt.AlgorithmNotSupported;{valor}` no registro, com o `AddTooarkJwtToken` ou com o `AddTooarkJwtBearer`.
 - **`Secret`**: usado pelos bytes em UTF-8, sem decodificar Base64; um caractere fora do ASCII ocupa mais de um
   byte. A mesma chave assina e confere: quem valida também consegue emitir. Use um texto aleatório, como a saída de
   `openssl rand -base64 64`.
@@ -244,7 +243,7 @@ pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao me
   `AddTooarkJwtBearer`: o token é recusado a partir do instante do `exp`, e uma diferença de relógio entre quem
   emite e quem valida encurta ou alonga a validade na mesma medida. Mudar o valor vale para os tokens emitidos
   depois. Precisa ser maior que zero, porque com zero ou negativo todo token emitido já nasceria expirado: com uma
-  chave que assina (`Secret` ou `PrivateKey`), a criação do `JwtTokenService` lança
+  chave que assina (`Secret` ou `PrivateKey`), o `AddTooarkJwtToken` (e a criação do `JwtTokenService`) lança
   `Options.Jwt.ExpirationTimeInvalid;{valor}`. O serviço que só valida (só `PublicKey`) e o `AddTooarkJwtBearer`
   não emitem tokens e não conferem o valor.
 - **`EmitLegacyClaims`** e **`EmitStandardClaims`**: valem só para a emissão; o `UserTokenDto` lê os dois
@@ -253,7 +252,8 @@ pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao me
 > ⚠️ **Mudou na v5:** os padrões das claims se inverteram — `EmitStandardClaims` agora é `true` e
 > `EmitLegacyClaims` é `false`. Um token emitido sem sinalizadores explícitos carrega `sub` e `preferred_username`,
 > e não `id` e `login`. Para manter os tokens da 4.x, defina `EmitLegacyClaims = true`. Ao menos um precisa estar
-> ligado: com os dois desligados, a criação do `JwtTokenService` falha com `Options.Jwt.ClaimsNotConfigured`.
+> ligado: com os dois desligados, o `AddTooarkJwtToken` (e a criação do `JwtTokenService`) falha com
+> `Options.Jwt.ClaimsNotConfigured`.
 >
 > ⚠️ **Mudou na v5:** a chave ECDSA precisa estar na curva exata do algoritmo. Na linha 4.x uma curva maior que a do
 > algoritmo era aceita (um `ES256` com chave P-384); agora ela falha ao carregar as chaves, com
@@ -290,10 +290,12 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
   `CBCUnsafe`.
 - **`SecretBase64`**: obrigatória sem `Keys`, com exatamente 32 bytes, usados como chave sem derivação. Gere com
-  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida quando o
-  serviço é criado, na primeira vez em que o `ICryptographyService` é injetado, e não no registro. Trocar a chave
-  torna ilegível o que foi cifrado com a anterior; para trocar sem perder os valores, use `Keys`. Com `Keys`, vira a
-  **chave legada**: só abre os valores gravados sem o prefixo `tk1.` e pode ser removida quando não restar nenhum.
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida no registro
+  (`AddTooarkCryptography` ou `AddTooarkSecurities`), e a aplicação não sobe sem ela ou com uma inválida (desde a
+  5.1.0; na 5.0.0 ela só era conferida quando o serviço era criado, na primeira vez em que o `ICryptographyService`
+  era injetado). Trocar a chave torna ilegível o que foi cifrado com a anterior; para trocar sem perder os valores,
+  use `Keys`. Com `Keys`, vira a **chave legada**: só abre os valores gravados sem o prefixo `tk1.`, pode ser
+  removida quando não restar nenhum e, quando informada, também é conferida no registro.
 - **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido, o registro passa a ser o do `KeyedCryptographyService`,
   que atende também quem injeta o `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a
   chave de `CurrentKeyId`, e cada valor abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e
@@ -432,6 +434,37 @@ builder.Services.AddTooarkCryptography(builder.Configuration);
 var app = builder.Build();
 ```
 
+Desde a 5.1.0, o `AddTooarkJwtToken`, o `AddTooarkCryptography` e o `AddTooarkJwtBearer` também recebem uma ação que
+ajusta as opções por código, depois da leitura da seção; as opções com a ação são as conferidas no registro:
+
+```csharp
+using Tooark.Securities.Injections;
+using Tooark.Securities.Options;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// As chaves vêm de variáveis de ambiente, e não das seções; as ações rodam depois da leitura das seções
+void ConfigureJwt(JwtOptions jwt) => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET");
+
+builder.Services.AddTooarkJwtToken(builder.Configuration, ConfigureJwt);
+builder.Services.AddTooarkJwtBearer(builder.Configuration, ConfigureJwt, configureBearer: null);
+builder.Services.AddTooarkCryptography(builder.Configuration,
+    crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
+
+var app = builder.Build();
+```
+
+- **A seção é lida uma vez**: com `AddTooarkSecurities`, `AddTooarkJwtToken` e `AddTooarkJwtBearer` na mesma
+  aplicação, as opções registradas leem a seção `Jwt` uma única vez, e as ações de cada chamada rodam depois, na
+  ordem das chamadas. Na 5.0.0 cada método lia a seção de novo, e `Issuers` e `Audiences` saíam repetidos (o binder
+  acrescenta itens em arrays).
+- **Passe a mesma ação ao `AddTooarkJwtToken` e ao `AddTooarkJwtBearer`**: os parâmetros de validação do handler são
+  montados no registro com a seção e só a ação daquela chamada, e as ações passadas a outras chamadas não chegam a
+  eles. Com ações diferentes, um token emitido pelo serviço pode ser recusado pelo esquema.
+- **A ação deve atribuir, e não acrescentar**: ela roda uma vez por chamada nas mesmas opções registradas, então um
+  código que acrescenta itens a `Issuers` ou `Audiences` a partir do valor atual os repete quando a ação é passada a
+  dois métodos.
+
 Ou, para adicionar apenas o Data Protection:
 
 ```csharp
@@ -497,9 +530,8 @@ entre a chave única e `Keys` substitui só os serviços que o próprio pacote r
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
 > Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar
-> as chaves (`Options.Jwt.SecretTooShort`): no registro, com o `AddTooarkJwtBearer`, e na criação do
-> `JwtTokenService`, com o `AddTooarkJwtToken`. O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII
-> ocupam mais de um byte.
+> as chaves (`Options.Jwt.SecretTooShort`): no registro, com o `AddTooarkJwtToken` ou com o `AddTooarkJwtBearer`. O
+> tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII ocupam mais de um byte.
 
 ### Algoritmos Assimétricos (RSA)
 
@@ -567,6 +599,11 @@ O que o registro define:
   com `PrivateKey`) o startup falha com `Options.Jwt.KeyNotConfigured;PublicKey`.
 - O callback `configure` recebe as `JwtBearerOptions` nativas e roda por último, então qualquer coisa pode ser
   ajustada, inclusive os padrões Tooark.
+- A sobrecarga `AddTooarkJwtBearer(configuration, configureJwt, configureBearer)` (desde a 5.1.0) também ajusta as
+  `JwtOptions` depois da leitura da seção, antes de carregar a chave e montar os parâmetros de validação. Passe a
+  ela a mesma ação passada ao `AddTooarkJwtToken`, para o esquema aceitar os tokens que o serviço emite. As duas
+  ações são obrigatórias nessa sobrecarga (passe `null` na que não usar), para uma lambda nunca ficar ambígua entre
+  as duas sobrecargas.
 
 A aplicação ainda precisa de `app.UseAuthentication()` e `app.UseAuthorization()`. Um servidor de recursos que só
 valida tokens (sem emitir) configura a seção `Jwt` só com a `PublicKey` e chama `AddTooarkJwtBearer` sozinho.

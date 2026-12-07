@@ -1,6 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
@@ -848,6 +850,27 @@ public class JwtTokenServiceTests
     Assert.Equal(typeof(JwtTokenService).FullName, entry.Category);
     Assert.IsAssignableFrom<SecurityTokenInvalidSignatureException>(entry.Exception);
     Assert.Equal("Invalid JWT signature detected.", entry.Message);
+  }
+
+  // Testa se as opções que a própria aplicação liga com Configure(section), com um algoritmo recusado, chegam ao
+  // construtor com a chave de mensagem, e não com a TargetInvocationException do binder
+  [Fact]
+  public void Constructor_WithOptionsBoundByTheApplication_ShouldSurfaceTheAlgorithmError()
+  {
+    // Arrange
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { { $"{JwtOptions.Section}:Algorithm", "RS999" } })
+      .Build();
+    var services = new ServiceCollection();
+    services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.Section));
+    using var provider = services.BuildServiceProvider();
+    var options = provider.GetRequiredService<MEOptions.IOptions<JwtOptions>>();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options));
+
+    // Assert
+    Assert.Equal("Options.Jwt.AlgorithmNotSupported;RS999", exception.Message);
   }
 
   // Testa se a chave que não abre no tipo do algoritmo leva a causa criptográfica na exceção, sem depender de log

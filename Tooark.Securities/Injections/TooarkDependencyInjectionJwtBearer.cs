@@ -38,18 +38,40 @@ public static partial class TooarkDependencyInjection
     this IServiceCollection services,
     IConfiguration configuration,
     Action<JwtBearerOptions>? configure = null
+  ) => AddTooarkJwtBearer(services, configuration, configureJwt: null, configureBearer: configure);
+
+  /// <summary>
+  /// Adiciona o esquema de autenticação <c>Bearer</c> que valida os tokens emitidos por
+  /// <see cref="JwtTokenService"/>, com as opções da seção <c>Jwt</c> ajustadas por código.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Faz o mesmo que <see cref="AddTooarkJwtBearer(IServiceCollection, IConfiguration, Action{JwtBearerOptions})"/>,
+  /// com <paramref name="configureJwt"/> aplicado às opções do JWT depois da leitura da seção. Os parâmetros de
+  /// validação do handler são montados aqui, com a seção e essa ação; as ações passadas a outras chamadas
+  /// (<c>AddTooarkJwtToken</c>) não entram neles. Para o token emitido pelo <see cref="JwtTokenService"/> ser aceito
+  /// pelo esquema, passe a mesma ação aos dois métodos.
+  /// </para>
+  /// <para>
+  /// A ação também é acrescentada às opções do JWT registradas no container, que leem a seção uma única vez. Como
+  /// ela roda uma vez por chamada nas mesmas opções, deve atribuir valores, e não acrescentar itens a um array.
+  /// </para>
+  /// </remarks>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
+  /// <param name="configureJwt">Ação para configurar programaticamente as opções do JWT, executada depois da leitura da seção.</param>
+  /// <param name="configureBearer">Ação para ajustar o handler <c>JwtBearer</c>, executada por último.</param>
+  /// <returns>A coleção de serviços com o esquema de autenticação adicionado.</returns>
+  /// <exception cref="InternalServerErrorException">Quando as opções do JWT são inválidas ou não há chave de validação.</exception>
+  public static IServiceCollection AddTooarkJwtBearer(
+    this IServiceCollection services,
+    IConfiguration configuration,
+    Action<JwtOptions>? configureJwt,
+    Action<JwtBearerOptions>? configureBearer
   )
   {
-    var section = configuration.GetSection(JwtOptions.Section);
-
-    // Registra as opções do JWT a partir da configuração, como AddTooarkJwtToken
-    services.Configure<JwtOptions>(section);
-
-    // Carrega e valida as chaves no startup, e não na primeira requisição; o algoritmo desconhecido chega com a
-    // chave de mensagem
-    var options = new JwtOptions();
-    StrictConfiguration.Bind(configuration, JwtOptions.Section, options);
-
+    // Carrega e valida as chaves no startup, e não na primeira requisição
+    var options = ReadJwtOptions(configuration, configureJwt);
     var keys = JwtSigningKeys.Load(options);
 
     // Sem chave de validação não há como aceitar token nenhum
@@ -57,6 +79,9 @@ public static partial class TooarkDependencyInjection
     {
       throw new InternalServerErrorException("Options.Jwt.KeyNotConfigured;PublicKey");
     }
+
+    // Registra as opções do JWT a partir da configuração, como AddTooarkJwtToken
+    AddSectionOptions(services, configuration, JwtOptions.Section, configureJwt);
 
     var parameters = JwtValidation.BuildParameters(options, keys.ValidationKey!);
     var builder = services.AddAuthentication();
@@ -73,7 +98,7 @@ public static partial class TooarkDependencyInjection
       bearer.TokenValidationParameters = parameters;
       bearer.MapInboundClaims = false;
 
-      configure?.Invoke(bearer);
+      configureBearer?.Invoke(bearer);
     });
 
     return services;

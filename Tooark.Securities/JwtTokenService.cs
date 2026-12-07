@@ -106,21 +106,41 @@ public class JwtTokenService : IJwtTokenService
     _jwtOptions = ReadOptions(jwtOptions)
       ?? throw new InternalServerErrorException("Options.NotConfigured");
 
+    // Confere as opções e carrega as chaves, com as mesmas regras do registro
+    _keys = LoadKeys(_jwtOptions);
+  }
+
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Confere as opções do serviço e carrega as chaves, para falhar no registro e não na primeira injeção.
+  /// </summary>
+  /// <param name="options">Opções de configuração do JWT.</param>
+  /// <returns>As chaves carregadas.</returns>
+  /// <exception cref="InternalServerErrorException">Quando nenhum conjunto de claims (legado ou padrão) está habilitado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando as chaves são inválidas, com as mensagens de <see cref="JwtSigningKeys.Load"/>.</exception>
+  /// <exception cref="InternalServerErrorException">Quando há chave de assinatura e a validade não é maior que zero.</exception>
+  internal static JwtSigningKeys LoadKeys(JwtOptions options)
+  {
     // Um token sem id nem sub não identifica ninguém: falha no startup
-    if (!_jwtOptions.EmitLegacyClaims && !_jwtOptions.EmitStandardClaims)
+    if (!options.EmitLegacyClaims && !options.EmitStandardClaims)
     {
       throw new InternalServerErrorException("Options.Jwt.ClaimsNotConfigured");
     }
 
     // Carrega as chaves com as mesmas regras do esquema de autenticação (fail-fast)
-    _keys = JwtSigningKeys.Load(_jwtOptions);
+    var keys = JwtSigningKeys.Load(options);
 
     // Com validade zero ou negativa, todo token emitido já nasceria expirado: falha no startup quando há chave de
     // assinatura (o serviço que só valida não emite e não usa o valor)
-    if (_keys.CanCreate && _jwtOptions.ExpirationTime <= 0)
+    if (keys.CanCreate && options.ExpirationTime <= 0)
     {
-      throw new InternalServerErrorException($"Options.Jwt.ExpirationTimeInvalid;{_jwtOptions.ExpirationTime}");
+      throw new InternalServerErrorException($"Options.Jwt.ExpirationTimeInvalid;{options.ExpirationTime}");
     }
+
+    return keys;
   }
 
   #endregion

@@ -20,8 +20,9 @@ public static partial class TooarkDependencyInjection
   /// Com <see cref="CryptographyOptions.Keys"/> preenchido, registra o <see cref="KeyedCryptographyService"/> como
   /// <see cref="ICryptographyService"/> e como <see cref="IKeyedCryptographyService"/>: quem já injeta a interface
   /// de chave única passa a cifrar com a chave corrente e a abrir os valores legados sem mudar de código. Sem
-  /// chaves identificadas, registra o <see cref="CryptographyService"/> de chave única, como sempre. As chaves
-  /// identificadas e o algoritmo são validados aqui, no startup.
+  /// chaves identificadas, registra o <see cref="CryptographyService"/> de chave única, como sempre. O algoritmo e
+  /// as chaves (<see cref="CryptographyOptions.SecretBase64"/> ou as identificadas) são validados aqui, no startup,
+  /// e não na primeira injeção do serviço.
   /// </para>
   /// <para>
   /// O registro não sobrepõe o que a aplicação já registrou para as interfaces, e chamar mais de uma vez não repete
@@ -32,25 +33,66 @@ public static partial class TooarkDependencyInjection
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>A coleção de serviços com o serviço de criptografia adicionado.</returns>
-  /// <exception cref="InternalServerErrorException">Quando o algoritmo é desconhecido ou as chaves identificadas são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o algoritmo é desconhecido ou as chaves são inválidas.</exception>
   public static IServiceCollection AddTooarkCryptography(this IServiceCollection services, IConfiguration configuration)
+    => AddTooarkCryptography(services, configuration, configure: null);
+
+  /// <summary>
+  /// Adiciona o serviço de criptografia ao container de injeção de dependência, com as opções lidas da seção
+  /// <c>Cryptography</c> e ajustadas por código.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Faz o mesmo que <see cref="AddTooarkCryptography(IServiceCollection, IConfiguration)"/>, com
+  /// <paramref name="configure"/> aplicado depois da leitura da seção. O modo (chave única ou
+  /// <see cref="CryptographyOptions.Keys"/>) é decidido pelas opções já com a ação, e as chaves são conferidas aqui,
+  /// no startup: <see cref="CryptographyOptions.SecretBase64"/> na chave única, e as chaves identificadas, mais a
+  /// chave legada quando informada, com <see cref="CryptographyOptions.Keys"/>.
+  /// </para>
+  /// <para>
+  /// A seção é lida uma única vez nas opções registradas, mesmo com <c>AddTooarkSecurities</c> na mesma aplicação, e
+  /// as ações de cada chamada rodam na ordem das chamadas.
+  /// </para>
+  /// </remarks>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
+  /// <param name="configure">Ação para configurar programaticamente as opções, executada depois da leitura da seção.</param>
+  /// <returns>A coleção de serviços com o serviço de criptografia adicionado.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o algoritmo é desconhecido ou as chaves são inválidas.</exception>
+  public static IServiceCollection AddTooarkCryptography(
+    this IServiceCollection services,
+    IConfiguration configuration,
+    Action<CryptographyOptions>? configure
+  )
   {
-    var section = configuration.GetSection(CryptographyOptions.Section);
-
-    // Registra as opções da Criptografia a partir da configuração
-    services.Configure<CryptographyOptions>(section);
-
     // Lê as opções para decidir qual serviço registrar; o algoritmo desconhecido chega com a chave de mensagem
     var options = new CryptographyOptions();
     StrictConfiguration.Bind(configuration, CryptographyOptions.Section, options);
+    configure?.Invoke(options);
 
-    // Chaves identificadas: um único serviço atende as duas interfaces
-    if (options.Keys.Count > 0)
+    // Confere as chaves no startup, e não na primeira injeção do serviço
+    var keyed = options.Keys is { Count: > 0 };
+
+    if (keyed)
     {
       KeyedCryptographyService.ValidateOptions(options);
+
+      // A chave legada é opcional, mas, quando informada, precisa ser uma chave AES-256
+      if (!string.IsNullOrWhiteSpace(options.SecretBase64))
+      {
+        CryptographyService.ReadKey(options);
+      }
+    }
+    else
+    {
+      CryptographyService.ReadKey(options);
     }
 
-    AddCryptographyServices(services, keyed: options.Keys.Count > 0);
+    // Registra as opções da Criptografia a partir da configuração, com a ação por cima
+    AddSectionOptions(services, configuration, CryptographyOptions.Section, configure);
+
+    // Chaves identificadas: um único serviço atende as duas interfaces
+    AddCryptographyServices(services, keyed);
 
     return services;
   }
