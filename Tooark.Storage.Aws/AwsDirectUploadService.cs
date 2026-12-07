@@ -72,7 +72,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
       initiate.Headers.CacheControl = cacheControl;
     }
 
-    var created = await client.InitiateMultipartUploadAsync(initiate, cancellationToken);
+    var created = await client.InitiateMultipartUploadAsync(initiate, cancellationToken).ConfigureAwait(false);
     var partSize = PartSizeFor(size);
     var expiresAt = DateTime.UtcNow.Add(expiration);
 
@@ -90,7 +90,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
           UploadId = created.UploadId,
           PartNumber = number,
           Expires = expiresAt
-        });
+        }).ConfigureAwait(false);
 
         parts.Add(new DirectUploadPartDto
         {
@@ -117,7 +117,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
     catch
     {
       // Sem as URLs, a sessão não serve a ninguém, e o multipart aberto seria cobrado até um abort
-      await AbortQuietlyAsync(bucket, key, created.UploadId);
+      await AbortQuietlyAsync(bucket, key, created.UploadId).ConfigureAwait(false);
       throw;
     }
   });
@@ -138,7 +138,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
     }
 
     // O que vale é o que o S3 recebeu: as URLs das partes não limitam o tamanho de cada uma
-    var received = await ListPartsAsync(bucket, key, uploadId, cancellationToken);
+    var received = await ListPartsAsync(bucket, key, uploadId, cancellationToken).ConfigureAwait(false);
     var total = 0L;
     var etags = new List<PartETag>(parts.Count);
 
@@ -171,7 +171,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
       Key = key,
       UploadId = uploadId,
       PartETags = etags
-    }, cancellationToken);
+    }, cancellationToken).ConfigureAwait(false);
 
     var metadata = await client.GetObjectMetadataAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
@@ -189,7 +189,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
           BucketName = bucket,
           Key = key,
           UploadId = uploadId
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
 
         return true;
       }
@@ -235,7 +235,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
       Expires = expiresAt,
       Fields = fields,
       Conditions = conditions
-    });
+    }).ConfigureAwait(false);
 
     return new UploadFormDto
     {
@@ -289,7 +289,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
         Key = key,
         UploadId = uploadId,
         PartNumberMarker = marker
-      }, cancellationToken);
+      }, cancellationToken).ConfigureAwait(false);
 
       foreach (var part in page.Parts ?? [])
       {
@@ -322,7 +322,7 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
         BucketName = bucket,
         Key = key,
         UploadId = uploadId
-      });
+      }).ConfigureAwait(false);
     }
     catch (Exception e) when (e is AmazonS3Exception or Amazon.Runtime.AmazonClientException)
     {

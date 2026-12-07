@@ -42,7 +42,7 @@ internal static class S3Errors
   {
     try
     {
-      return await operation();
+      return await operation().ConfigureAwait(false);
     }
     catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound && e.ErrorCode == "NoSuchBucket")
     {

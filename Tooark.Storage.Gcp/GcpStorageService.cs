@@ -130,7 +130,7 @@ public sealed class GcpStorageService : StorageServiceBase
     {
       try
       {
-        await _client.DeleteObjectAsync(bucket, key, cancellationToken: cancellationToken);
+        await _client.DeleteObjectAsync(bucket, key, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return true;
       }
@@ -146,7 +146,7 @@ public sealed class GcpStorageService : StorageServiceBase
     {
       try
       {
-        return ToDto(bucket, key, await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken));
+        return ToDto(bucket, key, await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken).ConfigureAwait(false));
       }
       catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
       {
@@ -166,7 +166,7 @@ public sealed class GcpStorageService : StorageServiceBase
     var signer = GcsErrors.ResolveSigner(_signer);
 
     var method = access == ESignedUrlAccess.Write ? HttpMethod.Put : HttpMethod.Get;
-    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken));
+    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken)).ConfigureAwait(false);
 
     return new Uri(url);
   });

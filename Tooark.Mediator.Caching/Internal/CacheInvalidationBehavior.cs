@@ -43,7 +43,7 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
         Collect(command, pending);
       }
 
-      var response = await next(cancellationToken);
+      var response = await next(cancellationToken).ConfigureAwait(false);
 
       // Só o comando mais externo remove, e só depois de a unidade de trabalho (por dentro deste behavior) confirmar
       if (isOutermost)
@@ -52,11 +52,11 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
         {
           if (removal.IsTag)
           {
-            await cache.RemoveByTagAsync(removal.Value, removal.Scope, CancellationToken.None);
+            await cache.RemoveByTagAsync(removal.Value, removal.Scope, CancellationToken.None).ConfigureAwait(false);
           }
           else
           {
-            await cache.RemoveAsync(removal.Value, removal.Scope, CancellationToken.None);
+            await cache.RemoveAsync(removal.Value, removal.Scope, CancellationToken.None).ConfigureAwait(false);
           }
         }
       }

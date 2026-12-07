@@ -111,7 +111,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     var destination = new StorageObject { Bucket = bucket, Name = key, ContentType = contentType, CacheControl = cacheControl };
 
     // Com o tamanho declarado, o Google recusa um conteúdo maior ou menor; com a origem, responde CORS só a ela
-    var session = await _client.InitiateUploadSessionAsync(destination, size, new UploadObjectOptions { Origin = origin }, cancellationToken);
+    var session = await _client.InitiateUploadSessionAsync(destination, size, new UploadObjectOptions { Origin = origin }, cancellationToken).ConfigureAwait(false);
 
     return new DirectUploadSessionDto
     {
@@ -150,7 +150,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
   ) => GcsErrors.Execute(async () =>
   {
     var session = ValidateSessionUri(uploadId, bucket, key);
-    var uploaded = await QuerySessionAsync(session, cancellationToken);
+    var uploaded = await QuerySessionAsync(session, cancellationToken).ConfigureAwait(false);
 
     // A sessão é de outro objeto: o identificador não pertence a esta chave
     if (!string.Equals(uploaded.Bucket, bucket, StringComparison.Ordinal) || !string.Equals(uploaded.Name, key, StringComparison.Ordinal))
@@ -167,7 +167,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
 
     try
     {
-      current = await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken);
+      current = await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
     catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
     {
@@ -196,7 +196,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
       var session = ValidateSessionUri(uploadId, bucket, key);
 
       using var request = new HttpRequestMessage(HttpMethod.Delete, session);
-      using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken);
+      using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
       return (int)response.StatusCode switch
       {
@@ -231,7 +231,7 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     }
 
     var expiresAt = DateTimeOffset.UtcNow.Add(expiration);
-    var signed = await GcsErrors.Sign(() => signer.SignAsync(policy, UrlSigner.Options.FromExpiration(expiresAt), cancellationToken));
+    var signed = await GcsErrors.Sign(() => signer.SignAsync(policy, UrlSigner.Options.FromExpiration(expiresAt), cancellationToken)).ConfigureAwait(false);
 
     return new UploadFormDto
     {
@@ -265,12 +265,12 @@ public sealed class GcpDirectUploadService : DirectUploadServiceBase
     using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = new ByteArrayContent([]) };
     request.Content.Headers.TryAddWithoutValidation("Content-Range", "bytes */*");
 
-    using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken);
+    using var response = await _client.Service.HttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
     switch ((int)response.StatusCode)
     {
       case (int)HttpStatusCode.OK or (int)HttpStatusCode.Created:
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {

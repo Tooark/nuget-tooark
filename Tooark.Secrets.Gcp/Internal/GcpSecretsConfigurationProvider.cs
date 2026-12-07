@@ -23,10 +23,10 @@ internal sealed class GcpSecretsConfigurationProvider(GcpSecretsOptions options,
     // Os parâmetros vêm antes: com o mesmo nome, o segredo, lido depois, vence
     if (!string.IsNullOrWhiteSpace(options.ParametersPrefix))
     {
-      await foreach (var id in gcp.ListParameterIdsAsync(projectId, cancellationToken))
+      await foreach (var id in gcp.ListParameterIdsAsync(projectId, cancellationToken).ConfigureAwait(false))
       {
         if (RelativeName(id, options.ParametersPrefix.Trim()) is { } relative &&
-            await gcp.RenderLatestParameterAsync(projectId, id, cancellationToken) is { } value)
+            await gcp.RenderLatestParameterAsync(projectId, id, cancellationToken).ConfigureAwait(false) is { } value)
         {
           entries.Add(new SecretEntry(relative, value));
         }
@@ -35,10 +35,10 @@ internal sealed class GcpSecretsConfigurationProvider(GcpSecretsOptions options,
 
     if (!string.IsNullOrWhiteSpace(options.SecretsPrefix))
     {
-      await foreach (var id in gcp.ListSecretIdsAsync(projectId, cancellationToken))
+      await foreach (var id in gcp.ListSecretIdsAsync(projectId, cancellationToken).ConfigureAwait(false))
       {
         if (RelativeName(id, options.SecretsPrefix.Trim()) is { } relative &&
-            await gcp.AccessLatestSecretAsync(projectId, id, cancellationToken) is { } value)
+            await gcp.AccessLatestSecretAsync(projectId, id, cancellationToken).ConfigureAwait(false) is { } value)
         {
           entries.Add(new SecretEntry(relative, value));
         }

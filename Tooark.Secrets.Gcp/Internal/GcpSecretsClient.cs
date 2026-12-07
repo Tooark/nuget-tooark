@@ -69,7 +69,7 @@ internal sealed class GcpSecretsClient : IGcpSecretsClient
   {
     var request = new ListSecretsRequest { ParentAsProjectName = ProjectName.FromProject(projectId) };
 
-    await foreach (var secret in _secretManager.Value.ListSecretsAsync(request, CallSettings.FromCancellationToken(cancellationToken)))
+    await foreach (var secret in _secretManager.Value.ListSecretsAsync(request, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false))
     {
       yield return secret.SecretName.SecretId;
     }
@@ -81,7 +81,7 @@ internal sealed class GcpSecretsClient : IGcpSecretsClient
     try
     {
       var name = SecretVersionName.FromProjectSecretSecretVersion(projectId, secretId, "latest");
-      var response = await _secretManager.Value.AccessSecretVersionAsync(name, cancellationToken);
+      var response = await _secretManager.Value.AccessSecretVersionAsync(name, cancellationToken).ConfigureAwait(false);
 
       return response.Payload.Data.ToStringUtf8();
     }
@@ -100,7 +100,7 @@ internal sealed class GcpSecretsClient : IGcpSecretsClient
   {
     var request = new ListParametersRequest { ParentAsLocationName = LocationName.FromProjectLocation(projectId, "global") };
 
-    await foreach (var parameter in _parameterManager.Value.ListParametersAsync(request, CallSettings.FromCancellationToken(cancellationToken)))
+    await foreach (var parameter in _parameterManager.Value.ListParametersAsync(request, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false))
     {
       yield return parameter.ParameterName.ParameterId;
     }
@@ -117,7 +117,7 @@ internal sealed class GcpSecretsClient : IGcpSecretsClient
     // O Parameter Manager não tem o apelido latest: vale a versão habilitada criada por último
     ParameterVersion? latest = null;
 
-    await foreach (var version in _parameterManager.Value.ListParameterVersionsAsync(request, CallSettings.FromCancellationToken(cancellationToken)))
+    await foreach (var version in _parameterManager.Value.ListParameterVersionsAsync(request, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false))
     {
       if (!version.Disabled && (latest is null || version.CreateTime.ToDateTimeOffset() > latest.CreateTime.ToDateTimeOffset()))
       {
@@ -131,7 +131,7 @@ internal sealed class GcpSecretsClient : IGcpSecretsClient
     }
 
     // A renderização resolve as referências a segredos do Secret Manager
-    var rendered = await _parameterManager.Value.RenderParameterVersionAsync(latest.Name, cancellationToken);
+    var rendered = await _parameterManager.Value.RenderParameterVersionAsync(latest.Name, cancellationToken).ConfigureAwait(false);
 
     return rendered.RenderedPayload.IsEmpty ? rendered.Payload?.Data.ToStringUtf8() : rendered.RenderedPayload.ToStringUtf8();
   }

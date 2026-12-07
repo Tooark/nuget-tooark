@@ -75,14 +75,14 @@ internal sealed class VaultClient : IDisposable
   /// <exception cref="InternalServerErrorException">Quando o acesso é negado ou o cofre falha.</exception>
   internal async Task<JsonElement?> ReadAsync(string path, CancellationToken cancellationToken)
   {
-    using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, KvUrl("data", path)), cancellationToken);
+    using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, KvUrl("data", path)), cancellationToken).ConfigureAwait(false);
 
     if (response.StatusCode == HttpStatusCode.NotFound)
     {
       return null;
     }
 
-    using var document = await ReadJsonAsync(response, cancellationToken);
+    using var document = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
 
     // Uma resposta que não é um objeto JSON não veio do KV
     if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -112,14 +112,14 @@ internal sealed class VaultClient : IDisposable
     using var response = await SendAsync(
       () => new HttpRequestMessage(HttpMethod.Get, KvUrl("metadata", path) + "?list=true"),
       cancellationToken
-    );
+    ).ConfigureAwait(false);
 
     if (response.StatusCode == HttpStatusCode.NotFound)
     {
       return [];
     }
 
-    using var document = await ReadJsonAsync(response, cancellationToken);
+    using var document = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
 
     // Uma resposta que não é um objeto JSON não veio do KV
     if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -167,15 +167,15 @@ internal sealed class VaultClient : IDisposable
   /// <exception cref="InternalServerErrorException">Quando o acesso é negado ou o cofre falha.</exception>
   private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> request, CancellationToken cancellationToken)
   {
-    var token = _token ?? await LoginAsync(null, cancellationToken);
-    var response = await SendWithTokenAsync(request(), token, cancellationToken);
+    var token = _token ?? await LoginAsync(null, cancellationToken).ConfigureAwait(false);
+    var response = await SendWithTokenAsync(request(), token, cancellationToken).ConfigureAwait(false);
 
     // O token de AppRole e de Kubernetes expira: um novo login resolve; o do método Token não se renova
     if (response.StatusCode == HttpStatusCode.Forbidden && !_options.IsMethod("Token"))
     {
       response.Dispose();
-      token = await LoginAsync(token, cancellationToken);
-      response = await SendWithTokenAsync(request(), token, cancellationToken);
+      token = await LoginAsync(token, cancellationToken).ConfigureAwait(false);
+      response = await SendWithTokenAsync(request(), token, cancellationToken).ConfigureAwait(false);
     }
 
     if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound)
@@ -208,7 +208,7 @@ internal sealed class VaultClient : IDisposable
 
       try
       {
-        return await _http.SendAsync(request, cancellationToken);
+        return await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
       }
       catch (HttpRequestException e)
       {
@@ -231,7 +231,7 @@ internal sealed class VaultClient : IDisposable
   /// <exception cref="InternalServerErrorException">Quando o cofre recusa o login ou o token do Kubernetes não existe.</exception>
   private async Task<string> LoginAsync(string? rejected, CancellationToken cancellationToken)
   {
-    await _login.WaitAsync(cancellationToken);
+    await _login.WaitAsync(cancellationToken).ConfigureAwait(false);
 
     try
     {
@@ -243,7 +243,7 @@ internal sealed class VaultClient : IDisposable
 
       var (defaultMount, body) = _options.IsMethod("AppRole")
         ? ("approle", (object)new { role_id = _options.RoleId, secret_id = _options.SecretId })
-        : ("kubernetes", new { role = _options.Role, jwt = await ReadKubernetesTokenAsync(cancellationToken) });
+        : ("kubernetes", new { role = _options.Role, jwt = await ReadKubernetesTokenAsync(cancellationToken).ConfigureAwait(false) });
 
       using var request = new HttpRequestMessage(HttpMethod.Post, $"v1/auth/{Escape(_options.AuthMount ?? defaultMount)}/login")
       {
@@ -251,14 +251,14 @@ internal sealed class VaultClient : IDisposable
       };
       AddNamespace(request);
 
-      using var response = await _http.SendAsync(request, cancellationToken);
+      using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
       if (!response.IsSuccessStatusCode)
       {
         throw new InternalServerErrorException("Secrets.Vault.LoginFailed");
       }
 
-      using var document = await ReadJsonAsync(response, cancellationToken);
+      using var document = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
 
       // A resposta do login traz o token em auth.client_token; outra forma é login recusado
       _token = document.RootElement.ValueKind == JsonValueKind.Object
@@ -297,7 +297,7 @@ internal sealed class VaultClient : IDisposable
       throw new InternalServerErrorException($"Secrets.Vault.KubernetesTokenNotFound;{_options.KubernetesTokenPath}");
     }
 
-    return (await File.ReadAllTextAsync(_options.KubernetesTokenPath, cancellationToken)).Trim();
+    return (await File.ReadAllTextAsync(_options.KubernetesTokenPath, cancellationToken).ConfigureAwait(false)).Trim();
   }
 
   /// <summary>
@@ -339,9 +339,10 @@ internal sealed class VaultClient : IDisposable
   {
     try
     {
-      await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+      var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+      await using var _ = stream.ConfigureAwait(false);
 
-      return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+      return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
     catch (JsonException e)
     {

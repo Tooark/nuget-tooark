@@ -85,7 +85,7 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
 
   /// <inheritdoc/>
   protected override async Task<string?> ReadAsync(string name, CancellationToken cancellationToken) =>
-    (await _client.ReadAsync(name.Trim('/'), cancellationToken))?.GetRawText();
+    (await _client.ReadAsync(name.Trim('/'), cancellationToken).ConfigureAwait(false))?.GetRawText();
 
   #endregion
 

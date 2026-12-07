@@ -57,15 +57,17 @@ internal static class StreamingDownload
     var transfer = Task.Run(() => TransferAsync(download, destination, pipe.Writer, cancellation.Token), CancellationToken.None);
 
     // Até o primeiro bloco, o cancelamento de quem chamou vale para o download; depois, só o fechamento do stream
-    await using (cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), cancellation))
+    var registration = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), cancellation);
+
+    await using (registration.ConfigureAwait(false))
     {
-      await Task.WhenAny(destination.Started, transfer);
+      await Task.WhenAny(destination.Started, transfer).ConfigureAwait(false);
     }
 
-    if (!destination.Started.IsCompleted && await transfer is { } failure)
+    if (!destination.Started.IsCompleted && await transfer.ConfigureAwait(false) is { } failure)
     {
       // Falhou antes do primeiro byte: a falha sai daqui, como num download comum
-      await pipe.Reader.CompleteAsync();
+      await pipe.Reader.CompleteAsync().ConfigureAwait(false);
       cancellation.Dispose();
       ExceptionDispatchInfo.Throw(failure);
     }
@@ -89,15 +91,15 @@ internal static class StreamingDownload
   {
     try
     {
-      await download(destination, cancellationToken);
-      await writer.CompleteAsync();
+      await download(destination, cancellationToken).ConfigureAwait(false);
+      await writer.CompleteAsync().ConfigureAwait(false);
 
       return null;
     }
     catch (Exception e)
     {
       // Depois do primeiro byte, quem lê já recebeu o stream: a falha aparece na leitura, já traduzida
-      await writer.CompleteAsync(destination.Started.IsCompleted ? new InternalServerErrorException("Storage.DownloadFailed", e) : e);
+      await writer.CompleteAsync(destination.Started.IsCompleted ? new InternalServerErrorException("Storage.DownloadFailed", e) : e).ConfigureAwait(false);
 
       return e;
     }
@@ -148,7 +150,7 @@ internal static class StreamingDownload
       // O aviso vem antes da escrita: a escrita pode esperar a leitura, que só começa depois do aviso
       _started.TrySetResult();
 
-      var result = await writer.WriteAsync(buffer, cancellationToken);
+      var result = await writer.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
 
       // Quem lia fechou o stream: não há para quem continuar baixando
       if (result.IsCompleted)
@@ -263,12 +265,12 @@ internal static class StreamingDownload
     {
       if (Interlocked.Exchange(ref _closed, 1) == 0)
       {
-        await cancellation.CancelAsync();
+        await cancellation.CancelAsync().ConfigureAwait(false);
         cancellation.Dispose();
-        await inner.DisposeAsync();
+        await inner.DisposeAsync().ConfigureAwait(false);
       }
 
-      await base.DisposeAsync();
+      await base.DisposeAsync().ConfigureAwait(false);
     }
   }
 

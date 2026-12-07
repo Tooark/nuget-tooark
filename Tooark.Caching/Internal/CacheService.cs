@@ -56,15 +56,15 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
     // Sem tenant corrente, a entrada do tenant não é lida nem gravada: a origem responde
     if (!TryGetPrefix(options.Scope, out var prefix))
     {
-      return await factory(cancellationToken);
+      return await factory(cancellationToken).ConfigureAwait(false);
     }
 
     var envelope = await GetOrSetEnvelopeAsync<T>(
       key,
       prefix,
-      async token => CacheEnvelope<T>.Of(await factory(token)),
+      async token => CacheEnvelope<T>.Of(await factory(token).ConfigureAwait(false)),
       options,
-      cancellationToken);
+      cancellationToken).ConfigureAwait(false);
 
     // A chave guarda uma ausência do cache negativo, que este get-or-set não sabe devolver
     if (!envelope.Found)
@@ -94,12 +94,12 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
 
     if (!TryGetPrefix(options.Scope, out var prefix))
     {
-      return denied ? CacheResult<T>.NotFound : EnsureResult(await factory(cancellationToken));
+      return denied ? CacheResult<T>.NotFound : EnsureResult(await factory(cancellationToken).ConfigureAwait(false));
     }
 
     if (denied)
     {
-      var cached = await TryGetEnvelopeAsync<T>(key, prefix + key, cancellationToken);
+      var cached = await TryGetEnvelopeAsync<T>(key, prefix + key, cancellationToken).ConfigureAwait(false);
 
       return cached.IsMiss ? CacheResult<T>.NotFound : cached;
     }
@@ -109,12 +109,12 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
       prefix,
       async token =>
       {
-        var result = await factory(token);
+        var result = await factory(token).ConfigureAwait(false);
 
         return result.IsMiss ? null : CacheEnvelope<T>.From(result);
       },
       options,
-      cancellationToken);
+      cancellationToken).ConfigureAwait(false);
 
     return envelope.ToResult();
   }
@@ -129,7 +129,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
       return CacheResult<T>.Miss;
     }
 
-    return await TryGetEnvelopeAsync<T>(key, prefix + key, cancellationToken);
+    return await TryGetEnvelopeAsync<T>(key, prefix + key, cancellationToken).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>
@@ -157,7 +157,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
       CacheEnvelope<T>.Of(value),
       engine.CreateEntryOptions(options),
       CacheKeys.ScopeTags(options.Tags, prefix),
-      cancellationToken);
+      cancellationToken).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>
@@ -165,7 +165,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
   {
     CacheKeys.EnsureKey(key);
 
-    await engine.Cache.RemoveAsync(RequirePrefix(scope) + key, null, cancellationToken);
+    await engine.Cache.RemoveAsync(RequirePrefix(scope) + key, null, cancellationToken).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>
@@ -173,7 +173,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
   {
     CacheKeys.EnsureTag(tag);
 
-    await engine.Cache.RemoveByTagAsync(RequirePrefix(scope) + tag, null, cancellationToken);
+    await engine.Cache.RemoveByTagAsync(RequirePrefix(scope) + tag, null, cancellationToken).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>
@@ -221,7 +221,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
 
           try
           {
-            produced = await produce(token);
+            produced = await produce(token).ConfigureAwait(false);
           }
           catch (Exception exception) when (IsAnswer(exception))
           {
@@ -258,7 +258,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
         default,
         engine.CreateEntryOptions(options),
         CacheKeys.ScopeTags(options.Tags, prefix),
-        cancellationToken);
+        cancellationToken).ConfigureAwait(false);
     }
     catch (CacheFactoryException exception)
     {
@@ -276,7 +276,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
       // O valor vencido não vale mais: a origem disse que ele não existe (ou não pode ser lido)
       if (hadStale)
       {
-        await engine.Cache.RemoveAsync(fullKey, null, CancellationToken.None);
+        await engine.Cache.RemoveAsync(fullKey, null, CancellationToken.None).ConfigureAwait(false);
       }
 
       answer.Throw();
@@ -302,7 +302,7 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
   {
     try
     {
-      var maybe = await engine.Cache.TryGetAsync<CacheEnvelope<T>>(fullKey, null, cancellationToken);
+      var maybe = await engine.Cache.TryGetAsync<CacheEnvelope<T>>(fullKey, null, cancellationToken).ConfigureAwait(false);
 
       return maybe.HasValue ? maybe.Value.ToResult() : CacheResult<T>.Miss;
     }

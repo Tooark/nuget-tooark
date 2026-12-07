@@ -94,7 +94,7 @@ public abstract class SecretServiceBase : ISecretService
       throw new BadRequestException("Secrets.FieldRequired");
     }
 
-    if (await GetAsync(name, cancellationToken) is not { } value)
+    if (await GetAsync(name, cancellationToken).ConfigureAwait(false) is not { } value)
     {
       return null;
     }

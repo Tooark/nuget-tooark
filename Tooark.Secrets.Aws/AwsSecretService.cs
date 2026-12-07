@@ -28,7 +28,7 @@ public sealed class AwsSecretService(IAmazonSecretsManager client, IOptions<AwsS
   {
     try
     {
-      var response = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = name }, cancellationToken);
+      var response = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = name }, cancellationToken).ConfigureAwait(false);
 
       return AwsClients.ValueOf(response);
     }

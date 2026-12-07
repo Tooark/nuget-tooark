@@ -83,7 +83,7 @@ public sealed class Mediator(IServiceProvider serviceProvider, IOptions<Mediator
         ?? throw new InternalServerErrorException($"Handler.WrapperCreationFailed;{key.RequestType.FullName}"));
 
     // Despacha a requisição através do wrapper (chamada direta, sem reflection).
-    return await wrapper.HandleAsync(request, _serviceProvider, cancellationToken);
+    return await wrapper.HandleAsync(request, _serviceProvider, cancellationToken).ConfigureAwait(false);
   }
 
   /// <inheritdoc/>
@@ -102,7 +102,7 @@ public sealed class Mediator(IServiceProvider serviceProvider, IOptions<Mediator
         ?? throw new InternalServerErrorException($"Handler.WrapperCreationFailed;{type.FullName}")));
 
     // Publica a notificação através do wrapper conforme a estratégia configurada (chamada direta, sem reflection).
-    await wrapper.PublishAsync(notify, _serviceProvider, _options.NotifyPublishStrategy, cancellationToken);
+    await wrapper.PublishAsync(notify, _serviceProvider, _options.NotifyPublishStrategy, cancellationToken).ConfigureAwait(false);
   }
 
   #endregion

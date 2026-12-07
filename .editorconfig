@@ -34,6 +34,12 @@ dotnet_separate_import_directive_groups = false
 dotnet_style_qualification_for_field = false:suggestion
 dotnet_style_qualification_for_property = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
+# Todo await dos pacotes usa ConfigureAwait(false), inclusive await foreach e await using (CONTRIBUTING, Async)
+dotnet_diagnostic.CA2007.severity = warning
+
+# Testes: o await volta ao contexto do xUnit, como o código de uma aplicação
+[Tooark.Tests/**.cs]
+dotnet_diagnostic.CA2007.severity = none
 
 # MSBuild e solução
 [*.{csproj,props,targets,slnx}]

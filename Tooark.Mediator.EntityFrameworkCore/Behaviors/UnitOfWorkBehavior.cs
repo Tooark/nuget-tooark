@@ -32,12 +32,12 @@ internal sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOf
 
     try
     {
-      var response = await next(cancellationToken);
+      var response = await next(cancellationToken).ConfigureAwait(false);
 
       // Persiste apenas ao concluir o comando mais externo, mantendo a operação como uma unidade
       if (command.IsOutermost)
       {
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
       }
 
       return response;

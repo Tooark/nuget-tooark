@@ -76,7 +76,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     S3Errors.Execute(async () =>
     {
       // Fechar o stream devolvido libera a resposta e a conexão
-      var response = await client.GetObjectAsync(bucket, key, cancellationToken);
+      var response = await client.GetObjectAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
       return response.ResponseStream;
     });
@@ -86,12 +86,12 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     S3Errors.Execute(async () =>
     {
       // O S3 responde sucesso ao excluir um objeto que não existe: saber se ele existia custa uma consulta antes
-      if (await GetInfoCoreAsync(bucket, key, cancellationToken) is null)
+      if (await GetInfoCoreAsync(bucket, key, cancellationToken).ConfigureAwait(false) is null)
       {
         return false;
       }
 
-      await client.DeleteObjectAsync(bucket, key, cancellationToken);
+      await client.DeleteObjectAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
       return true;
     });
@@ -128,7 +128,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
       Expires = DateTime.UtcNow.Add(expiration)
     };
 
-    return new Uri(await client.GetPreSignedURLAsync(request));
+    return new Uri(await client.GetPreSignedURLAsync(request).ConfigureAwait(false));
   });
 
   #endregion

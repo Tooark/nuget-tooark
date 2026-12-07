@@ -30,12 +30,13 @@ internal sealed class EntityFrameworkUnitOfWork<TContext>(TContext context) : IU
 
     return strategy.ExecuteAsync(async token =>
     {
-      await using var transaction = await context.Database.BeginTransactionAsync(token);
+      var transaction = await context.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+      await using var _ = transaction.ConfigureAwait(false);
 
-      var result = await operation(token);
+      var result = await operation(token).ConfigureAwait(false);
 
-      await context.SaveChangesAsync(token);
-      await transaction.CommitAsync(token);
+      await context.SaveChangesAsync(token).ConfigureAwait(false);
+      await transaction.CommitAsync(token).ConfigureAwait(false);
 
       return result;
     }, cancellationToken);

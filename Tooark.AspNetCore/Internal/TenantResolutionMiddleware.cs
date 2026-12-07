@@ -27,9 +27,9 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<
     var tenant = context.RequestServices.GetService<TenantContext>()
       ?? throw new InternalServerErrorException("Tenant.ResolutionNotRegistered");
 
-    tenant.SetTenantId(await ResolveAsync(context));
+    tenant.SetTenantId(await ResolveAsync(context).ConfigureAwait(false));
 
-    await next(context);
+    await next(context).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -60,6 +60,6 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<
     // Resolvido só quando há o que mapear: a requisição anônima não cria o resolvedor nem as dependências dele
     var resolver = context.RequestServices.GetRequiredService<ITenantResolver>();
 
-    return await resolver.ResolveAsync(values[0], context.RequestAborted);
+    return await resolver.ResolveAsync(values[0], context.RequestAborted).ConfigureAwait(false);
   }
 }

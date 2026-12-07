@@ -67,7 +67,7 @@ internal static class GcsErrors
   {
     try
     {
-      return await sign();
+      return await sign().ConfigureAwait(false);
     }
     catch (GoogleApiException e) when (e.HttpStatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.NotFound)
     {
@@ -87,7 +87,7 @@ internal static class GcsErrors
   {
     try
     {
-      return await operation();
+      return await operation().ConfigureAwait(false);
     }
     catch (GoogleApiException e) when (IsBucketNotFound(e))
     {

@@ -34,10 +34,10 @@ internal sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitO
     {
       if (!command.IsOutermost)
       {
-        return await next(cancellationToken);
+        return await next(cancellationToken).ConfigureAwait(false);
       }
 
-      return await unitOfWork.ExecuteInTransactionAsync(next.Invoke, cancellationToken);
+      return await unitOfWork.ExecuteInTransactionAsync(next.Invoke, cancellationToken).ConfigureAwait(false);
     }
     finally
     {

@@ -31,13 +31,13 @@ internal sealed class AwsSecretsConfigurationProvider(
     if (!string.IsNullOrWhiteSpace(options.ParametersPath))
     {
       using var client = parameterStore();
-      await LoadParametersAsync(client, options.ParametersPath, entries, cancellationToken);
+      await LoadParametersAsync(client, options.ParametersPath, entries, cancellationToken).ConfigureAwait(false);
     }
 
     if (!string.IsNullOrWhiteSpace(options.SecretsPrefix))
     {
       using var client = secretsManager();
-      await LoadSecretsAsync(client, options.SecretsPrefix, entries, cancellationToken);
+      await LoadSecretsAsync(client, options.SecretsPrefix, entries, cancellationToken).ConfigureAwait(false);
     }
 
     return entries;
@@ -73,7 +73,7 @@ internal sealed class AwsSecretsConfigurationProvider(
         Recursive = true,
         WithDecryption = true,
         NextToken = token
-      }, cancellationToken);
+      }, cancellationToken).ConfigureAwait(false);
 
       foreach (var parameter in page.Parameters ?? [])
       {
@@ -113,7 +113,7 @@ internal sealed class AwsSecretsConfigurationProvider(
         Filters = [new Filter { Key = FilterNameStringType.Name, Values = [normalized.TrimEnd('/')] }],
         MaxResults = 100,
         NextToken = token
-      }, cancellationToken);
+      }, cancellationToken).ConfigureAwait(false);
 
       foreach (var secret in page.SecretList ?? [])
       {
@@ -124,7 +124,7 @@ internal sealed class AwsSecretsConfigurationProvider(
 
         try
         {
-          var value = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = secret.Name }, cancellationToken);
+          var value = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = secret.Name }, cancellationToken).ConfigureAwait(false);
           entries.Add(new SecretEntry(relative, AwsClients.ValueOf(value)));
         }
         catch (Amazon.SecretsManager.Model.ResourceNotFoundException)

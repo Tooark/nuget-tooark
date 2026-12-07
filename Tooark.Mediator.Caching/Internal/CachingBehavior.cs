@@ -37,7 +37,7 @@ internal sealed class CachingBehavior<TRequest, TResponse>(ICacheService cache, 
     // Dentro de um comando, a consulta lê a origem, sem ler nem gravar o cache
     if (scope.InCommand)
     {
-      return await next(cancellationToken);
+      return await next(cancellationToken).ConfigureAwait(false);
     }
 
     var options = request.CacheOptions switch
@@ -54,12 +54,12 @@ internal sealed class CachingBehavior<TRequest, TResponse>(ICacheService cache, 
       request.CacheKey,
       async token =>
       {
-        var response = await next(token);
+        var response = await next(token).ConfigureAwait(false);
 
         return response is null ? CacheResult<TResponse>.NotFound : CacheResult<TResponse>.Found(response);
       },
       options,
-      cancellationToken);
+      cancellationToken).ConfigureAwait(false);
 
     return result.HasValue ? result.Value! : default!;
   }

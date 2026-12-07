@@ -28,7 +28,7 @@ internal sealed class VaultSecretsConfigurationProvider(VaultSecretsOptions opti
     using var vault = client();
     var entries = new List<SecretEntry>();
 
-    await WalkAsync(vault, options.Path!.Trim('/'), string.Empty, 0, entries, cancellationToken);
+    await WalkAsync(vault, options.Path!.Trim('/'), string.Empty, 0, entries, cancellationToken).ConfigureAwait(false);
 
     return entries;
   }
@@ -58,24 +58,24 @@ internal sealed class VaultSecretsConfigurationProvider(VaultSecretsOptions opti
     var path = Join(root, relative);
 
     // Um caminho pode ser segredo e pasta ao mesmo tempo
-    await AddSecretAsync(vault, path, relative, entries, cancellationToken);
+    await AddSecretAsync(vault, path, relative, entries, cancellationToken).ConfigureAwait(false);
 
     if (depth >= MaxDepth)
     {
       return;
     }
 
-    foreach (var key in await vault.ListAsync(path, cancellationToken))
+    foreach (var key in await vault.ListAsync(path, cancellationToken).ConfigureAwait(false))
     {
       var child = Join(relative, key.TrimEnd('/'));
 
       if (key.EndsWith('/'))
       {
-        await WalkAsync(vault, root, child, depth + 1, entries, cancellationToken);
+        await WalkAsync(vault, root, child, depth + 1, entries, cancellationToken).ConfigureAwait(false);
       }
       else
       {
-        await AddSecretAsync(vault, Join(root, child), child, entries, cancellationToken);
+        await AddSecretAsync(vault, Join(root, child), child, entries, cancellationToken).ConfigureAwait(false);
       }
     }
   }
@@ -96,7 +96,7 @@ internal sealed class VaultSecretsConfigurationProvider(VaultSecretsOptions opti
     CancellationToken cancellationToken
   )
   {
-    if (await vault.ReadAsync(path, cancellationToken) is not { } fields)
+    if (await vault.ReadAsync(path, cancellationToken).ConfigureAwait(false) is not { } fields)
     {
       return;
     }
