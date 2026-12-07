@@ -55,6 +55,7 @@ public class StringExtensionsTests
   [InlineData("SB8làbhûH1", "SB8LABHUH1")]
   [InlineData(" âdçd51KU8 ", "ADCD51KU8")]
   [InlineData("&@$€£¥©®™ºªßæœøØđÐðłŁþ", "ANDATDOLLAREUROPOUNDYENCRTMOASSAEOEOODDDLLTH")]
+  [InlineData("ÆŒĐÞ", "AEOEDTH")]
   public void ToNormalize_ShouldNormalizeString(string? input, string expected)
   {
     // Arrange & Act
@@ -251,6 +252,8 @@ public class StringExtensionsTests
   [InlineData("Snake_Case_example", "snake-case-example")]
   [InlineData("Cześć, nazywam się Tooark.", "czesc-nazywam-sie-tooark")]
   [InlineData("&@$€£¥©®™ºªßæœøØđÐðłŁþ", "andatdollareuropoundyencrtmoassaeoeoodddllth")]
+  [InlineData("ÆŒĐÞ", "aeoedth")]
+  [InlineData("Æ-Þ", "ae-th")]
   [InlineData("& &", "and-and")]
   [InlineData("& Ola &", "and-ola-and")]
   [InlineData("Rock & Roll", "rock-and-roll")]

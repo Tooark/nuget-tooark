@@ -81,63 +81,14 @@ public static class StringExtensions
       var lower = char.ToLowerInvariant(c);
 
       // Transliteração pontual (após remover diacríticos)
-      switch (lower)
+      var transliterated = Transliterate(lower);
+
+      // O texto transliterado tem só letras de a a z, então entra direto no slug
+      if (transliterated is not null)
       {
-        case '&': // E comercial
-          AppendDiacritics("and", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '@': // Arroba
-          AppendDiacritics("at", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '$': // Cifrão
-          AppendDiacritics("dollar", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '€': // Euro
-          AppendDiacritics("euro", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '£': // Libra esterlina
-          AppendDiacritics("pound", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '¥': // Iene
-          AppendDiacritics("yen", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '©': // Símbolo de copyright
-          AppendDiacritics("c", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '®': // Símbolo de marca registrada
-          AppendDiacritics("r", slugBuilder, ref lastWasHyphen);
-          continue;
-        case '™': // Símbolo de marca comercial
-          AppendDiacritics("tm", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'º': // Masculino ordinal
-          AppendDiacritics("o", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'ª': // Feminino ordinal
-          AppendDiacritics("a", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'ß': // Eszett alemão
-          AppendDiacritics("ss", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'æ': // Ligadura ae
-          AppendDiacritics("ae", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'œ': // Ligadura oe
-          AppendDiacritics("oe", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'ø': // O com barra, e o maiúsculo 'Ø'
-          AppendDiacritics("o", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'đ': // D com barra, e o maiúsculo 'Đ'
-        case 'ð': // Eth islandês, e o maiúsculo 'Ð'
-          AppendDiacritics("d", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'ł': // L com barra, e o maiúsculo 'Ł'
-          AppendDiacritics("l", slugBuilder, ref lastWasHyphen);
-          continue;
-        case 'þ': // Thorn islandês
-          AppendDiacritics("th", slugBuilder, ref lastWasHyphen);
-          continue;
+        slugBuilder.Append(transliterated);
+        lastWasHyphen = false;
+        continue;
       }
 
       // Letras e números são mantidos
@@ -306,32 +257,35 @@ public static class StringExtensions
   #region Private Methods
 
   /// <summary>
-  /// Adiciona um diacrítico transliterado ao slug.
+  /// Translitera os símbolos e as letras que não se decompõem ao remover os acentos.
   /// </summary>
-  /// <param name="text">O texto a ser adicionado.</param>
-  /// <param name="builder">O construtor de string do slug.</param>
-  /// <param name="lastWasHyphen">Indica se o último caractere adicionado foi um hífen.</param>
-  private static void AppendDiacritics(string text, StringBuilder builder, ref bool lastWasHyphen)
+  /// <remarks>
+  /// É a mesma tabela do <c>Normalize.Value</c> do Tooark.Utils, em minúscula.
+  /// </remarks>
+  /// <param name="lower">O caractere, já em minúscula.</param>
+  /// <returns>O texto transliterado, só com letras de a a z, ou nulo quando o caractere não está na tabela.</returns>
+  private static string? Transliterate(char lower) => lower switch
   {
-    // Adiciona cada caractere do texto
-    foreach (var ch in text)
-    {
-      // Verifica se é letra ou número
-      if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
-      {
-        builder.Append(ch);
-        lastWasHyphen = false;
-        continue;
-      }
-
-      // Espaços e caracteres especiais viram hífen, com compactação
-      if (builder.Length > 0 && !lastWasHyphen)
-      {
-        builder.Append('-');
-        lastWasHyphen = true;
-      }
-    }
-  }
+    '&' => "and", // E comercial
+    '@' => "at", // Arroba
+    '$' => "dollar", // Cifrão
+    '€' => "euro", // Euro
+    '£' => "pound", // Libra esterlina
+    '¥' => "yen", // Iene
+    '©' => "c", // Símbolo de copyright
+    '®' => "r", // Símbolo de marca registrada
+    '™' => "tm", // Símbolo de marca comercial
+    'º' => "o", // Masculino ordinal
+    'ª' => "a", // Feminino ordinal
+    'ß' => "ss", // Eszett alemão
+    'æ' => "ae", // Ligadura ae
+    'œ' => "oe", // Ligadura oe
+    'ø' => "o", // O com barra, e o maiúsculo 'Ø'
+    'đ' or 'ð' => "d", // D com barra e eth islandês, e os maiúsculos 'Đ' e 'Ð'
+    'ł' => "l", // L com barra, e o maiúsculo 'Ł'
+    'þ' => "th", // Thorn islandês
+    _ => null,
+  };
 
   #endregion
 }
