@@ -479,6 +479,11 @@ app.UseAuthorization();
 
 > `SecureToken`, `Totp` e `RecoveryCodes` são classes estáticas: nada a registrar.
 
+Os registros não substituem um serviço que a aplicação registrou antes (`IJwtTokenService`, `ICryptographyService`,
+`IKeyedCryptographyService`, `IPasswordHashService`), e chamar um método mais de uma vez, como `AddTooarkSecurities`
+seguido de `AddTooarkJwtToken`, não repete os serviços. Uma chamada seguinte de `AddTooarkCryptography` que troca
+entre a chave única e `Keys` substitui só os serviços que o próprio pacote registrou.
+
 ---
 
 ## 🔐 JWT - Algoritmos Suportados

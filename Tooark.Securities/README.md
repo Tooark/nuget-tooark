@@ -482,6 +482,12 @@ app.UseAuthorization();
 
 > `SecureToken`, `Totp` and `RecoveryCodes` are static classes: nothing to register.
 
+The registrations do not replace a service the application registered before (`IJwtTokenService`,
+`ICryptographyService`, `IKeyedCryptographyService`, `IPasswordHashService`), and calling a method more than once,
+such as `AddTooarkSecurities` followed by `AddTooarkJwtToken`, does not repeat the services. A later
+`AddTooarkCryptography` call that switches between the single key and `Keys` replaces only the services the package
+itself registered.
+
 ---
 
 ## 🔐 JWT - Supported Algorithms

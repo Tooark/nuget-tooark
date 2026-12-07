@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Tooark.Exceptions;
 using Tooark.Securities;
 using Tooark.Securities.Injections;
@@ -179,6 +180,142 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Same(cryptography, keyed);
     Assert.Equal("k2", keyed.CurrentKeyId);
     Assert.StartsWith("tk1.k2.", cryptography.Encrypt("texto"));
+  }
+
+  // Configuração com a chave única
+  private static IConfiguration SingleKeyConfiguration() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{CryptographyOptions.Section}:SecretBase64", CryptographyTestKeys.FromText("initialization-vector-test") }
+    })
+    .Build();
+
+  // Configuração com chaves identificadas
+  private static IConfiguration KeyedConfiguration() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{CryptographyOptions.Section}:CurrentKeyId", "k1" },
+      { $"{CryptographyOptions.Section}:Keys:k1", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }
+    })
+    .Build();
+
+  // Quantos descritores não identificados por chave há para o serviço
+  private static int Count<T>(IServiceCollection services) =>
+    services.Count(descriptor => descriptor.ServiceType == typeof(T) && !descriptor.IsKeyedService);
+
+  // Testa se chamar duas vezes, como AddTooarkSecurities seguido de AddTooarkCryptography, não repete o serviço de
+  // chave única
+  [Fact]
+  public void AddTooarkCryptography_CalledTwice_ShouldRegisterSingleKeyServiceOnce()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = SingleKeyConfiguration();
+
+    // Act
+    services.AddTooarkCryptography(configuration);
+    services.AddTooarkCryptography(configuration);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(1, Count<ICryptographyService>(services));
+    Assert.IsType<CryptographyService>(provider.GetRequiredService<ICryptographyService>());
+  }
+
+  // Testa se chamar duas vezes com chaves identificadas não repete nenhum dos três registros
+  [Fact]
+  public void AddTooarkCryptography_CalledTwiceWithKeys_ShouldRegisterKeyedServicesOnce()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = KeyedConfiguration();
+
+    // Act
+    services.AddTooarkCryptography(configuration);
+    services.AddTooarkCryptography(configuration);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(1, Count<ICryptographyService>(services));
+    Assert.Equal(1, Count<IKeyedCryptographyService>(services));
+    Assert.Equal(1, Count<KeyedCryptographyService>(services));
+    Assert.Same(provider.GetRequiredService<IKeyedCryptographyService>(), provider.GetRequiredService<ICryptographyService>());
+  }
+
+  // Testa se o serviço que a aplicação registrou antes vence o do pacote, nos dois modos
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void AddTooarkCryptography_AfterApplicationRegistration_ShouldKeepTheApplicationService(bool keyed)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var own = new Mock<ICryptographyService>().Object;
+    services.AddSingleton(own);
+
+    // Act
+    services.AddTooarkCryptography(keyed ? KeyedConfiguration() : SingleKeyConfiguration());
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(1, Count<ICryptographyService>(services));
+    Assert.Same(own, provider.GetRequiredService<ICryptographyService>());
+  }
+
+  // Testa se a chamada seguinte que passa para chaves identificadas troca o serviço de chave única registrado pelo
+  // pacote, para as duas interfaces responderem com o mesmo serviço
+  [Fact]
+  public void AddTooarkCryptography_SwitchingToKeys_ShouldReplaceThePackageSingleKeyService()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkCryptography(SingleKeyConfiguration());
+    services.AddTooarkCryptography(KeyedConfiguration());
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Equal(1, Count<ICryptographyService>(services));
+    Assert.IsType<KeyedCryptographyService>(provider.GetRequiredService<ICryptographyService>());
+    Assert.Same(provider.GetRequiredService<IKeyedCryptographyService>(), provider.GetRequiredService<ICryptographyService>());
+  }
+
+  // Testa se a chamada seguinte que volta para a chave única troca os três registros das chaves identificadas
+  [Fact]
+  public void AddTooarkCryptography_SwitchingToSingleKey_ShouldReplaceThePackageKeyedServices()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkCryptography(KeyedConfiguration());
+    services.AddTooarkCryptography(SingleKeyConfiguration());
+
+    // Assert
+    Assert.Equal(1, Count<ICryptographyService>(services));
+    Assert.Equal(0, Count<IKeyedCryptographyService>(services));
+    Assert.Equal(0, Count<KeyedCryptographyService>(services));
+    Assert.Equal(typeof(CryptographyService), services.Single(descriptor => descriptor.ServiceType == typeof(ICryptographyService)).ImplementationType);
+  }
+
+  // Testa se a troca de modo não remove o serviço que a aplicação registrou antes
+  [Fact]
+  public void AddTooarkCryptography_SwitchingMode_ShouldKeepTheApplicationService()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var own = new Mock<ICryptographyService>().Object;
+    services.AddSingleton(own);
+
+    // Act
+    services.AddTooarkCryptography(SingleKeyConfiguration());
+    services.AddTooarkCryptography(KeyedConfiguration());
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Same(own, provider.GetRequiredService<ICryptographyService>());
+    Assert.IsType<KeyedCryptographyService>(provider.GetRequiredService<IKeyedCryptographyService>());
   }
 
   // Testa se chaves identificadas inválidas falham no registro, e não na primeira cifra

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tooark.Securities.Interfaces;
 using Tooark.Securities.Options;
 
@@ -16,7 +17,8 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// As chaves são carregadas e conferidas na criação do <see cref="JwtTokenService"/>, na primeira vez em que
   /// ele é injetado. Com a configuração estrita ligada, a seção é lida aqui, no registro: uma chave desconhecida
-  /// ou um <see cref="JwtOptions.Algorithm"/> fora da lista já falham no startup.
+  /// ou um <see cref="JwtOptions.Algorithm"/> fora da lista já falham no startup. O registro não sobrepõe um
+  /// <see cref="IJwtTokenService"/> que a aplicação já registrou, e chamar mais de uma vez não repete o serviço.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
@@ -31,8 +33,8 @@ public static partial class TooarkDependencyInjection
     // Registra as opções do JWT a partir da configuração
     services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.Section));
 
-    // Registra o serviço de token JWT
-    services.AddSingleton<IJwtTokenService, JwtTokenService>();
+    // Registra o serviço de token JWT, sem sobrepor o que a aplicação já registrou
+    services.TryAddSingleton<IJwtTokenService, JwtTokenService>();
 
     return services;
   }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Tooark.Exceptions;
 using Tooark.Securities.Injections;
 using Tooark.Securities.Interfaces;
@@ -42,6 +43,49 @@ public class TooarkDependencyInjectionJwtTokenTests
     Assert.Equal("audience-test", options.Value.Audience);
     Assert.Equal("secret-test-1234567890-ABCDEFGHIJ", options.Value.Secret);
     Assert.Equal(60, options.Value.ExpirationTime);
+  }
+
+  // Configuração HMAC válida
+  private static IConfiguration ValidConfiguration() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", "HS256" },
+      { $"{JwtOptions.Section}:Secret", "secret-test-1234567890-ABCDEFGHIJ" }
+    })
+    .Build();
+
+  // Testa se chamar duas vezes, como AddTooarkSecurities seguido de AddTooarkJwtToken, não repete o serviço
+  [Fact]
+  public void AddTooarkJwtToken_CalledTwice_ShouldRegisterServiceOnce()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = ValidConfiguration();
+
+    // Act
+    services.AddTooarkJwtToken(configuration);
+    services.AddTooarkJwtToken(configuration);
+
+    // Assert
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IJwtTokenService));
+  }
+
+  // Testa se o serviço que a aplicação registrou antes vence o do pacote
+  [Fact]
+  public void AddTooarkJwtToken_AfterApplicationRegistration_ShouldKeepTheApplicationService()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var own = new Mock<IJwtTokenService>().Object;
+    services.AddSingleton(own);
+
+    // Act
+    services.AddTooarkJwtToken(ValidConfiguration());
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IJwtTokenService));
+    Assert.Same(own, provider.GetRequiredService<IJwtTokenService>());
   }
 
   // Teste para verificar que um algoritmo não suportado falha na criação do serviço com a chave de mensagem, e não
