@@ -13,6 +13,7 @@ using OpenTelemetry.Trace;
 using Tooark.Exceptions;
 using Tooark.Observability;
 using Tooark.Observability.Injections;
+using Tooark.Observability.Internal;
 using Tooark.Observability.Options;
 
 namespace Tooark.Tests.Observability.Injections;

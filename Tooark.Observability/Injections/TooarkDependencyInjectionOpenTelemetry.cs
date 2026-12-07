@@ -10,6 +10,7 @@ using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
 using Tooark.Exceptions;
+using Tooark.Observability.Internal;
 using Tooark.Observability.Options;
 
 namespace Tooark.Observability.Injections;

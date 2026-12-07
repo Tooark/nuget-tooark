@@ -1,4 +1,4 @@
-namespace Tooark.Observability;
+namespace Tooark.Observability.Internal;
 
 /// <summary>
 /// Identidade do serviço resolvida para o Resource: o nome e a versão que vão em <c>service.name</c> e

@@ -1,7 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using Tooark.Observability.Enums;
 
-namespace Tooark.Observability.Enums;
+namespace Tooark.Observability.Internal;
 
 /// <summary>
 /// Conversão de texto para os tipos enumerados do pacote, usada pelo binder de configuração.
