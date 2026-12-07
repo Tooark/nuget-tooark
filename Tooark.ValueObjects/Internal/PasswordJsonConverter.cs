@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Tooark.ValueObjects.Serialization;
+namespace Tooark.ValueObjects.Internal;
 
 /// <summary>
 /// Conversor do <see cref="Password"/> para o System.Text.Json: grava a máscara, e nunca a senha.
