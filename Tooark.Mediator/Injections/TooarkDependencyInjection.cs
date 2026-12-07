@@ -54,8 +54,9 @@ public static partial class TooarkDependencyInjection
   /// <param name="assemblies">Assemblies a serem escaneados para registrar os handlers do Mediator. Se nenhum for fornecido, o assembly chamador será usado.</param>
   /// <returns>A coleção de serviços com os serviços do Mediator adicionados.</returns>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a coleção de serviços ou a ação de configuração é nula, ou quando uma requisição tem mais de um
-  /// manipulador registrado até esta chamada (<c>Handler.Duplicated</c>).
+  /// Quando a coleção de serviços ou a ação de configuração é nula, quando a ação define uma estratégia de notificação
+  /// fora de <c>ENotifyStrategy</c> (<c>Mediator.NotifyStrategyNotSupported</c>), ou quando uma requisição tem mais de
+  /// um manipulador registrado até esta chamada (<c>Handler.Duplicated</c>).
   /// </exception>
   [MethodImpl(MethodImplOptions.NoInlining)] // NoInlining garante que GetCallingAssembly retorne o assembly do usuário
   public static IServiceCollection AddTooarkMediator(
@@ -194,6 +195,15 @@ public static partial class TooarkDependencyInjection
     if (configure == null)
     {
       throw new InternalServerErrorException("Mediator.Null.Configure");
+    }
+
+    // Confere a estratégia já no registro: um valor fora do enum falha no startup, e não na primeira publicação
+    var options = new MediatorOptions();
+    configure(options);
+
+    if (!Enum.IsDefined(options.NotifyPublishStrategy))
+    {
+      throw new InternalServerErrorException($"Mediator.NotifyStrategyNotSupported;{options.NotifyPublishStrategy}");
     }
 
     // Registra as opções do Mediator no padrão Options: chamadas múltiplas de AddTooarkMediator compõem as configurações (em ordem de registro)

@@ -36,8 +36,17 @@ internal sealed class NotifyHandlerWrapperImpl<TNotify> : NotifyHandlerWrapper
   where TNotify : INotify
 {
   /// <inheritdoc/>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a estratégia não é um valor de <see cref="ENotifyStrategy"/> (<c>Mediator.NotifyStrategyNotSupported</c>).
+  /// </exception>
   public override async Task PublishAsync(INotify notify, IServiceProvider serviceProvider, ENotifyStrategy strategy, CancellationToken cancellationToken)
   {
+    // Um valor fora do enum é erro de configuração, e não um pedido de execução em paralelo
+    if (strategy is not (ENotifyStrategy.Sequential or ENotifyStrategy.ParallelWhenAll))
+    {
+      throw new InternalServerErrorException($"Mediator.NotifyStrategyNotSupported;{strategy}");
+    }
+
     // Converte a notificação para o tipo concreto e resolve os manipuladores registrados.
     var typedNotify = (TNotify)notify;
     var handlers = serviceProvider.GetServices<INotifyHandler<TNotify>>();
@@ -51,7 +60,8 @@ internal sealed class NotifyHandlerWrapperImpl<TNotify> : NotifyHandlerWrapper
         var task = handler.HandleAsync(typedNotify, cancellationToken)
           ?? throw new InternalServerErrorException($"Handler.ExecutionFailed;{typeof(TNotify).FullName}");
 
-        await task;
+        // Sem o contexto de sincronização: do segundo manipulador em diante, a execução não volta a ele
+        await task.ConfigureAwait(false);
       }
 
       return;
@@ -78,6 +88,6 @@ internal sealed class NotifyHandlerWrapperImpl<TNotify> : NotifyHandlerWrapper
       }
     }
 
-    await Task.WhenAll(tasks);
+    await Task.WhenAll(tasks).ConfigureAwait(false);
   }
 }

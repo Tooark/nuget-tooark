@@ -31,6 +31,11 @@ public sealed class MediatorOptions
   /// <c>Tooark.Mediator.EntityFrameworkCore</c>, o comando que um handler despacha enquanto o de outro handler ainda
   /// está em andamento no mesmo escopo é recusado com <c>UnitOfWork.CommandOverlap</c>.
   /// </para>
+  /// <para>
+  /// Um valor fora de <see cref="ENotifyStrategy"/> falha com <c>Mediator.NotifyStrategyNotSupported;{valor}</c>: no
+  /// registro, quando vem da <c>Action</c> do <c>AddTooarkMediator</c>, ou na publicação, quando vem de um
+  /// <c>services.Configure&lt;MediatorOptions&gt;</c>.
+  /// </para>
   /// </remarks>
   public ENotifyStrategy NotifyPublishStrategy { get; set; } = ENotifyStrategy.ParallelWhenAll;
 }

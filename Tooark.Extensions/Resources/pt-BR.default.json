@@ -127,6 +127,7 @@
   "Media.Video.ResolutionsTooMany": "Peça no máximo {0} resoluções de vídeo.",
   "Media.Video.Timeout": "O processamento do vídeo passou de {0} segundos e foi interrompido.",
   "Mediator.Caching.RegisteredAfterUnitOfWork": "Chame o AddTooarkMediatorCaching antes do AddTooarkMediatorUnitOfWork: a invalidação do cache precisa rodar depois do commit do comando mais externo.",
+  "Mediator.NotifyStrategyNotSupported": "A estratégia de notificação {0} não é suportada.",
   "Mediator.Null.Behavior": "O tipo do behavior não foi informado.",
   "Mediator.Null.Configure": "A configuração do mediador não foi informada.",
   "Mediator.Null.Service": "A coleção de serviços não foi informada.",

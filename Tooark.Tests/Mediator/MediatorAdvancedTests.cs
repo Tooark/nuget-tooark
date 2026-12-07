@@ -4,6 +4,7 @@ using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Enums;
 using Tooark.Mediator.Handlers;
+using Tooark.Mediator.Injections;
 using Tooark.Mediator.Options;
 
 namespace Tooark.Tests.Mediator;
@@ -141,6 +142,46 @@ public class MediatorAdvancedTests
     // Cleanup
     ParallelPublishProbe.ReleaseFirstHandler();
     await publishTask;
+  }
+
+  // Testa se uma estratégia fora do enum, vinda de um Configure, falha na publicação em vez de cair no paralelo
+  [Fact]
+  public async Task PublishAsync_ShouldRejectUnknownStrategy()
+  {
+    // Arrange
+    ParallelPublishProbe.Reset();
+
+    var services = new ServiceCollection();
+    services.Configure<MediatorOptions>(options => options.NotifyPublishStrategy = (ENotifyStrategy)7);
+    services.AddTransient<IMediator, global::Tooark.Mediator.Mediator>();
+    services.AddTransient<INotifyHandler<ParallelProbeNotification>, FastProbeNotificationHandler>();
+
+    var provider = services.BuildServiceProvider();
+    var mediator = provider.GetRequiredService<IMediator>();
+
+    // Act
+    var exception = await Assert.ThrowsAsync<InternalServerErrorException>(
+      () => mediator.PublishAsync(new ParallelProbeNotification(), TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal("Mediator.NotifyStrategyNotSupported;7", exception.Message);
+    Assert.False(ParallelPublishProbe.SecondHandlerStarted);
+  }
+
+  // Testa se uma estratégia fora do enum, vinda da Action do registro, falha no registro
+  [Fact]
+  public void AddTooarkMediator_ShouldRejectUnknownStrategy()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(
+      () => services.AddTooarkMediator(options => options.NotifyPublishStrategy = (ENotifyStrategy)(-1), typeof(MediatorAdvancedTests).Assembly));
+
+    // Assert
+    Assert.Equal("Mediator.NotifyStrategyNotSupported;-1", exception.Message);
+    Assert.Empty(services);
   }
 
   #endregion

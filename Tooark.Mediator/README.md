@@ -111,6 +111,16 @@ scoped instances. With `ParallelWhenAll`, two handlers that use the same `DbCont
 reject the second operation with `InvalidOperationException`: use `Sequential` when the handlers share a resource
 that does not accept concurrent use or when the order of side effects matters.
 
+A value outside `ENotifyStrategy`, such as `(ENotifyStrategy)7`, fails with
+`Mediator.NotifyStrategyNotSupported;{value}` (`InternalServerErrorException`): at registration when it comes from the
+`Action` of `AddTooarkMediator`, and in `PublishAsync` when it comes from `services.Configure<MediatorOptions>`. It
+never falls back to `ParallelWhenAll`.
+
+The mediator awaits the handlers with `ConfigureAwait(false)`. In an application with a synchronization context
+(Blazor Server, WPF, MAUI), with `Sequential` the second handler onwards does not run on that context: a handler that
+touches the UI must switch back to it itself. ASP.NET Core and workers have no synchronization context, and
+`AsyncLocal` values flow as usual.
+
 ### Behavior pipeline
 
 `IPipelineBehavior<TRequest, TResponse>` wraps the handler execution, allowing cross-cutting concerns —
