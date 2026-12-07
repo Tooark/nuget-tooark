@@ -15,20 +15,6 @@ namespace Tooark.Media.Image.Internal;
 /// </summary>
 internal sealed class ImageProcessor : IImageProcessor
 {
-  #region Constants
-
-  /// <summary>
-  /// Número máximo de variantes num pedido.
-  /// </summary>
-  internal const int MaximumVariants = 16;
-
-  /// <summary>
-  /// Tamanho máximo do nome de uma variante.
-  /// </summary>
-  internal const int MaximumNameLength = 64;
-
-  #endregion
-
   #region Private Fields
 
   /// <summary>
@@ -140,9 +126,9 @@ internal sealed class ImageProcessor : IImageProcessor
       throw new BadRequestException("Media.Image.VariantsRequired");
     }
 
-    if (variants.Count > MaximumVariants)
+    if (variants.Count > ImageVariant.MaximumCount)
     {
-      throw new BadRequestException($"Media.Image.VariantsTooMany;{MaximumVariants}");
+      throw new BadRequestException($"Media.Image.VariantsTooMany;{ImageVariant.MaximumCount}");
     }
 
     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -206,7 +192,7 @@ internal sealed class ImageProcessor : IImageProcessor
   /// <returns>Verdadeiro quando o nome é aceito.</returns>
   private static bool IsValidName(string? name)
   {
-    if (string.IsNullOrEmpty(name) || name.Length > MaximumNameLength || !char.IsAsciiLetterOrDigit(name[0]))
+    if (string.IsNullOrEmpty(name) || name.Length > ImageVariant.MaximumNameLength || !char.IsAsciiLetterOrDigit(name[0]))
     {
       return false;
     }

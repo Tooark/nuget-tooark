@@ -208,6 +208,8 @@ public interface IImageProcessor
   enough to refuse an upload in the request, before queueing the processing.
 - **`ProcessAsync`** decodes the image once and generates the variants in the order requested. The content is read from
   its current position and is not closed. The work takes CPU and memory of the instance: in an API, run it in a worker.
+  The result describes the original in `Source`, an `ImageInfo` like the one `ProbeAsync` returns (the same values as
+  `SourceFormat`, `SourceWidth`, `SourceHeight` and `SourceAnimated`).
 
 ### Variants — `ImageVariant`
 
@@ -219,6 +221,10 @@ public interface IImageProcessor
 | `MaxHeight` | none     | Maximum height, from 1 to 16384                                                                       |
 | `Fit`       | `Inside` | `Inside`: the whole image inside the box. `Cover`: the box filled, the excess cropped from the center |
 | `Quality`   | options  | From 1 to 100, for WebP, AVIF and JPEG; PNG is lossless and ignores it                                |
+
+A request takes up to 16 variants. The limits are public constants of `ImageVariant`, for an application that checks
+its own variant list against them: `MaximumCount` (16 variants), `MaximumNameLength` (64 characters) and `MaximumSize`
+(16384 pixels).
 
 Neither fit ever upscales, and both keep the aspect ratio:
 

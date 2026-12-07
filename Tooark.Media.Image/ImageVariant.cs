@@ -20,12 +20,24 @@ public sealed class ImageVariant
   /// </summary>
   public const int MaximumSize = 16_384;
 
+  /// <summary>
+  /// Maior número de variantes num pedido: 16.
+  /// </summary>
+  /// <remarks>Um pedido com mais falha com <c>Media.Image.VariantsTooMany;16</c> (400).</remarks>
+  public const int MaximumCount = 16;
+
+  /// <summary>
+  /// Maior tamanho do <see cref="Name"/>: 64 caracteres.
+  /// </summary>
+  public const int MaximumNameLength = 64;
+
   #endregion
 
   #region Properties
 
   /// <summary>
-  /// Nome da variante, devolvido no resultado: até 64 letras, dígitos, <c>.</c>, <c>-</c> ou <c>_</c>, único no pedido.
+  /// Nome da variante, devolvido no resultado: até <see cref="MaximumNameLength"/> (64) letras, dígitos, <c>.</c>,
+  /// <c>-</c> ou <c>_</c>, único no pedido.
   /// </summary>
   /// <remarks>Serve para a aplicação montar a chave do arquivo, como <c>fotos/123/thumb.webp</c>.</remarks>
   public required string Name { get; init; }

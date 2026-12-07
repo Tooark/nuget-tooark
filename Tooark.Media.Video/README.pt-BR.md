@@ -399,7 +399,8 @@ O `VideoProcessResult.Renditions` lista a série SDR primeiro e depois a HDR; ca
 ou `Hlg`) e `VideoCodec` (`h264` ou `hevc`).
 
 O `VideoProcessResult.Files` lista cada arquivo com o caminho relativo à pasta (com `/`), o tipo do conteúdo e o tamanho,
-pronto para enviar a pasta inteira com um prefixo:
+pronto para enviar a pasta inteira com um prefixo. O `MimeType` traz o mesmo valor do `ContentType`, com o nome usado
+pelas variantes do `Tooark.Media.Image`:
 
 | Extensão | Tipo do conteúdo                |
 | -------- | ------------------------------- |

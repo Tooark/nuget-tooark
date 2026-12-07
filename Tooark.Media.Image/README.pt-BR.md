@@ -208,7 +208,9 @@ public interface IImageProcessor
   cabeçalho, e devolve o formato real, o tamanho de exibição (depois da orientação) e se a imagem é animada. É barato o
   bastante para recusar um envio na requisição, antes de enfileirar o processamento.
 - **`ProcessAsync`** decodifica a imagem uma vez e gera as variantes na ordem do pedido. O conteúdo é lido a partir da
-  posição atual e não é fechado. O trabalho ocupa CPU e memória da instância: numa API, rode num worker.
+  posição atual e não é fechado. O trabalho ocupa CPU e memória da instância: numa API, rode num worker. O resultado
+  descreve a original em `Source`, um `ImageInfo` como o que o `ProbeAsync` devolve (os mesmos valores de
+  `SourceFormat`, `SourceWidth`, `SourceHeight` e `SourceAnimated`).
 
 ### Variantes — `ImageVariant`
 
@@ -220,6 +222,10 @@ public interface IImageProcessor
 | `MaxHeight` | nenhum      | Altura máxima, de 1 a 16384                                                                                |
 | `Fit`       | `Inside`    | `Inside`: a imagem inteira dentro da caixa. `Cover`: a caixa coberta, o excesso cortado a partir do centro |
 | `Quality`   | das opções  | De 1 a 100, para WebP, AVIF e JPEG; o PNG é sem perda e não a usa                                          |
+
+Um pedido aceita até 16 variantes. Os limites são constantes públicas de `ImageVariant`, para a aplicação que confere a
+própria lista de variantes com eles: `MaximumCount` (16 variantes), `MaximumNameLength` (64 caracteres) e `MaximumSize`
+(16384 pixels).
 
 Nenhum dos encaixes amplia a imagem, e os dois mantêm a proporção:
 

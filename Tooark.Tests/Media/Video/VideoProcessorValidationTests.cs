@@ -382,6 +382,23 @@ public sealed class VideoProcessorValidationTests : IDisposable
     Assert.Equal([25.0, 75.0, 100.0], recebidos.Select(item => item.Percent!.Value));
   }
 
+  // Testa se o MimeType do arquivo gerado é o mesmo ContentType, com o nome usado pelo Image e pela Utils
+  [Theory]
+  [InlineData("master.m3u8", "application/vnd.apple.mpegurl")]
+  [InlineData("720p.mp4", "video/mp4")]
+  [InlineData("poster.webp", "image/webp")]
+  public void VideoOutputFile_MimeType_ShouldBeTheContentType(string caminho, string tipo)
+  {
+    // Arrange
+    var arquivo = new VideoOutputFile { Path = caminho, ContentType = tipo, Length = 1 };
+
+    // Act
+    var mime = arquivo.MimeType;
+
+    // Assert
+    Assert.Equal(tipo, mime);
+  }
+
   // Progresso que chama o receptor na hora, sem o contexto de sincronização do Progress<T>
   internal sealed class ProgressoSincrono(Action<VideoProgress> receptor) : IProgress<VideoProgress>
   {

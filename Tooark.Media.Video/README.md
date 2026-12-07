@@ -400,7 +400,8 @@ renditions `1080p-hdr.mp4` and `hls/1080p-hdr/` and so on come next to the SDR o
 (`Sdr`, `Pq` or `Hlg`) and `VideoCodec` (`h264` or `hevc`).
 
 `VideoProcessResult.Files` lists every file with its path relative to the folder (with `/`), its content type and its
-length, ready to upload the whole folder under a prefix:
+length, ready to upload the whole folder under a prefix. `MimeType` carries the same value as `ContentType`, with the
+name the variants of `Tooark.Media.Image` use:
 
 | Extension | Content type                    |
 | --------- | ------------------------------- |

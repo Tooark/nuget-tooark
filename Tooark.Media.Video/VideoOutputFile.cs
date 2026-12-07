@@ -20,6 +20,15 @@ public sealed class VideoOutputFile
   public required string ContentType { get; init; }
 
   /// <summary>
+  /// Tipo MIME do arquivo: o mesmo valor de <see cref="ContentType"/>.
+  /// </summary>
+  /// <remarks>
+  /// Tem o nome usado pelo <c>MimeType</c> das variantes do <c>Tooark.Media.Image</c> e pelo
+  /// <c>FileSignature.GetMimeType</c> da <c>Tooark.Utils</c>.
+  /// </remarks>
+  public string MimeType => ContentType;
+
+  /// <summary>
   /// Tamanho, em bytes.
   /// </summary>
   public required long Length { get; init; }
