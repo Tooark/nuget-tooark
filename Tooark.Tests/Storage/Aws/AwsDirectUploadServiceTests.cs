@@ -13,6 +13,7 @@ using Tooark.Storage.Aws;
 using Tooark.Storage.Aws.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
+using NotFoundException = Tooark.Exceptions.NotFoundException;
 
 namespace Tooark.Tests.Storage.Aws;
 
