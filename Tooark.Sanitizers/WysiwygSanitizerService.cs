@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using Microsoft.Extensions.Options;
 using Tooark.Sanitizers.Interfaces;
+using Tooark.Sanitizers.Internal;
 using Tooark.Sanitizers.Options;
-using Tooark.Sanitizers.Policies;
 
 namespace Tooark.Sanitizers;
 

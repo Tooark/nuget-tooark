@@ -1,4 +1,4 @@
-namespace Tooark.Sanitizers.Policies;
+namespace Tooark.Sanitizers.Internal;
 
 /// <summary>
 /// Regra de aceitação de URL compartilhada pelos sanitizadores.

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Tooark.Exceptions;
 
-namespace Tooark.Sanitizers.Options;
+namespace Tooark.Sanitizers.Internal;
 
 /// <summary>
 /// Regras comuns aos esquemas de URL liberados nas opções.
