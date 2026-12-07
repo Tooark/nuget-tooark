@@ -47,6 +47,7 @@ public class EntraOptionsTests
     Assert.Equal("roles", options.RoleClaimType);
     Assert.False(options.IsMultiTenant);
     Assert.False(options.AllowAnyTenant);
+    Assert.Null(options.AllowedTenants);
     Assert.Equal("tid", EntraOptions.TenantIdClaimType);
     Assert.Equal("9188040d-6c67-4c5b-b112-36a304b66dad", EntraOptions.ConsumersTenantId);
   }
@@ -347,6 +348,157 @@ public class EntraOptionsTests
     Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{tenantId}");
   }
 
+  // Testa se AllowedTenants dispensa ValidIssuers e AllowAnyTenant com os apelidos multi-tenant, nos dois handlers
+  [Theory]
+  [InlineData("common", true)]
+  [InlineData("organizations", false)]
+  [InlineData("consumers", true)]
+  public void Validate_AllowedTenants_WithMultiTenantAlias_ShouldNotThrow(string tenantId, bool interactive)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = tenantId;
+    options.AllowedTenants = [TenantId, "99999999-8888-7777-6666-555555555555"];
+
+    // Act
+    var ex = Record.Exception(() => options.Validate(interactive));
+
+    // Assert
+    Assert.Null(ex);
+  }
+
+  // Testa se AllowedTenants com um tenant específico é recusado: o tenant já é uma lista de um
+  [Theory]
+  [InlineData(TenantId)]
+  [InlineData("contoso.onmicrosoft.com")]
+  public void Validate_AllowedTenants_WithSpecificTenant_ShouldThrow(string tenantId)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = tenantId;
+    options.AllowedTenants = [TenantId];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(true));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.AllowedTenantsRequiresMultiTenant;{tenantId}");
+  }
+
+  // Testa se AllowedTenants com AllowAnyTenant é recusado: "qualquer tenant" junto com uma lista se contradiz
+  [Fact]
+  public void Validate_AllowedTenants_WithAllowAnyTenant_ShouldThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowAnyTenant = true;
+    options.AllowedTenants = [TenantId];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(false));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowedTenantsWithAllowAnyTenant");
+  }
+
+  // Testa se AllowedTenants com ValidIssuers é recusado: uma das listas deixaria de ser consultada
+  [Fact]
+  public void Validate_AllowedTenants_WithValidIssuers_ShouldThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "common";
+    options.AllowedTenants = [TenantId];
+    options.ValidIssuers = [$"https://login.microsoftonline.com/{TenantId}/v2.0"];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(false));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowedTenantsWithValidIssuers");
+  }
+
+  // Testa se um item em branco ou que não é GUID no formato D é recusado, citando o item
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("contoso.onmicrosoft.com")]
+  [InlineData("11111111222233334444555555555555")]
+  [InlineData("{11111111-2222-3333-4444-555555555555}")]
+  public void Validate_AllowedTenants_WithInvalidItem_ShouldThrow(string? value)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowedTenants = [TenantId, value!];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(false));
+
+    // Assert - o item vai sem os espaços das pontas
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.AllowedTenantInvalid;{value?.Trim()}");
+  }
+
+  // Testa se um tenant repetido é recusado, inclusive com outra caixa ou espaços, citando a repetição
+  [Theory]
+  [InlineData(TenantId)]
+  [InlineData("11111111-2222-3333-4444-555555555555 ")]
+  [InlineData("AAAAAAAA-2222-3333-4444-555555555555")]
+  public void Validate_AllowedTenants_WithRepeatedItem_ShouldThrow(string repeated)
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowedTenants = repeated.StartsWith('A')
+      ? ["aaaaaaaa-2222-3333-4444-555555555555", repeated]
+      : [TenantId, repeated];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(false));
+
+    // Assert - o item vai sem os espaços das pontas
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.AllowedTenantInvalid;{repeated.Trim()}");
+  }
+
+  // Testa se um GUID com espaços nas pontas e em maiúsculas é aceito
+  [Fact]
+  public void Validate_AllowedTenants_WithSpacesAndUpperCase_ShouldNotThrow()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowedTenants = [" AAAAAAAA-2222-3333-4444-555555555555 "];
+
+    // Act
+    var ex = Record.Exception(() => options.Validate(false));
+
+    // Assert
+    Assert.Null(ex);
+  }
+
+  // Testa se uma lista vazia equivale a não informar: com apelido, exige uma das três saídas; com tenant
+  // específico, não é recusada
+  [Fact]
+  public void Validate_AllowedTenants_Empty_ShouldBehaveAsNotInformed()
+  {
+    // Arrange
+    var multiTenant = CreateValidOptions();
+    multiTenant.TenantId = "organizations";
+    multiTenant.AllowedTenants = [];
+    var specific = CreateValidOptions();
+    specific.AllowedTenants = [];
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => multiTenant.Validate(false));
+    var specificEx = Record.Exception(() => specific.Validate(false));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.MultiTenantRequiresValidIssuers;organizations");
+    Assert.Null(specificEx);
+  }
+
   // Teste para verificar que o handler interativo exige o segredo
   [Fact]
   public void Validate_Interactive_WithoutClientSecret_ShouldThrow()
@@ -511,6 +663,42 @@ public class EntraOptionsTests
     // Assert
     Assert.Null(oidc.TokenValidationParameters.IssuerValidator);
     Assert.Null(jwt.TokenValidationParameters.IssuerValidator);
+  }
+
+  // Testa se AllowedTenants com um tenant específico não deriva validador: o Validate recusa a combinação
+  [Fact]
+  public void ResolveIssuerValidator_AllowedTenantsWithSpecificTenant_ReturnsNull()
+  {
+    // Arrange
+    var options = new EntraOptions { TenantId = TenantId, AllowedTenants = [TenantId] };
+
+    // Act & Assert
+    Assert.Null(options.ResolveIssuerValidator());
+  }
+
+  // Testa se AllowedTenants leva aos dois handlers o validador pelo tenant do token e a conferência da chave de
+  // assinatura, sem lista de emissores
+  [Fact]
+  public void ConfigureHandler_AllowedTenants_SetsIssuerValidatorAndSigningKeyCheckOnBothHandlers()
+  {
+    // Arrange
+    var options = CreateValidOptions();
+    options.TenantId = "organizations";
+    options.AllowedTenants = [TenantId];
+    var oidc = new OpenIdConnectOptions();
+    var jwt = new JwtBearerOptions();
+
+    // Act
+    options.ConfigureHandler(oidc);
+    options.ConfigureHandler(jwt);
+
+    // Assert
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.Null(oidc.TokenValidationParameters.ValidIssuers);
+    Assert.Null(jwt.TokenValidationParameters.ValidIssuers);
   }
 
   #endregion

@@ -333,5 +333,60 @@ public class TooarkDependencyInjectionEntraTests
     Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowAnyTenantWithValidIssuers");
   }
 
+  // Testa se AllowedTenants é lida da subseção e leva aos dois handlers o validador pelo tenant do token e a
+  // conferência da chave de assinatura
+  [Fact]
+  public void AddTooarkEntraSsoAndBearer_WithAllowedTenants_ShouldSetIssuerValidatorAndSigningKeyCheck()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var settings = new Dictionary<string, string?>
+    {
+      ["OpenId:Entra:TenantId"] = "organizations",
+      ["OpenId:Entra:AllowedTenants:0"] = TenantId,
+      ["OpenId:Entra:AllowedTenants:1"] = "99999999-8888-7777-6666-555555555555",
+      ["OpenId:Entra:ClientId"] = "client-id",
+      ["OpenId:Entra:ClientSecret"] = "client-secret",
+      ["OpenId:EntraApi:TenantId"] = "organizations",
+      ["OpenId:EntraApi:AllowedTenants:0"] = TenantId,
+      ["OpenId:EntraApi:ClientId"] = "api-client-id"
+    };
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+    // Act
+    services.AddTooarkEntraSso(configuration);
+    services.AddTooarkEntraBearer(configuration, "EntraApi");
+    using var provider = services.BuildServiceProvider();
+    var oidc = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Entra");
+    var jwt = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("EntraApi");
+
+    // Assert
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerValidator);
+    Assert.NotNull(oidc.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.NotNull(jwt.TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration);
+    Assert.Null(jwt.TokenValidationParameters.ValidIssuers);
+  }
+
+  // Testa se um item inválido em AllowedTenants falha no registro, não no primeiro login
+  [Fact]
+  public void AddTooarkEntraBearer_WithInvalidAllowedTenant_ShouldThrow()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    var configuration = TooarkDependencyInjectionOpenIdTests.BuildConfiguration("Entra", new()
+    {
+      ["TenantId"] = "common",
+      ["AllowedTenants:0"] = "contoso.onmicrosoft.com",
+      ["ClientId"] = "client-id"
+    });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkEntraBearer(configuration));
+
+    // Assert
+    Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.Entra.AllowedTenantInvalid;contoso.onmicrosoft.com");
+  }
+
   #endregion
 }

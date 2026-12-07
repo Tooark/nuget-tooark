@@ -7,8 +7,8 @@ using Tooark.Securities.OpenId.Options;
 namespace Tooark.Securities.OpenId.Internal;
 
 /// <summary>
-/// Conferência do emissor da chave que assinou o token do Entra ID, para tokens de qualquer tenant
-/// (<see cref="EntraOptions.AllowAnyTenant"/>).
+/// Conferência do emissor da chave que assinou o token do Entra ID, para tokens validados pelo tenant do próprio
+/// token (<see cref="EntraOptions.AllowAnyTenant"/> ou <see cref="EntraOptions.AllowedTenants"/>).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -308,7 +308,7 @@ public class OpenIdOptions
   /// <remarks>
   /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
   /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
-  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo,
+  /// <see cref="EntraOptions.AllowAnyTenant"/> ou <see cref="EntraOptions.AllowedTenants"/>. Ao substituir <see cref="OpenIdConnectOptions.Events"/> por completo,
   /// componha com os handlers já registrados.
   /// </remarks>
   public Action<OpenIdConnectOptions>? ConfigureOpenIdConnect { get; set; }
@@ -319,7 +319,7 @@ public class OpenIdOptions
   /// <remarks>
   /// Pode sobrescrever qualquer padrão. Só as conferências dos presets que compõem com ele rodam depois: a do
   /// <see cref="GoogleOptions.HostedDomain"/> e a da chave de assinatura do Entra com
-  /// <see cref="EntraOptions.AllowAnyTenant"/>. Ao substituir <see cref="JwtBearerOptions.Events"/> por completo,
+  /// <see cref="EntraOptions.AllowAnyTenant"/> ou <see cref="EntraOptions.AllowedTenants"/>. Ao substituir <see cref="JwtBearerOptions.Events"/> por completo,
   /// componha com os handlers já registrados.
   /// </remarks>
   public Action<JwtBearerOptions>? ConfigureJwtBearer { get; set; }
@@ -522,7 +522,7 @@ public class OpenIdOptions
   /// O callback <see cref="ConfigureOpenIdConnect"/> é executado depois dos padrões, para que o consumidor possa
   /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
   /// depois do callback, como a do emissor da chave de assinatura do Entra com
-  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// <see cref="EntraOptions.AllowAnyTenant"/> ou <see cref="EntraOptions.AllowedTenants"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(OpenIdConnectOptions target)
   {
@@ -600,7 +600,7 @@ public class OpenIdOptions
   /// O callback <see cref="ConfigureJwtBearer"/> é executado depois dos padrões, para que o consumidor possa
   /// sobrescrever qualquer um deles. Só as conferências do preset que compõem com os validadores do consumidor vêm
   /// depois do callback, como a do emissor da chave de assinatura do Entra com
-  /// <see cref="EntraOptions.AllowAnyTenant"/>. Os presets sobrescrevem este método para acrescentar comportamento.
+  /// <see cref="EntraOptions.AllowAnyTenant"/> ou <see cref="EntraOptions.AllowedTenants"/>. Os presets sobrescrevem este método para acrescentar comportamento.
   /// </remarks>
   public virtual void ConfigureHandler(JwtBearerOptions target)
   {

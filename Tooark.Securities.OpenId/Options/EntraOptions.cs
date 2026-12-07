@@ -58,8 +58,8 @@ public class EntraOptions : OpenIdOptions
   /// </summary>
   /// <remarks>
   /// Com esses apelidos o documento de descoberta publica um emissor com o marcador <c>{tenantid}</c>, que nunca
-  /// confere com o emissor real do token — por isso exigem <see cref="OpenIdOptions.ValidIssuers"/> explícitos ou
-  /// <see cref="AllowAnyTenant"/>.
+  /// confere com o emissor real do token — por isso exigem <see cref="OpenIdOptions.ValidIssuers"/> explícitos,
+  /// <see cref="AllowedTenants"/> ou <see cref="AllowAnyTenant"/>.
   /// </remarks>
   public static readonly string[] MultiTenantAliases = ["common", "organizations", "consumers"];
 
@@ -113,9 +113,9 @@ public class EntraOptions : OpenIdOptions
   /// Tenant do Entra ID: GUID ou domínio (ex.: <c>contoso.onmicrosoft.com</c>). Padrão: nenhum (obrigatório).
   /// </summary>
   /// <remarks>
-  /// Os apelidos <c>common</c>, <c>organizations</c> e <c>consumers</c> são aceitos, mas exigem
-  /// <see cref="OpenIdOptions.ValidIssuers"/> com os emissores dos tenants permitidos ou
-  /// <see cref="AllowAnyTenant"/>.
+  /// Os apelidos <c>common</c>, <c>organizations</c> e <c>consumers</c> são aceitos, mas exigem uma de três saídas:
+  /// <see cref="OpenIdOptions.ValidIssuers"/> com os emissores dos tenants permitidos, <see cref="AllowedTenants"/>
+  /// com os GUIDs deles, ou <see cref="AllowAnyTenant"/>.
   /// </remarks>
   public string? TenantId
   {
@@ -161,8 +161,8 @@ public class EntraOptions : OpenIdOptions
   /// autorização que confira o <c>tid</c> contra o cadastro de clientes, ou no <c>OnTokenValidated</c>.
   /// </para>
   /// <para>
-  /// Não combina com <see cref="OpenIdOptions.ValidIssuers"/> nem com um tenant específico (GUID ou domínio): as duas
-  /// combinações falham no startup. O validador de emissor vai para <c>TokenValidationParameters.IssuerValidator</c>
+  /// Não combina com <see cref="OpenIdOptions.ValidIssuers"/>, com <see cref="AllowedTenants"/> nem com um tenant
+  /// específico (GUID ou domínio): as três combinações falham no startup. O validador de emissor vai para <c>TokenValidationParameters.IssuerValidator</c>
   /// antes de <see cref="OpenIdOptions.ConfigureOpenIdConnect"/> e <see cref="OpenIdOptions.ConfigureJwtBearer"/>,
   /// que podem substituí-lo. A conferência da chave vai para
   /// <c>TokenValidationParameters.IssuerSigningKeyValidatorUsingConfiguration</c> depois deles e compõe com o que o
@@ -171,6 +171,34 @@ public class EntraOptions : OpenIdOptions
   /// </para>
   /// </remarks>
   public bool AllowAnyTenant { get; set; } = false;
+
+  /// <summary>
+  /// GUIDs dos tenants aceitos com um apelido multi-tenant: uma lista fechada de organizações, sem listar
+  /// <see cref="OpenIdOptions.ValidIssuers"/>. Padrão: nenhum.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Informada, com <see cref="TenantId"/> igual a <c>common</c>, <c>organizations</c> ou <c>consumers</c>, o pacote
+  /// lê o tenant do próprio token (claim <c>tid</c>, que precisa ser um GUID) e recusa o token
+  /// (<c>OpenId.Entra.Tenant.NotAllowed</c>) quando o tenant não está na lista. Depois valem as mesmas conferências
+  /// de <see cref="AllowAnyTenant"/>: a regra do apelido (com <c>organizations</c>, as contas pessoais são recusadas
+  /// mesmo se listadas), a igualdade exata do emissor com <c>{Instance}{tid}/v2.0</c> ou, na nuvem pública, com
+  /// <c>https://sts.windows.net/{tid}/</c>, e a conferência da chave que assinou o token. Um tenant cobre os
+  /// emissores v1 e v2 de uma vez.
+  /// </para>
+  /// <para>
+  /// Cada item é o GUID do tenant, no formato <c>11111111-2222-3333-4444-555555555555</c>, sem diferenciar
+  /// maiúsculas. Um item em branco, repetido ou que não é GUID falha no startup
+  /// (<c>Options.OpenId.Entra.AllowedTenantInvalid;{valor}</c>). A lista não combina com um tenant específico, com
+  /// <see cref="OpenIdOptions.ValidIssuers"/> nem com <see cref="AllowAnyTenant"/>: com um apelido multi-tenant, a
+  /// aplicação escolhe exatamente uma das três saídas. Uma lista vazia equivale a não informar.
+  /// </para>
+  /// <para>
+  /// A lista é lida no registro: um cadastro de clientes que muda com a aplicação no ar continua sendo autorização
+  /// pela claim <see cref="TenantIdClaimType"/>, com <see cref="AllowAnyTenant"/>.
+  /// </para>
+  /// </remarks>
+  public string[]? AllowedTenants { get; set; }
 
   /// <summary>
   /// Endereço do emissor. Quando não informado, é derivado como <c>{Instance}{TenantId}/v2.0</c>.
@@ -185,6 +213,17 @@ public class EntraOptions : OpenIdOptions
   /// Indica se o tenant é um apelido multi-tenant (<see cref="MultiTenantAliases"/>).
   /// </summary>
   public bool IsMultiTenant => TenantId is not null && MultiTenantAliases.Contains(TenantId, StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>
+  /// Indica se a lista de tenants aceitos foi informada (com ao menos um item).
+  /// </summary>
+  internal bool HasAllowedTenants => AllowedTenants is { Length: > 0 };
+
+  /// <summary>
+  /// Indica se o emissor é conferido contra o tenant do próprio token: com <see cref="AllowAnyTenant"/> ou
+  /// <see cref="AllowedTenants"/>, e um apelido multi-tenant.
+  /// </summary>
+  private bool ValidatesTenantFromToken => (AllowAnyTenant || HasAllowedTenants) && IsMultiTenant;
 
   #endregion
 
@@ -239,25 +278,57 @@ public class EntraOptions : OpenIdOptions
     : [ClientId!, $"api://{ClientId}"];
 
   /// <summary>
-  /// Obtém o validador de emissor: com <see cref="AllowAnyTenant"/> e um apelido multi-tenant, o que confere o
-  /// emissor contra o tenant do próprio token.
+  /// Obtém o validador de emissor: com <see cref="AllowAnyTenant"/> ou <see cref="AllowedTenants"/>, e um apelido
+  /// multi-tenant, o que confere o emissor contra o tenant do próprio token.
   /// </summary>
-  /// <returns>Validador de qualquer tenant, ou nulo para validar pela lista de emissores.</returns>
-  public override IssuerValidator? ResolveIssuerValidator() => AllowAnyTenant && IsMultiTenant
-    ? EntraIssuerValidator.Create(Instance, TenantId!)
+  /// <returns>Validador pelo tenant do token, ou nulo para validar pela lista de emissores.</returns>
+  /// <remarks>
+  /// Com <see cref="AllowedTenants"/>, o validador recebe só os itens que são GUID: sem a validação do startup, um
+  /// item inválido fica de fora, e uma lista sem nenhum GUID recusa todos os tokens.
+  /// </remarks>
+  public override IssuerValidator? ResolveIssuerValidator() => ValidatesTenantFromToken
+    ? EntraIssuerValidator.Create(Instance, TenantId!, HasAllowedTenants ? ParseAllowedTenants() : null)
     : base.ResolveIssuerValidator();
 
   /// <summary>
-  /// Liga, com <see cref="AllowAnyTenant"/> e um apelido multi-tenant, a conferência do emissor da chave que
-  /// assinou o token, nos dois handlers.
+  /// Liga, com <see cref="AllowAnyTenant"/> ou <see cref="AllowedTenants"/>, e um apelido multi-tenant, a
+  /// conferência do emissor da chave que assinou o token, nos dois handlers.
   /// </summary>
   /// <param name="parameters">Parâmetros de validação do handler, depois do callback do consumidor.</param>
   internal override void ComposeTokenValidation(TokenValidationParameters parameters)
   {
-    if (AllowAnyTenant && IsMultiTenant)
+    if (ValidatesTenantFromToken)
     {
       EntraSigningKeyValidator.Apply(parameters);
     }
+  }
+
+  /// <summary>
+  /// Converte um item de <see cref="AllowedTenants"/> para GUID.
+  /// </summary>
+  /// <param name="value">Item da lista.</param>
+  /// <param name="tenant">GUID do tenant, quando o item é válido.</param>
+  /// <returns>Verdadeiro quando o item é um GUID no formato <c>D</c>, sem espaços nas pontas.</returns>
+  private static bool TryParseTenant(string? value, out Guid tenant) =>
+    Guid.TryParseExact(value?.Trim(), "D", out tenant);
+
+  /// <summary>
+  /// Obtém o conjunto dos tenants aceitos, só com os itens que são GUID.
+  /// </summary>
+  /// <returns>Conjunto, vazio quando nenhum item é GUID.</returns>
+  private HashSet<Guid> ParseAllowedTenants()
+  {
+    var tenants = new HashSet<Guid>();
+
+    foreach (var value in AllowedTenants!)
+    {
+      if (TryParseTenant(value, out var tenant))
+      {
+        tenants.Add(tenant);
+      }
+    }
+
+    return tenants;
   }
 
   #endregion
@@ -272,7 +343,10 @@ public class EntraOptions : OpenIdOptions
   /// <exception cref="InternalServerErrorException">Quando <see cref="Instance"/> não é uma URL HTTPS absoluta.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="AllowAnyTenant"/> está ligado com um tenant específico.</exception>
   /// <exception cref="InternalServerErrorException">Quando <see cref="AllowAnyTenant"/> está ligado junto com <see cref="OpenIdOptions.ValidIssuers"/>.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o tenant é multi-tenant sem <see cref="OpenIdOptions.ValidIssuers"/> nem <see cref="AllowAnyTenant"/>.</exception>
+  /// <exception cref="InternalServerErrorException">Quando <see cref="AllowedTenants"/> é informada com um tenant específico.</exception>
+  /// <exception cref="InternalServerErrorException">Quando <see cref="AllowedTenants"/> é informada junto com <see cref="AllowAnyTenant"/> ou <see cref="OpenIdOptions.ValidIssuers"/>.</exception>
+  /// <exception cref="InternalServerErrorException">Quando um item de <see cref="AllowedTenants"/> está em branco, é repetido ou não é GUID.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o tenant é multi-tenant sem <see cref="OpenIdOptions.ValidIssuers"/>, <see cref="AllowedTenants"/> nem <see cref="AllowAnyTenant"/>.</exception>
   /// <exception cref="InternalServerErrorException">Quando, no handler interativo, <see cref="OpenIdOptions.ClientSecret"/> não está configurado.</exception>
   public override void Validate(bool interactive)
   {
@@ -294,14 +368,38 @@ public class EntraOptions : OpenIdOptions
       throw new InternalServerErrorException($"Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{TenantId}");
     }
 
+    // A lista de tenants também: um tenant específico já é uma lista de um
+    if (HasAllowedTenants && !IsMultiTenant)
+    {
+      throw new InternalServerErrorException($"Options.OpenId.Entra.AllowedTenantsRequiresMultiTenant;{TenantId}");
+    }
+
     // Com o validador, a lista de emissores deixaria de ser consultada sem aviso: a combinação é contraditória
     if (AllowAnyTenant && ValidIssuers is { Length: > 0 })
     {
       throw new InternalServerErrorException("Options.OpenId.Entra.AllowAnyTenantWithValidIssuers");
     }
 
-    // Multi-tenant sem emissores explícitos aceitaria... nada: o emissor do documento é um marcador
-    if (IsMultiTenant && !AllowAnyTenant && ValidIssuers is not { Length: > 0 })
+    // "Qualquer tenant" junto com uma lista de tenants se contradiz
+    if (HasAllowedTenants && AllowAnyTenant)
+    {
+      throw new InternalServerErrorException("Options.OpenId.Entra.AllowedTenantsWithAllowAnyTenant");
+    }
+
+    // Duas listas fechadas: uma deixaria de ser consultada sem aviso
+    if (HasAllowedTenants && ValidIssuers is { Length: > 0 })
+    {
+      throw new InternalServerErrorException("Options.OpenId.Entra.AllowedTenantsWithValidIssuers");
+    }
+
+    // Cada item precisa ser um GUID, sem repetição: um erro de digitação deixaria um cliente de fora sem aviso
+    if (HasAllowedTenants)
+    {
+      ValidateAllowedTenants();
+    }
+
+    // Multi-tenant sem uma das três saídas aceitaria... nada: o emissor do documento é um marcador
+    if (IsMultiTenant && !AllowAnyTenant && !HasAllowedTenants && ValidIssuers is not { Length: > 0 })
     {
       throw new InternalServerErrorException($"Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{TenantId}");
     }
@@ -312,6 +410,27 @@ public class EntraOptions : OpenIdOptions
     if (interactive && string.IsNullOrWhiteSpace(ClientSecret))
     {
       throw new InternalServerErrorException("Options.OpenId.ClientSecretNotConfigured");
+    }
+  }
+
+  /// <summary>
+  /// Valida cada item de <see cref="AllowedTenants"/>: GUID, sem repetição.
+  /// </summary>
+  /// <remarks>
+  /// A repetição é conferida pelo valor do GUID, então o mesmo tenant em maiúsculas e em minúsculas conta como
+  /// repetido.
+  /// </remarks>
+  /// <exception cref="InternalServerErrorException">Quando um item está em branco, é repetido ou não é GUID.</exception>
+  private void ValidateAllowedTenants()
+  {
+    var seen = new HashSet<Guid>();
+
+    foreach (var value in AllowedTenants!)
+    {
+      if (!TryParseTenant(value, out var tenant) || !seen.Add(tenant))
+      {
+        throw new InternalServerErrorException($"Options.OpenId.Entra.AllowedTenantInvalid;{value?.Trim()}");
+      }
     }
   }
 

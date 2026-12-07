@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Tooark.Securities.OpenId.Internal;
 using Tooark.Securities.OpenId.Options;
 
 namespace Tooark.Tests.Securities.OpenId.Options;
@@ -321,6 +322,153 @@ public class EntraIssuerValidatorTests
 
     // Assert
     Assert.Equal("OpenId.Entra.Tenant.Invalid", ex.Message);
+  }
+
+  #endregion
+
+  #region AllowedTenants
+
+  /// <summary>
+  /// Tenant de outra organização, fora da lista dos testes.
+  /// </summary>
+  private const string OtherTenantId = "99999999-8888-7777-6666-555555555555";
+
+  /// <summary>
+  /// Cria o validador com a lista fechada de tenants, como o pacote o aplica aos handlers.
+  /// </summary>
+  /// <param name="tenantAlias">Apelido multi-tenant.</param>
+  /// <param name="allowedTenants">Itens de <see cref="EntraOptions.AllowedTenants"/>.</param>
+  /// <returns>Validador de emissor.</returns>
+  private static IssuerValidator CreateAllowedValidator(string tenantAlias, params string[] allowedTenants) =>
+    new EntraOptions { TenantId = tenantAlias, AllowedTenants = allowedTenants }.ResolveIssuerValidator()!;
+
+  // Testa se um tenant da lista é aceito com o emissor v2 e com o v1, nos dois formatos de token
+  [Theory]
+  [InlineData("jwt", true)]
+  [InlineData("jwt", false)]
+  [InlineData("legacy", true)]
+  [InlineData("legacy", false)]
+  public void Validator_AllowedTenants_WithListedTenant_ReturnsIssuer(string kind, bool v2)
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("organizations", TenantId, OtherTenantId);
+    var issuer = v2 ? V2Issuer(TenantId) : V1Issuer(TenantId);
+    var token = CreateToken(kind, issuer, TenantId);
+
+    // Act & Assert
+    Assert.Equal(issuer, validator(issuer, token, new TokenValidationParameters()));
+  }
+
+  // Testa se a lista compara o valor do GUID: um item em maiúsculas aceita o tid em minúsculas
+  [Fact]
+  public void Validator_AllowedTenants_WithUpperCaseItem_AcceptsLowerCaseTenant()
+  {
+    // Arrange
+    var tenant = "aaaaaaaa-2222-3333-4444-555555555555";
+    var validator = CreateAllowedValidator("common", " AAAAAAAA-2222-3333-4444-555555555555 ");
+    var token = CreateToken("jwt", V2Issuer(tenant), tenant);
+
+    // Act & Assert
+    Assert.Equal(V2Issuer(tenant), validator(V2Issuer(tenant), token, new TokenValidationParameters()));
+  }
+
+  // Testa se um tenant fora da lista é recusado com o emissor v2 e com o v1, nos dois formatos de token
+  [Theory]
+  [InlineData("jwt", true)]
+  [InlineData("jwt", false)]
+  [InlineData("legacy", true)]
+  [InlineData("legacy", false)]
+  public void Validator_AllowedTenants_WithUnlistedTenant_ShouldThrow(string kind, bool v2)
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("organizations", TenantId);
+    var issuer = v2 ? V2Issuer(OtherTenantId) : V1Issuer(OtherTenantId);
+    var token = CreateToken(kind, issuer, OtherTenantId);
+
+    // Act
+    var ex = Reject(validator, issuer, token);
+
+    // Assert
+    Assert.Equal("OpenId.Entra.Tenant.NotAllowed", ex.Message);
+    Assert.Equal(issuer, ex.InvalidIssuer);
+  }
+
+  // Testa se o tid que não é GUID é recusado antes da lista, com a mensagem de tenant inválido
+  [Fact]
+  public void Validator_AllowedTenants_WithoutTenantClaim_ShouldThrowTenantInvalid()
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("common", TenantId);
+    var token = CreateToken("jwt", V2Issuer(TenantId), null);
+
+    // Act
+    var ex = Reject(validator, V2Issuer(TenantId), token);
+
+    // Assert
+    Assert.Equal("OpenId.Entra.Tenant.Invalid", ex.Message);
+  }
+
+  // Testa se a regra do apelido vale depois da lista: organizations recusa as contas pessoais mesmo se listadas
+  [Fact]
+  public void Validator_AllowedTenants_Organizations_RejectsListedPersonalAccountsTenant()
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("organizations", TenantId, ConsumersTenantId);
+    var token = CreateToken("jwt", V2Issuer(ConsumersTenantId), ConsumersTenantId);
+
+    // Act
+    var ex = Reject(validator, V2Issuer(ConsumersTenantId), token);
+
+    // Assert
+    Assert.Equal("OpenId.Entra.Tenant.Invalid", ex.Message);
+  }
+
+  // Testa se a igualdade do emissor vale depois da lista: um tenant listado com o emissor de outro é recusado
+  [Fact]
+  public void Validator_AllowedTenants_WithIssuerOfAnotherTenant_ShouldThrowIssuerInvalid()
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("common", TenantId, OtherTenantId);
+    var token = CreateToken("jwt", V2Issuer(OtherTenantId), TenantId);
+
+    // Act
+    var ex = Reject(validator, V2Issuer(OtherTenantId), token);
+
+    // Assert
+    Assert.Equal("OpenId.Entra.Issuer.Invalid", ex.Message);
+  }
+
+  // Testa se, sem a validação do startup, os itens que não são GUID ficam de fora e uma lista sem nenhum recusa todos
+  [Fact]
+  public void Validator_AllowedTenants_WithoutAnyGuid_RejectsEveryTenant()
+  {
+    // Arrange
+    var validator = CreateAllowedValidator("common", "contoso.onmicrosoft.com", "");
+    var token = CreateToken("jwt", V2Issuer(TenantId), TenantId);
+
+    // Act
+    var ex = Reject(validator, V2Issuer(TenantId), token);
+
+    // Assert
+    Assert.Equal("OpenId.Entra.Tenant.NotAllowed", ex.Message);
+  }
+
+  // Testa se o conjunto nulo aceita qualquer tenant e o conjunto vazio não aceita nenhum
+  [Fact]
+  public void Create_WithNullOrEmptySet_AcceptsAnyOrNoTenant()
+  {
+    // Arrange
+    var any = EntraIssuerValidator.Create(EntraOptions.DefaultInstance, "common", null);
+    var none = EntraIssuerValidator.Create(EntraOptions.DefaultInstance, "common", new HashSet<Guid>());
+    var token = CreateToken("jwt", V2Issuer(TenantId), TenantId);
+
+    // Act
+    var accepted = any(V2Issuer(TenantId), token, new TokenValidationParameters());
+    var ex = Reject(none, V2Issuer(TenantId), token);
+
+    // Assert
+    Assert.Equal(V2Issuer(TenantId), accepted);
+    Assert.Equal("OpenId.Entra.Tenant.NotAllowed", ex.Message);
   }
 
   #endregion

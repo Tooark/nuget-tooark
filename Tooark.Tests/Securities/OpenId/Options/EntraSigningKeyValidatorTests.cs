@@ -312,6 +312,61 @@ public class EntraSigningKeyValidatorTests
     Assert.Equal("OpenId.Entra.SigningKey.Invalid", Assert.IsType<SecurityTokenInvalidIssuerException>(result.Exception).Message);
   }
 
+  /// <summary>
+  /// Parâmetros do handler de API com a lista fechada de tenants, como uma API para poucas organizações os configura.
+  /// </summary>
+  /// <param name="allowedTenants">Itens de <see cref="EntraOptions.AllowedTenants"/>.</param>
+  /// <returns>Parâmetros de validação prontos para o handler.</returns>
+  private static TokenValidationParameters CreateAllowedParameters(params string[] allowedTenants) => CreateParameters(new EntraOptions
+  {
+    TenantId = "common",
+    AllowedTenants = allowedTenants,
+    ClientId = ClientId
+  });
+
+  // Testa se, com AllowedTenants, um tenant da lista é aceito com os emissores v2 e v1 pelo handler de API
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task ValidateToken_AllowedTenants_WithListedTenant_ShouldAccept(bool v2)
+  {
+    // Arrange
+    var issuer = v2 ? V2Issuer(TenantId) : V1Issuer(TenantId);
+
+    // Act
+    var result = await ValidateAsync(Sign(SharedKey, "shared", issuer, TenantId), CreateAllowedParameters(TenantId));
+
+    // Assert
+    Assert.True(result.IsValid, result.Exception?.Message);
+    Assert.Equal(issuer, result.Issuer);
+  }
+
+  // Testa se, com AllowedTenants, um tenant fora da lista é recusado como falha de emissor
+  [Fact]
+  public async Task ValidateToken_AllowedTenants_WithUnlistedTenant_ShouldReject()
+  {
+    // Act
+    var result = await ValidateAsync(
+      Sign(SharedKey, "shared", V2Issuer(ConsumersTenantId), ConsumersTenantId),
+      CreateAllowedParameters(TenantId));
+
+    // Assert
+    Assert.False(result.IsValid);
+    Assert.Equal("OpenId.Entra.Tenant.NotAllowed", Assert.IsType<SecurityTokenInvalidIssuerException>(result.Exception).Message);
+  }
+
+  // Testa se, com AllowedTenants, a chave exclusiva de outro tenant continua recusada para um tenant da lista
+  [Fact]
+  public async Task ValidateToken_AllowedTenants_WithTenantKeyOfAnotherTenant_ShouldReject()
+  {
+    // Act - o tenant está na lista e o emissor confere com o tid; só a chave denuncia
+    var result = await ValidateAsync(Sign(ConsumersKey, "consumers", V2Issuer(TenantId), TenantId), CreateAllowedParameters(TenantId));
+
+    // Assert
+    Assert.False(result.IsValid);
+    Assert.Equal("OpenId.Entra.SigningKey.Invalid", Assert.IsType<SecurityTokenInvalidIssuerException>(result.Exception).Message);
+  }
+
   // Teste para verificar que o handler legado (JwtSecurityTokenHandler) também passa a configuração à conferência
   [Fact]
   public async Task ValidateToken_ThroughJwtSecurityTokenHandler_ShouldRejectTenantKeyOfAnotherTenant()
