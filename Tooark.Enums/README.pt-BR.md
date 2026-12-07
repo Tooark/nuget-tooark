@@ -51,6 +51,8 @@ Todos expõem o mesmo conjunto de operações:
 | `(string)` implícito      | Mesmo que `ToString()`                                                   |
 | `int` → enum implícito    | Resolve pelo id                                                          |
 | `string` → enum implícito | Resolve pela descrição, **sem diferenciar caixa nem espaços nas pontas** |
+| `TryParse(string?, out)`  | Resolve pela descrição como a conversão, e diz se encontrou              |
+| `TryParse(int, out)`      | Resolve pelo id como a conversão, e diz se encontrou                     |
 
 Duas regras valem para os três:
 
@@ -59,6 +61,11 @@ Duas regras valem para os três:
   `EDocumentType`, `Unknown` em `EFileType` —, que é o membro previsto para isso. Já **converter uma
   instância nula** para `int` ou `string` lança `InternalServerErrorException` com `Invalid.Parameter;null`:
   não existe id nem descrição correta para devolver, e devolver zero seria inventar um dado.
+
+Para separar o valor neutro pedido de um erro de digitação, use o `TryParse`. Ele devolve `true` para todo id ou
+descrição conhecidos, inclusive o neutro (`TryParse("None", out _)`, `TryParse(0, out _)`), e `false` para um
+desconhecido, nulo ou em branco, com o valor neutro no parâmetro `out`. O `DocumentValidationAttribute` do
+`Tooark.Attributes` o usa para recusar um tipo de documento desconhecido.
 
 ---
 
@@ -184,6 +191,10 @@ Console.WriteLine(fileType.ToInt());    // 2
 
 // Valor não reconhecido resolve para Unknown
 EFileType desconhecido = "planilha";    // Unknown
+
+// O TryParse separa o Unknown pedido de um valor não reconhecido
+EFileType.TryParse("Unknown", out var pedido);      // true, Unknown
+EFileType.TryParse("planilha", out var neutro);     // false, Unknown
 ```
 
 ---

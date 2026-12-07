@@ -51,6 +51,8 @@ All of them expose the same set of operations:
 | implicit `(string)`      | Same as `ToString()`                                                       |
 | implicit `int` → enum    | Resolves by id                                                             |
 | implicit `string` → enum | Resolves by description, **ignoring case and leading/trailing whitespace** |
+| `TryParse(string?, out)` | Resolves by description like the conversion, and tells whether it matched |
+| `TryParse(int, out)`     | Resolves by id like the conversion, and tells whether it matched           |
 
 Two rules apply to all three:
 
@@ -60,6 +62,11 @@ Two rules apply to all three:
   instance** to `int` or `string`, on the other hand, throws `InternalServerErrorException` with
   `Invalid.Parameter;null`: there is no correct id or description to return, and returning zero would be
   making data up.
+
+To tell the neutral value that was asked for from a typo, use `TryParse`. It returns `true` for every known id or
+description, the neutral one included (`TryParse("None", out _)`, `TryParse(0, out _)`), and `false` for an unknown,
+null or blank one, with the neutral value in the `out` parameter. The `DocumentValidationAttribute` in
+`Tooark.Attributes` uses it to reject an unknown document type.
 
 ---
 
@@ -186,6 +193,10 @@ Console.WriteLine(fileType.ToInt());    // 2
 
 // An unrecognized value resolves to Unknown
 EFileType unknown = "spreadsheet";      // Unknown
+
+// TryParse tells the requested Unknown from an unrecognized value
+EFileType.TryParse("Unknown", out var requested);       // true, Unknown
+EFileType.TryParse("spreadsheet", out var fallback);    // false, Unknown
 ```
 
 ---

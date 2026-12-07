@@ -100,6 +100,45 @@ public sealed class EDocumentType
   #region Private Methods
 
   /// <summary>
+  /// Função que procura um tipo de documento pela descrição.
+  /// </summary>
+  /// <remarks>
+  /// A caixa e os espaços das extremidades são normalizados.
+  /// </remarks>
+  /// <param name="description">Descrição do tipo de documento.</param>
+  /// <returns>O tipo de documento, inclusive <see cref="None"/>, ou nulo quando a descrição não corresponde a nenhum.</returns>
+  private static EDocumentType? FindByDescription(string? description) => description?.Trim().ToUpperInvariant() switch
+  {
+    "NONE" => None,
+    "CPF" => CPF,
+    "RG" => RG,
+    "CNH" => CNH,
+    "CNPJ" => CNPJ,
+    "CPF_CNPJ" => CPF_CNPJ,
+    "CPF_RG" => CPF_RG,
+    "CPF_RG_CNH" => CPF_RG_CNH,
+    _ => null
+  };
+
+  /// <summary>
+  /// Função que procura um tipo de documento pelo id.
+  /// </summary>
+  /// <param name="id">Id do tipo de documento.</param>
+  /// <returns>O tipo de documento, inclusive <see cref="None"/>, ou nulo quando o id não corresponde a nenhum.</returns>
+  private static EDocumentType? FindById(int id) => id switch
+  {
+    0 => None,
+    1 => CPF,
+    2 => RG,
+    3 => CNH,
+    4 => CNPJ,
+    5 => CPF_CNPJ,
+    6 => CPF_RG,
+    7 => CPF_RG_CNH,
+    _ => null
+  };
+
+  /// <summary>
   /// Função que retorna um tipo de documento a partir de sua descrição.
   /// </summary>
   /// <remarks>
@@ -108,38 +147,58 @@ public sealed class EDocumentType
   /// </remarks>
   /// <param name="description">Descrição do tipo de documento.</param>
   /// <returns>Uma instância de <see cref="EDocumentType"/>.</returns>
-  private static EDocumentType FromDescription(string description) => description?.Trim().ToUpperInvariant() switch
-  {
-    "CPF" => CPF,
-    "RG" => RG,
-    "CNH" => CNH,
-    "CNPJ" => CNPJ,
-    "CPF_CNPJ" => CPF_CNPJ,
-    "CPF_RG" => CPF_RG,
-    "CPF_RG_CNH" => CPF_RG_CNH,
-    _ => None
-  };
+  private static EDocumentType FromDescription(string description) => FindByDescription(description) ?? None;
 
   /// <summary>
   /// Função que retorna um tipo de documento a partir de seu id.
   /// </summary>
   /// <param name="id">Id do tipo de documento.</param>
   /// <returns>Uma instância de <see cref="EDocumentType"/>.</returns>
-  private static EDocumentType FromId(int id) => id switch
-  {
-    1 => CPF,
-    2 => RG,
-    3 => CNH,
-    4 => CNPJ,
-    5 => CPF_CNPJ,
-    6 => CPF_RG,
-    7 => CPF_RG_CNH,
-    _ => None
-  };
+  private static EDocumentType FromId(int id) => FindById(id) ?? None;
 
   #endregion
 
   #region Methods, Overrides and Implicit Operators
+
+  /// <summary>
+  /// Tenta obter um tipo de documento a partir de sua descrição.
+  /// </summary>
+  /// <remarks>
+  /// A caixa e os espaços das extremidades são normalizados, como na conversão implícita de <see cref="string"/>.
+  /// Diferente dela, separa o <see cref="None"/> pedido (descrição <c>None</c>) de uma descrição desconhecida.
+  /// </remarks>
+  /// <param name="description">Descrição do tipo de documento.</param>
+  /// <param name="documentType">
+  /// O tipo de documento encontrado, ou <see cref="None"/> quando a descrição é nula, vazia ou desconhecida.
+  /// </param>
+  /// <returns>Verdadeiro quando a descrição corresponde a um tipo de documento, inclusive <c>None</c>.</returns>
+  public static bool TryParse(string? description, out EDocumentType documentType)
+  {
+    var found = FindByDescription(description);
+
+    documentType = found ?? None;
+
+    return found is not null;
+  }
+
+  /// <summary>
+  /// Tenta obter um tipo de documento a partir de seu id.
+  /// </summary>
+  /// <remarks>
+  /// Diferente da conversão implícita de <see cref="int"/>, separa o <see cref="None"/> pedido (id 0) de um id
+  /// desconhecido.
+  /// </remarks>
+  /// <param name="id">Id do tipo de documento.</param>
+  /// <param name="documentType">O tipo de documento encontrado, ou <see cref="None"/> quando o id é desconhecido.</param>
+  /// <returns>Verdadeiro quando o id corresponde a um tipo de documento, inclusive 0 (<c>None</c>).</returns>
+  public static bool TryParse(int id, out EDocumentType documentType)
+  {
+    var found = FindById(id);
+
+    documentType = found ?? None;
+
+    return found is not null;
+  }
 
   /// <summary>
   /// Sobrescrita do método <see cref="object.ToString"/> para retornar a descrição do tipo de documento.

@@ -192,4 +192,70 @@ public class EFileTypeTests
     Assert.Contains("Invalid.Parameter;null", toInt.GetErrorMessages());
     Assert.Contains("Invalid.Parameter;null", toString.GetErrorMessages());
   }
+
+  // Testa que o TryParse por descrição reconhece cada tipo e o Unknown pedido
+  [Theory]
+  [InlineData("Unknown", 0)]
+  [InlineData(" UNKNOWN ", 0)]
+  [InlineData("Document", 1)]
+  [InlineData("image", 2)]
+  [InlineData(" VIDEO ", 3)]
+  [InlineData("Audio", 4)]
+  public void TryParse_ShouldReturnTrue_WhenDescriptionIsKnown(string description, int id)
+  {
+    // Act
+    var found = EFileType.TryParse(description, out var fileType);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(id, fileType.ToInt());
+  }
+
+  // Testa que o TryParse por descrição devolve falso e o Unknown para descrição nula, em branco ou desconhecida
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("spreadsheet")]
+  public void TryParse_ShouldReturnFalse_WhenDescriptionIsUnknown(string? description)
+  {
+    // Act
+    var found = EFileType.TryParse(description, out var fileType);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(EFileType.Unknown, fileType);
+  }
+
+  // Testa que o TryParse por id reconhece cada tipo, inclusive o 0 do Unknown
+  [Theory]
+  [InlineData(0, "Unknown")]
+  [InlineData(1, "Document")]
+  [InlineData(2, "Image")]
+  [InlineData(3, "Video")]
+  [InlineData(4, "Audio")]
+  public void TryParse_ShouldReturnTrue_WhenIdIsKnown(int id, string description)
+  {
+    // Act
+    var found = EFileType.TryParse(id, out var fileType);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(description, fileType.ToString());
+  }
+
+  // Testa que o TryParse por id devolve falso e o Unknown para id desconhecido
+  [Theory]
+  [InlineData(-1)]
+  [InlineData(5)]
+  [InlineData(int.MaxValue)]
+  public void TryParse_ShouldReturnFalse_WhenIdIsUnknown(int id)
+  {
+    // Act
+    var found = EFileType.TryParse(id, out var fileType);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(EFileType.Unknown, fileType);
+  }
 }

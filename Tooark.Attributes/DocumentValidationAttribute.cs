@@ -69,21 +69,14 @@ public class DocumentValidationAttribute(string type, string propertyName = "Doc
   /// <exception cref="InternalServerErrorException">Se o tipo informado não for reconhecido.</exception>
   private static EDocumentType Resolve(string? type)
   {
-    // O tipo normalizado é o que de fato foi considerado, e é ele que a mensagem deve mostrar.
-    // Tipo ausente vira texto vazio, que a conversão trata como desconhecido.
-    var normalized = type?.Trim() ?? string.Empty;
-
-    // A conversão implícita devolve None tanto para "None" quanto para um valor desconhecido
-    EDocumentType resolved = normalized;
-
-    // Só é None legítimo quando foi isso que o consumidor pediu
-    if (ReferenceEquals(resolved, EDocumentType.None) &&
-        !"None".Equals(normalized, StringComparison.OrdinalIgnoreCase))
+    // A conversão implícita devolve None também para um valor desconhecido; o TryParse separa o None pedido
+    if (EDocumentType.TryParse(type, out var resolved))
     {
-      throw new InternalServerErrorException($"{AttributeErrorMessages.DocumentTypeUnknown};{normalized}");
+      return resolved;
     }
 
-    return resolved;
+    // O tipo normalizado é o que de fato foi considerado, e é ele que a mensagem mostra. Tipo ausente vira texto vazio
+    throw new InternalServerErrorException($"{AttributeErrorMessages.DocumentTypeUnknown};{type?.Trim() ?? string.Empty}");
   }
 
   #endregion
