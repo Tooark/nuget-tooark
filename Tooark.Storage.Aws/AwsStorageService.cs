@@ -118,17 +118,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     {
       try
       {
-        var response = await client.GetObjectMetadataAsync(bucket, key, cancellationToken);
-
-        return new StorageObjectDto
-        {
-          Bucket = bucket,
-          Key = key,
-          Size = response.Headers.ContentLength,
-          ContentType = response.Headers.ContentType,
-          ETag = NormalizeETag(response.ETag),
-          LastModified = response.LastModified is DateTime modified ? new DateTimeOffset(modified.ToUniversalTime()) : null
-        };
+        return ToDto(bucket, key, await client.GetObjectMetadataAsync(bucket, key, cancellationToken).ConfigureAwait(false));
       }
       catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
       {
@@ -156,6 +146,27 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
 
     return new Uri(await client.GetPreSignedURLAsync(request));
   });
+
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Monta os dados do objeto a partir da consulta de metadados do S3.
+  /// </summary>
+  /// <param name="bucket">O bucket.</param>
+  /// <param name="key">A chave do objeto.</param>
+  /// <param name="response">A resposta da consulta de metadados.</param>
+  /// <returns>Os dados do objeto.</returns>
+  internal static StorageObjectDto ToDto(string bucket, string key, GetObjectMetadataResponse response) => new()
+  {
+    Bucket = bucket,
+    Key = key,
+    Size = response.Headers.ContentLength,
+    ContentType = response.Headers.ContentType,
+    ETag = NormalizeETag(response.ETag),
+    LastModified = response.LastModified is DateTime modified ? new DateTimeOffset(modified.ToUniversalTime()) : null
+  };
 
   #endregion
 }

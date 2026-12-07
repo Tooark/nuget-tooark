@@ -173,17 +173,9 @@ public sealed class AwsDirectUploadService(IAmazonS3 client, IOptions<AwsStorage
       PartETags = etags
     }, cancellationToken);
 
-    var metadata = await client.GetObjectMetadataAsync(bucket, key, cancellationToken);
+    var metadata = await client.GetObjectMetadataAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
-    return new StorageObjectDto
-    {
-      Bucket = bucket,
-      Key = key,
-      Size = metadata.Headers.ContentLength,
-      ContentType = metadata.Headers.ContentType,
-      ETag = NormalizeETag(metadata.ETag),
-      LastModified = metadata.LastModified is DateTime modified ? new DateTimeOffset(modified.ToUniversalTime()) : null
-    };
+    return AwsStorageService.ToDto(bucket, key, metadata);
   });
 
   /// <inheritdoc/>
