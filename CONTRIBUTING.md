@@ -349,7 +349,9 @@ to run the security scanner locally.
   default` as its last parameter and passes it on.
 - Every `await` in a package uses `ConfigureAwait(false)`, including
   `await foreach` and `await using`. Rule CA2007 enforces it in the build;
-  the test project is left out.
+  the test project is left out. The rule does not flag an `await using` over
+  a struct, such as a `CancellationTokenRegistration`: write it as
+  `var registration = ...; await using (registration.ConfigureAwait(false))`.
 - No synchronous wait (`.Result`, `.Wait()`, a timed `WaitForExit`) inside an
   asynchronous flow.
 
