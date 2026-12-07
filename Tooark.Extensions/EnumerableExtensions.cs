@@ -159,21 +159,13 @@ public static class EnumerableExtensions
   /// <returns>Retorna a expressão condicional.</returns>
   private static ConditionalExpression MountConditional(LambdaExpression lambda, Expression expression)
   {
-    // Pega a constante da expressão
-    ConstantExpression constantExpression = GetDefaultValue(expression.Type);
-
-    // Converte a constante para o tipo da expressão, se necessário
-    Expression convertedConstantExpression = constantExpression.Type == expression.Type
-      ? constantExpression
-      : Expression.Convert(constantExpression, expression.Type);
-
     // Pega o corpo da expressão lambda
     var body = lambda.Body;
 
-    // Retorna a expressão condicional
+    // Retorna a expressão condicional, com o valor padrão do tipo quando o objeto é nulo
     return Expression.Condition(
       body,
-      convertedConstantExpression,
+      Expression.Default(expression.Type),
       expression
     );
   }
@@ -184,13 +176,11 @@ public static class EnumerableExtensions
   /// <param name="expression">Expressão a ser utilizada.</param>
   /// <param name="properties">Propriedades a serem utilizadas.</param>
   /// <param name="index">Índice a ser utilizado. Padrão é 0.</param>
-  /// <param name="lambdaNull">Expressão lambda nula a ser utilizada. Padrão é nulo.</param>
   /// <returns>Retorna a expressão de propriedade para ordenação.</returns>
   private static Expression BuildExpression(
     Expression expression,
     string[] properties,
-    int index = 0,
-    LambdaExpression lambdaNull = null!
+    int index = 0
   )
   {
     // Verifica se o índice é maior ou igual ao tamanho das propriedades
@@ -204,13 +194,13 @@ public static class EnumerableExtensions
     string property = properties[index];
 
     // Cria uma expressão recursiva
-    Expression? recursiveExpression;
+    Expression recursiveExpression;
 
     // Pega a expressão da propriedade ou campo
     MemberExpression propertyOrField = GetPropertyOrField(expression, property);
 
     // Cria uma expressão lambda para a condição de igualdade com nulo sobre a propriedade ou campo
-    lambdaNull = LambdaNull(expression, propertyOrField) ?? lambdaNull;
+    LambdaExpression lambdaNull = LambdaNull(expression, propertyOrField);
 
     // Uma coleção no caminho passa ao elemento dela, salvo quando o próximo passo é da própria coleção (Itens.Count)
     if (ElementType(propertyOrField.Type) is { } elementType
@@ -223,7 +213,7 @@ public static class EnumerableExtensions
       ParameterExpression collectionParameterExpression = Expression.Parameter(elementType, GenerateString.Sequential(index + 1));
 
       // Pega a expressão da propriedade ou campo
-      var collectionExpression = BuildExpression(collectionParameterExpression, properties, index + 1, lambdaNull);
+      var collectionExpression = BuildExpression(collectionParameterExpression, properties, index + 1);
 
       // Cria uma expressão lambda para o Select
       var lambdaSelect = Expression.Lambda(collectionExpression, collectionParameterExpression);
@@ -242,11 +232,11 @@ public static class EnumerableExtensions
     else
     {
       // Chama recursivamente a função
-      recursiveExpression = BuildExpression(propertyOrField, properties, index + 1, lambdaNull);
+      recursiveExpression = BuildExpression(propertyOrField, properties, index + 1);
     }
 
-    // Retorna a expressão condicional recursiva se a expressão recursiva não for nula
-    return recursiveExpression == null ? expression : MountConditional(lambdaNull!, recursiveExpression);
+    // Retorna a expressão condicional recursiva
+    return MountConditional(lambdaNull, recursiveExpression);
   }
 
   /// <summary>
@@ -373,43 +363,6 @@ public static class EnumerableExtensions
   {
     // Retorna a propriedade ou o campo se existir
     return Expression.PropertyOrField(expression, property);
-  }
-
-  /// <summary>
-  /// Pega o valor padrão de um tipo.
-  /// </summary>
-  /// <param name="type">Tipo do objeto.</param>
-  /// <returns>Retorna o valor padrão do tipo.</returns>
-  /// <exception cref="ArgumentNullException">Lança uma exceção se o tipo for nulo.</exception>
-  private static ConstantExpression GetDefaultValue(Type type)
-  {
-    // Verifica se o tipo não é um valor
-    if (!type.IsValueType)
-    {
-      // Retorna null se o tipo não for um valor
-      return Expression.Constant(null, type);
-    }
-
-    // Retorna o valor padrão do tipo
-    return Type.GetTypeCode(type) switch
-    {
-      TypeCode.Object => Expression.Constant(default, typeof(object)),                //   1: Representa um tipo de objeto.
-      TypeCode.Boolean => Expression.Constant(default(bool), typeof(bool)),           //   3: Representa um tipo simples que representa um valor booleano de verdadeiro ou falso.
-      TypeCode.Char => Expression.Constant(default(char), typeof(char)),              //   4: Representa um tipo integral que representa valores de caracteres Unicode.
-      TypeCode.SByte => Expression.Constant(default(sbyte), typeof(sbyte)),           //   5: Representa um tipo integral que representa valores de inteiros assinados de 8 bits com valores entre -128 e 127.
-      TypeCode.Byte => Expression.Constant(default(byte), typeof(byte)),              //   6: Representa um tipo integral que representa valores de inteiros sem sinal de 8 bits com valores entre 0 e 255.
-      TypeCode.Int16 => Expression.Constant(default(int), typeof(int)),               //   7: Representa um tipo integral que representa valores de inteiros assinados de 16 bits com valores entre -32768 e 32767.
-      TypeCode.UInt16 => Expression.Constant(default(uint), typeof(uint)),            //   8: Representa um tipo integral que representa valores de inteiros sem sinal de 16 bits com valores entre 0 e 65535.
-      TypeCode.Int32 => Expression.Constant(default(int), typeof(int)),               //   9: Representa um tipo integral que representa valores de inteiros assinados de 32 bits com valores entre -2147483648 e 2147483647.
-      TypeCode.UInt32 => Expression.Constant(default(uint), typeof(uint)),            //  10: Representa um tipo integral que representa valores de inteiros sem sinal de 32 bits com valores entre 0 e 4294967295.
-      TypeCode.Int64 => Expression.Constant(default(int), typeof(int)),               //  11: Representa um tipo integral que representa valores de inteiros assinados de 64 bits com valores entre -9223372036854775808 e 9223372036854775807.
-      TypeCode.UInt64 => Expression.Constant(default(uint), typeof(uint)),            //  12: Representa um tipo integral que representa valores de inteiros sem sinal de 64 bits com valores entre 0 e 18446744073709551615.
-      TypeCode.Single => Expression.Constant(default(float), typeof(float)),          //  13: Representa um tipo de ponto flutuante que representa valores variando de aproximadamente 1,5 x 10 -45 a 3,4 x 10 38 com uma precisão de 7 dígitos.
-      TypeCode.Double => Expression.Constant(default(double), typeof(double)),        //  14: Representa um tipo de ponto flutuante que representa valores variando de aproximadamente 5,0 x 10 -324 a 1,7 x 10 308 com uma precisão de 15-16 dígitos.
-      TypeCode.Decimal => Expression.Constant(default(decimal), typeof(decimal)),     //  15: Representa um tipo decimal de 128 bits com uma faixa de valores de -79.228.162.514.264.337.593.543.950.335 a 79.228.162.514.264.337.593.543.950.335 com uma precisão de 28-29 dígitos.
-      TypeCode.DateTime => Expression.Constant(default(DateTime), typeof(DateTime)),  //  16: Representa um tipo que armazena valores de data e hora. O valor DateTime.MinValue é 00:00:00.0000000, 1 de janeiro de 0001.
-      _ => Expression.Constant(Activator.CreateInstance(type), type)
-    };
   }
 
   #endregion
