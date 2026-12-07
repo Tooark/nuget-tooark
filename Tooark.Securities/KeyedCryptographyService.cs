@@ -170,7 +170,7 @@ public partial class KeyedCryptographyService : IKeyedCryptographyService
   #region Internal Methods
 
   /// <summary>
-  /// Valida as chaves identificadas das opções, para falhar no registro e não no primeiro uso.
+  /// Valida as chaves identificadas das opções, no início da aplicação, para falhar antes do primeiro uso.
   /// </summary>
   /// <param name="options">Opções de configuração da criptografia.</param>
   /// <exception cref="InternalServerErrorException">Quando não há chaves, um identificador ou uma chave é inválido, ou a chave corrente não existe.</exception>

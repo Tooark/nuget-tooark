@@ -14,8 +14,9 @@ namespace Tooark.Securities.Options;
 /// </para>
 /// <para>
 /// As chaves são carregadas e conferidas em momentos diferentes conforme o registro: o <c>AddTooarkJwtBearer</c>
-/// confere no registro, e a aplicação não sobe com uma chave inválida; o <c>AddTooarkJwtToken</c> deixa a
-/// conferência para a criação do <see cref="JwtTokenService"/>, na primeira vez em que ele é injetado.
+/// confere no registro, com a seção e a própria ação; o <c>AddTooarkJwtToken</c> confere no início da aplicação, com
+/// as opções finais, ou, sem host, na primeira injeção do <see cref="JwtTokenService"/>. Nos dois, a aplicação não
+/// sobe com uma chave inválida.
 /// </para>
 /// </remarks>
 public class JwtOptions

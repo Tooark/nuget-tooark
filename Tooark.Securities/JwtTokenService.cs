@@ -115,7 +115,8 @@ public class JwtTokenService : IJwtTokenService
   #region Internal Methods
 
   /// <summary>
-  /// Confere as opções do serviço e carrega as chaves, para falhar no registro e não na primeira injeção.
+  /// Confere as opções do serviço e carrega as chaves. A conferência do início da aplicação usa o mesmo método, para
+  /// falhar antes da primeira injeção.
   /// </summary>
   /// <param name="options">Opções de configuração do JWT.</param>
   /// <returns>As chaves carregadas.</returns>

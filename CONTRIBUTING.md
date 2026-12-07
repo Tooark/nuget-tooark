@@ -298,15 +298,16 @@ to run the security scanner locally.
   services.AddOptions<XOptions>().Configure(Apply);
   ```
 
-- A value the application may provide outside the section and the action,
-  such as a key read from a vault in a separate `services.Configure<T>` or
-  `PostConfigure`, is not required at registration: the registration runs
-  before that `Configure` and would fail an application that worked. Check it
-  on the final options instead, with an `IValidateOptions<T>` that throws the
-  same `InternalServerErrorException` and
-  `services.AddOptions<T>().ValidateOnStart()`. The host does not start, and
-  without a host the failure comes on the first read, when the service is
-  created (see the JWT and cryptography keys in `Tooark.Securities`).
+- A cryptographic key that a service loads from its options, such as the JWT
+  and cryptography keys in `Tooark.Securities`, may come from outside the
+  section and the action: a value read from a vault in a separate
+  `services.Configure<T>` or `PostConfigure`. Do not require it at
+  registration, which runs before that `Configure` and would fail an
+  application that worked. Check it on the final options instead, with an
+  `IValidateOptions<T>` that throws the same `InternalServerErrorException`
+  and `services.AddOptions<T>().ValidateOnStart()`. The host does not start,
+  and without a host the failure comes on the first read, when the service is
+  created.
 - Never `services.Configure<T>(section)`, `section.Bind` or a direct
   `GetSection(...).Exists()`: `StrictConfiguration` (linked from `Shared/`)
   is what makes `Tooark:StrictConfiguration` cover the package.
@@ -374,7 +375,9 @@ to run the security scanner locally.
   Server, WPF, WinForms, MAUI), as it would without the library in between.
   CA2007 accepts it. A test with a single-thread synchronization context
   covers it, with the awaited task finishing on a thread-pool thread (see
-  `Tooark.Tests/Mediator/SingleThreadSynchronizationContext.cs`).
+  `Tooark.Tests/Mediator/SingleThreadSynchronizationContext.cs`). Code that
+  only runs where there is no synchronization context, such as an ASP.NET Core
+  middleware calling `next`, keeps `false`.
 - No synchronous wait (`.Result`, `.Wait()`, a timed `WaitForExit`) inside an
   asynchronous flow.
 
@@ -655,7 +658,7 @@ Before opening a PR, confirm:
 - [ ] A new package is in the `PACKAGES` list of `.github/workflows/tooark.yml` (`bash scripts/check-release-packages.sh` passes)
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
 - [ ] A new package is registered in every place listed in [Adding a package](#adding-a-package)
-- [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (on start for a key the application may set apart), `TryAdd*`, `ConfigureAwait(false)` (`true` before application code), keys translated
+- [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (cryptographic keys on start), `TryAdd*`, `ConfigureAwait(false)` (`true` before application code), keys translated
 - [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
 - [ ] Linked to at least one issue (`Closes #123`) when applicable
 

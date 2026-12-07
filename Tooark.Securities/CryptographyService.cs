@@ -71,8 +71,8 @@ public class CryptographyService : ICryptographyService
   #region Internal Methods
 
   /// <summary>
-  /// Lê e confere a chave de <see cref="CryptographyOptions.SecretBase64"/>, para falhar no registro e não na
-  /// primeira injeção.
+  /// Lê e confere a chave de <see cref="CryptographyOptions.SecretBase64"/>. A conferência do início da aplicação usa
+  /// o mesmo método, para falhar antes da primeira injeção.
   /// </summary>
   /// <param name="options">Opções de configuração de criptografia.</param>
   /// <returns>A chave AES-256 binária.</returns>
