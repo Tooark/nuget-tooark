@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
 using Tooark.Securities.Interfaces;
 using Tooark.Securities.Internal;
@@ -20,9 +22,13 @@ public static partial class TooarkDependencyInjection
   /// Com <see cref="CryptographyOptions.Keys"/> preenchido, registra o <see cref="KeyedCryptographyService"/> como
   /// <see cref="ICryptographyService"/> e como <see cref="IKeyedCryptographyService"/>: quem já injeta a interface
   /// de chave única passa a cifrar com a chave corrente e a abrir os valores legados sem mudar de código. Sem
-  /// chaves identificadas, registra o <see cref="CryptographyService"/> de chave única, como sempre. O algoritmo e
-  /// as chaves (<see cref="CryptographyOptions.SecretBase64"/> ou as identificadas) são validados aqui, no startup,
-  /// e não na primeira injeção do serviço.
+  /// chaves identificadas, registra o <see cref="CryptographyService"/> de chave única, como sempre.
+  /// </para>
+  /// <para>
+  /// O algoritmo é conferido aqui, no registro. As chaves (<see cref="CryptographyOptions.SecretBase64"/> ou as
+  /// identificadas) são conferidas no início da aplicação (<c>ValidateOnStart</c>), com as opções finais, que incluem
+  /// um <c>services.Configure&lt;CryptographyOptions&gt;</c> ou <c>PostConfigure</c> da aplicação: uma chave ausente ou
+  /// inválida impede o host de subir. Sem host, a falha chega na primeira injeção do serviço.
   /// </para>
   /// <para>
   /// O registro não sobrepõe o que a aplicação já registrou para as interfaces, e chamar mais de uma vez não repete
@@ -33,7 +39,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <returns>A coleção de serviços com o serviço de criptografia adicionado.</returns>
-  /// <exception cref="InternalServerErrorException">Quando o algoritmo é desconhecido ou as chaves são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada, ou um algoritmo desconhecido.</exception>
   public static IServiceCollection AddTooarkCryptography(this IServiceCollection services, IConfiguration configuration)
     => AddTooarkCryptography(services, configuration, configure: null);
 
@@ -45,9 +51,12 @@ public static partial class TooarkDependencyInjection
   /// <para>
   /// Faz o mesmo que <see cref="AddTooarkCryptography(IServiceCollection, IConfiguration)"/>, com
   /// <paramref name="configure"/> aplicado depois da leitura da seção. O modo (chave única ou
-  /// <see cref="CryptographyOptions.Keys"/>) é decidido pelas opções já com a ação, e as chaves são conferidas aqui,
-  /// no startup: <see cref="CryptographyOptions.SecretBase64"/> na chave única, e as chaves identificadas, mais a
-  /// chave legada quando informada, com <see cref="CryptographyOptions.Keys"/>.
+  /// <see cref="CryptographyOptions.Keys"/>) é decidido aqui, no registro, pela seção e pela ação: as chaves
+  /// identificadas precisam vir de uma das duas. As chaves do modo são conferidas no início da aplicação
+  /// (<c>ValidateOnStart</c>), com as opções finais, que incluem um <c>services.Configure&lt;CryptographyOptions&gt;</c>
+  /// ou <c>PostConfigure</c> da aplicação: <see cref="CryptographyOptions.SecretBase64"/> na chave única, e as chaves
+  /// identificadas, mais a chave legada quando informada, com <see cref="CryptographyOptions.Keys"/>. Sem host, a
+  /// falha chega na primeira injeção do serviço.
   /// </para>
   /// <para>
   /// A seção é lida uma única vez nas opções registradas, mesmo com <c>AddTooarkSecurities</c> na mesma aplicação, e
@@ -58,7 +67,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação para configurar programaticamente as opções, executada depois da leitura da seção.</param>
   /// <returns>A coleção de serviços com o serviço de criptografia adicionado.</returns>
-  /// <exception cref="InternalServerErrorException">Quando o algoritmo é desconhecido ou as chaves são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada, ou um algoritmo desconhecido.</exception>
   public static IServiceCollection AddTooarkCryptography(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -70,29 +79,18 @@ public static partial class TooarkDependencyInjection
     StrictConfiguration.Bind(configuration, CryptographyOptions.Section, options);
     configure?.Invoke(options);
 
-    // Confere as chaves no startup, e não na primeira injeção do serviço
+    // O modo é decidido no registro; as chaves dependem das opções finais, que um Configure à parte ainda completa
     var keyed = options.Keys is { Count: > 0 };
-
-    if (keyed)
-    {
-      KeyedCryptographyService.ValidateOptions(options);
-
-      // A chave legada é opcional, mas, quando informada, precisa ser uma chave AES-256
-      if (!string.IsNullOrWhiteSpace(options.SecretBase64))
-      {
-        CryptographyService.ReadKey(options);
-      }
-    }
-    else
-    {
-      CryptographyService.ReadKey(options);
-    }
 
     // Registra as opções da Criptografia a partir da configuração, com a ação por cima
     AddSectionOptions(services, configuration, CryptographyOptions.Section, configure);
 
     // Chaves identificadas: um único serviço atende as duas interfaces
     AddCryptographyServices(services, keyed);
+
+    // Confere as chaves do modo registrado no início da aplicação, com as opções finais
+    services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<CryptographyOptions>, CryptographyOptionsValidator>());
+    services.AddOptions<CryptographyOptions>().ValidateOnStart();
 
     return services;
   }

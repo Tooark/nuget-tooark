@@ -57,6 +57,13 @@ public class TooarkDependencyInjectionJwtTokenTests
     })
     .Build();
 
+  // Roda a validação do início da aplicação, como o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
   // Testa se chamar duas vezes, como AddTooarkSecurities seguido de AddTooarkJwtToken, não repete o serviço
   [Fact]
   public void AddTooarkJwtToken_CalledTwice_ShouldRegisterServiceOnce()
@@ -112,9 +119,9 @@ public class TooarkDependencyInjectionJwtTokenTests
     Assert.Empty(services);
   }
 
-  // Testa se a validade zero com chave de assinatura falha no registro, e não na primeira injeção do serviço
+  // Testa se a validade zero com chave de assinatura impede o início da aplicação, e não espera a primeira injeção
   [Fact]
-  public void AddTooarkJwtToken_WithExpirationTimeZero_ShouldThrowAtRegistration()
+  public void AddTooarkJwtToken_WithExpirationTimeZero_ShouldThrowOnStart()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -124,19 +131,21 @@ public class TooarkDependencyInjectionJwtTokenTests
       { $"{JwtOptions.Section}:Secret", "secret-test-1234567890-ABCDEFGHIJ" },
       { $"{JwtOptions.Section}:ExpirationTime", "0" }
     }).Build();
+    services.AddTooarkJwtToken(configuration);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtToken(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Jwt.ExpirationTimeInvalid;0", exception.Message);
   }
 
-  // Testa se a chave que falta falha no registro, com a configuração estrita ligada ou desligada
+  // Testa se a chave que falta não falha no registro, que um Configure à parte ainda pode completar, e impede o
+  // início da aplicação, com a configuração estrita ligada ou desligada
   [Theory]
   [InlineData("true")]
   [InlineData("false")]
-  public void AddTooarkJwtToken_WithoutKeys_ShouldThrowAtRegistration(string strict)
+  public void AddTooarkJwtToken_WithoutKeys_ShouldThrowOnStart(string strict)
   {
     // Arrange
     var services = new ServiceCollection();
@@ -145,27 +154,30 @@ public class TooarkDependencyInjectionJwtTokenTests
       { "Tooark:StrictConfiguration", strict },
       { $"{JwtOptions.Section}:Algorithm", "HS256" }
     }).Build();
+    var registration = Record.Exception(() => services.AddTooarkJwtToken(configuration));
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtToken(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
+    Assert.Null(registration);
     Assert.Equal("Options.Jwt.SecretNotConfigured", exception.Message);
   }
 
-  // Testa se os dois conjuntos de claims desligados falham no registro
+  // Testa se os dois conjuntos de claims desligados impedem o início da aplicação
   [Fact]
-  public void AddTooarkJwtToken_WithoutClaims_ShouldThrowAtRegistration()
+  public void AddTooarkJwtToken_WithoutClaims_ShouldThrowOnStart()
   {
     // Arrange
     var services = new ServiceCollection();
-
-    // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtToken(ValidConfiguration(), options =>
+    services.AddTooarkJwtToken(ValidConfiguration(), options =>
     {
       options.EmitLegacyClaims = false;
       options.EmitStandardClaims = false;
-    }));
+    });
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Jwt.ClaimsNotConfigured", exception.Message);
@@ -195,7 +207,7 @@ public class TooarkDependencyInjectionJwtTokenTests
     Assert.Equal("configured-issuer", new JsonWebToken(token).Issuer);
   }
 
-  // Testa se a ação completa uma seção incompleta: a conferência do registro vê as opções já com a ação
+  // Testa se a ação completa uma seção incompleta: a conferência do início vê as opções já com a ação
   [Fact]
   public void AddTooarkJwtToken_WithConfigure_ShouldValidateTheConfiguredOptions()
   {
@@ -209,25 +221,112 @@ public class TooarkDependencyInjectionJwtTokenTests
     // Act
     services.AddTooarkJwtToken(configuration, options => options.Secret = "secret-test-1234567890-ABCDEFGHIJ");
     using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
 
     // Assert
     Assert.NotNull(provider.GetRequiredService<IJwtTokenService>());
   }
 
-  // Testa se a ação que recusa o valor falha no registro, com a chave de mensagem da opção
+  // Testa se a ação que recusa o valor impede o início da aplicação, com a chave de mensagem da opção
   [Fact]
-  public void AddTooarkJwtToken_WithConfigureThatBreaksTheOptions_ShouldThrowAtRegistration()
+  public void AddTooarkJwtToken_WithConfigureThatBreaksTheOptions_ShouldThrowOnStart()
   {
     // Arrange
     var services = new ServiceCollection();
+    services.AddTooarkJwtToken(ValidConfiguration(), options => options.Secret = "short");
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkJwtToken(ValidConfiguration(), options => options.Secret = "short"));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
-    Assert.Empty(services);
+  }
+
+  // Seção do cenário do review: algoritmo e emissor na seção, o segredo informado pela aplicação à parte
+  private static IConfiguration SectionWithoutSecret() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", "HS256" },
+      { $"{JwtOptions.Section}:Issuer", "x" }
+    })
+    .Build();
+
+  // Testa se o segredo informado por um PostConfigure ou Configure à parte, antes ou depois do AddTooarkSecurities,
+  // chega ao serviço e passa na conferência do início, como na 5.0.0
+  [Theory]
+  [InlineData("PostConfigure", true)]
+  [InlineData("PostConfigure", false)]
+  [InlineData("Configure", true)]
+  [InlineData("Configure", false)]
+  public void AddTooarkSecurities_WithSecretFromASeparateConfigure_ShouldStart(string kind, bool before)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    void Secret()
+    {
+      if (kind == "PostConfigure")
+      {
+        services.PostConfigure<JwtOptions>(options => options.Secret = "secret-test-1234567890-ABCDEFGHIJ");
+      }
+      else
+      {
+        services.Configure<JwtOptions>(options => options.Secret = "secret-test-1234567890-ABCDEFGHIJ");
+      }
+    }
+
+    // Act
+    if (before)
+    {
+      Secret();
+    }
+
+    services.AddTooarkSecurities(SectionWithoutSecret());
+
+    if (!before)
+    {
+      Secret();
+    }
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var token = provider.GetRequiredService<IJwtTokenService>().Create(new JwtTokenDto("1", "ana", "7"));
+
+    // Assert
+    Assert.Equal("x", new JsonWebToken(token).Issuer);
+  }
+
+  // Testa se o PostConfigure que estraga opções válidas da seção também é conferido no início: a conferência vê as
+  // opções finais, e não só a seção
+  [Fact]
+  public void AddTooarkSecurities_WithPostConfigureThatBreaksTheOptions_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSecurities(ValidConfiguration());
+    services.PostConfigure<JwtOptions>(options => options.Secret = "short");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
+  }
+
+  // Testa se, sem host para rodar a conferência do início, a chave que falta falha na primeira injeção do serviço,
+  // como na 5.0.0
+  [Fact]
+  public void AddTooarkSecurities_WithoutSecretAndWithoutHost_ShouldThrowOnFirstInjection()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSecurities(SectionWithoutSecret());
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IJwtTokenService>());
+
+    // Assert
+    Assert.Equal("Options.Jwt.SecretNotConfigured", exception.Message);
   }
 
   // Testa se as ações de duas chamadas rodam na ordem das chamadas, sobre uma única leitura da seção

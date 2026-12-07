@@ -210,6 +210,32 @@ public class TooarkDependencyInjectionTests
     Assert.Null(cryptographyService);
   }
 
+  // Testa se o segredo do JWT informado pela aplicação num PostConfigure à parte chega ao serviço registrado pelo
+  // agregador, que não recebe ação: o registro não exige a chave da seção, e a conferência do início vê o segredo
+  [Fact]
+  public void AddTooarkService_WithJwtSecretFromPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    IConfiguration configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { $"{JwtOptions.Section}:Algorithm", "HS256" },
+        { $"{JwtOptions.Section}:Issuer", "x" }
+      })
+      .Build();
+
+    // Act
+    services.AddTooarkService(configuration);
+    services.PostConfigure<JwtOptions>(options => options.Secret = "secret-test-with-minimum-length!");
+    using var serviceProvider = services.BuildServiceProvider();
+    serviceProvider.GetRequiredService<IStartupValidator>().Validate();
+    var token = serviceProvider.GetRequiredService<IJwtTokenService>().Create(new Tooark.Securities.Dtos.JwtTokenDto("1", "ana", "7"));
+
+    // Assert
+    Assert.False(string.IsNullOrEmpty(token));
+  }
+
   // Testa se o método AddTooarkService registra Securities quando existe apenas seção Cryptography
   [Fact]
   public void AddTooarkService_ShouldRegisterSecurities_WhenOnlyCryptographySectionExists()

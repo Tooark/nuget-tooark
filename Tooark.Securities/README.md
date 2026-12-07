@@ -212,11 +212,14 @@ need more explanation.
 | `EmitLegacyClaims`   | bool      | `false` | Emits the `id` and `login` claims (Tooark names of the 4.x line)               |
 | `EmitStandardClaims` | bool      | `true`  | Emits the `sub` and `preferred_username` claims (JWT and OpenID Connect names) |
 
-- **When the keys are checked**: `AddTooarkJwtToken` and `AddTooarkJwtBearer` load and check the keys at
-  registration, with strict configuration on or off, and the application does not start with an invalid key (since
-  5.1.0; on 5.0.0, `AddTooarkJwtToken` only checked them when the `JwtTokenService` was created, the first time it
-  was injected). Creating the `JwtTokenService` directly, outside the registration, checks them again. The messages
-  are in [Error Codes and Solutions](#️-error-codes-and-solutions).
+- **When the keys are checked**: `AddTooarkJwtToken` checks the keys and the issuing options when the application
+  starts (`ValidateOnStart`), with the final options: the section, the actions and any
+  `services.Configure<JwtOptions>` or `PostConfigure` of the application. With strict configuration on or off, the
+  host does not start with a missing or invalid key (since 5.1.0; on 5.0.0, only when the `JwtTokenService` was
+  created, the first time it was injected). Without a host, as in a console application that builds the
+  `ServiceProvider` itself, the failure comes on the first injection of the service. `AddTooarkJwtBearer` loads the
+  validation key at registration, from the section and its own action only. Creating the `JwtTokenService` directly
+  checks them again. The messages are in [Error Codes and Solutions](#️-error-codes-and-solutions).
 - **`Algorithm`**: case-insensitive, and the spaces at the ends are ignored (`" rs256 "` means `RS256`). Validation
   accepts only the configured algorithm and key: changing either invalidates the tokens already issued. Absent from the
   configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
@@ -291,19 +294,21 @@ Example of a service that only validates, with multiple issuers and audiences:
   `CBCUnsafe`.
 - **`SecretBase64`**: required without `Keys`, with exactly 32 bytes, used as the key without derivation. Generate
   it with `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` or `openssl rand -base64 32`. It is checked
-  at registration (`AddTooarkCryptography` or `AddTooarkSecurities`), and the application does not start without it
-  or with an invalid one (since 5.1.0; on 5.0.0 it was only checked when the service was created, the first time
-  `ICryptographyService` was injected). Changing the key makes whatever was encrypted with the previous one
-  unreadable; to change it without losing values, use `Keys`. With `Keys`, it becomes the **legacy key**: it only
-  opens values written without the `tk1.` prefix, can be removed once none is left and, when provided, is checked at
-  registration too.
-- **`Keys`** and **`CurrentKeyId`**: with `Keys` filled, the registration becomes that of
-  `KeyedCryptographyService`, which also serves whoever injects `ICryptographyService`. New values come out as
-  `tk1.<id>.<payload>`, with the `CurrentKeyId` key, and each value opens with the key of its own prefix: rotating
-  is adding the new key and pointing `CurrentKeyId` at it. `CurrentKeyId` must exist in `Keys` with the same
-  spelling (case matters); each identifier uses only letters, digits, hyphen and underscore (never a dot), and each
-  key is exactly 32 bytes in Base64. All of this is checked at registration, and the application does not start
-  with an error. Removing a key makes the values encrypted with it unreadable (`Cryptography.KeyNotFound;{id}`).
+  when the application starts (`ValidateOnStart`), with the final options, so it can also come from a
+  `services.Configure<CryptographyOptions>` or `PostConfigure` of the application. The host does not start without
+  it or with an invalid one (since 5.1.0; on 5.0.0 it was only checked when the service was created, the first time
+  `ICryptographyService` was injected); without a host, the failure comes on the first injection of the service.
+  Changing the key makes whatever was encrypted with the previous one unreadable; to change it without losing
+  values, use `Keys`. With `Keys`, it becomes the **legacy key**: it only opens values written without the `tk1.`
+  prefix, can be removed once none is left and, when provided, is checked when the application starts too.
+- **`Keys`** and **`CurrentKeyId`**: with `Keys` filled in the section or in the action of `AddTooarkCryptography`,
+  where the mode is decided, the registration becomes that of `KeyedCryptographyService`, which also serves whoever
+  injects `ICryptographyService`. New values come out as `tk1.<id>.<payload>`, with the `CurrentKeyId` key, and each
+  value opens with the key of its own prefix: rotating is adding the new key and pointing `CurrentKeyId` at it.
+  `CurrentKeyId` must exist in `Keys` with the same spelling (case matters); each identifier uses only letters,
+  digits, hyphen and underscore (never a dot), and each key is exactly 32 bytes in Base64. All of this is checked when
+  the application starts, with the final options, and the host does not start with an error. Removing a key makes the
+  values encrypted with it unreadable (`Cryptography.KeyNotFound;{id}`).
 
 > ⚠️ **Changed in v5:** the text `Secret` of the 4.x line was removed. The key it derived is the SHA-256 of the
 > text: put that value in `SecretBase64` and everything encrypted on 4.x keeps opening, with no re-encryption,
@@ -437,7 +442,7 @@ var app = builder.Build();
 ```
 
 Since 5.1.0, `AddTooarkJwtToken`, `AddTooarkCryptography` and `AddTooarkJwtBearer` also take an action that adjusts
-the options in code, after the section is read; the options with the action are the ones checked at registration:
+the options in code, after the section is read:
 
 ```csharp
 using Tooark.Securities.Injections;
@@ -460,9 +465,14 @@ var app = builder.Build();
   same application, the registered options read the `Jwt` section a single time, and the actions of each call run
   afterwards, in the order of the calls. On 5.0.0 each method read the section again, and `Issuers` and `Audiences`
   came out repeated (the binder appends to arrays).
+- **A separate `services.Configure` also works for the service**: `AddTooarkJwtToken` and `AddTooarkCryptography`
+  check the keys when the application starts, with the final options, so a key given in a
+  `services.Configure<JwtOptions>` or `PostConfigure` of the application reaches the service and passes the check.
+  It is the way to provide a key in code with `AddTooarkSecurities` or `AddTooarkService`, which take no action.
 - **Pass the same action to `AddTooarkJwtToken` and `AddTooarkJwtBearer`**: the handler's validation parameters are
-  built at registration from the section and the action of that call only, and the actions given to other calls do
-  not reach them. With different actions, a token issued by the service can be rejected by the scheme.
+  built at registration from the section and the action of that call only; the actions given to other calls and a
+  separate `services.Configure<JwtOptions>` do not reach them. With different actions, a token issued by the service
+  can be rejected by the scheme.
 - **The action must assign, not append**: it runs once per call on the same registered options, so code that adds
   items to `Issuers` or `Audiences` based on the current value repeats them when the action is passed to two
   methods.
@@ -533,7 +543,8 @@ itself registered.
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
 > The minimums follow RFC 7518 (HMAC key at least as long as the hash output) and are validated when the keys are
-> loaded (`Options.Jwt.SecretTooShort`): at registration, with `AddTooarkJwtToken` or `AddTooarkJwtBearer`. The
+> loaded (`Options.Jwt.SecretTooShort`): when the application starts, with `AddTooarkJwtToken`, and at
+> registration, with `AddTooarkJwtBearer`. The
 > size is measured in **bytes** (UTF-8): non-ASCII characters take more than one byte.
 
 ### Asymmetric Algorithms (RSA)

@@ -16,8 +16,10 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <remarks>
   /// O serviço de hash de senha é registrado sempre, porque tem padrão seguro e não exige seção; a seção
-  /// <c>PasswordHash</c> é lida quando existe. Os demais serviços dependem da própria seção existir, e as opções de
-  /// cada um são conferidas aqui, no startup.
+  /// <c>PasswordHash</c> é lida quando existe. Os demais serviços dependem da própria seção existir. Cada seção é
+  /// conferida aqui, no registro; as chaves do JWT e da criptografia, no início da aplicação, com as opções finais,
+  /// para que a aplicação possa informá-las num <c>services.Configure</c> ou <c>PostConfigure</c> à parte (veja
+  /// <c>AddTooarkJwtToken</c> e <c>AddTooarkCryptography</c>).
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>

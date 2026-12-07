@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Moq;
 using Tooark.Exceptions;
 using Tooark.Securities;
@@ -62,8 +63,15 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal("Options.Configuration.UnknownKey;Cryptography;Secret", exception.Message);
   }
 
-  // Testa se, com a configuração estrita desligada, o Secret em texto esquecido é ignorado e o registro falha
-  // por falta de chave, em vez de cifrar com uma chave que ninguém configurou
+  // Roda a validação do início da aplicação, como o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se, com a configuração estrita desligada, o Secret em texto esquecido é ignorado e o início da aplicação
+  // falha por falta de chave, em vez de cifrar com uma chave que ninguém configurou
   [Fact]
   public void AddTooarkCryptography_WithOnlyTheRemovedTextSecret_ShouldFailForMissingKey_WhenStrictConfigurationIsOff()
   {
@@ -76,20 +84,21 @@ public class TooarkDependencyInjectionCryptographyTests
         { $"{CryptographyOptions.Section}:Secret", "initialization-vector-test" }
       })
       .Build();
+    var registration = Record.Exception(() => services.AddTooarkCryptography(configuration));
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
+    Assert.Null(registration);
     Assert.Equal("Options.Cryptography.SecretNotConfigured", exception.Message);
-    Assert.Empty(services);
   }
 
-  // Testa se a chave única fora do formato falha no registro, e não na primeira injeção do serviço
+  // Testa se a chave única fora do formato impede o início da aplicação, e não espera a primeira injeção do serviço
   [Theory]
   [InlineData("not-base64!", "Options.Cryptography.SecretBase64Invalid")]
   [InlineData("AAAA", "Options.Cryptography.SecretBase64InvalidSize")]
-  public void AddTooarkCryptography_WithInvalidSecretBase64_ShouldThrowAtRegistration(string secret, string expected)
+  public void AddTooarkCryptography_WithInvalidSecretBase64_ShouldThrowOnStart(string secret, string expected)
   {
     // Arrange
     var services = new ServiceCollection();
@@ -99,24 +108,25 @@ public class TooarkDependencyInjectionCryptographyTests
         { $"{CryptographyOptions.Section}:SecretBase64", secret }
       })
       .Build();
+    services.AddTooarkCryptography(configuration);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal(expected, exception.Message);
   }
 
-  // Testa se a chave legada informada junto com as chaves identificadas também é conferida no registro
+  // Testa se a chave legada informada junto com as chaves identificadas também é conferida no início
   [Fact]
-  public void AddTooarkCryptography_WithKeysAndInvalidLegacyKey_ShouldThrowAtRegistration()
+  public void AddTooarkCryptography_WithKeysAndInvalidLegacyKey_ShouldThrowOnStart()
   {
     // Arrange
     var services = new ServiceCollection();
+    services.AddTooarkCryptography(KeyedConfiguration(), options => options.SecretBase64 = "AAAA");
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkCryptography(KeyedConfiguration(), options => options.SecretBase64 = "AAAA"));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Cryptography.SecretBase64InvalidSize", exception.Message);
@@ -147,7 +157,7 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal(CryptographyTestKeys.FromText("initialization-vector-test"), options.SecretBase64);
   }
 
-  // Testa se a ação completa uma seção sem chave: a conferência do registro vê as opções já com a ação
+  // Testa se a ação completa uma seção sem chave: a conferência do início vê as opções já com a ação
   [Fact]
   public void AddTooarkCryptography_WithConfigure_ShouldValidateTheConfiguredOptions()
   {
@@ -164,6 +174,7 @@ public class TooarkDependencyInjectionCryptographyTests
     services.AddTooarkCryptography(configuration, options =>
       options.SecretBase64 = CryptographyTestKeys.FromText("initialization-vector-test"));
     using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
     var cryptography = provider.GetRequiredService<ICryptographyService>();
 
     // Assert
@@ -439,9 +450,31 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.IsType<KeyedCryptographyService>(provider.GetRequiredService<IKeyedCryptographyService>());
   }
 
-  // Testa se chaves identificadas inválidas falham no registro, e não na primeira cifra
+  // Testa se chaves identificadas inválidas impedem o início da aplicação, e não esperam a primeira cifra
   [Fact]
-  public void AddTooarkCryptography_WithInvalidKeys_ShouldThrowAtRegistration()
+  public void AddTooarkCryptography_WithInvalidKeys_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    IConfiguration configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { $"{CryptographyOptions.Section}:Keys:k1", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }
+      })
+      .Build();
+    services.AddTooarkCryptography(configuration);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Cryptography.CurrentKeyId.NotConfigured", exception.Message);
+  }
+
+  // Testa se a chave identificada que falta, completada por um Configure à parte, passa na conferência do início:
+  // a conferência vê as opções finais
+  [Fact]
+  public void AddTooarkCryptography_WithCurrentKeyIdFromASeparateConfigure_ShouldStart()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -453,9 +486,99 @@ public class TooarkDependencyInjectionCryptographyTests
       .Build();
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
+    services.AddTooarkCryptography(configuration);
+    services.Configure<CryptographyOptions>(options => options.CurrentKeyId = "k1");
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
 
     // Assert
-    Assert.Equal("Options.Cryptography.CurrentKeyId.NotConfigured", exception.Message);
+    Assert.StartsWith("tk1.k1.", provider.GetRequiredService<ICryptographyService>().Encrypt("texto"));
+  }
+
+  // Seção do cenário do review: só o algoritmo, com a chave única informada pela aplicação à parte
+  private static IConfiguration SectionWithoutKey() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{CryptographyOptions.Section}:Algorithm", "GCM" }
+    })
+    .Build();
+
+  // Testa se a chave única informada por um Configure ou PostConfigure à parte, antes ou depois do
+  // AddTooarkSecurities, chega ao serviço e passa na conferência do início, como na 5.0.0
+  [Theory]
+  [InlineData("PostConfigure", true)]
+  [InlineData("PostConfigure", false)]
+  [InlineData("Configure", true)]
+  [InlineData("Configure", false)]
+  public void AddTooarkSecurities_WithSecretBase64FromASeparateConfigure_ShouldStart(string kind, bool before)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var key = CryptographyTestKeys.FromText("initialization-vector-test");
+    void Key()
+    {
+      if (kind == "PostConfigure")
+      {
+        services.PostConfigure<CryptographyOptions>(options => options.SecretBase64 = key);
+      }
+      else
+      {
+        services.Configure<CryptographyOptions>(options => options.SecretBase64 = key);
+      }
+    }
+
+    // Act
+    if (before)
+    {
+      Key();
+    }
+
+    services.AddTooarkSecurities(SectionWithoutKey());
+
+    if (!before)
+    {
+      Key();
+    }
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var cryptography = provider.GetRequiredService<ICryptographyService>();
+
+    // Assert
+    Assert.IsType<CryptographyService>(cryptography);
+    Assert.Equal("texto", cryptography.Decrypt(cryptography.Encrypt("texto")));
+  }
+
+  // Testa se o Configure que estraga a chave válida da seção também é conferido no início
+  [Fact]
+  public void AddTooarkSecurities_WithConfigureThatBreaksTheKey_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSecurities(SingleKeyConfiguration());
+    services.Configure<CryptographyOptions>(options => options.SecretBase64 = "AAAA");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Cryptography.SecretBase64InvalidSize", exception.Message);
+  }
+
+  // Testa se, sem host para rodar a conferência do início, a chave que falta falha na primeira injeção do serviço,
+  // como na 5.0.0
+  [Fact]
+  public void AddTooarkSecurities_WithoutKeyAndWithoutHost_ShouldThrowOnFirstInjection()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSecurities(SectionWithoutKey());
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ICryptographyService>());
+
+    // Assert
+    Assert.Equal("Options.Cryptography.SecretNotConfigured", exception.Message);
   }
 }

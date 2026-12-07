@@ -212,10 +212,13 @@ pedem mais explicação.
 | `EmitLegacyClaims`   | bool      | `false` | Emite as claims `id` e `login` (nomes do Tooark na linha 4.x)                   |
 | `EmitStandardClaims` | bool      | `true`  | Emite as claims `sub` e `preferred_username` (nomes do JWT e do OpenID Connect) |
 
-- **Quando as chaves são conferidas**: o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` carregam e conferem as chaves
-  no registro, com a configuração estrita ligada ou desligada, e a aplicação não sobe com uma chave inválida (desde
-  a 5.1.0; na 5.0.0, o `AddTooarkJwtToken` só as conferia na criação do `JwtTokenService`, na primeira vez em que
-  ele era injetado). Criar o `JwtTokenService` direto, fora do registro, confere de novo. As mensagens estão em
+- **Quando as chaves são conferidas**: o `AddTooarkJwtToken` confere as chaves e as opções de emissão no início da
+  aplicação (`ValidateOnStart`), com as opções finais: a seção, as ações e qualquer `services.Configure<JwtOptions>`
+  ou `PostConfigure` da aplicação. Com a configuração estrita ligada ou desligada, o host não sobe com uma chave
+  ausente ou inválida (desde a 5.1.0; na 5.0.0, só na criação do `JwtTokenService`, na primeira vez em que ele era
+  injetado). Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega
+  na primeira injeção do serviço. O `AddTooarkJwtBearer` carrega a chave de validação no registro, só com a seção e a
+  própria ação. Criar o `JwtTokenService` direto confere de novo. As mensagens estão em
   [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
@@ -290,19 +293,22 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
   `CBCUnsafe`.
 - **`SecretBase64`**: obrigatória sem `Keys`, com exatamente 32 bytes, usados como chave sem derivação. Gere com
-  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida no registro
-  (`AddTooarkCryptography` ou `AddTooarkSecurities`), e a aplicação não sobe sem ela ou com uma inválida (desde a
-  5.1.0; na 5.0.0 ela só era conferida quando o serviço era criado, na primeira vez em que o `ICryptographyService`
-  era injetado). Trocar a chave torna ilegível o que foi cifrado com a anterior; para trocar sem perder os valores,
-  use `Keys`. Com `Keys`, vira a **chave legada**: só abre os valores gravados sem o prefixo `tk1.`, pode ser
-  removida quando não restar nenhum e, quando informada, também é conferida no registro.
-- **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido, o registro passa a ser o do `KeyedCryptographyService`,
-  que atende também quem injeta o `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a
-  chave de `CurrentKeyId`, e cada valor abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e
-  apontar o `CurrentKeyId` para ela. O `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e
-  minúsculas contam); cada identificador usa só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem
-  exatamente 32 bytes em Base64. Tudo isso é conferido no registro, e a aplicação não sobe com um erro. Remover uma
-  chave torna ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`).
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida no início
+  da aplicação (`ValidateOnStart`), com as opções finais, e por isso pode vir também de um
+  `services.Configure<CryptographyOptions>` ou `PostConfigure` da aplicação. O host não sobe sem ela ou com uma
+  inválida (desde a 5.1.0; na 5.0.0 ela só era conferida quando o serviço era criado, na primeira vez em que o
+  `ICryptographyService` era injetado); sem host, a falha chega na primeira injeção do serviço. Trocar a chave torna
+  ilegível o que foi cifrado com a anterior; para trocar sem perder os valores, use `Keys`. Com `Keys`, vira a
+  **chave legada**: só abre os valores gravados sem o prefixo `tk1.`, pode ser removida quando não restar nenhum e,
+  quando informada, também é conferida no início da aplicação.
+- **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido na seção ou na ação do `AddTooarkCryptography`, onde o modo é
+  decidido, o registro passa a ser o do `KeyedCryptographyService`, que atende também quem injeta o
+  `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a chave de `CurrentKeyId`, e cada valor
+  abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e apontar o `CurrentKeyId` para ela. O
+  `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e minúsculas contam); cada identificador usa
+  só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem exatamente 32 bytes em Base64. Tudo isso é
+  conferido no início da aplicação, com as opções finais, e o host não sobe com um erro. Remover uma chave torna
+  ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`).
 
 > ⚠️ **Mudou na v5:** o `Secret` em texto da linha 4.x foi removido. A chave que ele derivava é o SHA-256 do
 > texto: informe esse valor em `SecretBase64` e tudo o que foi cifrado na 4.x continua abrindo, sem recifrar
@@ -435,7 +441,7 @@ var app = builder.Build();
 ```
 
 Desde a 5.1.0, o `AddTooarkJwtToken`, o `AddTooarkCryptography` e o `AddTooarkJwtBearer` também recebem uma ação que
-ajusta as opções por código, depois da leitura da seção; as opções com a ação são as conferidas no registro:
+ajusta as opções por código, depois da leitura da seção:
 
 ```csharp
 using Tooark.Securities.Injections;
@@ -458,9 +464,15 @@ var app = builder.Build();
   aplicação, as opções registradas leem a seção `Jwt` uma única vez, e as ações de cada chamada rodam depois, na
   ordem das chamadas. Na 5.0.0 cada método lia a seção de novo, e `Issuers` e `Audiences` saíam repetidos (o binder
   acrescenta itens em arrays).
+- **Um `services.Configure` à parte também vale para o serviço**: o `AddTooarkJwtToken` e o `AddTooarkCryptography`
+  conferem as chaves no início da aplicação, com as opções finais, então uma chave informada num
+  `services.Configure<JwtOptions>` ou `PostConfigure` da aplicação chega ao serviço e passa na conferência. É o
+  caminho para informar uma chave por código com o `AddTooarkSecurities` ou o `AddTooarkService`, que não recebem
+  ação.
 - **Passe a mesma ação ao `AddTooarkJwtToken` e ao `AddTooarkJwtBearer`**: os parâmetros de validação do handler são
-  montados no registro com a seção e só a ação daquela chamada, e as ações passadas a outras chamadas não chegam a
-  eles. Com ações diferentes, um token emitido pelo serviço pode ser recusado pelo esquema.
+  montados no registro com a seção e só a ação daquela chamada; as ações passadas a outras chamadas e um
+  `services.Configure<JwtOptions>` à parte não chegam a eles. Com ações diferentes, um token emitido pelo serviço pode
+  ser recusado pelo esquema.
 - **A ação deve atribuir, e não acrescentar**: ela roda uma vez por chamada nas mesmas opções registradas, então um
   código que acrescenta itens a `Issuers` ou `Audiences` a partir do valor atual os repete quando a ação é passada a
   dois métodos.
@@ -530,7 +542,8 @@ entre a chave única e `Keys` substitui só os serviços que o próprio pacote r
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
 > Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar
-> as chaves (`Options.Jwt.SecretTooShort`): no registro, com o `AddTooarkJwtToken` ou com o `AddTooarkJwtBearer`. O
+> as chaves (`Options.Jwt.SecretTooShort`): no início da aplicação, com o `AddTooarkJwtToken`, e no registro, com o
+> `AddTooarkJwtBearer`. O
 > tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII ocupam mais de um byte.
 
 ### Algoritmos Assimétricos (RSA)
