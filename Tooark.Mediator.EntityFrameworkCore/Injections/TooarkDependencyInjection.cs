@@ -13,7 +13,7 @@ namespace Tooark.Mediator.EntityFrameworkCore.Injections;
 /// <summary>
 /// Classe para adicionar a unidade de trabalho do Entity Framework Core ao pipeline do Mediator.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Adiciona a unidade de trabalho ao pipeline de requisições do Mediator.

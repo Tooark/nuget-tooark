@@ -10,7 +10,7 @@ namespace Tooark.Media.Video.Injections;
 /// <summary>
 /// Classe para adicionar o processamento de vídeos do Tooark ao container de injeção de dependência.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Adiciona o <see cref="IVideoProcessor"/>, com as opções lidas da seção <c>Media:Video</c>.

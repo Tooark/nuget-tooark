@@ -21,7 +21,7 @@ namespace Tooark.Caching.Distributed.Injections;
 /// <summary>
 /// Classe para adicionar o nível distribuído ao cache do Tooark no container de injeção de dependência.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Nome do motor do <c>Tooark.Caching</c> e chave dos serviços do nível distribuído no contêiner: o motor usa os

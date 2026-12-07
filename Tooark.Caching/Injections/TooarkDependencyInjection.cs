@@ -11,7 +11,7 @@ namespace Tooark.Caching.Injections;
 /// <summary>
 /// Classe para adicionar o cache do Tooark ao container de injeção de dependência.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Adiciona o <see cref="ICacheService"/> e o <see cref="ICacheBloomFilter"/>, com as opções lidas da seção

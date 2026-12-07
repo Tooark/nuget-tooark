@@ -10,7 +10,7 @@ namespace Tooark.Media.Image.Injections;
 /// <summary>
 /// Classe para adicionar o processamento de imagens do Tooark ao container de injeção de dependência.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Adiciona o <see cref="IImageProcessor"/>, com as opções lidas da seção <c>Media:Image</c>.
