@@ -83,6 +83,10 @@ Adiciona a injeção de dependência do serviço de localização de strings com
 - `AddJsonStringLocalizer`: Adiciona a injeção de dependência do serviço de localização de strings com base em arquivos JSON.
   Chama o `AddLocalization` e registra o `JsonStringLocalizerFactory` como `IStringLocalizerFactory` (singleton) e
   o `JsonStringLocalizerExtension` como `IStringLocalizer` (transitório). O `AddTooarkExtensions` o chama.
+  Chamar mais de uma vez, direto ou por outro registro do Tooark, não duplica os descritores: os do Tooark saem
+  da coleção e entram de novo no fim. Como em uma chamada só, vale o último registro feito na coleção: uma fábrica
+  ou um localizador da aplicação registrado depois do Tooark é o resolvido, e um registro do Tooark feito depois
+  dele volta a valer.
 
 [**Exemplo de Uso**](#configuração-do-jsonstringlocalizer)
 
