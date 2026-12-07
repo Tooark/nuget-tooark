@@ -260,6 +260,9 @@ referência ao Entity Framework Core nem ao ASP.NET Core, para que todo pacote q
   - Combina com qualquer classe base: `AuditableEntity, ITenantEntity`, `DetailedEntity, ITenantEntity` e assim por
     diante.
   - `Guid.Empty` indica que a entidade nova ainda não recebeu um tenant.
+  - Implemente em toda entidade que guarda dados de um cliente, inclusive nos filhos cujo pai já tem tenant: o filtro
+    vale para a entidade consultada, e um filho sem tenant é lido por qualquer tenant (veja
+    [Tabelas sem tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#tabelas-sem-tenant)).
   - [Exemplos de Uso](#entidade-com-tenant).
 
 ### ITenantProvider

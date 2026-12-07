@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Tooark.Entities.EntityFrameworkCore.Interfaces;
+using Tooark.Entities.EntityFrameworkCore.Options;
 using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 
@@ -100,7 +101,7 @@ public static class ModelBuilderExtensions
   {
     ArgumentNullException.ThrowIfNull(modelBuilder);
 
-    return Apply(modelBuilder, null);
+    return Apply(modelBuilder, null, null);
   }
 
   /// <summary>
@@ -156,15 +157,51 @@ public static class ModelBuilderExtensions
     ArgumentNullException.ThrowIfNull(modelBuilder);
     ArgumentNullException.ThrowIfNull(context);
 
-    // A constante tem o tipo do contexto: é por esse tipo que o Entity Framework Core a reconhece e a troca, em cada
-    // consulta, pela instância que está consultando. O tenant vazio vira nulo na mesma expressão, que é avaliada como
-    // um único parâmetro.
-    var currentTenant = Expression.Call(
-      NormalizeTenantMethod,
-      Expression.Property(Expression.Constant(context, typeof(TContext)), CurrentTenantIdProperty)
-    );
+    return Apply(modelBuilder, CurrentTenant(context), null);
+  }
 
-    return Apply(modelBuilder, currentTenant);
+  /// <summary>
+  /// Aplica as convenções da sobrecarga com o contexto e as opções informadas pela aplicação.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Faz o mesmo que <see cref="ApplyTooarkConventions{TContext}(ModelBuilder, TContext)"/> e acrescenta o que as
+  /// opções ligarem. Com <see cref="EntityConventionOptions.TenantForeignKeys"/>, as chaves estrangeiras entre
+  /// entidades com tenant passam a incluir o tenant, e o banco recusa a referência a uma linha de outro tenant:
+  /// </para>
+  /// <code>
+  /// modelBuilder.ApplyTooarkConventions(this, options =&gt; options.TenantForeignKeys = true);
+  /// </code>
+  /// <para>
+  /// Chame por último no <c>OnModelCreating</c>, como a outra sobrecarga.
+  /// </para>
+  /// </remarks>
+  /// <typeparam name="TContext">O tipo do contexto, que informa o tenant corrente.</typeparam>
+  /// <param name="modelBuilder">O construtor do modelo.</param>
+  /// <param name="context">O contexto que está montando o modelo (<c>this</c>).</param>
+  /// <param name="configure">A ação que define as opções das convenções.</param>
+  /// <returns>O construtor do modelo, com as convenções aplicadas.</returns>
+  /// <exception cref="ArgumentNullException">Quando o construtor do modelo, o contexto ou a ação é nulo.</exception>
+  /// <exception cref="InternalServerErrorException">
+  /// Nos mesmos casos da outra sobrecarga e, com <see cref="EntityConventionOptions.TenantForeignKeys"/> ligado,
+  /// quando uma chave estrangeira para uma entidade com tenant não pode incluir o tenant.
+  /// </exception>
+  public static ModelBuilder ApplyTooarkConventions<TContext>(
+    this ModelBuilder modelBuilder,
+    TContext context,
+    Action<EntityConventionOptions> configure
+  )
+    where TContext : DbContext, ITenantDbContext
+  {
+    ArgumentNullException.ThrowIfNull(modelBuilder);
+    ArgumentNullException.ThrowIfNull(context);
+    ArgumentNullException.ThrowIfNull(configure);
+
+    var options = new EntityConventionOptions();
+
+    configure(options);
+
+    return Apply(modelBuilder, CurrentTenant(context), options);
   }
 
   #endregion
@@ -172,16 +209,32 @@ public static class ModelBuilderExtensions
   #region Private Methods
 
   /// <summary>
+  /// Monta a expressão que lê o tenant corrente do contexto, a cada consulta.
+  /// </summary>
+  /// <typeparam name="TContext">O tipo do contexto.</typeparam>
+  /// <param name="context">O contexto que está montando o modelo.</param>
+  /// <returns>A expressão do tenant corrente, com o tenant vazio tratado como ausente.</returns>
+  private static Expression CurrentTenant<TContext>(TContext context) where TContext : DbContext, ITenantDbContext =>
+    // A constante tem o tipo do contexto: é por esse tipo que o Entity Framework Core a reconhece e a troca, em cada
+    // consulta, pela instância que está consultando. O tenant vazio vira nulo na mesma expressão, que é avaliada como
+    // um único parâmetro.
+    Expression.Call(
+      NormalizeTenantMethod,
+      Expression.Property(Expression.Constant(context, typeof(TContext)), CurrentTenantIdProperty)
+    );
+
+  /// <summary>
   /// Percorre as entidades do modelo e aplica as convenções.
   /// </summary>
   /// <param name="modelBuilder">O construtor do modelo.</param>
   /// <param name="currentTenant">A expressão que lê o tenant corrente do contexto, ou nulo sem contexto.</param>
+  /// <param name="options">As opções das convenções, ou nulo nas sobrecargas sem opções.</param>
   /// <returns>O construtor do modelo, com as convenções aplicadas.</returns>
-  private static ModelBuilder Apply(ModelBuilder modelBuilder, Expression? currentTenant)
+  private static ModelBuilder Apply(ModelBuilder modelBuilder, Expression? currentTenant, EntityConventionOptions? options)
   {
     // Os filtros pertencem à raiz da hierarquia, que é visitada uma vez para cada tipo derivado
     var filteredRoots = new HashSet<IMutableEntityType>();
-    var tenantRoots = new HashSet<IMutableEntityType>();
+    var tenantRoots = new Dictionary<IMutableEntityType, IMutableIndex?>();
 
     // A lista é copiada porque alterar o modelo durante a enumeração não é seguro
     foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
@@ -211,6 +264,13 @@ public static class ModelBuilderExtensions
       {
         ApplySoftDeleteFilter(entityType, filteredRoots);
       }
+    }
+
+    // As chaves estrangeiras são convertidas depois do laço, quando o TenantId de toda entidade com tenant já foi
+    // conferido
+    if (options?.TenantForeignKeys == true)
+    {
+      ApplyTenantForeignKeys(modelBuilder.Model, tenantRoots);
     }
 
     return modelBuilder;
@@ -254,13 +314,19 @@ public static class ModelBuilderExtensions
   /// Aplica o filtro de tenant, o token de concorrência e o índice na raiz da hierarquia da entidade.
   /// </summary>
   /// <param name="entityType">A entidade com tenant.</param>
-  /// <param name="tenantRoots">As raízes que já receberam o filtro.</param>
+  /// <param name="tenantRoots">
+  /// As raízes que já receberam o filtro, com o índice no <c>TenantId</c> criado pela convenção, quando houve.
+  /// </param>
   /// <param name="currentTenant">A expressão que lê o tenant corrente do contexto, ou nulo sem contexto.</param>
   /// <exception cref="InternalServerErrorException">
   /// Quando a raiz não tem tenant, quando não há contexto, quando o <c>TenantId</c> não está mapeado como
   /// <see cref="Guid"/>, ou quando a raiz tem um filtro sem nome.
   /// </exception>
-  private static void ApplyTenantFilter(IMutableEntityType entityType, HashSet<IMutableEntityType> tenantRoots, Expression? currentTenant)
+  private static void ApplyTenantFilter(
+    IMutableEntityType entityType,
+    Dictionary<IMutableEntityType, IMutableIndex?> tenantRoots,
+    Expression? currentTenant
+  )
   {
     var root = entityType.GetRootType();
 
@@ -272,7 +338,7 @@ public static class ModelBuilderExtensions
         $"Entities.Conventions.TenantRootNotSupported;{entityType.DisplayName()};{root.DisplayName()}");
     }
 
-    if (!tenantRoots.Add(root))
+    if (!tenantRoots.TryAdd(root, null))
     {
       return;
     }
@@ -316,11 +382,137 @@ public static class ModelBuilderExtensions
     // desconectada que alega o tenant corrente
     tenantId.IsConcurrencyToken = true;
 
-    // Toda consulta filtra pelo tenant, e um índice da aplicação que comece por ele já atende o filtro
+    // Toda consulta filtra pelo tenant, e um índice da aplicação que comece por ele já atende o filtro. O índice
+    // criado aqui é guardado para sair do modelo se uma chave alternativa passar a começar pelo tenant.
     if (!root.GetIndexes().Any(index => index.Properties[0] == tenantId))
     {
-      root.AddIndex(tenantId);
+      tenantRoots[root] = root.AddIndex(tenantId);
     }
+  }
+
+  /// <summary>
+  /// Inclui o tenant nas chaves estrangeiras entre entidades com tenant.
+  /// </summary>
+  /// <remarks>
+  /// Chamado só com <see cref="EntityConventionOptions.TenantForeignKeys"/> ligado, depois de o filtro de tenant
+  /// conferir o <c>TenantId</c> de cada entidade com tenant. As relações de posse (tipos owned) e as que apontam para
+  /// uma entidade sem tenant ficam como estão; a dependente sem chave não grava, e também fica como está.
+  /// </remarks>
+  /// <param name="model">O modelo em montagem.</param>
+  /// <param name="tenantRoots">As raízes com tenant e o índice no <c>TenantId</c> criado pela convenção.</param>
+  /// <exception cref="InternalServerErrorException">Quando uma chave estrangeira não pode incluir o tenant.</exception>
+  private static void ApplyTenantForeignKeys(IMutableModel model, Dictionary<IMutableEntityType, IMutableIndex?> tenantRoots)
+  {
+    // A lista é copiada porque converter uma chave altera o modelo
+    foreach (var dependent in model.GetEntityTypes().ToList())
+    {
+      foreach (var foreignKey in dependent.GetDeclaredForeignKeys().ToList())
+      {
+        if (foreignKey.IsOwnership || !IsTenant(foreignKey.PrincipalEntityType.ClrType) || dependent.FindPrimaryKey() is null)
+        {
+          continue;
+        }
+
+        // Sem o tenant na dependente não há com o que compor a chave, e a referência ficaria sem a garantia que a
+        // aplicação ligou: inclui a junção implícita de uma relação muitos-para-muitos e o tipo owned
+        if (!IsTenant(dependent.ClrType))
+        {
+          throw new InternalServerErrorException(
+            $"Entities.Conventions.TenantForeignKeyWithoutTenant;{dependent.DisplayName()};{foreignKey.PrincipalEntityType.DisplayName()}");
+        }
+
+        ConvertTenantForeignKey(dependent, foreignKey);
+      }
+    }
+
+    // A chave alternativa do principal e o índice da chave estrangeira da dependente passam a começar pelo tenant e já
+    // atendem o filtro: o índice criado pela convenção ficaria duplicado
+    foreach (var (root, index) in tenantRoots)
+    {
+      if (index is null)
+      {
+        continue;
+      }
+
+      var tenantId = index.Properties[0];
+
+      if (root.GetKeys().Any(key => key.Properties[0] == tenantId) ||
+        root.GetIndexes().Any(other => other != index && other.Properties[0] == tenantId))
+      {
+        root.RemoveIndex(index);
+      }
+    }
+  }
+
+  /// <summary>
+  /// Troca as propriedades de uma chave estrangeira entre entidades com tenant pelas mesmas, precedidas do tenant.
+  /// </summary>
+  /// <remarks>
+  /// A chave estrangeira mantém as navegações, a obrigatoriedade e o comportamento de exclusão; só as propriedades e a
+  /// chave do principal mudam. O principal ganha a chave alternativa <c>(TenantId, ...)</c> com as propriedades da
+  /// chave que era referenciada, quando ainda não a tem.
+  /// </remarks>
+  /// <param name="dependent">A entidade que declara a chave estrangeira.</param>
+  /// <param name="foreignKey">A chave estrangeira para uma entidade com tenant.</param>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a chave já usa o tenant em outra posição ou quando a exclusão anularia o tenant no banco.
+  /// </exception>
+  private static void ConvertTenantForeignKey(IMutableEntityType dependent, IMutableForeignKey foreignKey)
+  {
+    var principalKey = foreignKey.PrincipalKey;
+    var principalRoot = principalKey.DeclaringEntityType;
+    var dependentTenant = dependent.FindProperty(TenantProperty)!;
+    var principalTenant = principalRoot.FindProperty(TenantProperty)!;
+    var relation = $"{dependent.DisplayName()};{foreignKey.PrincipalEntityType.DisplayName()}";
+
+    var position = IndexOf(foreignKey.Properties, dependentTenant);
+
+    // A chave composta pela aplicação, com o tenant dos dois lados na mesma posição, já tem a garantia
+    if (position >= 0 && principalKey.Properties[position] == principalTenant)
+    {
+      return;
+    }
+
+    // O tenant de um só lado, ou em posições diferentes, não liga o tenant da dependente ao do principal
+    if (position >= 0 || IndexOf(principalKey.Properties, principalTenant) >= 0)
+    {
+      throw new InternalServerErrorException($"Entities.Conventions.TenantForeignKeyNotSupported;{relation}");
+    }
+
+    // O banco anula todas as colunas da chave estrangeira, inclusive o tenant, que não aceita nulo
+    if (foreignKey.DeleteBehavior == DeleteBehavior.SetNull)
+    {
+      throw new InternalServerErrorException($"Entities.Conventions.TenantForeignKeySetNull;{relation}");
+    }
+
+    var keyProperties = new List<IMutableProperty>(principalKey.Properties.Count + 1) { principalTenant };
+    keyProperties.AddRange(principalKey.Properties);
+
+    var foreignKeyProperties = new List<IMutableProperty>(foreignKey.Properties.Count + 1) { dependentTenant };
+    foreignKeyProperties.AddRange(foreignKey.Properties);
+
+    var key = principalRoot.FindKey(keyProperties) ?? principalRoot.AddKey(keyProperties);
+
+    foreignKey.SetProperties(foreignKeyProperties, key);
+  }
+
+  /// <summary>
+  /// Devolve a posição de uma propriedade em uma lista de propriedades de chave.
+  /// </summary>
+  /// <param name="properties">As propriedades da chave.</param>
+  /// <param name="property">A propriedade procurada.</param>
+  /// <returns>A posição da propriedade, ou -1 quando ela não está na lista.</returns>
+  private static int IndexOf(IReadOnlyList<IMutableProperty> properties, IMutableProperty property)
+  {
+    for (var i = 0; i < properties.Count; i++)
+    {
+      if (properties[i] == property)
+      {
+        return i;
+      }
+    }
+
+    return -1;
   }
 
   /// <summary>

@@ -258,6 +258,9 @@ to Entity Framework Core or ASP.NET Core, so that every package that reads the t
     is mapped to the internal one when the tenant is resolved.
   - It combines with any base class: `AuditableEntity, ITenantEntity`, `DetailedEntity, ITenantEntity` and so on.
   - `Guid.Empty` means that the new entity has not received a tenant yet.
+  - Implement it on every entity that holds data of a customer, including the children whose parent already has a
+    tenant: the filter applies to the entity being queried, and a child without a tenant is read by any tenant (see
+    [Tables without a tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#tables-without-a-tenant)).
   - [Usage Examples](#entity-with-a-tenant).
 
 ### ITenantProvider

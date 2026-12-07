@@ -39,7 +39,8 @@ As entidades do [`Tooark.Entities`](https://github.com/Tooark/nuget-tooark/blob/
 - um interceptor de `SaveChanges` que preenche os campos de criação e de atualização com o usuário atual, chamando os métodos da própria entidade (`SetCreatedBy`, `SetUpdatedBy`);
 - o mesmo interceptor converte o `Remove()` em exclusão lógica (`SetDeleted`) nas entidades que a suportam;
 - o `ApplyTooarkConventions()` adiciona um filtro de consulta que esconde as linhas excluídas logicamente e marca a `Version` como token de concorrência;
-- nas entidades que implementam `ITenantEntity`, o interceptor preenche o tenant das linhas novas e recusa a gravação em outro tenant, e o `ApplyTooarkConventions(this)` adiciona um filtro que deixa só as linhas do tenant corrente (veja [Isolamento por Tenant](#-isolamento-por-tenant)).
+- nas entidades que implementam `ITenantEntity`, o interceptor preenche o tenant das linhas novas e recusa a gravação em outro tenant, e o `ApplyTooarkConventions(this)` adiciona um filtro que deixa só as linhas do tenant corrente (veja [Isolamento por Tenant](#-isolamento-por-tenant));
+- com a opção `TenantForeignKeys`, as chaves estrangeiras entre entidades com tenant levam o tenant, e o banco recusa a referência a uma linha de outro tenant (veja [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants)).
 
 A entidade que a aplicação já carimbou na mesma unidade de trabalho não é carimbada de novo, então a `Version` sobe uma vez por gravação.
 
@@ -90,6 +91,7 @@ As chamadas são peças independentes:
 | `AddTooarkInterceptors(sp)`                               | Adiciona o interceptor ao contexto. Use a sobrecarga do `AddDbContext` que recebe o `sp`                                                 |
 | `ApplyTooarkConventions()`                                | Adiciona ao modelo o filtro de excluídos e o token de concorrência                                                                       |
 | `ApplyTooarkConventions(this)`                            | O mesmo, mais o filtro de tenant, num contexto que implementa `ITenantDbContext` (veja [Isolamento por Tenant](#-isolamento-por-tenant)) |
+| `ApplyTooarkConventions(this, configure)`                 | O mesmo, com as [opções das convenções](#opções-das-convenções)                                                                          |
 
 ### O usuário atual
 
@@ -153,6 +155,32 @@ As duas chaves são independentes: com `StampAudit = false` e `SoftDelete = true
 quem excluiu, porque é a exclusão lógica que chama o `SetDeleted`. Com as duas desligadas, o interceptor não carimba
 nada e não resolve o usuário. As [regras de tenant](#regras-de-gravação) não dependem das opções: valem para as
 entidades que implementam `ITenantEntity` com qualquer combinação das chaves.
+
+### Opções das convenções
+
+As opções das convenções só são definidas por código, no `OnModelCreating`, pela `Action<EntityConventionOptions>` do
+`ApplyTooarkConventions(this, configure)`: não há seção de configuração. O Entity Framework Core monta o modelo uma vez
+por tipo de contexto, então o valor vale para todas as instâncias do contexto.
+
+| Propriedade         | Tipo | Padrão  | Para que serve                                                                           |
+| ------------------- | ---- | ------- | ---------------------------------------------------------------------------------------- |
+| `TenantForeignKeys` | bool | `false` | Inclui o tenant nas chaves estrangeiras entre entidades com tenant, conferido pelo banco |
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+  modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+  modelBuilder.ApplyTooarkConventions(this, options => options.TenantForeignKeys = true);
+}
+```
+
+- **`TenantForeignKeys`**: com `true`, a chave estrangeira de uma entidade com tenant para outra entidade com tenant
+  passa a ser `(TenantId, ProjectId) → (TenantId, Id)`, e o banco recusa a referência a uma linha de outro tenant,
+  por qualquer caminho de gravação. Com `false`, as chaves estrangeiras ficam como a aplicação declarou, e a
+  referência a uma linha de outro tenant é aceita. Ligar a opção muda o esquema: gere uma migração (veja
+  [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants)). **A partir da v6, o padrão passa a ser
+  `true`.**
 
 ---
 
@@ -251,6 +279,11 @@ A decisão usa o valor lido do banco, e não o valor em memória: o handler que 
 
 ### Cascata
 
+O comportamento de exclusão de cada relação é escolhido pela aplicação, com o `OnDelete`, ou vem do padrão do Entity
+Framework Core: `Cascade` na relação obrigatória, `ClientSetNull` na opcional. O pacote não muda nenhum deles. A
+cascata vai do principal para os dependentes, e só nesse sentido: remover um projeto alcança os marcos dele, nunca o
+cliente a que o projeto pertence.
+
 Quando a aplicação remove um principal, o Entity Framework Core marca para remoção também os dependentes **carregados** das relações obrigatórias dele. O interceptor decide entidade por entidade:
 
 | Situação                                                                      | Resultado                                                                                                                                         |
@@ -266,6 +299,72 @@ Quando a aplicação remove um principal, o Entity Framework Core marca para rem
 O principal é apagado de verdade quando não suporta exclusão lógica, quando já está excluído logicamente ou quando o `SoftDelete` está desligado. A remoção de um principal dá o mesmo resultado quando o contexto adia a cascata (`ChangeTracker.CascadeDeleteTiming`).
 
 Para excluir logicamente um principal junto com todos os dependentes, carregue-os (`Include`) antes de chamar o `Remove()`.
+Isso vale com `Cascade` e com `ClientCascade`; com `Restrict`, o `Remove()` falha quando os dependentes estão
+carregados (veja abaixo).
+
+### Evitando a exclusão em massa por cascata
+
+A exclusão lógica é um `UPDATE`, e a cascata do banco não dispara. Ela dispara em todo `DELETE` de verdade de um
+principal e alcança **todos** os dependentes das relações com `Cascade`, carregados ou não, com exclusão lógica ou não,
+e os dependentes desses dependentes. Há `DELETE` de verdade quando:
+
+- o principal não suporta exclusão lógica (`DetailedEntity`, `VersionedEntity`, uma entidade da aplicação);
+- o principal já estava excluído logicamente, e o `Remove()` o expurga (veja
+  [Removendo uma entidade que já está excluída](#removendo-uma-entidade-que-já-está-excluída));
+- o `SoftDelete` está desligado;
+- o `ExecuteDelete` ou um SQL enviado direto apaga as linhas.
+
+Com o `Cascade` padrão em `Cliente → Projeto → Marco`, expurgar um cliente apaga todos os projetos dele e todos os
+marcos desses projetos, inclusive os que a aplicação nunca leu. Escolha o comportamento de cada relação de propósito:
+
+| Relação                                                           | Comportamento                     | Resultado                                                                                                                                                 |
+| ----------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entre registros que existem por conta própria (cliente → projeto) | `Restrict`                        | A exclusão de verdade do principal falha enquanto houver dependentes. A aplicação trata os dependentes antes                                              |
+| Partes que só existem com o principal (projeto → marco)           | `ClientCascade`                   | As partes carregadas seguem o principal, como na tabela acima. A exclusão de verdade com partes não carregadas é recusada pelo banco, em vez de apagá-las |
+| Partes que o banco pode apagar junto com o principal              | `Cascade` (padrão da obrigatória) | O banco apaga todas as partes na exclusão de verdade, carregadas ou não. Deixe onde essa é a intenção                                                     |
+
+```csharp
+modelBuilder.Entity<Project>()
+  .HasOne(project => project.Customer)
+  .WithMany()
+  .OnDelete(DeleteBehavior.Restrict);
+
+modelBuilder.Entity<Milestone>()
+  .HasOne(milestone => milestone.Project)
+  .WithMany(project => project.Milestones)
+  .OnDelete(DeleteBehavior.ClientCascade);
+```
+
+Para expurgar um principal com `ClientCascade`, carregue as partes dele na mesma consulta, com
+`IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])`: sem isso, as partes excluídas logicamente não são
+carregadas, e o banco recusa o expurgo.
+
+O `Restrict` é conferido pelo Entity Framework Core nos dependentes que ele rastreia, e pelo banco no `DELETE` de
+verdade:
+
+| Situação, com `Restrict`                                             | Resultado                                                                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Relação obrigatória, dependentes carregados                          | O próprio `Remove()` lança `InvalidOperationException`, também num principal com exclusão lógica, e nada é gravado |
+| Relação obrigatória, dependentes não carregados, exclusão de verdade | O banco recusa: `DbUpdateException`                                                                                |
+| Relação opcional, dependentes carregados                             | A chave estrangeira deles vira `null` e o principal é removido                                                     |
+| Relação opcional, dependentes não carregados, exclusão de verdade    | O banco recusa: `DbUpdateException`                                                                                |
+| Principal com exclusão lógica, dependentes não carregados            | O principal é excluído logicamente e os dependentes continuam apontando para ele: o banco só vê um `UPDATE`        |
+
+O banco não bloqueia a exclusão lógica. Para recusar a exclusão lógica de um principal que ainda tem dependentes
+ativos, confira antes do `Remove()`:
+
+```csharp
+if (await context.Projects.AnyAsync(project => project.CustomerId == customer.Id, cancellationToken))
+{
+  throw new ConflictException("Customer.HasProjects");
+}
+
+context.Customers.Remove(customer);
+```
+
+Com o [`TenantForeignKeys`](#chaves-estrangeiras-entre-tenants) ligado, toda cascata fica dentro do tenant: um
+dependente só referencia um principal do próprio tenant. Com a opção desligada, o dependente do tenant Y que
+referencia um principal do tenant X é aceito, e o banco o apaga quando o tenant X apaga o principal de verdade.
 
 ---
 
@@ -273,11 +372,12 @@ Para excluir logicamente um principal junto com todos os dependentes, carregue-o
 
 O `ApplyTooarkConventions()` percorre os tipos de entidade que já estão no modelo e aplica:
 
-| Convenção             | Vale para as descendentes de             | Efeito                                                                                                                                                    |
-| --------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filtro de excluídos   | `SoftDeletableEntity`, `AuditableEntity` | Filtro de consulta `!Deleted` na entidade (na raiz da hierarquia)                                                                                         |
-| Token de concorrência | `VersionedEntity`, `AuditableEntity`     | A `Version` vira token de concorrência                                                                                                                    |
-| Tenant                | `ITenantEntity`                          | Filtro nomeado `Tooark.Tenant`, `TenantId` como token de concorrência e um índice (com o contexto; veja [Isolamento por Tenant](#-isolamento-por-tenant)) |
+| Convenção                      | Vale para as descendentes de             | Efeito                                                                                                                                                    |
+| ------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filtro de excluídos            | `SoftDeletableEntity`, `AuditableEntity` | Filtro de consulta `!Deleted` na entidade (na raiz da hierarquia)                                                                                         |
+| Token de concorrência          | `VersionedEntity`, `AuditableEntity`     | A `Version` vira token de concorrência                                                                                                                    |
+| Tenant                         | `ITenantEntity`                          | Filtro nomeado `Tooark.Tenant`, `TenantId` como token de concorrência e um índice (com o contexto; veja [Isolamento por Tenant](#-isolamento-por-tenant)) |
+| Tenant nas chaves estrangeiras | `ITenantEntity`, com `TenantForeignKeys` | Chaves estrangeiras entre entidades com tenant compostas pelo tenant (veja [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants))       |
 
 ### Chame por último
 
@@ -348,14 +448,15 @@ do tenant e os pontos de integração.
 
 ### As peças
 
-| Peça                                           | Pacote                                | Papel                                                                      |
-| ---------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------- |
-| `ITenantEntity`                                | `Tooark.Entities`                     | Marca a entidade; expõe `Guid TenantId` com setter privado                 |
-| `ITenantProvider`                              | `Tooark.Entities`                     | Informa o tenant corrente (`Guid? TenantId`), ou `null`                    |
-| `ITenantDbContext`                             | `Tooark.Entities.EntityFrameworkCore` | Implementada pelo contexto: `Guid? CurrentTenantId`, lido a cada consulta  |
-| `ApplyTooarkConventions(this)`                 | `Tooark.Entities.EntityFrameworkCore` | Adiciona o filtro de tenant, o token de concorrência e o índice            |
-| `AddTooarkEntityFrameworkCore<TUser, TTenant>` | `Tooark.Entities.EntityFrameworkCore` | Registra o `ITenantProvider` da aplicação (com escopo) junto com o usuário |
-| `AddTooarkTenant`, `UseTooarkTenant`           | `Tooark.AspNetCore`                   | Resolve o tenant de cada requisição a partir do usuário autenticado        |
+| Peça                                           | Pacote                                | Papel                                                                         |
+| ---------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------- |
+| `ITenantEntity`                                | `Tooark.Entities`                     | Marca a entidade; expõe `Guid TenantId` com setter privado                    |
+| `ITenantProvider`                              | `Tooark.Entities`                     | Informa o tenant corrente (`Guid? TenantId`), ou `null`                       |
+| `ITenantDbContext`                             | `Tooark.Entities.EntityFrameworkCore` | Implementada pelo contexto: `Guid? CurrentTenantId`, lido a cada consulta     |
+| `ApplyTooarkConventions(this)`                 | `Tooark.Entities.EntityFrameworkCore` | Adiciona o filtro de tenant, o token de concorrência e o índice               |
+| `EntityConventionOptions.TenantForeignKeys`    | `Tooark.Entities.EntityFrameworkCore` | Inclui o tenant nas chaves estrangeiras entre entidades com tenant (opcional) |
+| `AddTooarkEntityFrameworkCore<TUser, TTenant>` | `Tooark.Entities.EntityFrameworkCore` | Registra o `ITenantProvider` da aplicação (com escopo) junto com o usuário    |
+| `AddTooarkTenant`, `UseTooarkTenant`           | `Tooark.AspNetCore`                   | Resolve o tenant de cada requisição a partir do usuário autenticado           |
 
 ### Exemplo completo
 
@@ -494,6 +595,12 @@ gravação que viola uma delas não carimba nem grava nada.
 As regras valem quaisquer que sejam as `EntityAuditOptions`, também com o `StampAudit` e o `SoftDelete` desligados. A
 gravação que só mexe em entidades sem tenant não lê o tenant.
 
+As regras olham o `TenantId` das linhas gravadas, e não as linhas para as quais elas apontam: no padrão, a chave
+estrangeira para uma linha de outro tenant é aceita. O [`TenantForeignKeys`](#chaves-estrangeiras-entre-tenants)
+fecha essa lacuna no banco. Com a opção ligada, trocar o `TenantId` de uma entidade que outras referenciam lança a
+`InvalidOperationException` do próprio Entity Framework Core, antes do `Entities.Tenant.Changed`, porque o tenant
+passou a fazer parte de uma chave dessa entidade.
+
 Nas entidades com tenant e chave, o `TenantId` é também token de concorrência: todo `UPDATE` e `DELETE` leva
 `WHERE tenant = <valor lido>`. Uma entidade desconectada anexada com `Update()` ou `Remove()` que alega o tenant
 corrente para uma linha de outro tenant não altera nada: a gravação lança `DbUpdateConcurrencyException`.
@@ -571,6 +678,143 @@ var comInativos = await context.Projetos.IgnoreQueryFilters(["Ativo"]).ToListAsy
 ```
 
 Um modelo sem entidades com tenant recebe exatamente o que a sobrecarga sem o contexto aplica.
+
+### Chaves estrangeiras entre tenants
+
+O filtro deixa as linhas de outro tenant fora das consultas, e o interceptor impede que a gravação as altere. Nenhum
+dos dois confere para onde aponta uma chave estrangeira: um marco do tenant Y gravado com o `ProjectId` de um projeto
+do tenant X é aceito. O filtro esconde esse projeto do tenant Y, mas a referência está no banco, e uma cascata do
+tenant X alcança o marco do tenant Y.
+
+A opção `TenantForeignKeys`, desligada por padrão na 5.x, faz o banco recusar a referência:
+
+```csharp
+modelBuilder.ApplyTooarkConventions(this, options => options.TenantForeignKeys = true);
+```
+
+Cada chave estrangeira de uma entidade com tenant para outra entidade com tenant recebe o tenant na frente das colunas
+dela, e o principal ganha uma chave única com o par. Em SQL, com os nomes do mapeamento da aplicação:
+
+```sql
+ALTER TABLE projects ADD CONSTRAINT "AK_projects_TenantId_id" UNIQUE ("TenantId", id);
+
+ALTER TABLE milestones ADD CONSTRAINT "FK_milestones_projects_TenantId_ProjectId"
+  FOREIGN KEY ("TenantId", "ProjectId") REFERENCES projects ("TenantId", id) ON DELETE CASCADE;
+```
+
+O que muda e o que não muda:
+
+- O banco recusa a referência a uma linha de outro tenant por qualquer caminho de gravação: `SaveChanges`,
+  `ExecuteUpdate` e SQL enviado direto.
+- Toda cascata fica dentro do tenant.
+- A relação mantém as navegações, a obrigatoriedade e o comportamento de exclusão; só as colunas mudam. O código da
+  aplicação continua o mesmo: `milestone.Project = project` ou `milestone.ProjectId = id`, e o interceptor preenche o
+  `TenantId` antes do insert.
+- A chave estrangeira opcional com `null` não aponta para nada e não é conferida.
+- A leitura continua sendo papel do filtro, e o SQL enviado direto continua lendo e alterando qualquer tenant (veja
+  [Limitações](#-limitações)).
+
+Como cada relação é tratada:
+
+| Relação                                                                      | Resultado                                                                                                                                                         |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| De uma entidade com tenant para outra entidade com tenant                    | `(TenantId, ChaveEstrangeira)` apontando para `(TenantId, Chave)`                                                                                                 |
+| De uma entidade com tenant para uma entidade sem tenant (país, plano)        | Mantida como foi declarada                                                                                                                                        |
+| Declarada pela aplicação com o `TenantId` na mesma posição dos dois lados    | Mantida como foi declarada                                                                                                                                        |
+| Para uma chave alternativa, `HasPrincipalKey(customer => customer.Code)`     | `(TenantId, CustomerCode)` apontando para `(TenantId, Code)`. A chave em `Code` que a aplicação declarou continua, e mantém o código único entre todos os tenants |
+| Muitos-para-muitos com uma entidade de junção que implementa `ITenantEntity` | Cada lado da junção recebe o tenant                                                                                                                               |
+| Tipos owned e entidades sem chave                                            | Ignorados: o tipo owned segue o dono, e a entidade sem chave não grava                                                                                            |
+
+Para um código único por tenant, declare o par você mesmo — `HasPrincipalKey(customer => new { customer.TenantId,
+customer.Code })` com `HasForeignKey(purchase => new { purchase.TenantId, purchase.CustomerCode })` — e o pacote o
+mantém.
+
+A montagem do modelo falha, com a relação na mensagem, quando o tenant não pode ser incluído:
+
+| Caso                                                                                                                                                                                                                                            | Chave                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Uma entidade sem tenant referencia uma entidade com tenant: a tabela de junção que o Entity Framework Core cria sozinho numa relação muitos-para-muitos, uma chave estrangeira declarada num tipo owned, um filho que ficou sem `ITenantEntity` | `Entities.Conventions.TenantForeignKeyWithoutTenant` |
+| `DeleteBehavior.SetNull`: o banco anularia também o `TenantId`. Use `ClientSetNull` (o padrão da relação opcional), `Restrict` ou `Cascade`                                                                                                     | `Entities.Conventions.TenantForeignKeySetNull`       |
+| A chave estrangeira já usa o `TenantId`, mas em outra posição, ou o tenant está de um lado só                                                                                                                                                   | `Entities.Conventions.TenantForeignKeyNotSupported`  |
+
+Efeitos da opção:
+
+- O `TenantId` do principal passa a fazer parte de uma chave. Trocá-lo numa entidade rastreada lança a
+  `InvalidOperationException` do Entity Framework Core ("part of a key"), antes do `Entities.Tenant.Changed` do
+  interceptor.
+- O índice no `TenantId` que a convenção adiciona fica de fora onde uma chave ou outro índice já começa pelo
+  `TenantId`: no principal, a chave única; na dependente, o índice da chave estrangeira composta.
+- Mover uma linha para outro tenant é recusado pelo banco enquanto ela referencia ou é referenciada por outras linhas
+  (veja [Limitações](#-limitações)).
+
+Para ligar num banco que já existe:
+
+1. Procure as referências entre tenants antes de gerar a migração: a migração falha na primeira. Para cada relação
+   entre entidades com tenant:
+
+   ```sql
+   SELECT m.id, m."TenantId", p."TenantId" AS project_tenant
+   FROM milestones m
+   JOIN projects p ON p.id = m."ProjectId"
+   WHERE m."TenantId" <> p."TenantId";
+   ```
+
+2. Corrija ou remova as linhas encontradas: elas são o vazamento que a opção fecha.
+3. Ligue a opção, gere a migração (`dotnet ef migrations add TenantForeignKeys`) e revise: uma chave única em cada
+   principal, as chaves estrangeiras recriadas com o tenant, os índices trocados.
+4. Aplique numa janela de manutenção quando as tabelas forem grandes: o banco confere cada linha contra as chaves
+   novas.
+
+**A partir da v6, o `TenantForeignKeys` vem ligado por padrão.** Ligar na 5.x faz a migração no tempo da aplicação; a
+aplicação que quiser manter o esquema atual na v6 define `options.TenantForeignKeys = false`.
+
+### Compartilhando dados entre tenants
+
+O cliente A, no tenant X, quer compartilhar o projeto J com o cliente B, no tenant Y. Copiar o J para o tenant Y
+duplica os dados, e apontar linhas do tenant Y para o J é uma referência entre tenants, justamente a que o
+`TenantForeignKeys` recusa. O caminho recomendado é o **convidado**: os dados ficam no tenant X, e o B trabalha dentro
+do tenant X, limitado ao J.
+
+- A aplicação registra o convite no tenant X, por exemplo um `ProjectMember` com o projeto, o usuário do B e o papel
+  (leitura ou edição). É uma entidade com tenant como as outras.
+- Quando o B abre o J, a requisição roda com o tenant X: as consultas enxergam as linhas do X, as linhas novas (um
+  marco, um comentário) recebem o X, e toda referência fica dentro do X, como as chaves estrangeiras compostas exigem.
+- A autorização da aplicação limita o B aos projetos do convite, em cada handler ou numa policy: dentro do tenant X, o
+  filtro de tenant não distingue o J dos outros projetos.
+- A requisição recebe o tenant X pela claim que o `UseTooarkTenant` lê (veja
+  [Resolução do tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.pt-BR.md#resolução-do-tenant)).
+  Os provedores de identidade que têm organizações a emitem por tenant: um convidado do Microsoft Entra ID (B2B) entra
+  no tenant X e recebe o `tid` dele; um membro de várias organizações do Auth0 entra na X e recebe o `org_id` dela.
+  Quando a aplicação tem a própria troca de tenant, ela emite a claim só depois de conferir que o usuário é membro do
+  tenant escolhido — por exemplo num `IClaimsTransformation` que substitui a claim — e nunca toma o tenant de um
+  cabeçalho ou de um parâmetro como ele chega. O usuário com dois valores diferentes da claim fica sem tenant.
+
+Revogar o acesso é remover o convite: os dados nunca saíram do tenant X. O mesmo padrão serve para o compartilhamento
+só de leitura, com um papel de leitura.
+
+### Tabelas sem tenant
+
+Uma entidade que não implementa `ITenantEntity` não tem filtro nem regra de tenant: todo tenant lê e grava todas as
+linhas dela.
+
+- Implemente `ITenantEntity` em toda entidade que guarda dados de um cliente, inclusive nos filhos cujo pai já tem
+  tenant (os marcos de um projeto, os itens de um pedido). O filtro vale para a entidade consultada: um filho sem
+  tenant é lido por qualquer tenant que o consulte direto, mesmo quando o pai está escondido.
+- Deixe sem tenant só os dados que são iguais para todos os tenants: tabelas de referência (países, moedas), os
+  planos e a própria tabela de tenants.
+- Fixe essa lista num teste, para que uma entidade nova sem tenant seja uma decisão, e não um esquecimento:
+
+  ```csharp
+  var global = context.Model.GetEntityTypes()
+    .Where(type => !type.IsOwned() && !typeof(ITenantEntity).IsAssignableFrom(type.ClrType))
+    .Select(type => type.DisplayName())
+    .Order();
+
+  Assert.Equal(["Country", "Plan", "Tenant"], global);
+  ```
+
+- Com o `TenantForeignKeys` ligado, uma entidade sem tenant que referencia uma entidade com tenant faz a montagem do
+  modelo falhar (`Entities.Conventions.TenantForeignKeyWithoutTenant`), o que aponta os filhos que ficaram sem tenant.
 
 ---
 
@@ -730,15 +974,16 @@ O handler que já chama o `SetUpdatedBy` continua funcionando: o interceptor rec
 ## 🚧 Limitações
 
 - **Operações em lote.** O `ExecuteUpdate` e o `ExecuteDelete` não passam pelo `SaveChanges`: não há carimbo, não há exclusão lógica (o `ExecuteDelete` apaga as linhas), a `Version` não muda e nenhuma regra de tenant é conferida. Eles seguem os filtros de consulta: numa entidade com tenant alcançam só as linhas do tenant corrente, e nada sem tenant.
-- **SQL direto.** O filtro de consulta vale para as consultas que o Entity Framework Core monta para a entidade. O SQL enviado direto ao banco enxerga todas as linhas e precisa filtrar a coluna `deleted` e o tenant por conta própria.
+- **SQL direto não é bloqueado.** Os filtros de tenant e de excluídos fazem parte das consultas LINQ que o Entity Framework Core monta, e as regras de tenant fazem parte do `SaveChanges`. O SQL enviado direto não passa por nenhum dos dois, então nada o impede: `Database.ExecuteSql`, `Database.SqlQuery`, Dapper ou ADO.NET na mesma conexão leem e alteram as linhas de todos os tenants, inclusive as excluídas logicamente. Filtre a coluna `deleted` e o `TenantId` no próprio SQL, com o tenant do `ITenantDbContext.CurrentTenantId` como parâmetro. O `FromSql` sobre um `DbSet` é a exceção: o Entity Framework Core monta a consulta em volta do SQL e aplica os filtros (um SQL que não pode ser composto, como a chamada de uma stored procedure, não os recebe). Com o `TenantForeignKeys` ligado, o banco ainda recusa a referência a outro tenant gravada por SQL, mas não a leitura nem a alteração das linhas de outro tenant: isso pede uma política no banco, como o row-level security do PostgreSQL, que o pacote não configura.
+- **Referências entre tenants.** Com o `TenantForeignKeys` desligado, o padrão na 5.x, a chave estrangeira para uma linha de outro tenant é aceita: o interceptor confere o tenant da linha gravada, e não o da linha para a qual ela aponta. Ligue a opção (veja [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants)), ou atribua a referência a partir de uma entidade lida pelo filtro — `milestone.Project = await context.Projects.SingleAsync(p => p.Id == request.ProjectId, cancellationToken)` — em vez de copiar um id da requisição.
 - **Tipos owned e filhos.** A alteração feita só em um tipo owned ou em uma entidade filha não marca o dono como modificado, então o dono não é carimbado. Chame o `SetUpdatedBy` no dono quando a alteração precisa contar como alteração do dono.
 - **Entidades desconectadas.** A detecção compara os valores atuais com os originais. A entidade anexada com `Update()` toma os valores atuais como originais, então o interceptor a carimba. Não chame o `SetUpdatedBy` antes de anexar: em uma `DetailedEntity` o autor é substituído pelo usuário atual, e em uma entidade com `Version` a gravação falha com `DbUpdateConcurrencyException`, porque a versão tomada como original já não é a que está no banco.
 - **Dependentes que não foram carregados.** A exclusão lógica não alcança os dependentes que não estão rastreados (veja [Cascata](#cascata)).
 - **Índices únicos.** A linha excluída logicamente continua ocupando os valores dela em um índice único. Use um índice filtrado quando o valor precisa ficar disponível de novo.
 - **`FileEntity.Type`.** O `EFileType` é uma classe, e o Entity Framework Core não a mapeia por convenção. O pacote não a configura: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.
 - **Índices únicos e tenants.** Um índice único numa entidade com tenant vale entre todos os tenants. Inclua o `TenantId` nele (`HasIndex(p => new { p.TenantId, p.Codigo }).IsUnique()`) quando o valor é único por tenant; esse índice também substitui o que o pacote adicionaria.
-- **As convenções de tenant mudam o modelo.** O índice e o token de concorrência no `TenantId` aparecem na próxima migração.
-- **Mover uma linha para outro tenant.** O `TenantId` de uma linha gravada não muda pelo `SaveChanges`. Um preenchimento em massa ou uma mudança entre tenants passa pelo `ExecuteUpdate` com `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])`, ou pelo SQL.
+- **As convenções de tenant mudam o modelo.** O índice e o token de concorrência no `TenantId` aparecem na próxima migração, assim como as chaves únicas e as chaves estrangeiras compostas do `TenantForeignKeys`.
+- **Mover uma linha para outro tenant.** O `TenantId` de uma linha gravada não muda pelo `SaveChanges`. Um preenchimento em massa ou uma mudança entre tenants passa pelo `ExecuteUpdate` com `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])`, ou pelo SQL. Com o `TenantForeignKeys` ligado, o banco também recusa mover uma linha que referencia ou é referenciada por outras, qualquer que seja a primeira a mudar: a mudança vira uma migração de dados em SQL que trata as restrições, por exemplo removendo-as e recriando-as na mesma transação.
 - **Contextos sem o filtro de tenant.** O filtro só existe no contexto que chama `ApplyTooarkConventions(this)`. Um contexto que mapeia entidades com tenant sem chamar as convenções não tem filtro; o interceptor continua aplicando as regras de gravação nele.
 
 ---
@@ -833,7 +1078,11 @@ O pacote integra o agregador `Tooark`, então quem instala `Tooark` já o recebe
 - Use a sobrecarga `AddDbContext((sp, options) => ...)`, para que o interceptor receba o escopo da requisição.
 - Mantenha a validação de escopos ligada em desenvolvimento: é ela que acusa um `ICurrentUser` com escopo atrás de um contexto em pool.
 - Defina o `SystemUserId` em toda aplicação que grava fora de uma requisição, e use um identificador que exista na tabela de usuários quando houver chave estrangeira.
-- Carregue os dependentes antes de remover um principal, quando eles precisam ser excluídos logicamente junto com ele.
+- Carregue os dependentes antes de remover um principal, quando eles precisam ser excluídos logicamente junto com ele (com `Cascade` ou `ClientCascade`).
+- Escolha o comportamento de exclusão de cada relação: `Restrict` entre registros que existem por conta própria, `ClientCascade` para as partes de um principal, e `Cascade` só onde o banco pode apagar todos os dependentes (veja [Evitando a exclusão em massa por cascata](#evitando-a-exclusão-em-massa-por-cascata)).
+- Implemente o `ITenantEntity` em toda entidade que guarda dados de um cliente, filhos inclusive, e fixe num teste a lista das entidades sem tenant (veja [Tabelas sem tenant](#tabelas-sem-tenant)).
+- Ligue o `TenantForeignKeys` nas aplicações novas, e planeje a migração das existentes antes da v6, quando ele vira o padrão.
+- Compartilhe dados entre tenants com convidados no tenant do dono, nunca com referências entre tenants (veja [Compartilhando dados entre tenants](#compartilhando-dados-entre-tenants)).
 - Trate a `DbUpdateConcurrencyException` onde entidades com `Version` são atualizadas.
 - Não misture operações em lote com entidades que dependem dos campos de auditoria; quando uma atualização em lote for necessária, preencha as colunas de auditoria no mesmo comando.
 - Nas entidades com tenant, desligue os filtros pelo nome: `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])` no código administrativo, `IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])` para ler as excluídas do tenant corrente. O `IgnoreQueryFilters()` desliga os dois.
@@ -843,22 +1092,29 @@ O pacote integra o agregador `Tooark`, então quem instala `Tooark` já o recebe
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Mensagem                                                        | Exceção                        | Descrição                                                                                    | Solução                                                                                                                               |
-| --------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Entities.Audit.CurrentUserRequired`                            | `InternalServerErrorException` | A gravação precisa de autor e não há usuário atual nem `SystemUserId`                        | Autentique o usuário, ou defina o `SystemUserId` para o trabalho feito fora de uma requisição                                         |
-| `Entities.Audit.CurrentUserNotResolved`                         | `InternalServerErrorException` | O `ICurrentUser` não pôde ser resolvido no provedor informado ao `AddTooarkInterceptors`     | Com contexto em pool ou opções singleton, registre o `ICurrentUser` como singleton. Veja a `InnerException`                           |
-| `Entities.Audit.InterceptorNotRegistered`                       | `InternalServerErrorException` | O `AddTooarkInterceptors` foi chamado sem o registro                                         | Chame o `AddTooarkEntityFrameworkCore` na coleção de serviços                                                                         |
-| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}` | `InternalServerErrorException` | Um tipo com exclusão lógica está abaixo de uma raiz de hierarquia que não a suporta          | Não mapeie a classe base do Tooark como raiz, ou faça a hierarquia começar em um tipo com exclusão lógica                             |
-| `Entities.Conventions.TenantContextRequired;{type}`             | `InternalServerErrorException` | O `ApplyTooarkConventions()` foi chamado sem o contexto, e o modelo tem entidades com tenant | Implemente o `ITenantDbContext` no contexto e chame `ApplyTooarkConventions(this)`                                                    |
-| `Entities.Conventions.TenantAnonymousFilter;{type}`             | `InternalServerErrorException` | A aplicação declarou um filtro de consulta sem nome numa entidade com tenant                 | Dê nome ao filtro: `HasQueryFilter("Nome", ...)`                                                                                      |
-| `Entities.Conventions.TenantRootNotSupported;{type};{root}`     | `InternalServerErrorException` | Um tipo com tenant está abaixo de uma raiz de hierarquia sem tenant                          | Implemente o `ITenantEntity` na raiz da hierarquia                                                                                    |
-| `Entities.Conventions.TenantPropertyNotMapped;{type}`           | `InternalServerErrorException` | O `TenantId` está ignorado, é propriedade de sombra ou não é `Guid`                          | Mapeie `public Guid TenantId { get; private set; }`                                                                                   |
-| `Entities.Tenant.NotResolved;{type}`                            | `InternalServerErrorException` | Uma entidade com tenant foi incluída sem `TenantId`, e não há tenant corrente                | Resolva o tenant (usuário autenticado, `UseTooarkTenant`), informe-o no escopo do job, ou informe o `TenantId`                        |
-| `Entities.Tenant.Mismatch;{type}`                               | `InternalServerErrorException` | A entidade pertence a outro tenant que não o corrente                                        | Grave só as linhas do tenant corrente; o código administrativo roda sem tenant corrente                                               |
-| `Entities.Tenant.Changed;{type}`                                | `InternalServerErrorException` | O `TenantId` de uma linha gravada foi trocado                                                | Não mova linhas entre tenants pelo `SaveChanges`; veja [Limitações](#-limitações)                                                     |
-| `Entities.Tenant.ProviderNotResolved`                           | `InternalServerErrorException` | O `ITenantProvider` não pôde ser resolvido no provedor informado ao `AddTooarkInterceptors`  | Implemente o `ITenantDbContext` no contexto, ou registre o `ITenantProvider` como singleton atrás de um pool. Veja a `InnerException` |
+| Mensagem                                                                     | Exceção                        | Descrição                                                                                                   | Solução                                                                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Entities.Audit.CurrentUserRequired`                                         | `InternalServerErrorException` | A gravação precisa de autor e não há usuário atual nem `SystemUserId`                                       | Autentique o usuário, ou defina o `SystemUserId` para o trabalho feito fora de uma requisição                                               |
+| `Entities.Audit.CurrentUserNotResolved`                                      | `InternalServerErrorException` | O `ICurrentUser` não pôde ser resolvido no provedor informado ao `AddTooarkInterceptors`                    | Com contexto em pool ou opções singleton, registre o `ICurrentUser` como singleton. Veja a `InnerException`                                 |
+| `Entities.Audit.InterceptorNotRegistered`                                    | `InternalServerErrorException` | O `AddTooarkInterceptors` foi chamado sem o registro                                                        | Chame o `AddTooarkEntityFrameworkCore` na coleção de serviços                                                                               |
+| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}`              | `InternalServerErrorException` | Um tipo com exclusão lógica está abaixo de uma raiz de hierarquia que não a suporta                         | Não mapeie a classe base do Tooark como raiz, ou faça a hierarquia começar em um tipo com exclusão lógica                                   |
+| `Entities.Conventions.TenantContextRequired;{type}`                          | `InternalServerErrorException` | O `ApplyTooarkConventions()` foi chamado sem o contexto, e o modelo tem entidades com tenant                | Implemente o `ITenantDbContext` no contexto e chame `ApplyTooarkConventions(this)`                                                          |
+| `Entities.Conventions.TenantAnonymousFilter;{type}`                          | `InternalServerErrorException` | A aplicação declarou um filtro de consulta sem nome numa entidade com tenant                                | Dê nome ao filtro: `HasQueryFilter("Nome", ...)`                                                                                            |
+| `Entities.Conventions.TenantRootNotSupported;{type};{root}`                  | `InternalServerErrorException` | Um tipo com tenant está abaixo de uma raiz de hierarquia sem tenant                                         | Implemente o `ITenantEntity` na raiz da hierarquia                                                                                          |
+| `Entities.Conventions.TenantForeignKeyWithoutTenant;{dependent};{principal}` | `InternalServerErrorException` | Com o `TenantForeignKeys`, uma entidade sem tenant referencia uma entidade com tenant                       | Implemente o `ITenantEntity` na dependente; numa relação muitos-para-muitos, declare a entidade de junção com tenant (`UsingEntity<TJoin>`) |
+| `Entities.Conventions.TenantForeignKeySetNull;{dependent};{principal}`       | `InternalServerErrorException` | Com o `TenantForeignKeys`, a relação usa `DeleteBehavior.SetNull`, que anularia o `TenantId` no banco       | Use `ClientSetNull`, `Restrict` ou `Cascade`                                                                                                |
+| `Entities.Conventions.TenantForeignKeyNotSupported;{dependent};{principal}`  | `InternalServerErrorException` | Com o `TenantForeignKeys`, a chave estrangeira já usa o `TenantId`, mas não na mesma posição dos dois lados | Declare `(TenantId, ...)` apontando para `(TenantId, ...)` do principal, ou deixe o tenant fora da chave estrangeira                        |
+| `Entities.Conventions.TenantPropertyNotMapped;{type}`                        | `InternalServerErrorException` | O `TenantId` está ignorado, é propriedade de sombra ou não é `Guid`                                         | Mapeie `public Guid TenantId { get; private set; }`                                                                                         |
+| `Entities.Tenant.NotResolved;{type}`                                         | `InternalServerErrorException` | Uma entidade com tenant foi incluída sem `TenantId`, e não há tenant corrente                               | Resolva o tenant (usuário autenticado, `UseTooarkTenant`), informe-o no escopo do job, ou informe o `TenantId`                              |
+| `Entities.Tenant.Mismatch;{type}`                                            | `InternalServerErrorException` | A entidade pertence a outro tenant que não o corrente                                                       | Grave só as linhas do tenant corrente; o código administrativo roda sem tenant corrente                                                     |
+| `Entities.Tenant.Changed;{type}`                                             | `InternalServerErrorException` | O `TenantId` de uma linha gravada foi trocado                                                               | Não mova linhas entre tenants pelo `SaveChanges`; veja [Limitações](#-limitações)                                                           |
+| `Entities.Tenant.ProviderNotResolved`                                        | `InternalServerErrorException` | O `ITenantProvider` não pôde ser resolvido no provedor informado ao `AddTooarkInterceptors`                 | Implemente o `ITenantDbContext` no contexto, ou registre o `ITenantProvider` como singleton atrás de um pool. Veja a `InnerException`       |
 
 A `DbUpdateConcurrencyException` vem do Entity Framework Core, quando a linha foi alterada ou apagada por outra pessoa depois da leitura.
+
+Com o `TenantForeignKeys` ligado, a referência a uma linha de outro tenant que chega ao banco falha com a
+`DbUpdateException` do provedor (violação de chave estrangeira), e trocar o `TenantId` de uma entidade referenciada
+falha com a `InvalidOperationException` do Entity Framework Core ("part of a key").
 
 ---
 
