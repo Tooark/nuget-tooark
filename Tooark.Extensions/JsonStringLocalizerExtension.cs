@@ -26,12 +26,17 @@ namespace Tooark.Extensions;
 /// </remarks>
 public class JsonStringLocalizerExtension : IStringLocalizer
 {
-  #region Private Fields
+  #region Private Static Fields
 
   /// <summary>
-  /// Localizador interno de strings JSON.
+  /// Traduções já carregadas do disco, por idioma, compartilhadas por todas as instâncias.
   /// </summary>
-  private readonly InternalJsonStringLocalizer _internalLocalizer = new();
+  /// <remarks>
+  /// O localizador é registrado como transitório, então uma instância nova é criada a cada resolução.
+  /// Sem este cache, os arquivos JSON seriam lidos e interpretados de novo em cada uma delas. A busca por
+  /// chave é uma consulta a dicionário, e por isso não há uma segunda camada de cache na frente dela.
+  /// </remarks>
+  private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> Translations = new();
 
   #endregion
 
@@ -57,7 +62,7 @@ public class JsonStringLocalizerExtension : IStringLocalizer
       }
 
       // Obtém a string localizada e se a chave foi encontrada
-      var (value, found) = _internalLocalizer.GetLocalizedString(name);
+      var (value, found) = GetLocalizedString(name);
 
       // Retorna a string localizada, sinalizando quando a chave não existe
       return new LocalizedString(name, value, !found);
@@ -96,7 +101,7 @@ public class JsonStringLocalizerExtension : IStringLocalizer
         name;
 
       // Obtém a string localizada e se a chave foi encontrada
-      var (value, found) = _internalLocalizer.GetLocalizedString(composed);
+      var (value, found) = GetLocalizedString(composed);
 
       // Retorna a string localizada, sinalizando quando a chave não existe
       return new LocalizedString(composed, value, !found);
@@ -120,46 +125,33 @@ public class JsonStringLocalizerExtension : IStringLocalizer
   /// </returns>
   public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures)
   {
-    return _internalLocalizer.GetAllStrings(includeParentCultures);
+    // Obtém o código de idioma atual
+    string culture = includeParentCultures ? Language.Default : Language.Current;
+
+    // Retorna todas as strings localizadas do idioma
+    foreach (var translation in GetTranslations(culture))
+    {
+      // Retorna a string localizada
+      yield return new LocalizedString(translation.Key, translation.Value, false);
+    }
   }
 
   #endregion
-}
 
-/// <summary>
-/// Implementação interna do localizador que utiliza as traduções dos arquivos JSON.
-/// </summary>
-internal class InternalJsonStringLocalizer
-{
-  #region Private Static Fields
-
-  /// <summary>
-  /// Traduções já carregadas do disco, por idioma, compartilhadas por todas as instâncias.
-  /// </summary>
-  /// <remarks>
-  /// O localizador é registrado como transitório, então uma instância nova é criada a cada resolução.
-  /// Sem este cache, os arquivos JSON seriam lidos e interpretados de novo em cada uma delas. A busca por
-  /// chave é uma consulta a dicionário, e por isso não há uma segunda camada de cache na frente dela.
-  /// </remarks>
-  private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> Translations = new();
-
-  #endregion
-
-  #region Internal Methods
+  #region Private Methods
 
   /// <summary>
   /// Obtém a string localizada.
   /// </summary>
   /// <param name="keyParameter">Chave da string localizada, com os parâmetros separados por ponto e vírgula.</param>
-  /// <param name="cultureSelect">Código de idioma selecionado. Parâmetro opcional.</param>
   /// <returns>A string localizada e se a chave foi encontrada.</returns>
-  internal (string Value, bool Found) GetLocalizedString(string keyParameter, string? cultureSelect = null)
+  private static (string Value, bool Found) GetLocalizedString(string keyParameter)
   {
     // Separa a chave dos parâmetros
     var listInfo = keyParameter.Split(';');
 
-    // Obtém o código de idioma selecionado ou o código de idioma atual
-    var culture = cultureSelect ?? Language.Current;
+    // Obtém o código de idioma atual
+    var culture = Language.Current;
 
     // Busca o texto da chave, ainda sem os parâmetros substituídos
     var (template, found) = GetTemplate(listInfo[0], culture);
@@ -180,28 +172,6 @@ internal class InternalJsonStringLocalizer
     // Retorna o texto com os parâmetros substituídos
     return (ReplaceParameters(listInfo), true);
   }
-
-  /// <summary>
-  /// Obtém todas as strings localizadas.
-  /// </summary>
-  /// <param name="includeParentCultures">Verdadeiro usa o idioma padrão da aplicação; falso, o idioma atual.</param>
-  /// <returns>Traduções do idioma escolhido, sem busca no idioma padrão.</returns>
-  internal IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures)
-  {
-    // Obtém o código de idioma atual
-    string culture = includeParentCultures ? Language.Default : Language.Current;
-
-    // Retorna todas as strings localizadas do idioma
-    foreach (var translation in GetTranslations(culture))
-    {
-      // Retorna a string localizada
-      yield return new LocalizedString(translation.Key, translation.Value, false);
-    }
-  }
-
-  #endregion
-
-  #region Private Methods
 
   /// <summary>
   /// Obtém o texto traduzido da chave, sem substituir os parâmetros.
@@ -303,7 +273,7 @@ internal class InternalJsonStringLocalizer
   /// <param name="translations">Dicionário que recebe as traduções.</param>
   private static void ReadEmbeddedFile(string culture, Dictionary<string, string> translations)
   {
-    var assembly = typeof(InternalJsonStringLocalizer).Assembly;
+    var assembly = typeof(JsonStringLocalizerExtension).Assembly;
     var name = $"{assembly.GetName().Name}.Resources.{culture}.default.json";
 
     using var stream = assembly.GetManifestResourceStream(name);

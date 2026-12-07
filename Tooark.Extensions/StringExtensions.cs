@@ -12,131 +12,14 @@ namespace Tooark.Extensions;
 /// </remarks>
 public static class StringExtensions
 {
+  #region Methods
+
   /// <summary>
   /// Converte uma string para Base64.
   /// </summary>
   /// <param name="value">A string a ser convertida.</param>
   /// <returns>A string convertida para Base64.</returns>
   public static string ToBase64(this string? value)
-  {
-    return InternalStringExtensions.ToBase64(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Base64 para texto.
-  /// </summary>
-  /// <param name="value">A string em Base64 a ser convertida.</param>
-  /// <returns>A string convertida de Base64 para texto, lida como UTF-8.</returns>
-  /// <exception cref="FormatException">Se o valor não for um Base64 válido.</exception>
-  public static string FromBase64(this string? value)
-  {
-    return InternalStringExtensions.FromBase64(value);
-  }
-
-  /// <summary>
-  /// Converte uma string para slug.
-  /// </summary>
-  /// <remarks>
-  /// Converte para minúscula, remove os acentos e translitera alguns símbolos (como <c>&amp;</c> para
-  /// <c>and</c>). Cada sequência de outros caracteres, incluindo espaços, vira um único hífen, sem hífen no
-  /// início nem no fim. Valor só com espaços devolve string vazia.
-  /// </remarks>
-  /// <param name="value">A string a ser convertida.</param>
-  /// <returns>A string convertida para slug.</returns>
-  public static string ToSlug(this string? value)
-  {
-    return InternalStringExtensions.ToSlug(value);
-  }
-
-  /// <summary>
-  /// Normaliza uma string.
-  /// </summary>
-  /// <remarks>
-  /// Usa o <c>Normalize.Value</c> do Tooark.Utils: remove os acentos, translitera alguns símbolos (como
-  /// <c>&amp;</c> para <c>AND</c>), descarta todo caractere que não seja letra de A a Z ou dígito, incluindo
-  /// espaços e pontuação, e converte para maiúscula.
-  /// </remarks>
-  /// <param name="value">A string a ser normalizada.</param>
-  /// <returns>Uma string normalizada.</returns>
-  public static string ToNormalize(this string? value)
-  {
-    return InternalStringExtensions.ToNormalize(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Snake Case para Pascal Case.
-  /// </summary>
-  /// <param name="value">A string em Snake Case.</param>
-  /// <returns>A string convertida para Pascal Case.</returns>
-  public static string FromSnakeToPascalCase(this string? value)
-  {
-    return InternalStringExtensions.FromSnakeToPascalCase(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Snake Case para Camel Case.
-  /// </summary>
-  /// <param name="value">A string em Snake Case.</param>
-  /// <returns>A string convertida para Camel Case.</returns>
-  public static string FromSnakeToCamelCase(this string? value)
-  {
-    return InternalStringExtensions.FromSnakeToCamelCase(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Snake Case para Kebab Case.
-  /// </summary>
-  /// <param name="value">A string em Snake Case.</param>
-  /// <returns>A string convertida para Kebab Case.</returns>
-  public static string FromSnakeToKebabCase(this string? value)
-  {
-    return InternalStringExtensions.FromSnakeToKebabCase(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Pascal Case para Snake Case.
-  /// </summary>
-  /// <param name="value">A string em Pascal Case.</param>
-  /// <returns>A string convertida para Snake Case.</returns>
-  public static string FromPascalToSnakeCase(this string? value)
-  {
-    return InternalStringExtensions.FromPascalToSnakeCase(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Camel Case para Snake Case.
-  /// </summary>
-  /// <param name="value">A string em Camel Case.</param>
-  /// <returns>A string convertida para Snake Case.</returns>
-  public static string FromCamelToSnakeCase(this string? value)
-  {
-    return InternalStringExtensions.FromCamelToSnakeCase(value);
-  }
-
-  /// <summary>
-  /// Converte uma string de Kebab Case para Snake Case.
-  /// </summary>
-  /// <param name="value">A string em Kebab Case.</param>
-  /// <returns>A string convertida para Snake Case.</returns>
-  public static string FromKebabToSnakeCase(this string? value)
-  {
-    return InternalStringExtensions.FromKebabToSnakeCase(value);
-  }
-}
-
-/// <summary>
-/// Método interno de extensão para a classe String.
-/// </summary>
-internal static class InternalStringExtensions
-{
-  #region Internal Methods
-
-  /// <summary>
-  /// Converte uma string para Base64.
-  /// </summary>
-  /// <param name="value">A string a ser convertida.</param>
-  /// <returns>A string convertida para Base64.</returns>
-  internal static string ToBase64(this string? value)
   {
     // Valor ausente não tem representação em Base64
     if (string.IsNullOrEmpty(value))
@@ -151,8 +34,9 @@ internal static class InternalStringExtensions
   /// Converte uma string de Base64 para texto.
   /// </summary>
   /// <param name="value">A string em Base64 a ser convertida.</param>
-  /// <returns>A string convertida de Base64 para texto.</returns>
-  internal static string FromBase64(this string? value)
+  /// <returns>A string convertida de Base64 para texto, lida como UTF-8.</returns>
+  /// <exception cref="FormatException">Se o valor não for um Base64 válido.</exception>
+  public static string FromBase64(this string? value)
   {
     // Valor ausente não tem texto a recuperar
     if (string.IsNullOrEmpty(value))
@@ -166,9 +50,14 @@ internal static class InternalStringExtensions
   /// <summary>
   /// Converte uma string para slug.
   /// </summary>
+  /// <remarks>
+  /// Converte para minúscula, remove os acentos e translitera alguns símbolos (como <c>&amp;</c> para
+  /// <c>and</c>). Cada sequência de outros caracteres, incluindo espaços, vira um único hífen, sem hífen no
+  /// início nem no fim. Valor só com espaços devolve string vazia.
+  /// </remarks>
   /// <param name="value">A string a ser convertida.</param>
   /// <returns>A string convertida para slug.</returns>
-  internal static string ToSlug(this string? value)
+  public static string ToSlug(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrWhiteSpace(value))
@@ -280,11 +169,13 @@ internal static class InternalStringExtensions
   /// Normaliza uma string.
   /// </summary>
   /// <remarks>
-  /// Delega ao <c>Normalize.Value</c> do Tooark.Utils.
+  /// Usa o <c>Normalize.Value</c> do Tooark.Utils: remove os acentos, translitera alguns símbolos (como
+  /// <c>&amp;</c> para <c>AND</c>), descarta todo caractere que não seja letra de A a Z ou dígito, incluindo
+  /// espaços e pontuação, e converte para maiúscula.
   /// </remarks>
   /// <param name="value">A string a ser normalizada.</param>
   /// <returns>Uma string normalizada.</returns>
-  internal static string ToNormalize(this string? value)
+  public static string ToNormalize(this string? value)
   {
     return Normalize.Value(value);
   }
@@ -294,7 +185,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Snake Case.</param>
   /// <returns>A string convertida para Pascal Case.</returns>
-  internal static string FromSnakeToPascalCase(this string? value)
+  public static string FromSnakeToPascalCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))
@@ -315,7 +206,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Snake Case.</param>
   /// <returns>A string convertida para Camel Case.</returns>
-  internal static string FromSnakeToCamelCase(this string? value)
+  public static string FromSnakeToCamelCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))
@@ -335,7 +226,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Snake Case.</param>
   /// <returns>A string convertida para Kebab Case.</returns>
-  internal static string FromSnakeToKebabCase(this string? value)
+  public static string FromSnakeToKebabCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))
@@ -355,7 +246,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Pascal Case.</param>
   /// <returns>A string convertida para Snake Case.</returns>
-  internal static string FromPascalToSnakeCase(this string? value)
+  public static string FromPascalToSnakeCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))
@@ -378,7 +269,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Camel Case.</param>
   /// <returns>A string convertida para Snake Case.</returns>
-  internal static string FromCamelToSnakeCase(this string? value)
+  public static string FromCamelToSnakeCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))
@@ -395,7 +286,7 @@ internal static class InternalStringExtensions
   /// </summary>
   /// <param name="value">A string em Kebab Case.</param>
   /// <returns>A string convertida para Snake Case.</returns>
-  internal static string FromKebabToSnakeCase(this string? value)
+  public static string FromKebabToSnakeCase(this string? value)
   {
     // Verifica se a string é nula ou vazia
     if (string.IsNullOrEmpty(value))

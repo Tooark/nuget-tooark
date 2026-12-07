@@ -13,42 +13,6 @@ namespace Tooark.Extensions;
 /// </remarks>
 public static class EnumerableExtensions
 {
-  /// <summary>
-  /// Ordena uma sequência de objetos por uma propriedade e de forma ascendente.
-  /// </summary>
-  /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
-  /// <param name="source">Sequência de objetos a ser ordenada.</param>
-  /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
-  /// <returns>
-  /// Retorna a sequência de objetos ordenados de forma ascendente. Propriedade nula, vazia ou inexistente
-  /// devolve a sequência original, sem ordenar.
-  /// </returns>
-  public static IEnumerable<T> OrderByProperty<T>(this IEnumerable<T> source, string sortProperty)
-  {
-    return InternalEnumerableExtensions.OrderByProperty(source, sortProperty, true);
-  }
-
-  /// <summary>
-  /// Ordena uma sequência de objetos por uma propriedade e de forma descendente.
-  /// </summary>
-  /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
-  /// <param name="source">Sequência de objetos a ser ordenada.</param>
-  /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
-  /// <returns>
-  /// Retorna a sequência de objetos ordenados de forma descendente. Propriedade nula, vazia ou inexistente
-  /// devolve a sequência original, sem ordenar.
-  /// </returns>
-  public static IEnumerable<T> OrderByPropertyDescending<T>(this IEnumerable<T> source, string sortProperty)
-  {
-    return InternalEnumerableExtensions.OrderByProperty(source, sortProperty, false);
-  }
-}
-
-/// <summary>
-/// Método interno de extensão para Enumerable.
-/// </summary>
-internal static class InternalEnumerableExtensions
-{
   #region Private Static Fields
 
   /// <summary>
@@ -72,7 +36,41 @@ internal static class InternalEnumerableExtensions
 
   #endregion
 
-  #region Internal Methods
+  #region Methods
+
+  /// <summary>
+  /// Ordena uma sequência de objetos por uma propriedade e de forma ascendente.
+  /// </summary>
+  /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
+  /// <param name="source">Sequência de objetos a ser ordenada.</param>
+  /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
+  /// <returns>
+  /// Retorna a sequência de objetos ordenados de forma ascendente. Propriedade nula, vazia ou inexistente
+  /// devolve a sequência original, sem ordenar.
+  /// </returns>
+  public static IEnumerable<T> OrderByProperty<T>(this IEnumerable<T> source, string sortProperty)
+  {
+    return Sort(source, sortProperty, true);
+  }
+
+  /// <summary>
+  /// Ordena uma sequência de objetos por uma propriedade e de forma descendente.
+  /// </summary>
+  /// <typeparam name="T">Tipo do objeto a ser ordenado.</typeparam>
+  /// <param name="source">Sequência de objetos a ser ordenada.</param>
+  /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
+  /// <returns>
+  /// Retorna a sequência de objetos ordenados de forma descendente. Propriedade nula, vazia ou inexistente
+  /// devolve a sequência original, sem ordenar.
+  /// </returns>
+  public static IEnumerable<T> OrderByPropertyDescending<T>(this IEnumerable<T> source, string sortProperty)
+  {
+    return Sort(source, sortProperty, false);
+  }
+
+  #endregion
+
+  #region Private Methods
 
   /// <summary>
   /// Ordena uma sequência de objetos por uma propriedade.
@@ -82,7 +80,7 @@ internal static class InternalEnumerableExtensions
   /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
   /// <param name="ascending">Indica se a ordenação é ascendente.</param>
   /// <returns>Retorna a sequência de objetos ordenados.</returns>
-  internal static IEnumerable<T> OrderByProperty<T>(this IEnumerable<T> source, string sortProperty, bool ascending = true)
+  private static IEnumerable<T> Sort<T>(IEnumerable<T> source, string sortProperty, bool ascending)
   {
     // Verifica se a propriedade existe no tipo de objeto
     if (!PropertyExists<T>(sortProperty))
@@ -106,10 +104,6 @@ internal static class InternalEnumerableExtensions
     // Retorna a sequência de objetos ordenada, ascendente ou descendente
     return ascending ? source.OrderBy(lambda.Compile()) : source.OrderByDescending(lambda.Compile());
   }
-
-  #endregion
-
-  #region Private Methods
 
   /// <summary>
   /// Expressão de igualdade com nulo.
