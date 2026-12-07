@@ -198,22 +198,21 @@ public sealed partial class DistributedCacheOptions
       throw new InternalServerErrorException($"Options.Cache.Distributed.InstanceNameInvalid;{InstanceName}");
     }
 
-    if (TimeoutMilliseconds is < MinimumTimeoutMilliseconds or > MaximumTimeoutMilliseconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.Cache.Distributed.TimeoutInvalid;{MinimumTimeoutMilliseconds};{MaximumTimeoutMilliseconds}");
-    }
+    OptionsGuard.Range(
+      "Options.Cache.Distributed.TimeoutInvalid",
+      TimeoutMilliseconds,
+      MinimumTimeoutMilliseconds,
+      MaximumTimeoutMilliseconds
+    );
 
-    if (LockTimeoutMilliseconds is < MinimumTimeoutMilliseconds or > MaximumTimeoutMilliseconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.Cache.Distributed.LockTimeoutInvalid;{MinimumTimeoutMilliseconds};{MaximumTimeoutMilliseconds}");
-    }
+    OptionsGuard.Range(
+      "Options.Cache.Distributed.LockTimeoutInvalid",
+      LockTimeoutMilliseconds,
+      MinimumTimeoutMilliseconds,
+      MaximumTimeoutMilliseconds
+    );
 
-    if (CircuitBreakerSeconds is < 0 or > MaximumCircuitBreakerSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.Distributed.CircuitBreakerInvalid;0;{MaximumCircuitBreakerSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.Distributed.CircuitBreakerInvalid", CircuitBreakerSeconds, 0, MaximumCircuitBreakerSeconds);
   }
 
   #endregion
