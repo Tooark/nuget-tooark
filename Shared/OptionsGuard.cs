@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Tooark.Exceptions;
 
 namespace Tooark.Shared;
@@ -32,11 +33,28 @@ internal static class OptionsGuard
   /// <exception cref="InternalServerErrorException">
   /// Quando o valor está fora da faixa, com <c>{prefixo}.ValueInvalid;{chave};{mínimo};{máximo}</c>.
   /// </exception>
-  internal static void Range(string prefix, string key, long value, long minimum, long maximum)
+  internal static void Range(string prefix, string key, long value, long minimum, long maximum) =>
+    Range($"{prefix}.ValueInvalid;{key}", value, minimum, maximum);
+
+  /// <summary>
+  /// Confere a faixa de uma opção numérica que tem chave de mensagem própria.
+  /// </summary>
+  /// <remarks>
+  /// Serve aos pacotes que já documentam uma chave por opção, como <c>Options.Cache.DefaultDurationInvalid</c>: a
+  /// mensagem continua a mesma, com a faixa nos parâmetros.
+  /// </remarks>
+  /// <param name="invalidKey">Chave de mensagem do valor fora da faixa, sem os parâmetros.</param>
+  /// <param name="value">Valor informado.</param>
+  /// <param name="minimum">Menor valor aceito.</param>
+  /// <param name="maximum">Maior valor aceito.</param>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando o valor está fora da faixa, com <c>{chave};{mínimo};{máximo}</c>.
+  /// </exception>
+  internal static void Range(string invalidKey, long value, long minimum, long maximum)
   {
     if (value < minimum || value > maximum)
     {
-      throw new InternalServerErrorException($"{prefix}.ValueInvalid;{key};{minimum};{maximum}");
+      throw new InternalServerErrorException($"{invalidKey};{minimum};{maximum}");
     }
   }
 
@@ -121,13 +139,36 @@ internal static class OptionsGuard
       return null;
     }
 
-    if (!Uri.TryCreate(value, UriKind.Absolute, out var url)
-      || !(url.Scheme == Uri.UriSchemeHttps || (!requireHttps && url.Scheme == Uri.UriSchemeHttp)))
+    if (!IsHttpUrl(value, requireHttps, out var url))
     {
       throw new InternalServerErrorException($"{invalidKey};{value}");
     }
 
     return url;
+  }
+
+  /// <summary>
+  /// Indica se o texto é uma URL absoluta com o esquema <c>https</c> (e <c>http</c>, quando permitido).
+  /// </summary>
+  /// <remarks>
+  /// É a regra de <see cref="HttpUrl"/>, sem exceção: serve a quem monta a própria mensagem, ou junta outras regras à
+  /// do esquema. Nulo e em branco não são URL.
+  /// </remarks>
+  /// <param name="value">O texto informado.</param>
+  /// <param name="requireHttps">Recusa o esquema <c>http</c>.</param>
+  /// <param name="url">A URL, quando o texto é válido.</param>
+  /// <returns>Verdadeiro quando o texto é uma URL absoluta com esquema aceito.</returns>
+  internal static bool IsHttpUrl(string? value, bool requireHttps, [NotNullWhen(true)] out Uri? url)
+  {
+    if (!Uri.TryCreate(value, UriKind.Absolute, out url)
+      || !(url.Scheme == Uri.UriSchemeHttps || (!requireHttps && url.Scheme == Uri.UriSchemeHttp)))
+    {
+      url = null;
+
+      return false;
+    }
+
+    return true;
   }
 
   #endregion

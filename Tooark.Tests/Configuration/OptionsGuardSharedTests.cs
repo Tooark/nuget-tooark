@@ -57,6 +57,19 @@ public class OptionsGuardSharedTests
   private static void Range(string assembly, long valor) =>
     Chamar(assembly, "Range", [typeof(string), typeof(string), typeof(long), typeof(long), typeof(long)], "Options.Teste", "Limite", valor, 1L, 10L);
 
+  // Confere a faixa com a chave própria da opção
+  private static void RangeWithKey(string assembly, long valor) =>
+    Chamar(assembly, "Range", [typeof(string), typeof(long), typeof(long), typeof(long)], "Options.Teste.LimiteInvalid", valor, 1L, 10L);
+
+  // Confere se o texto é um endereço HTTP, devolvendo a URL do parâmetro de saída
+  private static (bool Valido, Uri? Url) IsHttpUrl(string assembly, string? valor, bool exigirHttps)
+  {
+    object?[] argumentos = [valor, exigirHttps, null];
+    var valido = (bool)Chamar(assembly, "IsHttpUrl", [typeof(string), typeof(bool), typeof(Uri).MakeByRefType()], argumentos)!;
+
+    return (valido, (Uri?)argumentos[2]);
+  }
+
   // Resolve um nome contra os suportados
   private static string Resolve(string assembly, string? nome) =>
     (string)Chamar(assembly, "Resolve", [typeof(string), typeof(IReadOnlyList<string>), typeof(string)], nome, Suportados, "Options.Teste.NotSupported")!;
@@ -200,5 +213,55 @@ public class OptionsGuardSharedTests
     Assert.Equal("Options.Teste.UrlInvalid;ftp://files.example.com", ftp.Message);
     Assert.Equal("Options.Teste.UrlInvalid;localhost:8200", semEsquema.Message);
     Assert.Equal("Options.Teste.UrlInvalid;http://localhost:8200", http.Message);
+  }
+
+  // Testa se a faixa com a chave própria aceita as bordas e recusa o que passa delas, com a faixa nos parâmetros
+  [Theory]
+  [MemberData(nameof(Assemblies))]
+  public void RangeWithKey_ShouldAcceptTheEdges_AndRejectOutside(string assembly)
+  {
+    // Act
+    RangeWithKey(assembly, 1);
+    RangeWithKey(assembly, 10);
+    var abaixo = Assert.Throws<InternalServerErrorException>(() => RangeWithKey(assembly, 0));
+    var acima = Assert.Throws<InternalServerErrorException>(() => RangeWithKey(assembly, 11));
+
+    // Assert
+    Assert.Equal("Options.Teste.LimiteInvalid;1;10", abaixo.Message);
+    Assert.Equal("Options.Teste.LimiteInvalid;1;10", acima.Message);
+  }
+
+  // Testa se o http e o https absolutos passam, com a URL no parâmetro de saída
+  [Theory]
+  [MemberData(nameof(Assemblies))]
+  public void IsHttpUrl_ShouldAcceptHttpAddresses(string assembly)
+  {
+    // Act
+    var http = IsHttpUrl(assembly, "http://localhost:8200", false);
+    var https = IsHttpUrl(assembly, "https://vault.example.com/", true);
+
+    // Assert
+    Assert.Equal((true, new Uri("http://localhost:8200")), http);
+    Assert.Equal((true, new Uri("https://vault.example.com/")), https);
+  }
+
+  // Testa se o nulo, o em branco, o relativo, o de outro esquema e o http com https exigido não são URL
+  [Theory]
+  [MemberData(nameof(Assemblies))]
+  public void IsHttpUrl_ShouldRejectBlankAndInvalidAddresses(string assembly)
+  {
+    // Act
+    var resultados = new[]
+    {
+      IsHttpUrl(assembly, null, false),
+      IsHttpUrl(assembly, "   ", false),
+      IsHttpUrl(assembly, "vault/v1", false),
+      IsHttpUrl(assembly, "ftp://files.example.com", false),
+      IsHttpUrl(assembly, "localhost:8200", false),
+      IsHttpUrl(assembly, "http://localhost:8200", true),
+    };
+
+    // Assert
+    Assert.All(resultados, resultado => Assert.Equal((false, (Uri?)null), resultado));
   }
 }
