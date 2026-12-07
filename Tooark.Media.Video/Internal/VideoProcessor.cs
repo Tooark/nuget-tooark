@@ -7,6 +7,7 @@ using Tooark.Media.Video.Interfaces;
 using Tooark.Media.Video.Options;
 using Tooark.Utils;
 using Tooark.Utils.Enums;
+using Tooark.Utils.Messages;
 
 namespace Tooark.Media.Video.Internal;
 
@@ -548,7 +549,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     if (length > _options.MaxInputBytes)
     {
-      throw new PayloadTooLargeException($"File.SizeExceeded;{_options.MaxInputBytes}");
+      throw new PayloadTooLargeException($"{UtilErrorMessages.FileSizeExceeded};{_options.MaxInputBytes}");
     }
 
     return input;
