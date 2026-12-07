@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Os testes exercitam as implementações internas de arquivo, assinatura, geração de texto, idioma e normalização -->
+    <!-- Os testes restauram o Language.Instance padrão com a implementação interna (LanguageImplementation) -->
     <InternalsVisibleTo Include="Tooark.Tests" />
   </ItemGroup>
 
