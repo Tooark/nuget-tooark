@@ -33,6 +33,12 @@ A exceção são os provedores de storage e de segredos (`Tooark.Storage.Aws`, `
 `Tooark.Secrets.Aws`, `Tooark.Secrets.Gcp` e `Tooark.Secrets.Vault`): o agregador traz só as abstrações do
 `Tooark.Storage` e do `Tooark.Secrets`, e a aplicação instala o provedor que usa.
 
+> ⚠️ **Exige o runtime do ASP.NET Core.** O agregador traz o `Tooark.AspNetCore`, o `Tooark.Dtos`, o
+> `Tooark.Observability`, o `Tooark.Securities` e o `Tooark.Securities.OpenId`, que declaram o framework compartilhado
+> `Microsoft.AspNetCore.App`: um worker ou uma aplicação de console que instala o agregador precisa do runtime do
+> ASP.NET Core na máquina ou na imagem (`mcr.microsoft.com/dotnet/aspnet`, e não `mcr.microsoft.com/dotnet/runtime`).
+> Para rodar no runtime base, instale só os pacotes que usa.
+
 Os pacotes de cache (`Tooark.Caching`, `Tooark.Caching.Distributed` e `Tooark.Mediator.Caching`) também ficam fora
 do agregador: trazem um motor de cache de terceiros (FusionCache) e, no nível distribuído, o cliente do Redis, de que
 uma aplicação sem cache não precisa. Instale os que usar.

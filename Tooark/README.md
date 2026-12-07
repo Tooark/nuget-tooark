@@ -33,6 +33,12 @@ The exception is the storage and secrets providers (`Tooark.Storage.Aws`, `Tooar
 `Tooark.Secrets.Aws`, `Tooark.Secrets.Gcp` and `Tooark.Secrets.Vault`): the aggregator brings only the
 `Tooark.Storage` and `Tooark.Secrets` abstractions, and the application installs the provider it uses.
 
+> ⚠️ **Requires the ASP.NET Core runtime.** The aggregator brings `Tooark.AspNetCore`, `Tooark.Dtos`,
+> `Tooark.Observability`, `Tooark.Securities` and `Tooark.Securities.OpenId`, which declare the
+> `Microsoft.AspNetCore.App` shared framework: a worker or a console application that installs the aggregator needs
+> the ASP.NET Core runtime on the machine or in the image (`mcr.microsoft.com/dotnet/aspnet`, not
+> `mcr.microsoft.com/dotnet/runtime`). To run on the base runtime, install only the packages you use.
+
 The cache packages (`Tooark.Caching`, `Tooark.Caching.Distributed` and `Tooark.Mediator.Caching`) are not in the
 aggregator either: they bring a third-party cache engine (FusionCache) and, in the distributed level, the Redis
 client, which an application without a cache does not need. Install the ones you use.
