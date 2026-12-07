@@ -108,6 +108,12 @@ Biblioteca de segurança para aplicações .NET, fornecendo **criptografia AES**
 dotnet add package Tooark.Securities
 ```
 
+> ⚠️ **Exige o runtime do ASP.NET Core.** O pacote declara o framework compartilhado `Microsoft.AspNetCore.App`,
+> que já chegava pelo `Microsoft.AspNetCore.Authentication.JwtBearer`: um worker ou uma aplicação de console que o
+> instala precisa do runtime do ASP.NET Core na máquina ou na imagem (`mcr.microsoft.com/dotnet/aspnet`, e não
+> `mcr.microsoft.com/dotnet/runtime`), mesmo quando usa só a criptografia, o hash de senha ou a configuração do Data
+> Protection.
+
 ---
 
 ## ⚙️ Configuração
@@ -1675,7 +1681,12 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                                           |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core; traz a exigência do runtime do ASP.NET Core |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base                         |
+
+O pacote declara o framework compartilhado `Microsoft.AspNetCore.App`, que fornece o Data Protection e o binder de
+configuração: a aplicação que o instala precisa do runtime do ASP.NET Core, inclusive um worker ou uma aplicação de
+console. Na 5.0.0 o framework já chegava pelo `Microsoft.AspNetCore.Authentication.JwtBearer`, e o pacote referenciava
+também o pacote avulso `Microsoft.AspNetCore.DataProtection`; desde a 5.1.0 o framework é declarado e essa referência
+sai, com os mesmos assemblies em execução.
 
 ---
 

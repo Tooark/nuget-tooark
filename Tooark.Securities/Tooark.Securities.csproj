@@ -11,13 +11,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <!--
-      Pacote avulso do Data Protection, e não o framework compartilhado: ele roda no runtime base, então a
-      configuração do key ring também serve a workers e aplicações de console que precisam abrir os mesmos
-      payloads (cookies, tokens) de uma aplicação ASP.NET Core.
+      O Microsoft.AspNetCore.Authentication.JwtBearer traz o framework compartilhado do ASP.NET Core para todo
+      consumidor, então o pacote nunca rodou só no runtime base: um worker ou uma aplicação de console que o
+      instala precisa do runtime do ASP.NET Core. A declaração explícita apenas torna visível o que já era
+      verdade. O Data Protection e o binder de configuração vêm do mesmo framework: com ele declarado, um
+      PackageReference do Microsoft.AspNetCore.DataProtection seria podado pelo SDK (NU1510).
     -->
-    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
   </ItemGroup>
 
   <ItemGroup>

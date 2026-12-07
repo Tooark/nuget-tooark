@@ -108,6 +108,12 @@ Security library for .NET applications, providing **AES cryptography** (single k
 dotnet add package Tooark.Securities
 ```
 
+> ⚠️ **Requires the ASP.NET Core runtime.** The package declares the `Microsoft.AspNetCore.App` shared framework,
+> which already came with `Microsoft.AspNetCore.Authentication.JwtBearer`: a worker or a console application that
+> installs it needs the ASP.NET Core runtime on the machine or in the image (`mcr.microsoft.com/dotnet/aspnet`, not
+> `mcr.microsoft.com/dotnet/runtime`), even when it only uses the cryptography, the password hashing or the Data
+> Protection configuration.
+
 ---
 
 ## ⚙️ Configuration
@@ -1679,7 +1685,12 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | ------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x     | Exceptions (e.g. `BadRequestException`)                                                 |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x    | JWT authentication for ASP.NET Core; brings the requirement of the ASP.NET Core runtime |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x    | Data Protection, standalone package that runs on the base runtime                       |
+
+The package declares the `Microsoft.AspNetCore.App` shared framework, which provides Data Protection and the
+configuration binder: an application that installs it needs the ASP.NET Core runtime, a worker or a console
+application included. On 5.0.0 the framework already came through `Microsoft.AspNetCore.Authentication.JwtBearer`,
+and the package also referenced the standalone `Microsoft.AspNetCore.DataProtection` package; since 5.1.0 the
+framework is declared and that reference is gone, with the same assemblies at runtime.
 
 ---
 
