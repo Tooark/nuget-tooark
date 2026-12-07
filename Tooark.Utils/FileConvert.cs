@@ -21,102 +21,6 @@ public static class FileConvert
   /// </summary>
   public const long DefaultMaxBytes = 5242880;
 
-  #endregion
-
-  #region Methods
-
-  /// <summary>
-  /// Converte uma string base64 para <see cref="MemoryStream"/>.
-  /// </summary>
-  /// <remarks>
-  /// A string precisa conter o marcador <c>;base64,</c>, e o conteúdo é lido logo depois dele.
-  /// O limite é conferido pelo comprimento do trecho base64, antes de qualquer alocação.
-  /// </remarks>
-  /// <param name="stringFile">String de arquivo no formato <c>data:tipo/extensao;base64,conteudo</c>.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
-  /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se a string não for um base64 válido.</returns>
-  /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  public static MemoryStream? ToMemoryStream(string? stringFile, long maxBytes = 0)
-  {
-    return InternalFileConvert.ToMemoryStream(stringFile, maxBytes);
-  }
-
-  /// <summary>
-  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/>, com limite de tamanho.
-  /// </summary>
-  /// <remarks>
-  /// A leitura começa na posição atual do fluxo de origem, que não é fechado. Quando o fluxo informa o tamanho,
-  /// o excesso é recusado antes de qualquer alocação; nos demais, o limite é conferido bloco a bloco durante a
-  /// cópia. O <see cref="MemoryStream"/> retornado já vem posicionado no início.
-  /// </remarks>
-  /// <param name="stream">Fluxo de origem, como o de um arquivo enviado.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
-  /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se o fluxo for nulo ou não tiver conteúdo.</returns>
-  /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  public static MemoryStream? CopyToMemoryStream(Stream? stream, long maxBytes = 0)
-  {
-    return InternalFileConvert.CopyToMemoryStream(stream, maxBytes);
-  }
-
-  /// <summary>
-  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/> de forma assíncrona, com limite
-  /// de tamanho.
-  /// </summary>
-  /// <remarks>
-  /// A leitura começa na posição atual do fluxo de origem, que não é fechado. Quando o fluxo informa o tamanho,
-  /// o excesso é recusado antes de qualquer alocação; nos demais, o limite é conferido bloco a bloco durante a
-  /// cópia. O <see cref="MemoryStream"/> retornado já vem posicionado no início.
-  /// </remarks>
-  /// <param name="stream">Fluxo de origem, como o de um arquivo enviado.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
-  /// <param name="cancellationToken">Token de cancelamento da operação.</param>
-  /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se o fluxo for nulo ou não tiver conteúdo.</returns>
-  /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  public static Task<MemoryStream?> CopyToMemoryStreamAsync(Stream? stream, long maxBytes = 0, CancellationToken cancellationToken = default)
-  {
-    return InternalFileConvert.CopyToMemoryStreamAsync(stream, maxBytes, cancellationToken);
-  }
-
-  /// <summary>
-  /// Extrai a extensão do arquivo.
-  /// </summary>
-  /// <remarks>
-  /// A extensão vem do tipo declarado na data URL, que é informado por quem envia o arquivo. São aceitas
-  /// apenas extensões com letras e dígitos ASCII e no máximo dez caracteres; qualquer outra coisa resulta
-  /// em nulo, para que o valor não possa carregar caminho, marcação ou texto arbitrário.
-  /// </remarks>
-  /// <param name="stringFile">String de arquivo no formato <c>data:tipo/extensao;base64,conteudo</c>.</param>
-  /// <returns>Retorna a extensão do arquivo em maiúsculas, ou nulo se não for possível extraí-la.</returns>
-  public static string? Extension(string? stringFile)
-  {
-    return InternalFileConvert.Extension(stringFile);
-  }
-
-  /// <summary>
-  /// Extrai a extensão a partir do nome do arquivo.
-  /// </summary>
-  /// <remarks>
-  /// O nome é informado por quem envia o arquivo. São aceitas apenas extensões com letras e dígitos ASCII e no
-  /// máximo dez caracteres; qualquer outra coisa resulta em nulo. O que vier antes de um separador de diretório
-  /// é descartado.
-  /// </remarks>
-  /// <param name="fileName">Nome do arquivo, como <c>relatorio.pdf</c>.</param>
-  /// <returns>Retorna a extensão do arquivo em maiúsculas, sem o ponto, ou nulo se não for possível extraí-la.</returns>
-  public static string? ExtensionFromFileName(string? fileName)
-  {
-    return InternalFileConvert.ExtensionFromFileName(fileName);
-  }
-
-  #endregion
-}
-
-/// <summary>
-/// Classe estática interna que fornece métodos para conversão de arquivos e extração de extensões.
-/// </summary>
-internal static class InternalFileConvert
-{
-  #region Constants
-
   /// <summary>
   /// Marcador que separa os metadados do conteúdo em uma data URL.
   /// </summary>
@@ -134,19 +38,23 @@ internal static class InternalFileConvert
 
   #endregion
 
-  #region Internal Methods
+  #region Methods
 
   /// <summary>
   /// Converte uma string base64 para <see cref="MemoryStream"/>.
   /// </summary>
-  /// <param name="file">String de arquivo em base64.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes.</param>
+  /// <remarks>
+  /// A string precisa conter o marcador <c>;base64,</c>, e o conteúdo é lido logo depois dele.
+  /// O limite é conferido pelo comprimento do trecho base64, antes de qualquer alocação.
+  /// </remarks>
+  /// <param name="stringFile">String de arquivo no formato <c>data:tipo/extensao;base64,conteudo</c>.</param>
+  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
   /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se a string não for um base64 válido.</returns>
   /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  internal static MemoryStream? ToMemoryStream(string? file, long maxBytes = 0)
+  public static MemoryStream? ToMemoryStream(string? stringFile, long maxBytes = 0)
   {
     // Localiza o conteúdo depois do marcador, sem copiar a string
-    var content = Content(file);
+    var content = Content(stringFile);
 
     // Verifica se a string traz o marcador e algum conteúdo depois dele
     if (content.IsEmpty)
@@ -183,13 +91,18 @@ internal static class InternalFileConvert
   }
 
   /// <summary>
-  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/>.
+  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/>, com limite de tamanho.
   /// </summary>
-  /// <param name="stream">Fluxo de origem.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes.</param>
+  /// <remarks>
+  /// A leitura começa na posição atual do fluxo de origem, que não é fechado. Quando o fluxo informa o tamanho,
+  /// o excesso é recusado antes de qualquer alocação; nos demais, o limite é conferido bloco a bloco durante a
+  /// cópia. O <see cref="MemoryStream"/> retornado já vem posicionado no início.
+  /// </remarks>
+  /// <param name="stream">Fluxo de origem, como o de um arquivo enviado.</param>
+  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
   /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se o fluxo for nulo ou não tiver conteúdo.</returns>
   /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  internal static MemoryStream? CopyToMemoryStream(Stream? stream, long maxBytes = 0)
+  public static MemoryStream? CopyToMemoryStream(Stream? stream, long maxBytes = 0)
   {
     // Resolve o limite aplicável
     var limit = ResolveMaxBytes(maxBytes);
@@ -252,14 +165,20 @@ internal static class InternalFileConvert
   }
 
   /// <summary>
-  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/> de forma assíncrona.
+  /// Copia o conteúdo de um <see cref="Stream"/> para um <see cref="MemoryStream"/> de forma assíncrona, com limite
+  /// de tamanho.
   /// </summary>
-  /// <param name="stream">Fluxo de origem.</param>
-  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes.</param>
+  /// <remarks>
+  /// A leitura começa na posição atual do fluxo de origem, que não é fechado. Quando o fluxo informa o tamanho,
+  /// o excesso é recusado antes de qualquer alocação; nos demais, o limite é conferido bloco a bloco durante a
+  /// cópia. O <see cref="MemoryStream"/> retornado já vem posicionado no início.
+  /// </remarks>
+  /// <param name="stream">Fluxo de origem, como o de um arquivo enviado.</param>
+  /// <param name="maxBytes">Tamanho máximo do conteúdo em bytes. Valor não positivo aplica <see cref="DefaultMaxBytes"/>.</param>
   /// <param name="cancellationToken">Token de cancelamento da operação.</param>
   /// <returns>Retorna um <see cref="MemoryStream"/>, ou nulo se o fluxo for nulo ou não tiver conteúdo.</returns>
   /// <exception cref="PayloadTooLargeException">Se o conteúdo exceder o tamanho máximo permitido.</exception>
-  internal static async Task<MemoryStream?> CopyToMemoryStreamAsync(Stream? stream, long maxBytes = 0, CancellationToken cancellationToken = default)
+  public static async Task<MemoryStream?> CopyToMemoryStreamAsync(Stream? stream, long maxBytes = 0, CancellationToken cancellationToken = default)
   {
     // Resolve o limite aplicável
     var limit = ResolveMaxBytes(maxBytes);
@@ -324,12 +243,17 @@ internal static class InternalFileConvert
   /// <summary>
   /// Extrai a extensão do arquivo.
   /// </summary>
-  /// <param name="file">String de arquivo em base64.</param>
+  /// <remarks>
+  /// A extensão vem do tipo declarado na data URL, que é informado por quem envia o arquivo. São aceitas
+  /// apenas extensões com letras e dígitos ASCII e no máximo dez caracteres; qualquer outra coisa resulta
+  /// em nulo, para que o valor não possa carregar caminho, marcação ou texto arbitrário.
+  /// </remarks>
+  /// <param name="stringFile">String de arquivo no formato <c>data:tipo/extensao;base64,conteudo</c>.</param>
   /// <returns>Retorna a extensão do arquivo em maiúsculas, ou nulo se não for possível extraí-la.</returns>
-  internal static string? Extension(string? file)
+  public static string? Extension(string? stringFile)
   {
     // Localiza o marcador que encerra os metadados
-    var marker = MarkerIndex(file);
+    var marker = MarkerIndex(stringFile);
 
     // Verifica se a string traz o marcador
     if (marker < 0)
@@ -339,7 +263,7 @@ internal static class InternalFileConvert
     }
 
     // Pega a posição da barra que separa o tipo da extensão, que precisa vir antes do marcador
-    var separator = file!.IndexOf('/');
+    var separator = stringFile!.IndexOf('/');
 
     // Verifica se a barra existe dentro dos metadados
     if (separator < 0 || separator >= marker)
@@ -349,18 +273,23 @@ internal static class InternalFileConvert
     }
 
     // O tipo termina no primeiro ponto e vírgula depois da barra, que no limite é o próprio marcador
-    var end = file.IndexOf(';', separator + 1);
+    var end = stringFile.IndexOf(';', separator + 1);
 
     // Retorna a extensão do arquivo, se ela for uma extensão válida
-    return SanitizeExtension(file.AsSpan(separator + 1, end - separator - 1));
+    return SanitizeExtension(stringFile.AsSpan(separator + 1, end - separator - 1));
   }
 
   /// <summary>
   /// Extrai a extensão a partir do nome do arquivo.
   /// </summary>
-  /// <param name="fileName">Nome do arquivo.</param>
+  /// <remarks>
+  /// O nome é informado por quem envia o arquivo. São aceitas apenas extensões com letras e dígitos ASCII e no
+  /// máximo dez caracteres; qualquer outra coisa resulta em nulo. O que vier antes de um separador de diretório
+  /// é descartado.
+  /// </remarks>
+  /// <param name="fileName">Nome do arquivo, como <c>relatorio.pdf</c>.</param>
   /// <returns>Retorna a extensão do arquivo em maiúsculas, sem o ponto, ou nulo se não for possível extraí-la.</returns>
-  internal static string? ExtensionFromFileName(string? fileName)
+  public static string? ExtensionFromFileName(string? fileName)
   {
     // Verifica se o nome é nulo ou vazio
     if (string.IsNullOrEmpty(fileName))
@@ -487,7 +416,7 @@ internal static class InternalFileConvert
   private static long ResolveMaxBytes(long maxBytes)
   {
     // Valor não positivo aplica o padrão, seguindo a mesma convenção do FileValid
-    var limit = maxBytes > 0 ? maxBytes : FileConvert.DefaultMaxBytes;
+    var limit = maxBytes > 0 ? maxBytes : DefaultMaxBytes;
 
     // Um MemoryStream não vai além de int.MaxValue, então esse é o teto real
     return limit > int.MaxValue ? int.MaxValue : limit;

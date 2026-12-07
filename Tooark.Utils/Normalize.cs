@@ -15,22 +15,6 @@ public static class Normalize
   /// <returns>Uma string contendo o valor normalizado.</returns>
   public static string Value(string? value)
   {
-    return InternalNormalize.Value(value);
-  }
-}
-
-/// <summary>
-/// Classe interna estática que fornece métodos para normalização de strings.
-/// </summary>
-internal static class InternalNormalize
-{
-  /// <summary>
-  /// Normaliza um valor removendo espaços, convertendo para maiúscula e substituindo caracteres especiais.
-  /// </summary>
-  /// <param name="value">O valor a ser normalizado. Valor nulo resulta em string vazia.</param>
-  /// <returns>Uma string contendo o valor normalizado.</returns>
-  internal static string Value(string? value)
-  {
     // Verifica se o valor é nulo
     if (value == null)
     {

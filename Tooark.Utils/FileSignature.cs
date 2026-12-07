@@ -36,104 +36,6 @@ public static class FileSignature
 
   #endregion
 
-  #region Methods
-
-  /// <summary>
-  /// Reconhece o formato pelos primeiros bytes do conteúdo.
-  /// </summary>
-  /// <remarks>
-  /// Bytes além de <see cref="HeaderLength"/> são ignorados. Com menos bytes, a detecção usa o que houver: um conteúdo
-  /// cortado no meio da assinatura sai como <see cref="EFileFormat.Unknown"/>.
-  /// </remarks>
-  /// <param name="header">O início do conteúdo.</param>
-  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou o conteúdo está vazio.</returns>
-  public static EFileFormat Detect(ReadOnlySpan<byte> header)
-  {
-    return InternalFileSignature.Detect(header);
-  }
-
-  /// <summary>
-  /// Reconhece o formato pelos primeiros bytes de um fluxo, sem consumi-lo.
-  /// </summary>
-  /// <remarks>
-  /// Lê até <see cref="HeaderLength"/> bytes a partir da posição atual e volta o fluxo para ela, então quem chamou
-  /// continua a leitura do mesmo ponto. O fluxo precisa permitir leitura e busca: o corpo de uma requisição não permite
-  /// busca, e precisa antes ser copiado, por exemplo com <see cref="FileConvert.CopyToMemoryStream(Stream?, long)"/>, que
-  /// também limita o tamanho.
-  /// </remarks>
-  /// <param name="stream">O fluxo do conteúdo. Não é fechado.</param>
-  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou não há conteúdo a partir da posição atual.</returns>
-  /// <exception cref="ArgumentNullException">Quando o fluxo é nulo.</exception>
-  /// <exception cref="ArgumentException">Quando o fluxo não permite leitura ou busca.</exception>
-  public static EFileFormat Detect(Stream stream)
-  {
-    return InternalFileSignature.Detect(stream);
-  }
-
-  /// <summary>
-  /// Reconhece o formato pelos primeiros bytes de um fluxo, de forma assíncrona e sem consumi-lo.
-  /// </summary>
-  /// <remarks>Faz o mesmo que <see cref="Detect(Stream)"/>, com a leitura assíncrona.</remarks>
-  /// <param name="stream">O fluxo do conteúdo. Não é fechado.</param>
-  /// <param name="cancellationToken">Token de cancelamento.</param>
-  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou não há conteúdo a partir da posição atual.</returns>
-  /// <exception cref="ArgumentNullException">Quando o fluxo é nulo.</exception>
-  /// <exception cref="ArgumentException">Quando o fluxo não permite leitura ou busca.</exception>
-  public static Task<EFileFormat> DetectAsync(Stream stream, CancellationToken cancellationToken = default)
-  {
-    return InternalFileSignature.DetectAsync(stream, cancellationToken);
-  }
-
-  /// <summary>
-  /// Obtém o tipo MIME de um formato, para o <c>Content-Type</c> de quem serve o arquivo.
-  /// </summary>
-  /// <param name="format">O formato reconhecido.</param>
-  /// <returns>O tipo MIME, como <c>image/jpeg</c>, ou nulo para <see cref="EFileFormat.Unknown"/>.</returns>
-  public static string? GetMimeType(EFileFormat format)
-  {
-    return InternalFileSignature.GetMimeType(format);
-  }
-
-  /// <summary>
-  /// Obtém a extensão usual de um formato, com o ponto inicial e em minúsculas.
-  /// </summary>
-  /// <remarks>
-  /// Serve para nomear o arquivo guardado pelo formato real, e não pelo nome enviado: <c>.jpg</c>, <c>.webp</c>,
-  /// <c>.mp4</c>. Para <see cref="EFileFormat.Zip"/> e <see cref="EFileFormat.CompoundFile"/>, que são contêineres de
-  /// vários tipos de documento, a extensão é a do contêiner (<c>.zip</c> e <c>.cfb</c>).
-  /// </remarks>
-  /// <param name="format">O formato reconhecido.</param>
-  /// <returns>A extensão, ou nulo para <see cref="EFileFormat.Unknown"/>.</returns>
-  public static string? GetExtension(EFileFormat format)
-  {
-    return InternalFileSignature.GetExtension(format);
-  }
-
-  /// <summary>
-  /// Indica se a extensão do nome do arquivo é uma das usadas pelo formato.
-  /// </summary>
-  /// <remarks>
-  /// A comparação não diferencia maiúsculas de minúsculas. <c>.docx</c>, <c>.xlsx</c>, <c>.pptx</c> e as extensões do
-  /// OpenDocument valem para <see cref="EFileFormat.Zip"/>; <c>.doc</c>, <c>.xls</c>, <c>.ppt</c> e <c>.msg</c>, para
-  /// <see cref="EFileFormat.CompoundFile"/>; <c>.heic</c> e <c>.heif</c>, para <see cref="EFileFormat.Heic"/> e
-  /// <see cref="EFileFormat.Heif"/>.
-  /// </remarks>
-  /// <param name="format">O formato reconhecido pelo conteúdo.</param>
-  /// <param name="fileName">O nome do arquivo, de onde sai a extensão.</param>
-  /// <returns>Verdadeiro quando a extensão pertence ao formato; falso sem extensão ou para <see cref="EFileFormat.Unknown"/>.</returns>
-  public static bool MatchesExtension(EFileFormat format, string? fileName)
-  {
-    return InternalFileSignature.MatchesExtension(format, fileName);
-  }
-
-  #endregion
-}
-
-/// <summary>
-/// Classe estática interna com a detecção do formato pela assinatura.
-/// </summary>
-internal static class InternalFileSignature
-{
   #region Private Static Fields
 
   /// <summary>
@@ -251,14 +153,18 @@ internal static class InternalFileSignature
 
   #endregion
 
-  #region Internal Methods
+  #region Methods
 
   /// <summary>
   /// Reconhece o formato pelos primeiros bytes do conteúdo.
   /// </summary>
+  /// <remarks>
+  /// Bytes além de <see cref="HeaderLength"/> são ignorados. Com menos bytes, a detecção usa o que houver: um conteúdo
+  /// cortado no meio da assinatura sai como <see cref="EFileFormat.Unknown"/>.
+  /// </remarks>
   /// <param name="header">O início do conteúdo.</param>
-  /// <returns>O formato reconhecido.</returns>
-  internal static EFileFormat Detect(ReadOnlySpan<byte> header)
+  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou o conteúdo está vazio.</returns>
+  public static EFileFormat Detect(ReadOnlySpan<byte> header)
   {
     // Sem conteúdo não há o que reconhecer
     if (header.IsEmpty)
@@ -267,9 +173,9 @@ internal static class InternalFileSignature
     }
 
     // Só o início importa, e limitar aqui deixa o custo constante para qualquer tamanho
-    if (header.Length > FileSignature.HeaderLength)
+    if (header.Length > HeaderLength)
     {
-      header = header[..FileSignature.HeaderLength];
+      header = header[..HeaderLength];
     }
 
     // As assinaturas binárias vêm primeiro: são exatas e decidem sozinhas, inclusive como desconhecido
@@ -287,14 +193,22 @@ internal static class InternalFileSignature
   /// <summary>
   /// Reconhece o formato pelos primeiros bytes de um fluxo, sem consumi-lo.
   /// </summary>
-  /// <param name="stream">O fluxo do conteúdo.</param>
-  /// <returns>O formato reconhecido.</returns>
-  internal static EFileFormat Detect(Stream stream)
+  /// <remarks>
+  /// Lê até <see cref="HeaderLength"/> bytes a partir da posição atual e volta o fluxo para ela, então quem chamou
+  /// continua a leitura do mesmo ponto. O fluxo precisa permitir leitura e busca: o corpo de uma requisição não permite
+  /// busca, e precisa antes ser copiado, por exemplo com <see cref="FileConvert.CopyToMemoryStream(Stream?, long)"/>, que
+  /// também limita o tamanho.
+  /// </remarks>
+  /// <param name="stream">O fluxo do conteúdo. Não é fechado.</param>
+  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou não há conteúdo a partir da posição atual.</returns>
+  /// <exception cref="ArgumentNullException">Quando o fluxo é nulo.</exception>
+  /// <exception cref="ArgumentException">Quando o fluxo não permite leitura ou busca.</exception>
+  public static EFileFormat Detect(Stream stream)
   {
     EnsureReadable(stream);
 
     var start = stream.Position;
-    Span<byte> buffer = stackalloc byte[FileSignature.HeaderLength];
+    Span<byte> buffer = stackalloc byte[HeaderLength];
     var total = 0;
 
     try
@@ -319,15 +233,18 @@ internal static class InternalFileSignature
   /// <summary>
   /// Reconhece o formato pelos primeiros bytes de um fluxo, de forma assíncrona e sem consumi-lo.
   /// </summary>
-  /// <param name="stream">O fluxo do conteúdo.</param>
+  /// <remarks>Faz o mesmo que <see cref="Detect(Stream)"/>, com a leitura assíncrona.</remarks>
+  /// <param name="stream">O fluxo do conteúdo. Não é fechado.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
-  /// <returns>O formato reconhecido.</returns>
-  internal static async Task<EFileFormat> DetectAsync(Stream stream, CancellationToken cancellationToken)
+  /// <returns>O formato reconhecido, ou <see cref="EFileFormat.Unknown"/> quando nenhuma assinatura confere ou não há conteúdo a partir da posição atual.</returns>
+  /// <exception cref="ArgumentNullException">Quando o fluxo é nulo.</exception>
+  /// <exception cref="ArgumentException">Quando o fluxo não permite leitura ou busca.</exception>
+  public static async Task<EFileFormat> DetectAsync(Stream stream, CancellationToken cancellationToken = default)
   {
     EnsureReadable(stream);
 
     var start = stream.Position;
-    var buffer = new byte[FileSignature.HeaderLength];
+    var buffer = new byte[HeaderLength];
     var total = 0;
 
     try
@@ -349,26 +266,37 @@ internal static class InternalFileSignature
   }
 
   /// <summary>
-  /// Obtém o tipo MIME de um formato.
+  /// Obtém o tipo MIME de um formato, para o <c>Content-Type</c> de quem serve o arquivo.
   /// </summary>
-  /// <param name="format">O formato.</param>
-  /// <returns>O tipo MIME, ou nulo para o desconhecido.</returns>
-  internal static string? GetMimeType(EFileFormat format) => MimeTypes.GetValueOrDefault(format);
+  /// <param name="format">O formato reconhecido.</param>
+  /// <returns>O tipo MIME, como <c>image/jpeg</c>, ou nulo para <see cref="EFileFormat.Unknown"/>.</returns>
+  public static string? GetMimeType(EFileFormat format) => MimeTypes.GetValueOrDefault(format);
 
   /// <summary>
-  /// Obtém a extensão usual de um formato.
+  /// Obtém a extensão usual de um formato, com o ponto inicial e em minúsculas.
   /// </summary>
-  /// <param name="format">O formato.</param>
-  /// <returns>A extensão, ou nulo para o desconhecido.</returns>
-  internal static string? GetExtension(EFileFormat format) => Extensions.TryGetValue(format, out var list) ? list[0] : null;
+  /// <remarks>
+  /// Serve para nomear o arquivo guardado pelo formato real, e não pelo nome enviado: <c>.jpg</c>, <c>.webp</c>,
+  /// <c>.mp4</c>. Para <see cref="EFileFormat.Zip"/> e <see cref="EFileFormat.CompoundFile"/>, que são contêineres de
+  /// vários tipos de documento, a extensão é a do contêiner (<c>.zip</c> e <c>.cfb</c>).
+  /// </remarks>
+  /// <param name="format">O formato reconhecido.</param>
+  /// <returns>A extensão, ou nulo para <see cref="EFileFormat.Unknown"/>.</returns>
+  public static string? GetExtension(EFileFormat format) => Extensions.TryGetValue(format, out var list) ? list[0] : null;
 
   /// <summary>
-  /// Indica se a extensão do nome pertence ao formato.
+  /// Indica se a extensão do nome do arquivo é uma das usadas pelo formato.
   /// </summary>
-  /// <param name="format">O formato.</param>
-  /// <param name="fileName">O nome do arquivo.</param>
-  /// <returns>Verdadeiro quando a extensão pertence ao formato.</returns>
-  internal static bool MatchesExtension(EFileFormat format, string? fileName)
+  /// <remarks>
+  /// A comparação não diferencia maiúsculas de minúsculas. <c>.docx</c>, <c>.xlsx</c>, <c>.pptx</c> e as extensões do
+  /// OpenDocument valem para <see cref="EFileFormat.Zip"/>; <c>.doc</c>, <c>.xls</c>, <c>.ppt</c> e <c>.msg</c>, para
+  /// <see cref="EFileFormat.CompoundFile"/>; <c>.heic</c> e <c>.heif</c>, para <see cref="EFileFormat.Heic"/> e
+  /// <see cref="EFileFormat.Heif"/>.
+  /// </remarks>
+  /// <param name="format">O formato reconhecido pelo conteúdo.</param>
+  /// <param name="fileName">O nome do arquivo, de onde sai a extensão.</param>
+  /// <returns>Verdadeiro quando a extensão pertence ao formato; falso sem extensão ou para <see cref="EFileFormat.Unknown"/>.</returns>
+  public static bool MatchesExtension(EFileFormat format, string? fileName)
   {
     var extension = Path.GetExtension(fileName ?? string.Empty);
 
