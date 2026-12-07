@@ -413,8 +413,7 @@ creates it:
   fix — document it in the release notes under "Mudanças Incompatíveis".
 - Package versions are managed **centrally** in `Directory.Packages.props`.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
-  `Microsoft.AspNetCore.DataProtection*`, `Microsoft.Extensions.*`,
-  `Microsoft.EntityFrameworkCore*`) stay
+  `Microsoft.Extensions.*`, `Microsoft.EntityFrameworkCore*`) stay
   on the line of the target framework (10.0.x; `Microsoft.Extensions.Http.Resilience`
   has its own 10.x numbering) and move **together** after
   each .NET servicing release. Dependabot proposes their patches and is told
