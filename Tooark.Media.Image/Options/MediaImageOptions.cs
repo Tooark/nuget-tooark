@@ -61,6 +61,11 @@ public sealed class MediaImageOptions
   /// </summary>
   public const int MaximumTimeoutSeconds = 3_600;
 
+  /// <summary>
+  /// Prefixo das chaves de mensagem das opções.
+  /// </summary>
+  private const string MessagePrefix = "Options.Media.Image";
+
   #endregion
 
   #region Static Properties
@@ -224,13 +229,13 @@ public sealed class MediaImageOptions
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
   {
-    Range(nameof(MaxInputBytes), MaxInputBytes, 1, MaximumInputBytes);
-    Range(nameof(MaxWidth), MaxWidth, 1, MaximumDimension);
-    Range(nameof(MaxHeight), MaxHeight, 1, MaximumDimension);
-    Range(nameof(MaxPixels), MaxPixels, 1, MaximumPixels);
-    Range(nameof(DefaultQuality), DefaultQuality, 1, 100);
-    Range(nameof(MemoryLimitMegabytes), MemoryLimitMegabytes, MinimumMemoryLimitMegabytes, MaximumMemoryLimitMegabytes);
-    Range(nameof(TimeoutSeconds), TimeoutSeconds, 1, MaximumTimeoutSeconds);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxInputBytes), MaxInputBytes, 1, MaximumInputBytes);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxWidth), MaxWidth, 1, MaximumDimension);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxHeight), MaxHeight, 1, MaximumDimension);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxPixels), MaxPixels, 1, MaximumPixels);
+    OptionsGuard.Range(MessagePrefix, nameof(DefaultQuality), DefaultQuality, 1, 100);
+    OptionsGuard.Range(MessagePrefix, nameof(MemoryLimitMegabytes), MemoryLimitMegabytes, MinimumMemoryLimitMegabytes, MaximumMemoryLimitMegabytes);
+    OptionsGuard.Range(MessagePrefix, nameof(TimeoutSeconds), TimeoutSeconds, 1, MaximumTimeoutSeconds);
 
     // Confere os nomes já aqui, para o erro de digitação aparecer no startup
     _ = ResolveFormats();
@@ -243,45 +248,15 @@ public sealed class MediaImageOptions
   /// <exception cref="InternalServerErrorException">Quando um nome não é suportado ou a lista está vazia.</exception>
   internal IReadOnlySet<EFileFormat> ResolveFormats()
   {
-    var names = AllowedFormats ?? [.. DefaultFormats];
+    var names = OptionsGuard.Resolve(
+      AllowedFormats ?? [.. DefaultFormats],
+      SupportedFormats,
+      $"{MessagePrefix}.FormatsRequired",
+      $"{MessagePrefix}.FormatNotSupported"
+    );
 
-    if (names.Length == 0)
-    {
-      throw new InternalServerErrorException("Options.Media.Image.FormatsRequired");
-    }
-
-    var formats = new HashSet<EFileFormat>();
-
-    foreach (var name in names)
-    {
-      var trimmed = name?.Trim() ?? string.Empty;
-      var supported = SupportedFormats.FirstOrDefault(format => string.Equals(format, trimmed, StringComparison.OrdinalIgnoreCase));
-
-      if (supported is null)
-      {
-        throw new InternalServerErrorException($"Options.Media.Image.FormatNotSupported;{trimmed}");
-      }
-
-      formats.Add(Enum.Parse<EFileFormat>(supported));
-    }
-
-    return formats;
-  }
-
-  /// <summary>
-  /// Confere a faixa de uma opção numérica.
-  /// </summary>
-  /// <param name="key">Nome da opção, que vai na mensagem.</param>
-  /// <param name="value">Valor informado.</param>
-  /// <param name="minimum">Menor valor aceito.</param>
-  /// <param name="maximum">Maior valor aceito.</param>
-  /// <exception cref="InternalServerErrorException">Quando o valor está fora da faixa.</exception>
-  private static void Range(string key, long value, long minimum, long maximum)
-  {
-    if (value < minimum || value > maximum)
-    {
-      throw new InternalServerErrorException($"Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}");
-    }
+    // Os nomes suportados são os do EFileFormat
+    return names.Select(name => Enum.Parse<EFileFormat>(name)).ToHashSet();
   }
 
   #endregion

@@ -202,6 +202,11 @@ and validated at registration, without running FFmpeg: a value out of range stop
 `Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
 registration sets the options of the service and decides the startup check.
 
+The limits of the ranges are public constants of `MediaVideoOptions`, for an application that checks its own settings
+against them: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,
+`MaximumProbeTimeoutSeconds`, `MaximumThreads`, `MaximumSegmentDurationSeconds`, `MinimumCrf`, `MaximumCrf` and
+`MaximumFrameRate`.
+
 ### Options — `Media:Video`
 
 | Option                   | Default                     | What it does                                                              |
@@ -276,8 +281,9 @@ What each option changes in practice:
   segment boundary. 6 seconds is Apple's recommendation: shorter segments start and switch faster, with more files and
   more requests.
 - **`Preset`:** trades CPU time for file size: at the same quality, a slower preset makes a smaller file. `veryfast` is
-  much faster than `medium`, with slightly larger files, which suits a worker processing user uploads. A name outside the
-  list, or not in lowercase, fails at startup with `Options.Media.Video.PresetNotSupported`.
+  much faster than `medium`, with slightly larger files, which suits a worker processing user uploads. The name is
+  case-insensitive (`VeryFast` means `veryfast`), and a name outside the list fails at startup with
+  `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** lower is better and larger; about every 6 points double or halve the size. At 23 the loss does not show on a
   phone. The bitrate also has a cap per resolution, so the HLS never goes above the bandwidth its playlist declares.
 - **`MaxFrameRate`:** a video with more frames, like the 240 fps slow motion of a phone, comes out at 60: above that the

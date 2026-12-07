@@ -202,6 +202,11 @@ e validadas no registro, sem executar o FFmpeg: um valor fora da faixa impede a 
 `Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}`. A `Action` é aplicada por cima da seção. Só o primeiro
 registro define as opções do serviço e decide a conferência no startup.
 
+Os limites das faixas são constantes públicas de `MediaVideoOptions`, para a aplicação que confere as próprias
+configurações com eles: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,
+`MaximumProbeTimeoutSeconds`, `MaximumThreads`, `MaximumSegmentDurationSeconds`, `MinimumCrf`, `MaximumCrf` e
+`MaximumFrameRate`.
+
 ### Opções — `Media:Video`
 
 | Opção                    | Padrão                        | O que faz                                                                         |
@@ -277,8 +282,8 @@ O que cada opção muda na prática:
   rápido, com mais arquivos e mais requisições.
 - **`Preset`:** troca tempo de CPU por tamanho de arquivo: com a mesma qualidade, um preset mais lento gera um arquivo
   menor. O `veryfast` é bem mais rápido que o `medium`, com arquivos um pouco maiores, o que cabe num worker que processa
-  os envios dos usuários. Um nome fora da lista, ou que não esteja em minúsculas, falha no startup com
-  `Options.Media.Video.PresetNotSupported`.
+  os envios dos usuários. O nome não diferencia maiúsculas (`VeryFast` vale `veryfast`), e um nome fora da lista falha
+  no startup com `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** menor é melhor e maior; cada 6 pontos dobram ou dividem o tamanho, aproximadamente. Com 23, a perda não
   aparece no celular. A taxa de bits também tem um teto por resolução, para o HLS nunca passar da banda que a playlist
   declara.

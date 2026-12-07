@@ -392,7 +392,7 @@ internal static class FFmpegArguments
   {
     string[] codec =
     [
-      "-c:v", "libx264", "-preset", options.Preset.Trim(), "-crf", Number(options.Crf),
+      "-c:v", "libx264", "-preset", options.ResolvePreset(), "-crf", Number(options.Crf),
       "-profile:v", "high", "-pix_fmt", "yuv420p", "-sc_threshold", "0",
     ];
 
@@ -410,7 +410,7 @@ internal static class FFmpegArguments
   {
     return
     [
-      "-c:v", "libx265", "-preset", options.Preset.Trim(), "-crf", Number(options.HdrCrf),
+      "-c:v", "libx265", "-preset", options.ResolvePreset(), "-crf", Number(options.HdrCrf),
       "-profile:v", "main10", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
       "-color_primaries", source.Primaries, "-color_trc", source.Transfer, "-colorspace", source.Matrix,
       "-x265-params", HevcParameters,

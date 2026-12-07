@@ -222,6 +222,48 @@ public class MediaVideoOptionsTests
     Assert.Equal("Options.Media.Video.PresetNotSupported;rapidissimo", Assert.Throws<InternalServerErrorException>(preset.Validate).Message);
   }
 
+  // Testa se o preset não diferencia maiúsculas nem os espaços das pontas, e sai na forma do libx264
+  [Theory]
+  [InlineData("VeryFast", "veryfast")]
+  [InlineData(" MEDIUM ", "medium")]
+  [InlineData("slow", "slow")]
+  public void ResolvePreset_ShouldIgnoreCase(string informado, string esperado)
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions { Preset = informado };
+
+    // Act
+    opcoes.Validate();
+    var preset = opcoes.ResolvePreset();
+
+    // Assert
+    Assert.Equal(esperado, preset);
+    Assert.Equal(informado, opcoes.Preset);
+  }
+
+  // Testa se os limites públicos são os que a validação usa, e cada valor na borda passa
+  [Fact]
+  public void Limits_ShouldMatchTheValidation()
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions
+    {
+      ProbeTimeoutSeconds = MediaVideoOptions.MaximumProbeTimeoutSeconds,
+      Threads = MediaVideoOptions.MaximumThreads,
+      SegmentDurationSeconds = MediaVideoOptions.MaximumSegmentDurationSeconds,
+      Crf = MediaVideoOptions.MinimumCrf,
+      HdrCrf = MediaVideoOptions.MaximumCrf,
+      MaxFrameRate = MediaVideoOptions.MaximumFrameRate,
+    };
+
+    // Act
+    opcoes.Validate();
+
+    // Assert
+    Assert.Equal((3_600, 64, 30), (MediaVideoOptions.MaximumProbeTimeoutSeconds, MediaVideoOptions.MaximumThreads, MediaVideoOptions.MaximumSegmentDurationSeconds));
+    Assert.Equal((16, 35, 240), (MediaVideoOptions.MinimumCrf, MediaVideoOptions.MaximumCrf, MediaVideoOptions.MaximumFrameRate));
+  }
+
   // A lista do appsettings substitui a padrão inteira, e a Action vem por cima da seção
   [Fact]
   public void AddTooarkMediaVideo_ShouldReadTheSection()

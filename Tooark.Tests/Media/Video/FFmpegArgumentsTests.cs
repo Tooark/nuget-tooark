@@ -117,12 +117,13 @@ public class FFmpegArgumentsTests
     Assert.DoesNotContain("-color_trc", argumentos);
   }
 
-  // Com uma versão só, não há divisão; com threads, a decodificação e cada versão recebem o número
+  // Com uma versão só, não há divisão; com threads, a decodificação e cada versão recebem o número; o preset sai na
+  // forma do libx264, sem os espaços e em minúsculas
   [Fact]
   public void Encode_ShouldSkipTheSplit_ForOneRendition_AndApplyThreads()
   {
     // Arrange
-    var opcoes = new MediaVideoOptions { Threads = 2, Preset = "fast", Crf = 20, SegmentDurationSeconds = 4, MaxFrameRate = 30 };
+    var opcoes = new MediaVideoOptions { Threads = 2, Preset = " Fast ", Crf = 20, SegmentDurationSeconds = 4, MaxFrameRate = 30 };
 
     // Act
     var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], opcoes, TimeSpan.FromMinutes(30), Lista, VideoColor.Sdr, PrimeiroVideo);
