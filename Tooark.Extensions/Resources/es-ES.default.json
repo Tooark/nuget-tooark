@@ -278,6 +278,7 @@
   "Options.Secrets.Vault.AuthMountInvalid": "La ruta de montaje de la autenticación de Vault {0} no es válida: necesita al menos un tramo, sin tramos en blanco, '.' ni '..'.",
   "Options.Secrets.Vault.KubernetesRoleNotConfigured": "No se configuró el rol de Vault para la autenticación de Kubernetes.",
   "Options.Secrets.Vault.MountInvalid": "La ruta de montaje de Vault {0} no es válida: necesita al menos un tramo, sin tramos en blanco, '.' ni '..'.",
+  "Options.Secrets.Vault.RequestTimeoutInvalid": "El tiempo límite de cada llamada a Vault debe estar entre {0} y {1} segundos.",
   "Options.Secrets.Vault.TokenNotConfigured": "No se configuró el token de Vault.",
   "Options.Storage.Aws.CredentialsIncomplete": "Informe la clave de acceso y la clave secreta de AWS juntas, o ninguna para usar la cadena predeterminada de credenciales. El token de sesión requiere las dos.",
   "Options.Storage.Aws.ProfileInvalid": "El perfil de AWS {0} no forma una credencial que el SDK pueda construir.",

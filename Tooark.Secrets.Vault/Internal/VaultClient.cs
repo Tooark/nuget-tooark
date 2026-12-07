@@ -54,6 +54,7 @@ internal sealed class VaultClient : IDisposable
     _options = options;
     _http = handler is null ? new HttpClient(CreateDefaultHandler()) : new HttpClient(handler, disposeHandler: false);
     _http.BaseAddress = new Uri(options.Address!.TrimEnd('/') + "/");
+    _http.Timeout = TimeSpan.FromSeconds(options.RequestTimeoutSeconds);
 
     // No método Token não há login: o token das opções vale desde já
     if (options.IsMethod("Token"))

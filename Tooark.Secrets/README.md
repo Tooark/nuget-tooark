@@ -136,7 +136,8 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
   `ISecretService` reads.
 - **`TimeoutSeconds`**: covers the whole load, with every listing and read from the store and the login, when there is
   one. Startup waits until the load finishes or the time runs out; after that, the load is cancelled and counts as a
-  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. It
+  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken` and
+  the time limit of each provider call (in Vault, `RequestTimeoutSeconds`; in AWS and Google, the client default). It
   accepts 1 to 300 seconds; outside that, the application does not start, with `Options.Secrets.TimeoutInvalid;1;300`,
   even with `Optional`.
 - **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the

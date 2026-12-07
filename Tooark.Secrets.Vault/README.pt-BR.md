@@ -99,19 +99,20 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 
 Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.pt-BR.md#propriedades-de-secretsoptions):
 
-| Propriedade           | Tipo    | Padrão                | Para que serve                                                                             |
-| --------------------- | ------- | --------------------- | ------------------------------------------------------------------------------------------ |
-| `Address`             | string? | `null`                | Endereço do cofre; sem ele, `VAULT_ADDR` ou `BAO_ADDR`. Obrigatório                        |
-| `Namespace`           | string? | `null`                | Namespace no Vault Enterprise ou no OpenBao; sem ele, `VAULT_NAMESPACE` ou `BAO_NAMESPACE` |
-| `Mount`               | string  | `secret`              | Caminho de montagem do KV versão 2                                                         |
-| `Path`                | string? | `null`                | Caminho no KV carregado na configuração, lido recursivamente                               |
-| `AuthMethod`          | string  | `Token`               | Como a aplicação se autentica: `Token`, `AppRole` ou `Kubernetes`                          |
-| `AuthMount`           | string? | `null`                | Caminho de montagem do método de autenticação; sem ele, `approle` ou `kubernetes`          |
-| `Token`               | string? | `null`                | Token, no método `Token`; sem ele, `VAULT_TOKEN` ou `BAO_TOKEN`                            |
-| `RoleId`              | string? | `null`                | Role ID, no método `AppRole`                                                               |
-| `SecretId`            | string? | `null`                | Secret ID, no método `AppRole`                                                             |
-| `Role`                | string? | `null`                | Role do cofre, no método `Kubernetes`                                                      |
-| `KubernetesTokenPath` | string  | token do pod (abaixo) | Arquivo com o token da conta de serviço enviado no login do método `Kubernetes`            |
+| Propriedade             | Tipo    | Padrão                | Para que serve                                                                             |
+| ----------------------- | ------- | --------------------- | ------------------------------------------------------------------------------------------ |
+| `Address`               | string? | `null`                | Endereço do cofre; sem ele, `VAULT_ADDR` ou `BAO_ADDR`. Obrigatório                        |
+| `Namespace`             | string? | `null`                | Namespace no Vault Enterprise ou no OpenBao; sem ele, `VAULT_NAMESPACE` ou `BAO_NAMESPACE` |
+| `Mount`                 | string  | `secret`              | Caminho de montagem do KV versão 2                                                         |
+| `Path`                  | string? | `null`                | Caminho no KV carregado na configuração, lido recursivamente                               |
+| `AuthMethod`            | string  | `Token`               | Como a aplicação se autentica: `Token`, `AppRole` ou `Kubernetes`                          |
+| `AuthMount`             | string? | `null`                | Caminho de montagem do método de autenticação; sem ele, `approle` ou `kubernetes`          |
+| `Token`                 | string? | `null`                | Token, no método `Token`; sem ele, `VAULT_TOKEN` ou `BAO_TOKEN`                            |
+| `RoleId`                | string? | `null`                | Role ID, no método `AppRole`                                                               |
+| `SecretId`              | string? | `null`                | Secret ID, no método `AppRole`                                                             |
+| `Role`                  | string? | `null`                | Role do cofre, no método `Kubernetes`                                                      |
+| `KubernetesTokenPath`   | string  | token do pod (abaixo) | Arquivo com o token da conta de serviço enviado no login do método `Kubernetes`            |
+| `RequestTimeoutSeconds` | int     | `100`                 | Tempo máximo de cada chamada HTTP ao cofre, em segundos                                    |
 
 Endereço, token e namespace ausentes na configuração e no ajuste por código vêm das variáveis de ambiente do cliente
 de linha de comando: primeiro as `VAULT_*`, depois as `BAO_*`. Um valor informado vale por cima delas.
@@ -145,6 +146,13 @@ de linha de comando: primeiro as `VAULT_*`, depois as `BAO_*`. Um valor informad
 - **`KubernetesTokenPath`**: padrão `/var/run/secrets/kubernetes.io/serviceaccount/token`. O arquivo é lido a cada
   login, então um token que o Kubernetes renova no arquivo vale no login seguinte. A existência dele não é conferida
   no registro: sem o arquivo, o login falha com `Secrets.Vault.KubernetesTokenNotFound;{caminho}`.
+- **`RequestTimeoutSeconds`**: vale para cada login, leitura e listagem, na fonte e no `ISecretService`, com o handler
+  padrão ou com o seu. Passado o prazo sem resposta, a chamada falha com `Secrets.OperationFailed`, com o
+  `TaskCanceledException` na `InnerException`. O padrão, 100, é o do `HttpClient` do .NET. No `ISecretService`, é o
+  prazo de cada chamada além do `CancellationToken` de quem chama: diminua para uma leitura desistir antes quando o
+  cofre não responde. Na fonte, a carga inteira também para em `TimeoutSeconds` (30 por padrão), e vale o prazo que
+  acabar primeiro. Aceita de 1 a 300 segundos; fora disso, a aplicação não sobe, com
+  `Options.Secrets.Vault.RequestTimeoutInvalid;1;300`.
 
 ---
 
@@ -227,6 +235,7 @@ A falha ao carregar a fonte chega como `Secrets.LoadFailed;Vault`, com o erro do
 | `Options.Secrets.Vault.TokenNotConfigured`          | Método `Token` sem token nem `VAULT_TOKEN`/`BAO_TOKEN`             | Informe o token pelo ambiente                                     |
 | `Options.Secrets.Vault.AppRoleNotConfigured`        | Método `AppRole` sem Role ID ou Secret ID                          | Informe os dois                                                   |
 | `Options.Secrets.Vault.KubernetesRoleNotConfigured` | Método `Kubernetes` sem `Role`                                     | Informe a role configurada no cofre                               |
+| `Options.Secrets.Vault.RequestTimeoutInvalid;1;300` | `RequestTimeoutSeconds` fora de 1 a 300                            | Use um valor de 1 a 300 segundos                                  |
 | `Secrets.Vault.LoginFailed`                         | O cofre recusou o login                                            | Confira a role, o Role ID e o Secret ID                           |
 | `Secrets.Vault.KubernetesTokenNotFound;{caminho}`   | O token da conta de serviço não existe                             | Confira `automountServiceAccountToken` e o caminho                |
 

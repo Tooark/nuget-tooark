@@ -135,7 +135,8 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
   prefixo), que continuam impedindo a aplicação de subir, nem as leituras do `ISecretService`.
 - **`TimeoutSeconds`**: conta a carga inteira, com todas as listagens e leituras do cofre e o login, quando há. O
   startup fica parado até a carga terminar ou o prazo acabar; passado o prazo, a carga é cancelada e conta como falha
-  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Aceita de 1 a
+  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama e o tempo de cada
+  chamada do provedor (no Vault, o `RequestTimeoutSeconds`; na AWS e no Google, o padrão do cliente). Aceita de 1 a
   300 segundos; fora disso, a aplicação não sobe, com `Options.Secrets.TimeoutInvalid;1;300`, mesmo com `Optional`.
 - **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
   um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,

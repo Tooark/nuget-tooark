@@ -180,4 +180,35 @@ public class VaultClientTransportTests
     Assert.Equal(2, logins);
     Assert.Equal(2, recusadas);
   }
+
+  // Handler que nunca responde: a chamada só termina quando o token dela é cancelado
+  private sealed class TransporteParado : HttpMessageHandler
+  {
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+      await Task.Delay(Timeout.Infinite, cancellationToken);
+
+      return new HttpResponseMessage(HttpStatusCode.OK);
+    }
+  }
+
+  // O cofre que não responde dentro do RequestTimeoutSeconds vira falha do cofre, com o cancelamento na InnerException
+  [Fact]
+  public async Task ReadAsync_ShouldThrowOperationFailed_WhenTheRequestTimeoutRunsOut()
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = "http://cofre.local:8200", Token = "token-raiz", RequestTimeoutSeconds = 1 };
+    opcoes.Validate();
+    using var handler = new TransporteParado();
+    using var cliente = new VaultClient(opcoes, handler);
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
+
+    // Act
+    var excecao = await Assert.ThrowsAsync<InternalServerErrorException>(() => cliente.ReadAsync("app/prod", Token));
+
+    // Assert
+    Assert.Contains("Secrets.OperationFailed", excecao.Message);
+    Assert.IsType<TaskCanceledException>(excecao.InnerException);
+    Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(30), $"A chamada levou {relogio.Elapsed}.");
+  }
 }

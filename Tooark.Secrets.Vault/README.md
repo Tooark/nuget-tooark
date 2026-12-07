@@ -99,19 +99,20 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
 
-| Property              | Type    | Default           | What it is for                                                                             |
-| --------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------ |
-| `Address`             | string? | `null`            | Store address; without it, `VAULT_ADDR` or `BAO_ADDR`. Required                            |
-| `Namespace`           | string? | `null`            | Namespace in Vault Enterprise or OpenBao; without it, `VAULT_NAMESPACE` or `BAO_NAMESPACE` |
-| `Mount`               | string  | `secret`          | Mount path of the KV version 2                                                             |
-| `Path`                | string? | `null`            | KV path loaded into configuration, read recursively                                        |
-| `AuthMethod`          | string  | `Token`           | How the application authenticates: `Token`, `AppRole` or `Kubernetes`                      |
-| `AuthMount`           | string? | `null`            | Mount path of the authentication method; without it, `approle` or `kubernetes`             |
-| `Token`               | string? | `null`            | Token, in the `Token` method; without it, `VAULT_TOKEN` or `BAO_TOKEN`                     |
-| `RoleId`              | string? | `null`            | Role ID, in the `AppRole` method                                                           |
-| `SecretId`            | string? | `null`            | Secret ID, in the `AppRole` method                                                         |
-| `Role`                | string? | `null`            | Store role, in the `Kubernetes` method                                                     |
-| `KubernetesTokenPath` | string  | pod token (below) | File with the service account token sent in the `Kubernetes` login                         |
+| Property                | Type    | Default           | What it is for                                                                             |
+| ----------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------ |
+| `Address`               | string? | `null`            | Store address; without it, `VAULT_ADDR` or `BAO_ADDR`. Required                            |
+| `Namespace`             | string? | `null`            | Namespace in Vault Enterprise or OpenBao; without it, `VAULT_NAMESPACE` or `BAO_NAMESPACE` |
+| `Mount`                 | string  | `secret`          | Mount path of the KV version 2                                                             |
+| `Path`                  | string? | `null`            | KV path loaded into configuration, read recursively                                        |
+| `AuthMethod`            | string  | `Token`           | How the application authenticates: `Token`, `AppRole` or `Kubernetes`                      |
+| `AuthMount`             | string? | `null`            | Mount path of the authentication method; without it, `approle` or `kubernetes`             |
+| `Token`                 | string? | `null`            | Token, in the `Token` method; without it, `VAULT_TOKEN` or `BAO_TOKEN`                     |
+| `RoleId`                | string? | `null`            | Role ID, in the `AppRole` method                                                           |
+| `SecretId`              | string? | `null`            | Secret ID, in the `AppRole` method                                                         |
+| `Role`                  | string? | `null`            | Store role, in the `Kubernetes` method                                                     |
+| `KubernetesTokenPath`   | string  | pod token (below) | File with the service account token sent in the `Kubernetes` login                         |
+| `RequestTimeoutSeconds` | int     | `100`             | Time limit of each HTTP call to the store, in seconds                                      |
 
 An address, token and namespace missing from the configuration and from the code adjustment come from the
 command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A value you set wins over them.
@@ -145,6 +146,13 @@ command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A va
 - **`KubernetesTokenPath`**: default `/var/run/secrets/kubernetes.io/serviceaccount/token`. The file is read on every
   login, so a token that Kubernetes renews in the file applies to the next login. Its existence is not checked at
   registration: without the file, the login fails with `Secrets.Vault.KubernetesTokenNotFound;{path}`.
+- **`RequestTimeoutSeconds`**: applies to each login, read and listing, in the source and in `ISecretService`, with the
+  default handler or yours. When it runs out without a response, the call fails with `Secrets.OperationFailed`, with
+  the `TaskCanceledException` in `InnerException`. The default, 100, is the one of the .NET `HttpClient`. In
+  `ISecretService`, it is the limit of each call besides the caller's `CancellationToken`: lower it so that a read
+  gives up sooner when the store does not answer. In the source, the whole load also stops at `TimeoutSeconds` (30 by
+  default), and whichever ends first applies. It accepts 1 to 300 seconds; outside that, the application does not
+  start, with `Options.Secrets.Vault.RequestTimeoutInvalid;1;300`.
 
 ---
 
@@ -228,6 +236,7 @@ A failure to load the source arrives as `Secrets.LoadFailed;Vault`, with the sto
 | `Options.Secrets.Vault.TokenNotConfigured`          | `Token` method without a token nor `VAULT_TOKEN`/`BAO_TOKEN` | Provide the token through the environment                          |
 | `Options.Secrets.Vault.AppRoleNotConfigured`        | `AppRole` method without Role ID or Secret ID                | Provide both                                                       |
 | `Options.Secrets.Vault.KubernetesRoleNotConfigured` | `Kubernetes` method without `Role`                           | Provide the role configured in the store                           |
+| `Options.Secrets.Vault.RequestTimeoutInvalid;1;300` | `RequestTimeoutSeconds` outside 1 to 300                     | Use a value from 1 to 300 seconds                                  |
 | `Secrets.Vault.LoginFailed`                         | The store rejected the login                                 | Check the role, the Role ID and the Secret ID                      |
 | `Secrets.Vault.KubernetesTokenNotFound;{path}`      | The service account token does not exist                     | Check `automountServiceAccountToken` and the path                  |
 

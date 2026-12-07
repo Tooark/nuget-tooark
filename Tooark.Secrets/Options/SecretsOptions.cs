@@ -88,7 +88,8 @@ public class SecretsOptions
   /// </para>
   /// <para>
   /// Não vale para as leituras do <see cref="Interfaces.ISecretService"/>, que seguem o <c>CancellationToken</c> de
-  /// quem chama. Aceita de 1 a <see cref="MaximumTimeoutSeconds"/> segundos (300); fora
+  /// quem chama e o tempo de cada chamada do provedor (no Vault, o <c>RequestTimeoutSeconds</c>; na AWS e no Google,
+  /// o padrão do cliente de cada um). Aceita de 1 a <see cref="MaximumTimeoutSeconds"/> segundos (300); fora
   /// disso a aplicação não sobe, com <c>Options.Secrets.TimeoutInvalid</c>, mesmo com <see cref="Optional"/>.
   /// </para>
   /// </remarks>

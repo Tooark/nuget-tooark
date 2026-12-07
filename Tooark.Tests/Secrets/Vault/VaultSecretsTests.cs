@@ -190,6 +190,59 @@ public class VaultSecretsTests
     opcoes.Validate();
   }
 
+  // Testa se o tempo de cada chamada ao cofre aceita as bordas da faixa
+  [Theory]
+  [InlineData(1)]
+  [InlineData(300)]
+  public void VaultSecretsOptions_Validate_ShouldAccept_RequestTimeoutAtTheEdges(int segundos)
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = Endereco, Token = "t", RequestTimeoutSeconds = segundos };
+
+    // Act & Assert
+    opcoes.Validate();
+  }
+
+  // Testa se o tempo de cada chamada fora da faixa impede a aplicação de subir, com a faixa na mensagem
+  [Theory]
+  [InlineData(0)]
+  [InlineData(-1)]
+  [InlineData(301)]
+  public void VaultSecretsOptions_Validate_ShouldReject_RequestTimeoutOutsideTheRange(int segundos)
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = Endereco, Token = "t", RequestTimeoutSeconds = segundos };
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(opcoes.Validate);
+
+    // Assert
+    Assert.Equal("Options.Secrets.Vault.RequestTimeoutInvalid;1;300", ex.Message);
+  }
+
+  // Testa se o tempo de cada chamada vem da seção Secrets, e o padrão é o do HttpClient do .NET
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldReadTheRequestTimeoutFromTheSection()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz",
+      ["Secrets:RequestTimeoutSeconds"] = "15"
+    }).Build();
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSecretsVault(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var opcoes = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<VaultSecretsOptions>>().Value;
+
+    // Assert
+    Assert.Equal(15, opcoes.RequestTimeoutSeconds);
+    Assert.Equal(100, new VaultSecretsOptions().RequestTimeoutSeconds);
+  }
+
   // Testa se endereço, token e namespace ausentes vêm das variáveis do Vault ou do OpenBao, sem passar por cima do informado
   [Fact]
   public void ApplyEnvironment_ShouldFillMissingValues()

@@ -177,6 +177,28 @@ public class VaultSecretsOptions : SecretsOptions
   /// </remarks>
   public string KubernetesTokenPath { get; set; } = "/var/run/secrets/kubernetes.io/serviceaccount/token";
 
+  /// <summary>
+  /// Tempo máximo, em segundos, de cada chamada HTTP ao cofre. Padrão: 100, o mesmo do <c>HttpClient</c> do .NET.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Vale para cada login, leitura e listagem, na fonte de configuração e no <c>ISecretService</c>, com o handler
+  /// padrão ou com um handler da aplicação. Passado o prazo sem resposta, a chamada falha com
+  /// <c>Secrets.OperationFailed</c>, com o <see cref="TaskCanceledException"/> na <c>InnerException</c>. Uma chamada
+  /// recusada por token expirado é repetida depois de um novo login, e cada chamada tem o próprio prazo.
+  /// </para>
+  /// <para>
+  /// No <c>ISecretService</c>, é o prazo de cada chamada além do <c>CancellationToken</c> de quem chama: diminua para
+  /// uma leitura desistir antes quando o cofre não responde. Na fonte de configuração, a carga inteira também para em
+  /// <see cref="SecretsOptions.TimeoutSeconds"/> (30 por padrão), e vale o prazo que acabar primeiro.
+  /// </para>
+  /// <para>
+  /// Aceita de 1 a <see cref="SecretsOptions.MaximumTimeoutSeconds"/> segundos (300); fora disso a aplicação não sobe,
+  /// com <c>Options.Secrets.Vault.RequestTimeoutInvalid;1;300</c>.
+  /// </para>
+  /// </remarks>
+  public int RequestTimeoutSeconds { get; set; } = 100;
+
   #endregion
 
   #region Validate
@@ -186,7 +208,7 @@ public class VaultSecretsOptions : SecretsOptions
   /// </summary>
   /// <exception cref="InternalServerErrorException">
   /// Quando o endereço está ausente ou é inválido, o caminho de montagem é inválido, o método de autenticação não
-  /// existe ou faltam as credenciais dele.
+  /// existe, faltam as credenciais dele ou o tempo de cada chamada está fora da faixa.
   /// </exception>
   public override void Validate()
   {
@@ -232,6 +254,8 @@ public class VaultSecretsOptions : SecretsOptions
     {
       throw new InternalServerErrorException("Options.Secrets.Vault.KubernetesRoleNotConfigured");
     }
+
+    OptionsGuard.Range("Options.Secrets.Vault.RequestTimeoutInvalid", RequestTimeoutSeconds, 1, MaximumTimeoutSeconds);
   }
 
   #endregion
