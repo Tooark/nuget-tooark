@@ -116,6 +116,27 @@ public partial class Validation
   #endregion
 
 
+  #region IsMatch
+  /// <summary>
+  /// Verifica se o valor corresponde ao padrão, sem registrar notificação.
+  /// </summary>
+  /// <remarks>
+  /// Usa o mesmo cache de expressões regulares e o mesmo tempo limite padrão (<see cref="DefaultTimeout"/>) do
+  /// <c>Match</c>, sem opções. Ao atingir o tempo limite, devolve falso, sem exceção. Valor nulo é tratado como texto
+  /// vazio.
+  /// </remarks>
+  /// <param name="value">Valor a ser verificado.</param>
+  /// <param name="pattern">Padrão a ser aplicado.</param>
+  /// <returns>Verdadeiro quando o valor corresponde ao padrão; falso quando não corresponde ou quando o tempo acaba.</returns>
+  /// <exception cref="ArgumentNullException">Quando o padrão é nulo.</exception>
+  public static bool IsMatch(string? value, string pattern)
+  {
+    ArgumentNullException.ThrowIfNull(pattern);
+
+    return MatchFunc(value, pattern, RegexOptions.None, DefaultTimeout) == true;
+  }
+  #endregion
+
   #region Match
   /// <summary>
   /// Verifica se o valor corresponde ao padrão. Com mensagem padrão.

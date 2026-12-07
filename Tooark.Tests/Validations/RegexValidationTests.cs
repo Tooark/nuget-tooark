@@ -223,6 +223,66 @@ public class RegexValidationTests
     Assert.All(secondRound, result => Assert.Equal((0, 1, 1, 0), result));
   }
 
+  // Testa que o IsMatch devolve verdadeiro quando o valor corresponde ao padrão e falso quando não corresponde
+  [Theory]
+  [InlineData("12345-678", true)]
+  [InlineData("12345678", false)]
+  [InlineData("", false)]
+  [InlineData(null, false)]
+  public void IsMatch_ShouldReturnWhetherValueMatches(string? valor, bool esperado)
+  {
+    // Arrange
+    var padrao = @"^\d{5}-\d{3}$";
+
+    // Act
+    var resultado = Validation.IsMatch(valor, padrao);
+
+    // Assert
+    Assert.Equal(esperado, resultado);
+  }
+
+  // Testa que o IsMatch trata o valor nulo como texto vazio
+  [Fact]
+  public void IsMatch_ShouldTreatNullAsEmpty()
+  {
+    // Arrange
+    var padrao = "^$";
+
+    // Act
+    var resultado = Validation.IsMatch(null, padrao);
+
+    // Assert
+    Assert.True(resultado);
+  }
+
+  // Testa que o IsMatch devolve falso, sem exceção, quando o tempo limite padrão acaba
+  [Fact]
+  public void IsMatch_ShouldReturnFalse_WhenTheTimeRunsOut()
+  {
+    // Arrange: um padrão com backtracking catastrófico e uma entrada que não termina a tempo
+    var valor = new string('a', 40) + "!";
+
+    // Act
+    var resultado = Validation.IsMatch(valor, @"^(a+)+$");
+
+    // Assert
+    Assert.False(resultado);
+  }
+
+  // Testa que o IsMatch lança ArgumentNullException quando o padrão é nulo
+  [Fact]
+  public void IsMatch_ShouldThrow_WhenPatternIsNull()
+  {
+    // Arrange
+    string padrao = null!;
+
+    // Act
+    var exception = Assert.Throws<ArgumentNullException>(() => Validation.IsMatch("valor", padrao));
+
+    // Assert
+    Assert.Equal("pattern", exception.ParamName);
+  }
+
   // Valida um valor que corresponde e outro que não corresponde ao padrão, com Match e NotMatch
   private static (int MatchValid, int MatchInvalid, int NotMatchValid, int NotMatchInvalid) Validate(string matching, string other, string pattern) =>
   (

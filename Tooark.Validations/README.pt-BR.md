@@ -238,6 +238,10 @@ validação. O cache guarda até `Validation.RegexCacheLimit` (256) combinaçõe
 combinação fora dele é compilada a cada validação e descartada em seguida, e um padrão montado com dado variável não faz
 o cache crescer sem limite.
 
+O método estático `Validation.IsMatch(value, pattern)` dá só a resposta, sem registrar notificação: usa o mesmo cache e
+o `Validation.DefaultTimeout`, sem opções, devolve `false` quando o tempo acaba, trata valor nulo como texto vazio e
+lança `ArgumentNullException` para padrão nulo. O `Tooark.Attributes` e o `LinkVideo` do `Tooark.ValueObjects` o usam.
+
 [**Exemplo de Uso**](#regex)
 
 ### 17. String
@@ -628,6 +632,9 @@ string property = "Email";
 var validation = new Validation()
     .Match(Value, Pattern, property, "O valor deve corresponder ao padrão.")
     .NotMatch(Value, Pattern, property, "O valor não deve corresponder ao padrão.");
+
+// Só a resposta, sem notificação: mesmo cache e tempo limite, falso quando o tempo acaba
+bool corresponde = Validation.IsMatch(Value, Pattern);
 ```
 
 ### String

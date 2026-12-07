@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
 using Tooark.Attributes.Messages;
+using Tooark.Validations;
 
 namespace Tooark.Attributes;
 
@@ -25,15 +25,6 @@ namespace Tooark.Attributes;
 /// <param name="propertyName">Nome do campo usado na mensagem de erro.</param>
 public abstract class TooarkValidationAttribute(string propertyName) : ValidationAttribute
 {
-  #region Constants
-
-  /// <summary>
-  /// Tempo máximo de execução de cada expressão regular, em milissegundos.
-  /// </summary>
-  private const int RegexTimeoutMilliseconds = 300;
-
-  #endregion
-
   #region Properties
 
   /// <summary>
@@ -86,22 +77,15 @@ public abstract class TooarkValidationAttribute(string propertyName) : Validatio
   /// <remarks>
   /// O tempo limite protege contra entradas que provocam retrocesso excessivo. Atingi-lo significa que o
   /// valor não corresponde ao padrão, e não uma exceção subindo de um atributo de validação.
+  /// <para>
+  /// Usa o <c>Validation.IsMatch</c> do Tooark.Validations: o tempo limite é o <c>Validation.DefaultTimeout</c>
+  /// (300 ms), e a expressão compilada fica no cache do Validations, compartilhado entre os atributos.
+  /// </para>
   /// </remarks>
   /// <param name="value">O valor a ser verificado.</param>
   /// <param name="pattern">O padrão a ser aplicado.</param>
   /// <returns>Verdadeiro quando o valor corresponde ao padrão.</returns>
-  protected static bool Matches(string value, string pattern)
-  {
-    try
-    {
-      return Regex.IsMatch(value, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(RegexTimeoutMilliseconds));
-    }
-    catch (RegexMatchTimeoutException)
-    {
-      // Entrada patológica não corresponde ao padrão, e não derruba a validação
-      return false;
-    }
-  }
+  protected static bool Matches(string value, string pattern) => Validation.IsMatch(value, pattern);
 
   #endregion
 

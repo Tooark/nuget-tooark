@@ -238,6 +238,11 @@ every validation. The cache holds up to `Validation.RegexCacheLimit` (256) combi
 ones: a combination outside it is compiled on each validation and then discarded, so a pattern built from variable data
 does not make the cache grow without limit.
 
+The static method `Validation.IsMatch(value, pattern)` gives only the answer, without adding a notification: it uses
+the same cache and `Validation.DefaultTimeout`, with no options, returns `false` when the time runs out, treats a null
+value as empty text and throws `ArgumentNullException` for a null pattern. `Tooark.Attributes` and the `LinkVideo` of
+`Tooark.ValueObjects` use it.
+
 [**Usage Example**](#regex)
 
 ### 17. String
@@ -628,6 +633,9 @@ string property = "Email";
 var validation = new Validation()
     .Match(Value, Pattern, property, "The value must match the pattern.")
     .NotMatch(Value, Pattern, property, "The value must not match the pattern.");
+
+// Only the answer, without a notification: same cache and timeout, false when the time runs out
+bool matches = Validation.IsMatch(Value, Pattern);
 ```
 
 ### String
