@@ -140,7 +140,7 @@ internal static class FFmpegArguments
     TimeSpan limit,
     string whitelist,
     VideoColor source,
-    string stream = "0:v:0"
+    string stream
   )
   {
     var arguments = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-y" };
@@ -270,7 +270,7 @@ internal static class FFmpegArguments
     string output,
     string whitelist,
     VideoColor source,
-    string stream = "0:v:0"
+    string stream
   )
   {
     var arguments = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", Seconds(position) };
@@ -302,7 +302,7 @@ internal static class FFmpegArguments
   /// <param name="toneMap">A conversão do HDR para SDR, ou nula.</param>
   /// <param name="stream">O fluxo de vídeo escolhido pela análise, como <c>0:1</c>.</param>
   /// <returns>O grafo, como <c>[0:v:0]split=2[s0][s1];[s0]scale=1280:720,setsar=1[v0];...</c>.</returns>
-  internal static string FilterGraph(IReadOnlyList<RenditionPlan> plans, string? toneMap = null, string stream = "0:v:0")
+  internal static string FilterGraph(IReadOnlyList<RenditionPlan> plans, string? toneMap, string stream)
   {
     var tenBits = plans[0].Hdr ? ",format=yuv420p10le" : string.Empty;
     var head = toneMap is null ? $"[{stream}]" : $"[{stream}]scale={Number(plans[0].Width)}:{Number(plans[0].Height)},{toneMap},";

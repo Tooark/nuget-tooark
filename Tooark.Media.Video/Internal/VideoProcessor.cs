@@ -404,7 +404,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       );
     }
 
-    var color = probe.Color ?? VideoColor.Sdr;
+    var color = probe.Color;
 
     var info = new VideoInfo
     {
@@ -767,30 +767,17 @@ internal sealed class VideoProcessor : IVideoProcessor
   }
 
   /// <summary>
-  /// Lê uma linha do progresso do ffmpeg e informa o percentual.
-  /// </summary>
-  /// <remarks>
-  /// Com a série HDR, a codificação roda em duas execuções, e cada uma ocupa a sua parte do percentual: a primeira vai
-  /// de 0 a 50, e a segunda, de 50 a 100.
-  /// </remarks>
-  /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
-  /// <param name="duration">A duração, quando conhecida.</param>
-  /// <param name="progress">Quem recebe o progresso.</param>
-  /// <param name="pass">A execução atual, a partir de zero.</param>
-  /// <param name="passes">O número de execuções.</param>
-  internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress, int pass = 0, int passes = 1)
-  {
-    var furthest = TimeSpan.Zero;
-
-    ReportEncoding(line, duration, progress, pass, passes, ref furthest);
-  }
-
-  /// <summary>
   /// Lê uma linha do progresso do ffmpeg e informa o percentual, sem deixar o progresso voltar.
   /// </summary>
   /// <remarks>
+  /// <para>
+  /// Com a série HDR, a codificação roda em duas execuções, e cada uma ocupa a sua parte do percentual: a primeira vai
+  /// de 0 a 50, e a segunda, de 50 a 100.
+  /// </para>
+  /// <para>
   /// Com várias versões no mesmo processo, o ffmpeg informa a posição ora de uma saída, ora de outra, e ela pode vir
   /// menor que a anterior: uma posição atrás da mais adiantada já informada na execução é descartada.
+  /// </para>
   /// </remarks>
   /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
   /// <param name="duration">A duração, quando conhecida.</param>

@@ -45,6 +45,14 @@ public sealed class VideoProcessorValidationTests : IDisposable
   // O início de um MP4: a caixa ftyp e uma caixa vazia, o bastante para passar pela assinatura
   private static byte[] CabecalhoMp4() => [.. FileSignatureTests.Ftyp("isom", "isom", "avc1"), .. new byte[64]];
 
+  // Relata uma linha do ffmpeg como a primeira de uma execução, sem posição já alcançada
+  private static void Relatar(string linha, TimeSpan? duracao, IProgress<VideoProgress>? progresso, int execucao = 0, int execucoes = 1)
+  {
+    var adiantada = TimeSpan.Zero;
+
+    VideoProcessor.ReportEncoding(linha, duracao, progresso, execucao, execucoes, ref adiantada);
+  }
+
   // O pedido é conferido antes de qualquer leitura
   [Theory]
   [InlineData("saidas", "Media.Video.OutputRequired")]
@@ -266,11 +274,11 @@ public sealed class VideoProcessorValidationTests : IDisposable
     var progresso = new ProgressoSincrono(recebidos.Add);
 
     // Act
-    VideoProcessor.ReportEncoding("frame=30", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=N/A", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=2500000", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=1000000", null, progresso);
+    Relatar("frame=30", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=N/A", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=2500000", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=1000000", null, progresso);
 
     // Assert
     Assert.Equal(3, recebidos.Count);
@@ -349,7 +357,7 @@ public sealed class VideoProcessorValidationTests : IDisposable
     // Act
     var excecao = Record.Exception(() =>
     {
-      VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso);
+      Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso);
       VideoProcessor.Notify(progresso, new VideoProgress(EVideoStage.Completed, 100, TimeSpan.Zero));
     });
 
@@ -366,9 +374,9 @@ public sealed class VideoProcessorValidationTests : IDisposable
     var progresso = new ProgressoSincrono(recebidos.Add);
 
     // Act
-    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 0, 2);
-    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
-    VideoProcessor.ReportEncoding("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+    Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 0, 2);
+    Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+    Relatar("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
 
     // Assert
     Assert.Equal([25.0, 75.0, 100.0], recebidos.Select(item => item.Percent!.Value));

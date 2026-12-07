@@ -32,6 +32,9 @@ public class FFmpegArgumentsTests
   // Decodificadores liberados nos testes
   private const string Lista = "h264,aac";
 
+  // O primeiro fluxo de vídeo, o que a análise escolhe num arquivo com um só vídeo
+  private const string PrimeiroVideo = "0:v:0";
+
   // Um original em HDR com HLG, como o do iPhone
   private static readonly VideoColor Hlg = VideoColor.From("arib-std-b67", "bt2020", "bt2020nc", "tv");
 
@@ -84,7 +87,7 @@ public class FFmpegArgumentsTests
     var opcoes = new MediaVideoOptions();
 
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], opcoes, TimeSpan.FromSeconds(12.5), Lista, VideoColor.Sdr);
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], opcoes, TimeSpan.FromSeconds(12.5), Lista, VideoColor.Sdr, PrimeiroVideo);
 
     // Assert
     Assert.Equal("[0:v:0]split=2[s0][s1];[s0]scale=1280:720,setsar=1[v0];[s1]scale=640:360,setsar=1[v1]", Valor(argumentos, "-filter_complex"));
@@ -122,7 +125,7 @@ public class FFmpegArgumentsTests
     var opcoes = new MediaVideoOptions { Threads = 2, Preset = "fast", Crf = 20, SegmentDurationSeconds = 4, MaxFrameRate = 30 };
 
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], opcoes, TimeSpan.FromMinutes(30), Lista, VideoColor.Sdr);
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [Planos[0]], ["720p.mp4"], opcoes, TimeSpan.FromMinutes(30), Lista, VideoColor.Sdr, PrimeiroVideo);
 
     // Assert
     Assert.Equal("[0:v:0]scale=1280:720,setsar=1[v0]", Valor(argumentos, "-filter_complex"));
@@ -167,7 +170,7 @@ public class FFmpegArgumentsTests
   public void Poster_ShouldExtractOneScaledFrame(EVideoPoster formato, string codificador, string muxer, string saida)
   {
     // Act
-    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.FromSeconds(1.25), 1280, 720, formato, saida, Lista, VideoColor.Sdr);
+    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.FromSeconds(1.25), 1280, 720, formato, saida, Lista, VideoColor.Sdr, PrimeiroVideo);
 
     // Assert
     Assert.Equal("1.25", Valor(argumentos, "-ss"));
@@ -191,7 +194,7 @@ public class FFmpegArgumentsTests
     try
     {
       // Act
-      var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [new("2160p", 3840, 2160, 24883)], ["2160p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(1234.5), Lista, VideoColor.Sdr);
+      var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.Mp4, [new("2160p", 3840, 2160, 24883)], ["2160p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(1234.5), Lista, VideoColor.Sdr, PrimeiroVideo);
 
       // Assert
       Assert.Equal("1234.5", Valor(argumentos, "-t"));
@@ -210,7 +213,7 @@ public class FFmpegArgumentsTests
   public void Encode_ShouldToneMapTheSdrSeries_FromAnHdrSource()
   {
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(10), Lista, Hlg);
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, Planos, ["720p.mp4", "360p.mp4"], new MediaVideoOptions(), TimeSpan.FromSeconds(10), Lista, Hlg, PrimeiroVideo);
 
     // Assert
     Assert.Equal(
@@ -228,7 +231,7 @@ public class FFmpegArgumentsTests
   [Fact]
   public void FilterGraph_ShouldNotScaleTwice_ForOneToneMappedRendition()
   {
-    Assert.Equal($"[0:v:0]scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},setsar=1[v0]", FFmpegArguments.FilterGraph([Planos[0]], FFmpegArguments.ToneMap(Hlg)));
+    Assert.Equal($"[0:v:0]scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},setsar=1[v0]", FFmpegArguments.FilterGraph([Planos[0]], FFmpegArguments.ToneMap(Hlg), PrimeiroVideo));
   }
 
   // A série HDR sai em HEVC Main 10 com hvc1, as cores do original, 10 bits e segmentos independentes
@@ -239,7 +242,7 @@ public class FFmpegArgumentsTests
     var opcoes = new MediaVideoOptions { HdrOutput = true, HdrCrf = 26, Preset = "fast" };
 
     // Act
-    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, PlanosHdr, ["720p-hdr.mp4", "360p-hdr.mp4"], opcoes, TimeSpan.FromSeconds(10), Lista, Hlg);
+    var argumentos = FFmpegArguments.Encode(Entrada, EVideoContainer.QuickTime, PlanosHdr, ["720p-hdr.mp4", "360p-hdr.mp4"], opcoes, TimeSpan.FromSeconds(10), Lista, Hlg, PrimeiroVideo);
 
     // Assert
     Assert.Equal(
@@ -282,7 +285,7 @@ public class FFmpegArgumentsTests
   public void Poster_ShouldToneMap_FromAnHdrSource()
   {
     // Act
-    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.Zero, 1280, 720, EVideoPoster.Jpeg, "poster.jpg", Lista, Hlg);
+    var argumentos = FFmpegArguments.Poster(Entrada, EVideoContainer.Mp4, TimeSpan.Zero, 1280, 720, EVideoPoster.Jpeg, "poster.jpg", Lista, Hlg, PrimeiroVideo);
 
     // Assert
     Assert.Equal($"scale=1280:720,{FFmpegArguments.ToneMap(Hlg)},setsar=1", Valor(argumentos, "-vf"));

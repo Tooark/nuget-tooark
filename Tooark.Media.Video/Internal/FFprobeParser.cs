@@ -27,9 +27,9 @@ internal sealed record ProbeData(
   TimeSpan? Duration,
   double? FrameRate,
   long? Bitrate,
-  VideoColor? Color = null,
-  int? VideoIndex = null,
-  double PixelAspect = 1
+  VideoColor Color,
+  int? VideoIndex,
+  double PixelAspect
 )
 {
   /// <summary>
