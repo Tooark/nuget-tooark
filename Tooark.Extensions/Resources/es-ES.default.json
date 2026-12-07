@@ -345,6 +345,8 @@
   "True": "Verdadero",
   "Unauthorized": "Sin autenticar",
   "UnitOfWork.CommandOverlap": "El comando {0} se despachó mientras otro comando del mismo ámbito seguía en curso. La unidad de trabajo admite un comando a la vez por ámbito: despache los comandos en secuencia o use un ámbito por comando.",
+  "UnitOfWork.ContextConflict": "La unidad de trabajo ya está registrada para el contexto {0}, y no se puede agregar el contexto {1}: la unidad de trabajo atiende un único DbContext.",
+  "UnitOfWork.StrategyConflict": "La unidad de trabajo ya está registrada con la estrategia {0}, y no se puede agregar la estrategia {1}: el pipeline ejecuta un único behavior de unidad de trabajo.",
   "UnitOfWork.StrategyNotSupported": "La estrategia de unidad de trabajo {0} no es compatible.",
   "Validation.All": "Todos los valores de la propiedad {0} son {1}.",
   "Validation.AreEquals": "El valor de la propiedad {0} es igual a {1}.",

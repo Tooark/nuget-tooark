@@ -87,6 +87,12 @@ Na estratégia `Transaction`, a transação é aberta dentro da estratégia de r
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
 
+A unidade de trabalho atende um `DbContext` com uma estratégia. Chamar de novo com os mesmos argumentos não muda nada.
+Outro contexto falha no registro com `UnitOfWork.ContextConflict;{registrado};{novo}`, e a outra estratégia, com
+`UnitOfWork.StrategyConflict;{registrada};{nova}` (`InternalServerErrorException`, 500). Até a v5.0.0, o segundo
+contexto era ignorado sem erro, e a outra estratégia empilhava os dois behaviors. Um `IUnitOfWork` próprio, registrado
+antes, continua prevalecendo.
+
 ### Abstração
 
 - `IUnitOfWork` (`Tooark.Mediator.EntityFrameworkCore.Interfaces`): expõe `SaveChangesAsync` e `ExecuteInTransactionAsync`, sem tipos do Entity Framework, permitindo substituir a implementação em testes.

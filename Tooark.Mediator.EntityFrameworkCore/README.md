@@ -87,6 +87,12 @@ In the `Transaction` strategy, the transaction is opened inside the provider's r
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
 
+The unit of work serves one `DbContext` with one strategy. Calling it again with the same arguments changes nothing.
+Another context fails at registration with `UnitOfWork.ContextConflict;{registered};{new}`, and the other strategy with
+`UnitOfWork.StrategyConflict;{registered};{new}` (`InternalServerErrorException`, 500). Up to v5.0.0, the second
+context was ignored without an error, and the other strategy stacked both behaviors. An `IUnitOfWork` of your own,
+registered before, still takes precedence.
+
 ### Abstraction
 
 - `IUnitOfWork` (`Tooark.Mediator.EntityFrameworkCore.Interfaces`): exposes `SaveChangesAsync` and `ExecuteInTransactionAsync`, with no Entity Framework types, allowing the implementation to be replaced in tests.
