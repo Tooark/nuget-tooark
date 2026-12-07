@@ -16,54 +16,6 @@ public partial class Validation
   private static string TimeSpanFormat(TimeSpan value) => $"{value}";
   #endregion
 
-  #region Validates
-  /// <summary>
-  /// Função para validar condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="comparer">Valor a ser comparado.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation Validate(TimeSpan value, TimeSpan comparer, string property, string message, Func<TimeSpan, TimeSpan, bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, comparer))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.TMS1");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  /// <summary>
-  /// Função para validar lista de condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="list">Lista a ser comparada.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation ValidateList(TimeSpan value, TimeSpan[] list, string property, string message, Func<TimeSpan, TimeSpan[], bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, list))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.TMS2");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  #endregion
-
-
   #region IsGreater
   /// <summary>
   /// Verifica se o valor é maior que o valor comparado. Com mensagem padrão.
@@ -84,7 +36,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreater(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v <= c);
+    Check(value <= comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsGreaterOrEquals
@@ -107,7 +59,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreaterOrEquals(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v < c);
+    Check(value < comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsLower
@@ -130,7 +82,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLower(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v >= c);
+    Check(value >= comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsLowerOrEquals
@@ -153,7 +105,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLowerOrEquals(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v > c);
+    Check(value > comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsBetween
@@ -178,7 +130,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsBetween(TimeSpan value, TimeSpan start, TimeSpan end, string property, string message) =>
-    Validate(value, start, property, message, (v, s) => v < s || v > end);
+    Check(value < start || value > end, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsNotBetween
@@ -203,7 +155,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotBetween(TimeSpan value, TimeSpan start, TimeSpan end, string property, string message) =>
-    Validate(value, start, property, message, (v, s) => v >= s && v <= end);
+    Check(value >= start && value <= end, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsMin
@@ -224,7 +176,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMin(TimeSpan value, string property, string message) =>
-    Validate(value, TimeSpan.MinValue, property, message, (v, c) => v != c);
+    Check(value != TimeSpan.MinValue, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsNotMin
@@ -245,7 +197,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMin(TimeSpan value, string property, string message) =>
-    Validate(value, TimeSpan.MinValue, property, message, (v, c) => v == c);
+    Check(value == TimeSpan.MinValue, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsMax
@@ -266,7 +218,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMax(TimeSpan value, string property, string message) =>
-    Validate(value, TimeSpan.MaxValue, property, message, (v, c) => v != c);
+    Check(value != TimeSpan.MaxValue, property, message, "T.VLD.TMS1");
   #endregion
 
   #region IsNotMax
@@ -287,7 +239,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMax(TimeSpan value, string property, string message) =>
-    Validate(value, TimeSpan.MaxValue, property, message, (v, c) => v == c);
+    Check(value == TimeSpan.MaxValue, property, message, "T.VLD.TMS1");
   #endregion
 
   #region AreEquals
@@ -310,7 +262,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreEquals(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v != c);
+    Check(value != comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region AreNotEquals
@@ -333,7 +285,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreNotEquals(TimeSpan value, TimeSpan comparer, string property, string message) =>
-    Validate(value, comparer, property, message, (v, c) => v == c);
+    Check(value == comparer, property, message, "T.VLD.TMS1");
   #endregion
 
   #region Contains
@@ -356,7 +308,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation Contains(TimeSpan value, TimeSpan[] list, string property, string message) =>
-    ValidateList(value, list, property, message, (v, l) => !l.Contains(v));
+    Check(!list.Contains(value), property, message, "T.VLD.TMS2");
   #endregion
 
   #region NotContains
@@ -379,7 +331,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotContains(TimeSpan value, TimeSpan[] list, string property, string message) =>
-    ValidateList(value, list, property, message, (v, l) => l.Contains(v));
+    Check(list.Contains(value), property, message, "T.VLD.TMS2");
   #endregion
 
   #region All
@@ -402,7 +354,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation All(TimeSpan value, TimeSpan[] list, string property, string message) =>
-    ValidateList(value, list, property, message, (v, l) => !l.All(x => x == v));
+    Check(!list.All(x => x == value), property, message, "T.VLD.TMS2");
   #endregion
 
   #region NotAll
@@ -425,7 +377,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotAll(TimeSpan value, TimeSpan[] list, string property, string message) =>
-    ValidateList(value, list, property, message, (v, l) => l.All(x => x == v));
+    Check(list.All(x => x == value), property, message, "T.VLD.TMS2");
   #endregion
 
   #region IsNull

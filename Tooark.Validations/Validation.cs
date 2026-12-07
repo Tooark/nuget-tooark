@@ -41,6 +41,41 @@ public partial class Validation : Notification
 
   #region Validates
   /// <summary>
+  /// Adiciona a notificação quando o valor é inválido.
+  /// </summary>
+  /// <remarks>
+  /// Núcleo único das validações de int, long, decimal, double, float, DateTime e TimeSpan. Cada tipo informa a
+  /// condição já calculada e o próprio código.
+  /// </remarks>
+  /// <param name="invalid">Verdadeiro quando o valor não atende à regra.</param>
+  /// <param name="property">Propriedade a ser validada.</param>
+  /// <param name="message">Mensagem de erro.</param>
+  /// <param name="code">Código da notificação.</param>
+  /// <returns>Validação.</returns>
+  private Validation Check(bool invalid, string property, string message, string code)
+  {
+    // Se a condição for verdadeira, adicione a notificação.
+    if (invalid)
+    {
+      // Adiciona a notificação.
+      AddNotification(message, property, code);
+    }
+
+    // Retorna uma validação.
+    return this;
+  }
+
+  /// <summary>
+  /// Converte todos os itens da lista de uma vez, antes da comparação.
+  /// </summary>
+  /// <typeparam name="T">Tipo dos itens da lista.</typeparam>
+  /// <typeparam name="TResult">Tipo convertido.</typeparam>
+  /// <param name="list">Lista a ser convertida.</param>
+  /// <param name="convert">Função de conversão.</param>
+  /// <returns>Lista convertida.</returns>
+  private static TResult[] ConvertList<T, TResult>(T[] list, Func<T, TResult> convert) => [.. list.Select(convert)];
+
+  /// <summary>
   /// Função para validar nulo.
   /// </summary>
   /// <param name="value">Valor a ser validado.</param>

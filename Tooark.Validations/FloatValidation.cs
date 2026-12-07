@@ -31,79 +31,6 @@ public partial class Validation
   private static float ConvertToFloat<T>(T value) where T : IConvertible => Convert.ToSingle(value);
   #endregion
 
-  #region Validates
-  /// <summary>
-  /// Função para validar condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="comparer">Valor a ser comparado.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation Validate(float value, float comparer, string property, string message, Func<float, float, bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, comparer))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.FLT1");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  /// <summary>
-  /// Função para validar condição.
-  /// </summary>
-  /// <typeparam name="T">Tipo a ser convertido.</typeparam>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="comparer">Valor a ser comparado.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation Validate<T>(float value, T comparer, string property, string message, Func<float, float, bool> condition) where T : IConvertible =>
-    Validate(value, ConvertToFloat(comparer), property, message, condition);
-
-  /// <summary>
-  /// Função para validar lista de condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="list">Lista a ser comparada.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation ValidateList(float value, float[] list, string property, string message, Func<float, float[], bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, list))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.FLT2");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  /// <summary>
-  /// Função para validar lista de condição.
-  /// </summary>
-  /// <typeparam name="T">Tipo a ser convertido.</typeparam>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="list">Lista a ser comparada.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation ValidateList<T>(float value, T[] list, string property, string message, Func<float, float[], bool> condition) where T : IConvertible =>
-    ValidateList(value, [.. list.Select(item => ConvertToFloat(item))], property, message, condition);
-  #endregion
-
-
   #region IsGreater
   /// <summary>
   /// Verifica se o valor é maior que o valor comparado. Com mensagem padrão.
@@ -126,7 +53,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreater<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v <= c);
+    Check(value <= ConvertToFloat(comparer), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsGreaterOrEquals
@@ -151,7 +78,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreaterOrEquals<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v < c);
+    Check(value < ConvertToFloat(comparer), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsLower
@@ -176,7 +103,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLower<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v >= c);
+    Check(value >= ConvertToFloat(comparer), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsLowerOrEquals
@@ -201,7 +128,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLowerOrEquals<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v > c);
+    Check(value > ConvertToFloat(comparer), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsBetween
@@ -228,7 +155,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsBetween<T>(float value, T start, T end, string property, string message) where T : IConvertible =>
-    Validate(value, start, property, message, (v, s) => v < s || v > ConvertToFloat(end));
+    Check(value < ConvertToFloat(start) || value > ConvertToFloat(end), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsNotBetween
@@ -255,7 +182,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotBetween<T>(float value, T start, T end, string property, string message) where T : IConvertible =>
-    Validate(value, start, property, message, (v, s) => v >= s && v <= ConvertToFloat(end));
+    Check(value >= ConvertToFloat(start) && value <= ConvertToFloat(end), property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsMin
@@ -276,7 +203,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMin(float value, string property, string message) =>
-    Validate(value, float.MinValue, property, message, (v, c) => Math.Abs(v - c) >= floatEpsilon);
+    Check(Math.Abs(value - float.MinValue) >= floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsNotMin
@@ -297,7 +224,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMin(float value, string property, string message) =>
-    Validate(value, float.MinValue, property, message, (v, c) => Math.Abs(v - c) < floatEpsilon);
+    Check(Math.Abs(value - float.MinValue) < floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsMax
@@ -318,7 +245,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMax(float value, string property, string message) =>
-    Validate(value, float.MaxValue, property, message, (v, c) => Math.Abs(v - c) >= floatEpsilon);
+    Check(Math.Abs(value - float.MaxValue) >= floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region IsNotMax
@@ -339,7 +266,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMax(float value, string property, string message) =>
-    Validate(value, float.MaxValue, property, message, (v, c) => Math.Abs(v - c) < floatEpsilon);
+    Check(Math.Abs(value - float.MaxValue) < floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region AreEquals
@@ -364,7 +291,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreEquals<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => Math.Abs(v - c) >= floatEpsilon);
+    Check(Math.Abs(value - ConvertToFloat(comparer)) >= floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region AreNotEquals
@@ -389,7 +316,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreNotEquals<T>(float value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => Math.Abs(v - c) < floatEpsilon);
+    Check(Math.Abs(value - ConvertToFloat(comparer)) < floatEpsilon, property, message, "T.VLD.FLT1");
   #endregion
 
   #region Contains
@@ -414,7 +341,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation Contains<T>(float value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => !l.Any(x => Math.Abs(v - x) < floatEpsilon));
+    Check(!ConvertList(list, ConvertToFloat<T>).Any(x => Math.Abs(value - x) < floatEpsilon), property, message, "T.VLD.FLT2");
   #endregion
 
   #region NotContains
@@ -439,7 +366,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotContains<T>(float value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => l.Any(x => Math.Abs(v - x) < floatEpsilon));
+    Check(ConvertList(list, ConvertToFloat<T>).Any(x => Math.Abs(value - x) < floatEpsilon), property, message, "T.VLD.FLT2");
   #endregion
 
   #region All
@@ -464,7 +391,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation All<T>(float value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => !l.All(x => Math.Abs(v - x) < floatEpsilon));
+    Check(!ConvertList(list, ConvertToFloat<T>).All(x => Math.Abs(value - x) < floatEpsilon), property, message, "T.VLD.FLT2");
   #endregion
 
   #region NotAll
@@ -489,7 +416,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotAll<T>(float value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => l.All(x => Math.Abs(v - x) < floatEpsilon));
+    Check(ConvertList(list, ConvertToFloat<T>).All(x => Math.Abs(value - x) < floatEpsilon), property, message, "T.VLD.FLT2");
   #endregion
 
   #region IsNull
