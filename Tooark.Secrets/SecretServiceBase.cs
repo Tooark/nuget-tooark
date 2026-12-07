@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Tooark.Exceptions;
 using Tooark.Secrets.Interfaces;
+using Tooark.Secrets.Internal;
 using Tooark.Secrets.Options;
 
 namespace Tooark.Secrets;
@@ -112,12 +113,7 @@ public abstract class SecretServiceBase : ISecretService
         return null;
       }
 
-      return property.ValueKind switch
-      {
-        JsonValueKind.String => property.GetString(),
-        JsonValueKind.Null => null,
-        _ => property.GetRawText()
-      };
+      return SecretJson.ToText(property);
     }
     catch (JsonException)
     {

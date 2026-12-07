@@ -228,6 +228,14 @@ public sealed class TenantService(ISecretService secrets)
 }
 ```
 
+### For a new store
+
+A new store derives from `SecretServiceBase`, implementing only `ReadAsync` (the cache and `GetFieldAsync` come from
+the base), and from `SecretsConfigurationProvider`, implementing only `LoadEntriesAsync`, which returns the entries
+with names relative to the prefix (`RelativeName` applies the one-level boundary). `ToConfigurationValue` turns a JSON
+value from the store into a configuration value with the same rule as `ExpandJson` and `GetFieldAsync`: text as is,
+`null` as null, and numbers, booleans, objects and lists in JSON format.
+
 ---
 
 ## 📝 Usage Examples

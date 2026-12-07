@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Tooark.Secrets.Configuration;
 using Tooark.Secrets.Vault.Options;
 
@@ -104,14 +103,7 @@ internal sealed class VaultSecretsConfigurationProvider(VaultSecretsOptions opti
 
     foreach (var field in fields.EnumerateObject())
     {
-      var value = field.Value.ValueKind switch
-      {
-        JsonValueKind.String => field.Value.GetString(),
-        JsonValueKind.Null => null,
-        _ => field.Value.GetRawText()
-      };
-
-      entries.Add(new SecretEntry(Join(relative, field.Name), value));
+      entries.Add(new SecretEntry(Join(relative, field.Name), ToConfigurationValue(field.Value)));
     }
   }
 

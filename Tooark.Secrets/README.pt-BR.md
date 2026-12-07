@@ -224,6 +224,14 @@ public sealed class TenantService(ISecretService secrets)
 }
 ```
 
+### Para um novo cofre
+
+Um cofre novo deriva do `SecretServiceBase`, implementando só o `ReadAsync` (o cache e o `GetFieldAsync` vêm da
+base), e do `SecretsConfigurationProvider`, implementando só o `LoadEntriesAsync`, que devolve as entradas com o nome
+relativo ao prefixo (o `RelativeName` aplica o limite de um nível). O `ToConfigurationValue` transforma um valor JSON
+do cofre em valor de configuração com a mesma regra do `ExpandJson` e do `GetFieldAsync`: texto como está, `null` como
+nulo, e número, booleano, objeto e lista no formato JSON.
+
 ---
 
 ## 📝 Exemplos de Uso

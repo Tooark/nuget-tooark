@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Tooark.Exceptions;
 using Tooark.Secrets.Configuration;
@@ -19,6 +20,8 @@ public class SecretsConfigurationProviderTests
     protected override Task<IReadOnlyList<SecretEntry>> LoadEntriesAsync(CancellationToken cancellationToken) => carga(cancellationToken);
 
     public static string? Relativo(string name, string prefix) => RelativeName(name, prefix);
+
+    public static string? Valor(JsonElement element) => ToConfigurationValue(element);
   }
 
   // Monta a configuração só com a fonte falsa
@@ -225,6 +228,27 @@ public class SecretsConfigurationProviderTests
   {
     // Arrange & Act
     var resultado = FonteFalsa.Relativo(nome, prefixo);
+
+    // Assert
+    Assert.Equal(esperado, resultado);
+  }
+
+  // Testa se o valor JSON vira valor de configuração: texto como está, nulo como nulo e os demais tipos em JSON
+  [Theory]
+  [InlineData("\"texto\"", "texto")]
+  [InlineData("\"{\\\"A\\\":1}\"", """{"A":1}""")]
+  [InlineData("null", null)]
+  [InlineData("9000", "9000")]
+  [InlineData("true", "true")]
+  [InlineData("""{"A":1}""", """{"A":1}""")]
+  [InlineData("[1,2]", "[1,2]")]
+  public void ToConfigurationValue_ShouldMapJsonValues(string json, string? esperado)
+  {
+    // Arrange
+    using var documento = JsonDocument.Parse(json);
+
+    // Act
+    var resultado = FonteFalsa.Valor(documento.RootElement);
 
     // Assert
     Assert.Equal(esperado, resultado);
