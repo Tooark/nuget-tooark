@@ -258,8 +258,12 @@ to run the security scanner locally.
 - Services are added with `TryAdd*`: a registration the application made
   before wins.
 - A second call keeps the first registration, and the XML doc of the method
-  says so. The guard checks a type that the method itself registers, with no
-  marker class.
+  says so. The guard checks a type that only the method registers, such as an
+  internal type (`RedisConnection`), with no marker class. When every type it
+  registers can also come from the application (a client, or a service
+  registered before so that `TryAdd*` keeps it), the guard is a private marker
+  class nested in the injection class (`ObservabilityRegistration`, and the
+  five cloud providers of secrets and storage).
 - A method that only forwards to another package's method does not exist.
   The existing ones (`AddTooarkDtos`, `AddTooarkValueObjects`) are kept for
   compatibility.
