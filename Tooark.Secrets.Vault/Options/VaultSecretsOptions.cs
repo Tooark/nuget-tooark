@@ -219,10 +219,7 @@ public class VaultSecretsOptions : SecretsOptions
       throw new InternalServerErrorException("Options.Secrets.Vault.AddressNotConfigured");
     }
 
-    if (!(Uri.TryCreate(Address, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))
-    {
-      throw new InternalServerErrorException($"Options.Secrets.Vault.AddressInvalid;{Address}");
-    }
+    OptionsGuard.HttpUrl(Address, "Options.Secrets.Vault.AddressInvalid");
 
     // Um caminho vazio montaria /v1//data/...; ".." levaria a chamada para outro caminho do Vault
     if (!IsValidMount(Mount))

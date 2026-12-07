@@ -124,6 +124,8 @@ public class VaultSecretsTests
   [Theory]
   [InlineData(null, "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressNotConfigured")]
   [InlineData("cofre:8200", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;cofre:8200")]
+  [InlineData("ftp://cofre.local", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;ftp://cofre.local")]
+  [InlineData("cofre/v1", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;cofre/v1")]
   [InlineData(Endereco, "Ldap", "t", "arkuest/prod", "Options.Secrets.Vault.AuthMethodInvalid;Ldap")]
   [InlineData(Endereco, "Token", null, "arkuest/prod", "Options.Secrets.Vault.TokenNotConfigured")]
   [InlineData(Endereco, "AppRole", null, "arkuest/prod", "Options.Secrets.Vault.AppRoleNotConfigured")]
