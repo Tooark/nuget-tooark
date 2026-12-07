@@ -5,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
 using Tooark.Secrets.Interfaces;
 using Tooark.Secrets.Vault;
-using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Injections;
+using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
 namespace Tooark.Tests.Secrets.Vault;
