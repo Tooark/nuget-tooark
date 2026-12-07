@@ -19,6 +19,8 @@ public class NotificationTests
 
     public new void AddNotifications(ICollection<NotificationItem> notifications) => base.AddNotifications(notifications);
 
+    public new void AddNotifications(IEnumerable<NotificationItem> notifications) => base.AddNotifications(notifications);
+
     public new void ClearNotifications() => base.ClearNotifications();
   }
 
@@ -464,5 +466,101 @@ public class NotificationTests
     // Assert
     Assert.Single(notifications);
     Assert.Same(notifications, notification.Notifications);
+  }
+
+  // Testa que a sequência de itens aceita o IReadOnlyCollection devolvido pelas notificações de outro objeto
+  [Fact]
+  public void AddNotifications_ShouldAcceptReadOnlyCollectionOfAnotherNotification()
+  {
+    // Arrange
+    var source = new TestNotification();
+    source.AddNotification("Field.Required;Nome", "Nome", "T.VLD.STR5");
+    source.AddNotification("Field.Invalid;Email", "Email", "T.VLD.STR9");
+    var target = new TestNotification();
+
+    // Act
+    target.AddNotifications(source.Notifications);
+
+    // Assert
+    Assert.Equal(["Field.Required;Nome", "Field.Invalid;Email"], target.Messages);
+    Assert.Equal(["Nome", "Email"], target.Keys);
+    Assert.Equal(["T.VLD.STR5", "T.VLD.STR9"], target.Codes);
+    Assert.Equal(2, source.Count);
+  }
+
+  // Testa que a sequência preguiçosa é aceita e que os itens nulos dela são ignorados
+  [Fact]
+  public void AddNotifications_ShouldIgnoreNullItems_WhenAddingSequence()
+  {
+    // Arrange
+    var notification = new TestNotification();
+    IEnumerable<NotificationItem> items = new[] { "A", null, "B" }.Select(message => message is null ? null! : new NotificationItem(message));
+
+    // Act
+    notification.AddNotifications(items);
+
+    // Assert
+    Assert.Equal(["A", "B"], notification.Messages);
+  }
+
+  // Testa que a sequência nula gera a notificação de argumento nulo
+  [Fact]
+  public void AddNotifications_ShouldAddNullNotification_WhenSequenceIsNull()
+  {
+    // Arrange
+    var notification = new TestNotification();
+
+    // Act
+    notification.AddNotifications((IEnumerable<NotificationItem>)null!);
+
+    // Assert
+    Assert.Single(notification.Notifications);
+    Assert.Equal("Notifications.NotificationNull", notification.Notifications.First().Message);
+  }
+
+  // Testa que passar as próprias notificações não altera a lista
+  [Fact]
+  public void AddNotifications_ShouldNotChange_WhenAddingOwnNotifications()
+  {
+    // Arrange
+    var notification = new TestNotification();
+    notification.AddNotification("Mensagem", "Chave");
+
+    // Act
+    notification.AddNotifications(notification.Notifications);
+
+    // Assert
+    Assert.Single(notification.Notifications);
+  }
+
+  // Testa que uma consulta sobre a própria lista é lida inteira antes da inclusão, sem erro de coleção alterada
+  [Fact]
+  public void AddNotifications_ShouldReadSequenceFirst_WhenQueryingOwnNotifications()
+  {
+    // Arrange
+    var notification = new TestNotification();
+    notification.AddNotification("A", "Nome");
+    notification.AddNotification("B", "Email");
+
+    // Act
+    notification.AddNotifications(notification.Notifications.Where(item => item.Key == "Nome"));
+
+    // Assert
+    Assert.Equal(["A", "B", "A"], notification.Messages);
+  }
+
+  // Testa que a lista concreta continua usando a sobrecarga de ICollection, com o mesmo resultado
+  [Fact]
+  public void AddNotifications_ShouldKeepCollectionOverload_WhenAddingList()
+  {
+    // Arrange
+    var notification = new TestNotification();
+    var items = new List<NotificationItem> { new("A"), null!, new("B") };
+
+    // Act
+    notification.AddNotifications(items);
+
+    // Assert
+    Assert.Equal(["A", "B"], notification.Messages);
   }
 }

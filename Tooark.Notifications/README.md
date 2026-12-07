@@ -109,6 +109,10 @@ Creating and clearing notifications is protected: only the object itself decides
 - `AddNotification(string message, string key)`: Adds a notification item with message and key.
 - `AddNotification(string message, string key, string code)`: Adds a notification item with message, key and error code.
 - `AddNotifications(ICollection<NotificationItem> notifications)`: Adds a collection of notification items to the notification list.
+- `AddNotifications(IEnumerable<NotificationItem> notifications)`: Adds a sequence of notification items to the
+  notification list. It accepts the `IReadOnlyCollection<NotificationItem>` that `Notifications` and
+  `GetNotifications()` return. The sequence is read in full before anything is added, so a query over the list
+  itself (`Notifications.Where(...)`) works; passing `Notifications` itself has no effect.
 - `ClearNotifications()`: Clears the notification list. It replaces the `Clear()` of the 4.x line, **removed in
   v5.0.0** (obsolete since v4.8.0): the name collided with domain methods of the entities, and a `Clear()` of your
   own hid the base one (`CS0108`). The name is now free for your entities.
@@ -120,6 +124,7 @@ Creating and clearing notifications is protected: only the object itself decides
 | Null `NotificationItem` in `AddNotification`, or null argument in `AddNotifications` | Adds the `Notifications.NotificationNull` notification |
 | Null item inside a collection                                                        | Ignored, without changing the list                     |
 | Adding the instance itself in `AddNotifications`                                     | No effect, the list is not changed                     |
+| Adding its own `Notifications` in `AddNotifications(IEnumerable<NotificationItem>)`  | No effect, the list is not changed                     |
 
 [**Usage Example**](#notification)
 

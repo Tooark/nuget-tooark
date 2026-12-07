@@ -110,6 +110,10 @@ A criação e a limpeza de notificações são protegidas: apenas o próprio obj
 - `AddNotification(string message, string key)`: Adiciona um item de notificação com mensagem e chave.
 - `AddNotification(string message, string key, string code)`: Adiciona um item de notificação com mensagem, chave e código de erro.
 - `AddNotifications(ICollection<NotificationItem> notifications)`: Adiciona uma coleção de itens de notificação à lista de notificações.
+- `AddNotifications(IEnumerable<NotificationItem> notifications)`: Adiciona uma sequência de itens de notificação à
+  lista de notificações. Aceita o `IReadOnlyCollection<NotificationItem>` que o `Notifications` e o
+  `GetNotifications()` devolvem. A sequência é lida inteira antes de qualquer inclusão, então uma consulta sobre a
+  própria lista (`Notifications.Where(...)`) funciona; passar o próprio `Notifications` não tem efeito.
 - `ClearNotifications()`: Limpa a lista de notificações. Substitui o `Clear()` da linha 4.x, **removido na v5.0.0**
   (obsoleto desde a v4.8.0): o nome colidia com métodos de domínio das entidades, e um `Clear()` próprio ocultava o
   da base (`CS0108`). O nome agora fica livre para as suas entidades.
@@ -121,6 +125,7 @@ A criação e a limpeza de notificações são protegidas: apenas o próprio obj
 | `NotificationItem` nulo em `AddNotification`, ou argumento nulo em `AddNotifications` | Adiciona a notificação `Notifications.NotificationNull` |
 | Item nulo dentro de uma coleção                                                       | Ignorado, sem alterar a lista                           |
 | Adicionar a própria instância em `AddNotifications`                                   | Sem efeito, a lista não é alterada                      |
+| Adicionar o próprio `Notifications` em `AddNotifications(IEnumerable<NotificationItem>)` | Sem efeito, a lista não é alterada                   |
 
 [**Exemplo de Uso**](#notificação)
 
