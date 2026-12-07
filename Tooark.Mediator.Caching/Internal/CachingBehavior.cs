@@ -2,7 +2,7 @@ using Tooark.Caching;
 using Tooark.Caching.Interfaces;
 using Tooark.Mediator.Behaviors;
 
-namespace Tooark.Mediator.Caching.Behaviors;
+namespace Tooark.Mediator.Caching.Internal;
 
 /// <summary>
 /// Behavior que guarda no cache a resposta das consultas que implementam <see cref="ICachedQuery{TResponse}"/>.

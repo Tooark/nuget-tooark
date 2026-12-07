@@ -5,6 +5,7 @@ using Tooark.Exceptions;
 using Tooark.Mediator.EntityFrameworkCore.Behaviors;
 using Tooark.Mediator.EntityFrameworkCore.Enums;
 using Tooark.Mediator.EntityFrameworkCore.Interfaces;
+using Tooark.Mediator.EntityFrameworkCore.Internal;
 using Tooark.Mediator.Injections;
 
 namespace Tooark.Mediator.EntityFrameworkCore.Injections;

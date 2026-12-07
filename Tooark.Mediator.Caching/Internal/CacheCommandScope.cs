@@ -1,6 +1,6 @@
 using Tooark.Caching.Enums;
 
-namespace Tooark.Mediator.Caching;
+namespace Tooark.Mediator.Caching.Internal;
 
 /// <summary>
 /// Acompanha os comandos em andamento e as remoções que esperam o comando mais externo terminar.

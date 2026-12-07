@@ -3,7 +3,7 @@ using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
 
-namespace Tooark.Mediator.Caching.Behaviors;
+namespace Tooark.Mediator.Caching.Internal;
 
 /// <summary>
 /// Behavior que remove do cache as chaves e as tags dos comandos, uma vez, depois do comando mais externo.

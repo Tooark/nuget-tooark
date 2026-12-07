@@ -4,10 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
-using Tooark.Mediator.EntityFrameworkCore;
 using Tooark.Mediator.EntityFrameworkCore.Enums;
 using Tooark.Mediator.EntityFrameworkCore.Injections;
+using Tooark.Mediator.EntityFrameworkCore.Internal;
 using Tooark.Mediator.Handlers;
+
+// O analisador do EF Core marca todo namespace .Internal com EntityFrameworkCore no nome; estes tipos internos são da
+// Tooark, vistos pelo InternalsVisibleTo, e não do EF Core
+#pragma warning disable EF1001
 
 namespace Tooark.Tests.Mediator.EntityFrameworkCore;
 

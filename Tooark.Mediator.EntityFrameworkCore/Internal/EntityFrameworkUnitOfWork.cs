@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Tooark.Mediator.EntityFrameworkCore.Interfaces;
 
-namespace Tooark.Mediator.EntityFrameworkCore;
+namespace Tooark.Mediator.EntityFrameworkCore.Internal;
 
 /// <summary>
 /// Implementação da unidade de trabalho sobre um contexto do Entity Framework Core.

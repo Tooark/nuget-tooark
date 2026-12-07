@@ -3,7 +3,7 @@ using Tooark.Caching.Injections;
 using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
-using Tooark.Mediator.Caching.Behaviors;
+using Tooark.Mediator.Caching.Internal;
 using Tooark.Mediator.Caching.Injections;
 using Tooark.Mediator.EntityFrameworkCore.Injections;
 using Tooark.Mediator.Injections;

@@ -1,6 +1,7 @@
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
 using Tooark.Mediator.EntityFrameworkCore.Interfaces;
+using Tooark.Mediator.EntityFrameworkCore.Internal;
 
 namespace Tooark.Mediator.EntityFrameworkCore.Behaviors;
 

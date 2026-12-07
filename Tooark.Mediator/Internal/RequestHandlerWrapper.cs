@@ -4,7 +4,7 @@ using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
 using Tooark.Mediator.Handlers;
 
-namespace Tooark.Mediator.Wrappers;
+namespace Tooark.Mediator.Internal;
 
 /// <summary>
 /// Wrapper abstrato para despacho de requisições sem reflection por chamada.

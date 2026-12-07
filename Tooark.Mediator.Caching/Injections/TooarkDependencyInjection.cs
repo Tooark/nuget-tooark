@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tooark.Caching.Interfaces;
 using Tooark.Exceptions;
 using Tooark.Mediator.Behaviors;
-using Tooark.Mediator.Caching.Behaviors;
+using Tooark.Mediator.Caching.Internal;
 using Tooark.Mediator.Injections;
 
 namespace Tooark.Mediator.Caching.Injections;

@@ -1,6 +1,6 @@
 using Tooark.Exceptions;
 
-namespace Tooark.Mediator.EntityFrameworkCore;
+namespace Tooark.Mediator.EntityFrameworkCore.Internal;
 
 /// <summary>
 /// Controla o aninhamento de comandos dentro de um mesmo escopo de injeção de dependência.

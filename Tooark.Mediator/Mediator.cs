@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
 using Tooark.Mediator.Abstractions;
+using Tooark.Mediator.Internal;
 using Tooark.Mediator.Options;
-using Tooark.Mediator.Wrappers;
 
 namespace Tooark.Mediator;
 

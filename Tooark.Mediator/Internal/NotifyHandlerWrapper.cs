@@ -4,7 +4,7 @@ using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Enums;
 using Tooark.Mediator.Handlers;
 
-namespace Tooark.Mediator.Wrappers;
+namespace Tooark.Mediator.Internal;
 
 /// <summary>
 /// Wrapper abstrato para publicação de notificações sem reflection por chamada.
