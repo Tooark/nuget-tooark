@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
@@ -34,19 +32,9 @@ public static partial class TooarkDependencyInjection
     // Registra as opções da Criptografia a partir da configuração
     services.Configure<CryptographyOptions>(section);
 
-    // Lê as opções para decidir qual serviço registrar
+    // Lê as opções para decidir qual serviço registrar; o algoritmo desconhecido chega com a chave de mensagem
     var options = new CryptographyOptions();
-
-    try
-    {
-      StrictConfiguration.Bind(configuration, CryptographyOptions.Section, options);
-    }
-    catch (TargetInvocationException exception) when (exception.InnerException is InternalServerErrorException inner)
-    {
-      // O binder atribui as propriedades por reflexão e embrulha a falha do setter (algoritmo desconhecido):
-      // devolve a exceção original, com a chave de mensagem, para o startup falhar com o erro legível
-      ExceptionDispatchInfo.Capture(inner).Throw();
-    }
+    StrictConfiguration.Bind(configuration, CryptographyOptions.Section, options);
 
     // Chaves identificadas: um único serviço atende as duas interfaces
     if (options.Keys.Count > 0)

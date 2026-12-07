@@ -133,6 +133,23 @@ public class StrictConfigurationSharedTests
     Assert.Contains("Teste.ValorRecusado;invalido", excecao.Message);
   }
 
+  // A falha de um setter que valida o valor chega com a chave de mensagem dele, sem o embrulho da reflexão, com a
+  // opção ligada ou desligada
+  [Theory]
+  [MemberData(nameof(Assemblies))]
+  public void Bind_ShouldKeepTheErrorOfTheSetter(string assembly)
+  {
+    // Act
+    var ligada = Assert.Throws<InternalServerErrorException>(() => Chamar(assembly, "Bind", null,
+      Configuracao(("Secao:Nome", "x")), "Secao", new OpcoesComSetter()));
+    var desligada = Assert.Throws<InternalServerErrorException>(() => Chamar(assembly, "Bind", null,
+      Configuracao(("Tooark:StrictConfiguration", "false"), ("Secao:Nome", "y")), "Secao", new OpcoesComSetter()));
+
+    // Assert
+    Assert.Equal("Teste.NomeRecusado;x", ligada.Message);
+    Assert.Equal("Teste.NomeRecusado;y", desligada.Message);
+  }
+
   // A validação só confere com a opção ligada: desligada, nem a chave desconhecida nem o valor recusado falham
   [Theory]
   [MemberData(nameof(Assemblies))]

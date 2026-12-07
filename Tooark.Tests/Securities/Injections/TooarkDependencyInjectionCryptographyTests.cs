@@ -107,6 +107,29 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal("Options.Cryptography.AlgorithmNotSupported;GMC", exception.Message);
   }
 
+  // Testa se, com a configuração estrita desligada, o algoritmo digitado errado também falha no registro com a
+  // chave de mensagem, e não com a TargetInvocationException do binder
+  [Fact]
+  public void AddTooarkCryptography_WithUnknownAlgorithm_ShouldFailAtRegistration_WhenStrictConfigurationIsOff()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    IConfiguration configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        { "Tooark:StrictConfiguration", "false" },
+        { $"{CryptographyOptions.Section}:Algorithm", "GMC" },
+        { $"{CryptographyOptions.Section}:SecretBase64", CryptographyTestKeys.FromText("initialization-vector-test") }
+      })
+      .Build();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCryptography(configuration));
+
+    // Assert
+    Assert.Equal("Options.Cryptography.AlgorithmNotSupported;GMC", exception.Message);
+  }
+
   // Testa se sem chaves identificadas o serviço de chave única é registrado e o identificado não existe
   [Fact]
   public void AddTooarkCryptography_WithoutKeys_ShouldRegisterSingleKeyServiceOnly()
