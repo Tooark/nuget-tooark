@@ -43,6 +43,24 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
   }
 
   /// <summary>
+  /// Cria o serviço a partir das opções, com as chamadas ao cofre passando pelo handler HTTP informado.
+  /// </summary>
+  /// <remarks>
+  /// Serve para o que o handler padrão não cobre, como uma CA privada, um proxy ou um certificado de cliente (mTLS). O
+  /// handler continua de quem chamou: não é descartado com o serviço, e o tempo de vida das conexões é o dele. As
+  /// opções são validadas como no outro construtor. O registro do pacote não usa este construtor.
+  /// </remarks>
+  /// <param name="handler">O handler HTTP das chamadas ao cofre.</param>
+  /// <param name="options">As opções dos segredos no Vault.</param>
+  /// <param name="timeProvider">O relógio do cache. Opcional.</param>
+  /// <exception cref="ArgumentNullException">Quando o handler ou as opções são nulos.</exception>
+  /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
+  public VaultSecretService(HttpMessageHandler handler, IOptions<VaultSecretsOptions> options, TimeProvider? timeProvider = null)
+    : this(new VaultClient(Validated(options), handler ?? throw new ArgumentNullException(nameof(handler))), options, timeProvider)
+  {
+  }
+
+  /// <summary>
   /// Cria o serviço sobre o cliente informado.
   /// </summary>
   /// <param name="client">O cliente do cofre.</param>

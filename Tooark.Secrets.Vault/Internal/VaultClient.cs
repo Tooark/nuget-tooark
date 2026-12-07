@@ -45,11 +45,14 @@ internal sealed class VaultClient : IDisposable
   /// Cria o cliente a partir das opções.
   /// </summary>
   /// <param name="options">As opções já validadas.</param>
-  /// <param name="handler">O handler HTTP. Opcional: sem ele, vale o padrão do .NET.</param>
+  /// <param name="handler">
+  /// O handler HTTP, que continua de quem chamou e não é descartado com o cliente. Opcional: sem ele, vale o de
+  /// <see cref="CreateDefaultHandler"/>, descartado com o cliente.
+  /// </param>
   internal VaultClient(VaultSecretsOptions options, HttpMessageHandler? handler = null)
   {
     _options = options;
-    _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+    _http = handler is null ? new HttpClient(CreateDefaultHandler()) : new HttpClient(handler, disposeHandler: false);
     _http.BaseAddress = new Uri(options.Address!.TrimEnd('/') + "/");
 
     // No método Token não há login: o token das opções vale desde já
@@ -139,6 +142,17 @@ internal sealed class VaultClient : IDisposable
     _http.Dispose();
     _login.Dispose();
   }
+
+  /// <summary>
+  /// Cria o handler HTTP usado quando a aplicação não informa um.
+  /// </summary>
+  /// <remarks>
+  /// O cliente do serviço vive o tempo da aplicação: as conexões são recicladas a cada 5 minutos, para que uma troca
+  /// de DNS do cofre (failover, troca de nó) passe a valer sem reinício.
+  /// </remarks>
+  /// <returns>O handler, com o tempo de vida das conexões limitado.</returns>
+  internal static HttpMessageHandler CreateDefaultHandler() =>
+    new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
 
   #endregion
 

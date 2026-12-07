@@ -75,6 +75,26 @@ Criar o `VaultSecretService` direto, sem o registro, valida as opções do mesmo
 mensagem, como `Options.Secrets.Vault.AddressNotConfigured`. As variáveis `VAULT_*` e `BAO_*` só entram pelo registro
 e pela fonte de configuração; o construtor usa as opções como vieram.
 
+Para uma CA privada, um proxy ou um certificado de cliente (mTLS), crie o serviço com o seu handler:
+`new VaultSecretService(handler, options)`. As chamadas ao cofre passam por ele; o handler continua seu, não é
+descartado com o serviço, e vale o tempo de vida das conexões dele. O registro não usa esse construtor, mesmo com um
+`HttpMessageHandler` no contêiner: registre o serviço antes do `AddTooarkSecretsVault`, que mantém o primeiro
+`ISecretService` e continua registrando e validando as opções.
+
+```csharp
+using Microsoft.Extensions.Options;
+using Tooark.Secrets.Interfaces;
+using Tooark.Secrets.Vault;
+using Tooark.Secrets.Vault.Options;
+
+var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+handler.SslOptions.RemoteCertificateValidationCallback = ValidarComACaDaEmpresa;
+
+builder.Services.AddSingleton<ISecretService>(provider =>
+  new VaultSecretService(handler, provider.GetRequiredService<IOptions<VaultSecretsOptions>>()));
+builder.Services.AddTooarkSecretsVault(builder.Configuration);
+```
+
 ### Propriedades de `VaultSecretsOptions`
 
 Além das [opções comuns](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.pt-BR.md#propriedades-de-secretsoptions):
@@ -186,7 +206,8 @@ path "secret/metadata/arkuest/prod" {
 | [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 5.x    | Modelo e fonte de configuração |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container          |
 
-Não há cliente de terceiros: as chamadas ao cofre usam o `HttpClient` do .NET.
+Não há cliente de terceiros: as chamadas ao cofre usam o `HttpClient` do .NET. Sem um handler seu, as conexões são
+recicladas a cada 5 minutos, para que uma troca de DNS do cofre (failover, um nó novo) passe a valer sem reinício.
 
 ---
 

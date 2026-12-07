@@ -379,4 +379,127 @@ public class VaultSecretsTests
     // Assert
     Assert.Equal("options", ex.ParamName);
   }
+
+  // Handler que registra o descarte e recusa qualquer chamada
+  private sealed class HandlerDescartavel : HttpMessageHandler
+  {
+    public bool Descartado { get; private set; }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+      throw new InvalidOperationException("O handler não deveria ser chamado");
+
+    protected override void Dispose(bool disposing)
+    {
+      Descartado = true;
+      base.Dispose(disposing);
+    }
+  }
+
+  // Opções com token, prontas para o serviço
+  private static Microsoft.Extensions.Options.IOptions<VaultSecretsOptions> OpcoesComToken()
+  {
+    var opcoes = new VaultSecretsOptions();
+    ComToken(opcoes);
+
+    return Microsoft.Extensions.Options.Options.Create(opcoes);
+  }
+
+  // Testa se o construtor com handler manda as chamadas ao cofre pelo handler da aplicação
+  [Fact]
+  public async Task Service_ShouldSendCallsThroughTheHandlerOfTheApplication()
+  {
+    // Arrange
+    var cofre = Cofre();
+    using var servico = new VaultSecretService(cofre, OpcoesComToken());
+
+    // Act
+    var valor = await servico.GetFieldAsync("arkuest/prod/Storage", "SecretKey", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("chave-s3", valor);
+    Assert.Contains(cofre.Requisicoes, requisicao => requisicao.Caminho == "/v1/secret/data/arkuest/prod/Storage");
+  }
+
+  // Testa se o handler da aplicação não é descartado junto com o serviço
+  [Fact]
+  public void Service_ShouldNotDisposeTheHandlerOfTheApplication()
+  {
+    // Arrange
+    using var handler = new HandlerDescartavel();
+    var servico = new VaultSecretService(handler, OpcoesComToken());
+
+    // Act
+    servico.Dispose();
+
+    // Assert
+    Assert.False(handler.Descartado);
+  }
+
+  // Testa se o construtor com handler recusa o handler nulo
+  [Fact]
+  public void Service_ShouldThrow_WhenHandlerIsNull()
+  {
+    // Arrange & Act
+    var ex = Assert.Throws<ArgumentNullException>(() => new VaultSecretService((HttpMessageHandler)null!, OpcoesComToken()));
+
+    // Assert
+    Assert.Equal("handler", ex.ParamName);
+  }
+
+  // Testa se o construtor só com as opções continua aceitando o relógio nulo, sem ambiguidade com o do handler
+  [Fact]
+  public void Service_ShouldKeepTheOptionsConstructor()
+  {
+    // Arrange & Act
+    using var servico = new VaultSecretService(OpcoesComToken(), null);
+
+    // Assert
+    Assert.NotNull(servico);
+  }
+
+  // Testa se o registro ignora um HttpMessageHandler que a aplicação registrou para outro fim
+  [Fact]
+  public async Task AddTooarkSecretsVault_ShouldIgnoreARegisteredHandler()
+  {
+    // Arrange
+    var controle = Cofre();
+    var registrado = Cofre();
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz"
+    }).Build();
+    var services = new ServiceCollection();
+    services.AddSingleton<HttpMessageHandler>(registrado);
+    services.AddTooarkSecretsVault(configuracao);
+    using var provider = services.BuildServiceProvider();
+    using var cancelado = new CancellationTokenSource();
+    await cancelado.CancelAsync();
+
+    // Act
+    // Pelo handler, o pedido chega ao cofre falso mesmo cancelado; o handler padrão o descarta antes de sair
+    using (var direto = new VaultSecretService(controle, OpcoesComToken()))
+    {
+      await Record.ExceptionAsync(() => direto.GetAsync("arkuest/prod", cancelado.Token));
+    }
+
+    var ex = await Record.ExceptionAsync(() => provider.GetRequiredService<ISecretService>().GetAsync("arkuest/prod", cancelado.Token));
+
+    // Assert
+    Assert.NotEmpty(controle.Requisicoes);
+    Assert.IsAssignableFrom<OperationCanceledException>(ex);
+    Assert.Empty(registrado.Requisicoes);
+  }
+
+  // Testa se o handler padrão recicla as conexões a cada 5 minutos, para a troca de DNS do cofre valer
+  [Fact]
+  public void CreateDefaultHandler_ShouldLimitTheConnectionLifetime()
+  {
+    // Arrange & Act
+    using var handler = VaultClient.CreateDefaultHandler();
+
+    // Assert
+    var sockets = Assert.IsType<SocketsHttpHandler>(handler);
+    Assert.Equal(TimeSpan.FromMinutes(5), sockets.PooledConnectionLifetime);
+  }
 }

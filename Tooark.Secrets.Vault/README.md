@@ -75,6 +75,26 @@ Creating `VaultSecretService` directly, without the registration, validates the 
 the same message keys, such as `Options.Secrets.Vault.AddressNotConfigured`. The `VAULT_*` and `BAO_*` variables only
 apply through the registration and the configuration source; the constructor takes the options as they are.
 
+For a private CA, a proxy or a client certificate (mTLS), create the service with your own handler:
+`new VaultSecretService(handler, options)`. The calls to the store go through it; the handler stays yours, is not
+disposed with the service, and its connection lifetime applies. The registration does not use this constructor, even
+with an `HttpMessageHandler` in the container: register the service before `AddTooarkSecretsVault`, which keeps the
+first `ISecretService` and still registers and validates the options.
+
+```csharp
+using Microsoft.Extensions.Options;
+using Tooark.Secrets.Interfaces;
+using Tooark.Secrets.Vault;
+using Tooark.Secrets.Vault.Options;
+
+var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+handler.SslOptions.RemoteCertificateValidationCallback = ValidateWithCompanyCa;
+
+builder.Services.AddSingleton<ISecretService>(provider =>
+  new VaultSecretService(handler, provider.GetRequiredService<IOptions<VaultSecretsOptions>>()));
+builder.Services.AddTooarkSecretsVault(builder.Configuration);
+```
+
 ### `VaultSecretsOptions` properties
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
@@ -186,7 +206,9 @@ path "secret/metadata/arkuest/prod" {
 | [`Tooark.Secrets`](https://www.nuget.org/packages/Tooark.Secrets)                                                                               | 5.x     | Model and configuration source |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration         |
 
-There is no third-party client: the calls to the store use the .NET `HttpClient`.
+There is no third-party client: the calls to the store use the .NET `HttpClient`. Without a handler of yours, the
+connections are recycled every 5 minutes, so a DNS change of the store (failover, a new node) applies without a
+restart.
 
 ---
 

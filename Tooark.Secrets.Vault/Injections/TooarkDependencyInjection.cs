@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Tooark.Secrets.Interfaces;
 using Tooark.Secrets.Options;
 using Tooark.Secrets.Vault.Options;
@@ -44,7 +45,13 @@ public static partial class TooarkDependencyInjection
     options.Validate();
 
     services.AddOptions<VaultSecretsOptions>().Configure(Apply);
-    services.TryAddSingleton<ISecretService, VaultSecretService>();
+
+    // Pela factory, e não pelo tipo: o contêiner escolheria o construtor com handler se a aplicação registrasse um
+    // HttpMessageHandler para outro fim
+    services.TryAddSingleton<ISecretService>(provider => new VaultSecretService(
+      provider.GetRequiredService<IOptions<VaultSecretsOptions>>(),
+      provider.GetService<TimeProvider>()
+    ));
 
     return services;
   }
