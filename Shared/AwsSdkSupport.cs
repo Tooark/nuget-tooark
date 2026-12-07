@@ -7,8 +7,8 @@ using Tooark.Exceptions;
 namespace Tooark.Shared;
 
 /// <summary>
-/// Regras comuns aos pacotes da AWS: validação da região e do endereço do serviço, região e endereço na configuração
-/// do cliente e credenciais lidas de um perfil nomeado.
+/// Regras comuns aos pacotes da AWS: validação da região, região e endereço na configuração do cliente e credenciais
+/// lidas de um perfil nomeado. O endereço do serviço é conferido pelo <c>OptionsGuard</c>.
 /// </summary>
 /// <remarks>
 /// Este arquivo é compilado dentro de cada pacote da AWS (item <c>Compile</c> com <c>Link</c> no .csproj), como
@@ -45,21 +45,6 @@ internal static partial class AwsSdkSupport
     if (!valid)
     {
       throw new InternalServerErrorException($"{errorKey};{region}");
-    }
-  }
-
-  /// <summary>
-  /// Valida o endereço de um serviço compatível, quando houver.
-  /// </summary>
-  /// <param name="serviceUrl">Endereço das opções; nulo ou em branco não é validado.</param>
-  /// <param name="errorKey">Chave da mensagem de erro, sem o argumento.</param>
-  /// <exception cref="InternalServerErrorException">Quando o endereço não é uma URL http(s) absoluta.</exception>
-  internal static void ValidateServiceUrl(string? serviceUrl, string errorKey)
-  {
-    if (!string.IsNullOrWhiteSpace(serviceUrl) &&
-        !(Uri.TryCreate(serviceUrl, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))
-    {
-      throw new InternalServerErrorException($"{errorKey};{serviceUrl}");
     }
   }
 

@@ -173,7 +173,7 @@ public class AwsStorageOptions : StorageOptions
 
     // A região errada só apareceria na primeira chamada, assinada para outra região
     AwsSdkSupport.ValidateRegion(Region, !string.IsNullOrWhiteSpace(ServiceUrl), "Options.Storage.Aws.RegionInvalid");
-    AwsSdkSupport.ValidateServiceUrl(ServiceUrl, "Options.Storage.Aws.ServiceUrlInvalid");
+    OptionsGuard.HttpUrl(ServiceUrl, "Options.Storage.Aws.ServiceUrlInvalid");
   }
 
   #endregion

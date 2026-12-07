@@ -131,7 +131,7 @@ public class AwsSecretsOptions : SecretsOptions
 
     // A região errada só apareceria na primeira leitura, assinada para outra região
     AwsSdkSupport.ValidateRegion(Region, !string.IsNullOrWhiteSpace(ServiceUrl), "Options.Secrets.Aws.RegionInvalid");
-    AwsSdkSupport.ValidateServiceUrl(ServiceUrl, "Options.Secrets.Aws.ServiceUrlInvalid");
+    OptionsGuard.HttpUrl(ServiceUrl, "Options.Secrets.Aws.ServiceUrlInvalid");
   }
 
   #endregion
