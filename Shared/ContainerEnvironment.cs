@@ -1,12 +1,19 @@
-namespace Tooark.Securities;
+namespace Tooark.Shared;
 
 /// <summary>
 /// Detecta se a aplicação roda em contêiner, para os padrões que mudam nesse ambiente.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Dois sinais contam: a variável <c>DOTNET_RUNNING_IN_CONTAINER</c>, que as imagens oficiais do .NET definem como
 /// <c>true</c>, e a <c>KUBERNETES_SERVICE_HOST</c>, que o Kubernetes injeta em todo pod, inclusive nos de imagens
 /// próprias que não definem a primeira. Fora desses sinais a aplicação é tratada como fora de contêiner.
+/// </para>
+/// <para>
+/// Este arquivo é compilado dentro de cada pacote que muda de padrão em contêiner (item <c>Compile</c> com
+/// <c>Link</c> no .csproj), como tipo interno: o <c>Tooark.Securities</c> (a trava do Data Protection) e o
+/// <c>Tooark.Securities.OpenId</c> (o aviso e a trava do SSO interativo), que não referencia o primeiro.
+/// </para>
 /// </remarks>
 internal static class ContainerEnvironment
 {

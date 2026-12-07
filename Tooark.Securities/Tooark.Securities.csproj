@@ -35,4 +35,9 @@
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 
+  <!-- Detecção de contêiner, compartilhada com o Tooark.Securities.OpenId como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\ContainerEnvironment.cs" Link="Shared\ContainerEnvironment.cs" />
+  </ItemGroup>
+
 </Project>
