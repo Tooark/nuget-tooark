@@ -168,15 +168,8 @@ public sealed class CacheOptions
       throw new InternalServerErrorException("Options.Cache.DefaultDurationRequired");
     }
 
-    if (DefaultDurationSeconds is < 1 or > MaximumDurationSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.DefaultDurationInvalid;1;{MaximumDurationSeconds}");
-    }
-
-    if (NegativeDurationSeconds is < 1 or > MaximumNegativeDurationSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.NegativeDurationInvalid;1;{MaximumNegativeDurationSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.DefaultDurationInvalid", DefaultDurationSeconds, 1, MaximumDurationSeconds);
+    OptionsGuard.Range("Options.Cache.NegativeDurationInvalid", NegativeDurationSeconds, 1, MaximumNegativeDurationSeconds);
 
     // O double.NaN falha nas duas comparações, por isso a faixa é conferida pela forma positiva
     if (!(JitterRatio >= 0 && JitterRatio <= MaximumJitterRatio))

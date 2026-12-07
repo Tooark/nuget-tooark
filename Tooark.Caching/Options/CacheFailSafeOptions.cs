@@ -75,15 +75,8 @@ public sealed class CacheFailSafeOptions
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
   {
-    if (MaxStaleSeconds is < 1 or > MaximumMaxStaleSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.FailSafe.MaxStaleInvalid;1;{MaximumMaxStaleSeconds}");
-    }
-
-    if (ThrottleSeconds is < 1 or > MaximumThrottleSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.FailSafe.ThrottleInvalid;1;{MaximumThrottleSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.FailSafe.MaxStaleInvalid", MaxStaleSeconds, 1, MaximumMaxStaleSeconds);
+    OptionsGuard.Range("Options.Cache.FailSafe.ThrottleInvalid", ThrottleSeconds, 1, MaximumThrottleSeconds);
   }
 
   #endregion

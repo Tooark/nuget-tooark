@@ -75,10 +75,7 @@ public sealed class CacheBloomOptions
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
   {
-    if (ExpectedItems is < 1 or > MaximumExpectedItems)
-    {
-      throw new InternalServerErrorException($"Options.Cache.Bloom.ExpectedItemsInvalid;1;{MaximumExpectedItems}");
-    }
+    OptionsGuard.Range("Options.Cache.Bloom.ExpectedItemsInvalid", ExpectedItems, 1, MaximumExpectedItems);
 
     // O double.NaN falha nas duas comparações, por isso a faixa é conferida pela forma positiva
     if (!(FalsePositiveRate >= MinimumFalsePositiveRate && FalsePositiveRate <= MaximumFalsePositiveRate))
