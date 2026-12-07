@@ -82,6 +82,14 @@ internal static class StorageGuard
   }
 
   /// <summary>
+  /// Lê o <c>Cache-Control</c> padrão das opções.
+  /// </summary>
+  /// <param name="options">As opções do storage.</param>
+  /// <returns>O valor das opções sem espaços nas pontas, ou nulo quando não configurado.</returns>
+  internal static string? DefaultCacheControl(StorageOptions options) =>
+    string.IsNullOrWhiteSpace(options.CacheControl) ? null : options.CacheControl.Trim();
+
+  /// <summary>
   /// Indica se o texto é um valor válido para o cabeçalho <c>Cache-Control</c>.
   /// </summary>
   /// <remarks>

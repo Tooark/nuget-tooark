@@ -237,7 +237,7 @@ public abstract class DirectUploadServiceBase(StorageOptions options) : IDirectU
   {
     if (cacheControl is null)
     {
-      return string.IsNullOrWhiteSpace(options.CacheControl) ? null : options.CacheControl.Trim();
+      return StorageGuard.DefaultCacheControl(options);
     }
 
     return StorageGuard.IsValidCacheControl(cacheControl)

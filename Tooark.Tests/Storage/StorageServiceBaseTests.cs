@@ -51,6 +51,10 @@ public class StorageServiceBaseTests
     }
 
     public static string? Normalizar(string? etag) => NormalizeETag(etag);
+
+    public long TamanhoDaParte => UploadPartSizeBytes;
+
+    public string? CacheControlPadrao => DefaultCacheControl;
   }
 
   // Cria o provedor com o bucket padrão informado
@@ -225,6 +229,25 @@ public class StorageServiceBaseTests
 
     // Assert
     Assert.Equal(esperado, resultado);
+  }
+
+  // Testa se o tamanho da parte e o Cache-Control padrão que a base entrega ao provedor vêm das opções
+  [Theory]
+  [InlineData(8, " public, max-age=60 ", 8L * 1024 * 1024, "public, max-age=60")]
+  [InlineData(5, "  ", 5L * 1024 * 1024, null)]
+  [InlineData(5, null, 5L * 1024 * 1024, null)]
+  public void ProtectedMembers_ShouldComeFromOptions(int megabytes, string? cacheControl, long tamanho, string? esperado)
+  {
+    // Arrange
+    var provedor = new ProvedorFalso(new StorageOptions { UploadPartSizeMegabytes = megabytes, CacheControl = cacheControl });
+
+    // Act
+    var parte = provedor.TamanhoDaParte;
+    var padrao = provedor.CacheControlPadrao;
+
+    // Assert
+    Assert.Equal(tamanho, parte);
+    Assert.Equal(esperado, padrao);
   }
 
   // Testa se a validade padrão das opções fora do intervalo é recusada

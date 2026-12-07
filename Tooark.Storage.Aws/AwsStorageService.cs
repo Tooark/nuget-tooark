@@ -21,15 +21,6 @@ namespace Tooark.Storage.Aws;
 /// <param name="options">As opções do storage na AWS.</param>
 public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptions> options) : StorageServiceBase(options.Value)
 {
-  #region Constants
-
-  /// <summary>
-  /// Bytes em um MiB.
-  /// </summary>
-  private const long BytesPerMegabyte = 1024 * 1024;
-
-  #endregion
-
   #region Protected Methods
 
   /// <inheritdoc/>
@@ -46,8 +37,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     CancellationToken cancellationToken
   ) => S3Errors.Execute(async () =>
   {
-    var settings = options.Value;
-    var partSize = settings.UploadPartSizeMegabytes * BytesPerMegabyte;
+    var partSize = UploadPartSizeBytes;
 
     // O SDK mede o conteúdo a partir da posição atual e depois volta ao início: um stream fora do início sairia
     // cortado no multipart. O envio é sempre do stream inteiro, como no PutObject
@@ -68,14 +58,14 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
       AutoCloseStream = false
     };
 
-    if (!string.IsNullOrWhiteSpace(settings.CacheControl))
+    if (DefaultCacheControl is { } cacheControl)
     {
-      request.Headers.CacheControl = settings.CacheControl.Trim();
+      request.Headers.CacheControl = cacheControl;
     }
 
     // Abaixo do tamanho da parte, uma requisição só; a partir dele, multipart
     using var transfer = new TransferUtility(client, new TransferUtilityConfig { MinSizeBeforePartUpload = partSize });
-    var response = await transfer.UploadWithResponseAsync(request, cancellationToken);
+    var response = await transfer.UploadWithResponseAsync(request, cancellationToken).ConfigureAwait(false);
 
     return new StorageObjectDto
     {

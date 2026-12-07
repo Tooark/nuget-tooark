@@ -23,11 +23,6 @@ public sealed class GcpStorageService : StorageServiceBase
   #region Constants
 
   /// <summary>
-  /// Bytes em um MiB.
-  /// </summary>
-  private const long BytesPerMegabyte = 1024 * 1024;
-
-  /// <summary>
   /// Tamanho dos blocos em que o download é lido do Google e repassado a quem lê: 256 KiB.
   /// </summary>
   /// <remarks>
@@ -49,11 +44,6 @@ public sealed class GcpStorageService : StorageServiceBase
   /// O assinador de URLs, criado no primeiro uso.
   /// </summary>
   private readonly Lazy<UrlSigner> _signer;
-
-  /// <summary>
-  /// As opções do storage no Google Cloud.
-  /// </summary>
-  private readonly GcpStorageOptions _options;
 
   #endregion
 
@@ -81,7 +71,6 @@ public sealed class GcpStorageService : StorageServiceBase
   {
     _client = client;
     _signer = signer;
-    _options = options.Value;
   }
 
   #endregion
@@ -106,7 +95,7 @@ public sealed class GcpStorageService : StorageServiceBase
       Bucket = bucket,
       Name = key,
       ContentType = contentType,
-      CacheControl = string.IsNullOrWhiteSpace(_options.CacheControl) ? null : _options.CacheControl.Trim()
+      CacheControl = DefaultCacheControl
     };
 
     // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: o envio é sempre do stream
@@ -117,8 +106,8 @@ public sealed class GcpStorageService : StorageServiceBase
     }
 
     // Um número inteiro de MiB é sempre múltiplo de 256 KiB, como o Google exige dos blocos
-    var options = new UploadObjectOptions { ChunkSize = (int)(_options.UploadPartSizeMegabytes * BytesPerMegabyte) };
-    var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken);
+    var options = new UploadObjectOptions { ChunkSize = (int)UploadPartSizeBytes };
+    var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken).ConfigureAwait(false);
 
     return ToDto(bucket, key, uploaded);
   });

@@ -1,4 +1,3 @@
-using Tooark.Exceptions;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
 using Tooark.Storage.Interfaces;
@@ -40,24 +39,27 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   {
     ArgumentNullException.ThrowIfNull(content);
 
-    return UploadCoreAsync(ResolveBucket(bucket), ValidateKey(key), content, contentType, cancellationToken);
+    var resolvedBucket = StorageGuard.ResolveBucket(bucket, options);
+    var validKey = StorageGuard.ValidateKey(key);
+
+    return UploadCoreAsync(resolvedBucket, validKey, content, contentType, cancellationToken);
   }
 
   /// <inheritdoc/>
   public Task<Stream> DownloadAsync(string key, string? bucket = null, CancellationToken cancellationToken = default) =>
-    DownloadCoreAsync(ResolveBucket(bucket), ValidateKey(key), cancellationToken);
+    DownloadCoreAsync(StorageGuard.ResolveBucket(bucket, options), StorageGuard.ValidateKey(key), cancellationToken);
 
   /// <inheritdoc/>
   public Task<bool> DeleteAsync(string key, string? bucket = null, CancellationToken cancellationToken = default) =>
-    DeleteCoreAsync(ResolveBucket(bucket), ValidateKey(key), cancellationToken);
+    DeleteCoreAsync(StorageGuard.ResolveBucket(bucket, options), StorageGuard.ValidateKey(key), cancellationToken);
 
   /// <inheritdoc/>
   public async Task<bool> ExistsAsync(string key, string? bucket = null, CancellationToken cancellationToken = default) =>
-    await GetInfoCoreAsync(ResolveBucket(bucket), ValidateKey(key), cancellationToken) is not null;
+    await GetInfoAsync(key, bucket, cancellationToken).ConfigureAwait(false) is not null;
 
   /// <inheritdoc/>
   public Task<StorageObjectDto?> GetInfoAsync(string key, string? bucket = null, CancellationToken cancellationToken = default) =>
-    GetInfoCoreAsync(ResolveBucket(bucket), ValidateKey(key), cancellationToken);
+    GetInfoCoreAsync(StorageGuard.ResolveBucket(bucket, options), StorageGuard.ValidateKey(key), cancellationToken);
 
   /// <inheritdoc/>
   public Task<Uri> GetSignedUrlAsync(
@@ -66,7 +68,13 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
     ESignedUrlAccess access = ESignedUrlAccess.Read,
     string? bucket = null,
     CancellationToken cancellationToken = default
-  ) => GetSignedUrlCoreAsync(ResolveBucket(bucket), ValidateKey(key), ResolveExpiration(expiration), access, cancellationToken);
+  ) => GetSignedUrlCoreAsync(
+    StorageGuard.ResolveBucket(bucket, options),
+    StorageGuard.ValidateKey(key),
+    StorageGuard.ResolveExpiration(expiration, options.SignedUrlExpirationMinutes),
+    access,
+    cancellationToken
+  );
 
   #endregion
 
@@ -143,34 +151,18 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   /// <returns>O ETag sem espaços nas pontas e sem aspas, ou nulo quando vazio.</returns>
   protected static string? NormalizeETag(string? etag) => StorageGuard.NormalizeETag(etag);
 
-  #endregion
-
-  #region Private Methods
+  /// <summary>
+  /// Tamanho configurado para as partes e os blocos do upload, em bytes: o <c>UploadPartSizeMegabytes</c> das opções.
+  /// </summary>
+  protected long UploadPartSizeBytes => options.UploadPartSizeMegabytes * StorageGuard.BytesPerMegabyte;
 
   /// <summary>
-  /// Resolve o bucket da operação.
+  /// <c>Cache-Control</c> padrão das opções, sem espaços nas pontas, ou nulo quando não configurado.
   /// </summary>
-  /// <param name="bucket">O bucket informado na chamada.</param>
-  /// <returns>O bucket informado, ou o das opções.</returns>
-  /// <exception cref="InternalServerErrorException">Quando nenhum bucket foi informado nem configurado.</exception>
-  private string ResolveBucket(string? bucket) => StorageGuard.ResolveBucket(bucket, options);
-
-  /// <summary>
-  /// Valida a chave do objeto.
-  /// </summary>
-  /// <param name="key">A chave informada.</param>
-  /// <returns>A mesma chave.</returns>
-  /// <exception cref="BadRequestException">Quando a chave está em branco ou passa do tamanho máximo.</exception>
-  private static string ValidateKey(string key) => StorageGuard.ValidateKey(key);
-
-  /// <summary>
-  /// Resolve a validade da URL assinada.
-  /// </summary>
-  /// <param name="expiration">A validade informada na chamada.</param>
-  /// <returns>A validade informada, ou a das opções.</returns>
-  /// <exception cref="BadRequestException">Quando a validade não é positiva ou passa de 7 dias.</exception>
-  private TimeSpan ResolveExpiration(TimeSpan? expiration) =>
-    StorageGuard.ResolveExpiration(expiration, options.SignedUrlExpirationMinutes);
+  /// <remarks>
+  /// É o cabeçalho que o provedor grava no objeto enviado pelo <see cref="UploadCoreAsync"/>.
+  /// </remarks>
+  protected string? DefaultCacheControl => StorageGuard.DefaultCacheControl(options);
 
   #endregion
 }

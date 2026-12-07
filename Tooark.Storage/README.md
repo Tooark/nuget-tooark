@@ -245,6 +245,14 @@ provider implements the protected `...CoreAsync` methods, which receive everythi
 `GetSignedUrlCoreAsync` (`ExistsAsync` comes from `GetInfoCoreAsync`); in `DirectUploadServiceBase`,
 `StartUploadCoreAsync`, `CompleteUploadCoreAsync`, `AbortUploadCoreAsync` and `CreateUploadFormCoreAsync`.
 
+The bases also give the provider what every provider needs from the options, as protected members:
+
+- **`UploadPartSizeBytes`** (both bases): `UploadPartSizeMegabytes` in bytes, for the upload's parts and blocks.
+- **`DefaultCacheControl`** (`StorageServiceBase`): the options' `CacheControl` without whitespace at the ends, or
+  `null` when not configured, for the object sent by `UploadCoreAsync`.
+- **`NormalizeETag`** (both bases): the provider's ETag without whitespace at the ends and without quotes, with the
+  same rule in both.
+
 | Validation                                                                      | Exception                      | Message                                    |
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |
 | Blank key                                                                       | `BadRequestException`          | `Storage.KeyRequired`                      |

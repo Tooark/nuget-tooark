@@ -243,6 +243,15 @@ implementa os métodos protegidos `...CoreAsync`, que recebem tudo já resolvido
 `ExistsAsync` vem do `GetInfoCoreAsync`); no `DirectUploadServiceBase`, o `StartUploadCoreAsync`, o
 `CompleteUploadCoreAsync`, o `AbortUploadCoreAsync` e o `CreateUploadFormCoreAsync`.
 
+As bases também entregam ao provedor, em membros protegidos, o que todo provedor precisa das opções:
+
+- **`UploadPartSizeBytes`** (as duas bases): o `UploadPartSizeMegabytes` em bytes, para as partes e os blocos do
+  upload.
+- **`DefaultCacheControl`** (`StorageServiceBase`): o `CacheControl` das opções sem espaços nas pontas, ou `null`
+  quando não configurado, para o objeto enviado pelo `UploadCoreAsync`.
+- **`NormalizeETag`** (as duas bases): o ETag do provedor sem espaços nas pontas e sem aspas, com a mesma regra nas
+  duas.
+
 | Validação                                                                                     | Exceção                        | Mensagem                                   |
 | --------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |
 | Chave em branco                                                                               | `BadRequestException`          | `Storage.KeyRequired`                      |
