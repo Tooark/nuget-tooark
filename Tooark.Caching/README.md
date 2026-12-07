@@ -403,6 +403,32 @@ builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options =>
 });
 ```
 
+### Logs
+
+The engine writes to the `ILogger` of the application, when the application registers logging. The fail-safe, the
+circuit and the time limits absorb the failures, so the log is the only sign of them: a factory that failed and was
+covered by the fail-safe, a server that is down or slow, a value that no longer deserializes. The categories are the
+engine's:
+
+| Category                                                                         | What it logs                                                     |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `ZiggyCreatures.Caching.Fusion.FusionCache`                                      | The engine: memory, factory, fail-safe and the distributed level |
+| `ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`      | The backplane, with `Tooark.Caching.Distributed`                 |
+| `ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker` | The distributed lock, with `Tooark.Caching.Distributed`          |
+
+The failures go at `Warning` or above, and the step-by-step detail of each call at `Debug` and `Trace`. To keep only
+the failures, filter by the common prefix:
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "ZiggyCreatures.Caching.Fusion": "Warning"
+    }
+  }
+}
+```
+
 ---
 
 ## 📝 Usage Examples

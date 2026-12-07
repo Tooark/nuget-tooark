@@ -196,6 +196,13 @@ Com o servidor fora do ar, cada instância serve a própria memória, e as inst�
 entradas vencerem. O [fail-safe](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#-fail-safe) do `Tooark.Caching`
 continua valendo no nível de memória.
 
+Nada disso chega à aplicação como erro, e o log é o único sinal: cada falha vai para o `ILogger` da aplicação em
+`Warning` ou acima. O cache compartilhado e o circuito logam na categoria do motor,
+`ZiggyCreatures.Caching.Fusion.FusionCache`; o backplane, em
+`ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`; a trava, em
+`ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker`. Veja os
+[logs](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#logs) do `Tooark.Caching`.
+
 ---
 
 ## 🧠 Semântica

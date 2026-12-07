@@ -195,6 +195,13 @@ While the server is down, each instance serves its own memory, and the instances
 the entries expire. The [fail-safe](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#-fail-safe) of `Tooark.Caching` keeps
 working on the memory level.
 
+None of this reaches the application as an error, and the log is the only sign: each failure goes to the `ILogger` of
+the application at `Warning` or above. The shared cache and the circuit log under the category of the engine,
+`ZiggyCreatures.Caching.Fusion.FusionCache`; the backplane, under
+`ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`; the lock, under
+`ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker`. See the
+[logs](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#logs) of `Tooark.Caching`.
+
 ---
 
 ## 🧠 Semantics

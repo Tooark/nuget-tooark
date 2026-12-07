@@ -404,6 +404,31 @@ builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options =>
 });
 ```
 
+### Logs
+
+O motor escreve no `ILogger` da aplicação, quando a aplicação registra o log. O fail-safe, o circuito e os tempos limite
+absorvem as falhas, e o log é o único sinal delas: um factory que falhou e foi coberto pelo fail-safe, um servidor fora
+do ar ou lento, um valor que não volta mais pelo JSON. As categorias são as do motor:
+
+| Categoria                                                                        | O que registra                                             |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `ZiggyCreatures.Caching.Fusion.FusionCache`                                      | O motor: memória, factory, fail-safe e o nível distribuído |
+| `ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`      | O backplane, com o `Tooark.Caching.Distributed`            |
+| `ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker` | A trava distribuída, com o `Tooark.Caching.Distributed`    |
+
+As falhas vão em `Warning` ou acima, e o passo a passo de cada chamada em `Debug` e `Trace`. Para ficar só com as
+falhas, filtre pelo prefixo comum:
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "ZiggyCreatures.Caching.Fusion": "Warning"
+    }
+  }
+}
+```
+
 ---
 
 ## 📝 Exemplos de Uso
