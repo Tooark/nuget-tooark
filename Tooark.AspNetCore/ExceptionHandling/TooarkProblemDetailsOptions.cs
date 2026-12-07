@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Tooark.Exceptions;
 
 namespace Tooark.AspNetCore.ExceptionHandling;
 
@@ -9,8 +10,9 @@ namespace Tooark.AspNetCore.ExceptionHandling;
 /// <remarks>
 /// <para>
 /// Configure com <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c>, antes ou depois do
-/// <c>AddTooarkProblemDetails</c>. Não há seção de configuração: as opções são só por código e são lidas do
-/// container da requisição a cada resposta.
+/// <c>AddTooarkProblemDetails</c>, ou pela seção <see cref="Section"/> da configuração, com a sobrecarga do
+/// <c>AddTooarkProblemDetails</c> que recebe o <c>IConfiguration</c> (desde a v5.1.0). As opções são lidas do container
+/// da requisição a cada resposta.
 /// </para>
 /// <para>
 /// O nível do log de um status vem de <see cref="StatusCodeLogLevels"/> quando o status está lá; senão, de
@@ -22,6 +24,15 @@ namespace Tooark.AspNetCore.ExceptionHandling;
 /// </remarks>
 public sealed class TooarkProblemDetailsOptions
 {
+  #region Constants
+
+  /// <summary>
+  /// Seção de configuração lida pelo <c>AddTooarkProblemDetails</c> que recebe o <c>IConfiguration</c>.
+  /// </summary>
+  public const string Section = "ProblemDetails";
+
+  #endregion
+
   #region Properties
 
   /// <summary>
@@ -110,6 +121,48 @@ public sealed class TooarkProblemDetailsOptions
     }
 
     return statusCode >= 500 ? ServerErrorLogLevel : ClientErrorLogLevel;
+  }
+
+  /// <summary>
+  /// Confere os níveis do log: cada um precisa ser um valor de <see cref="LogLevel"/>.
+  /// </summary>
+  /// <remarks>
+  /// O binder de configuração aceita um número no lugar do nome do nível, mesmo fora dos valores de
+  /// <see cref="LogLevel"/> (<c>"ClientErrorLogLevel": 9</c>), e esse nível quebraria o log da exceção respondida. O
+  /// <c>AddTooarkProblemDetails</c> que recebe o <c>IConfiguration</c> chama este método no registro, para que o erro
+  /// apareça no startup; as opções configuradas só por código não passam por ele.
+  /// </remarks>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando um nível não é um valor de <see cref="LogLevel"/>, com <c>Options.ProblemDetails.LogLevelInvalid</c>, a
+  /// propriedade (ou <c>StatusCodeLogLevels:{status}</c>) e o valor.
+  /// </exception>
+  public void Validate()
+  {
+    ValidateLogLevel(nameof(ClientErrorLogLevel), ClientErrorLogLevel);
+    ValidateLogLevel(nameof(ServerErrorLogLevel), ServerErrorLogLevel);
+
+    foreach (var (statusCode, logLevel) in StatusCodeLogLevels)
+    {
+      ValidateLogLevel($"{nameof(StatusCodeLogLevels)}:{statusCode}", logLevel);
+    }
+  }
+
+  #endregion
+
+  #region Private Methods
+
+  /// <summary>
+  /// Confere se o nível é um valor de <see cref="LogLevel"/>.
+  /// </summary>
+  /// <param name="name">Nome da opção, para a mensagem.</param>
+  /// <param name="logLevel">Nível informado.</param>
+  /// <exception cref="InternalServerErrorException">Quando o nível não é um valor de <see cref="LogLevel"/>.</exception>
+  private static void ValidateLogLevel(string name, LogLevel logLevel)
+  {
+    if (!Enum.IsDefined(logLevel))
+    {
+      throw new InternalServerErrorException($"Options.ProblemDetails.LogLevelInvalid;{name};{(int)logLevel}");
+    }
   }
 
   #endregion

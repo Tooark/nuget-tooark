@@ -15,7 +15,7 @@ namespace Tooark.Tests.Configuration;
 public class StrictConfigurationSharedTests
 {
   // Quantos pacotes compilam a leitura estrita
-  private const int Pacotes = 15;
+  private const int Pacotes = 16;
 
   // Os pacotes que compilam a leitura estrita, pelo nome do assembly
   public static TheoryData<string> Assemblies()

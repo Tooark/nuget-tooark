@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Tooark.AspNetCore.ExceptionHandling;
+using Tooark.Exceptions;
 
 namespace Tooark.Tests.AspNetCore.ExceptionHandling;
 
@@ -61,5 +62,51 @@ public class TooarkProblemDetailsOptionsTests
     // Act & Assert
     Assert.Equal(options.ClientErrorLogLevel, options.GetLogLevel(404));
     Assert.Equal(options.ServerErrorLogLevel, options.GetLogLevel(500));
+  }
+
+  // Testa se a validação aceita os padrões e todos os níveis de LogLevel, inclusive None, nas faixas e por status
+  [Fact]
+  public void Validate_ShouldAcceptEveryDefinedLogLevel()
+  {
+    // Arrange
+    var options = new TooarkProblemDetailsOptions
+    {
+      ClientErrorLogLevel = LogLevel.None,
+      ServerErrorLogLevel = LogLevel.Trace
+    };
+
+    foreach (var logLevel in Enum.GetValues<LogLevel>())
+    {
+      options.StatusCodeLogLevels[400 + (int)logLevel] = logLevel;
+    }
+
+    // Act
+    var defaults = Record.Exception(() => new TooarkProblemDetailsOptions().Validate());
+    var configured = Record.Exception(options.Validate);
+
+    // Assert
+    Assert.Null(defaults);
+    Assert.Null(configured);
+  }
+
+  // Testa se a validação recusa o nível que não é um valor de LogLevel, apontando a opção e o valor
+  [Fact]
+  public void Validate_ShouldRefuseUndefinedLogLevel()
+  {
+    // Arrange
+    var client = new TooarkProblemDetailsOptions { ClientErrorLogLevel = (LogLevel)99 };
+    var server = new TooarkProblemDetailsOptions { ServerErrorLogLevel = (LogLevel)(-1) };
+    var status = new TooarkProblemDetailsOptions();
+    status.StatusCodeLogLevels[503] = (LogLevel)7;
+
+    // Act
+    var clientException = Assert.Throws<InternalServerErrorException>(client.Validate);
+    var serverException = Assert.Throws<InternalServerErrorException>(server.Validate);
+    var statusException = Assert.Throws<InternalServerErrorException>(status.Validate);
+
+    // Assert
+    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;99", clientException.Message);
+    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;ServerErrorLogLevel;-1", serverException.Message);
+    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;StatusCodeLogLevels:503;7", statusException.Message);
   }
 }

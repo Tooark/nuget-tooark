@@ -244,6 +244,7 @@
   "Options.PasswordHash.HashSizeTooSmall": "The password hash must have at least {0} bytes.",
   "Options.PasswordHash.IterationsTooLow": "The password hash must use at least {0} iterations.",
   "Options.PasswordHash.SaltSizeTooSmall": "The password hash salt must have at least {0} bytes.",
+  "Options.ProblemDetails.LogLevelInvalid": "The Problem Details log level {0} is {1}, which is not a LogLevel value.",
   "Options.Sanitizers.Html.AttributeNotAllowed": "The {0} event attribute cannot be allowed in the HTML sanitizer.",
   "Options.Sanitizers.Html.AttributeRequiresSafeModeOff": "The {0} attribute can only be allowed in the HTML sanitizer with SafeMode turned off.",
   "Options.Sanitizers.Html.ClassWildcardNotAlone": "The * wildcard in AllowedClasses must be the only item in the list.",

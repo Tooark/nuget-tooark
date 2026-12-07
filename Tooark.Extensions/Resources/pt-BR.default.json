@@ -244,6 +244,7 @@
   "Options.PasswordHash.HashSizeTooSmall": "O hash de senha precisa ter ao menos {0} bytes.",
   "Options.PasswordHash.IterationsTooLow": "O hash de senha precisa usar ao menos {0} iterações.",
   "Options.PasswordHash.SaltSizeTooSmall": "O salt do hash de senha precisa ter ao menos {0} bytes.",
+  "Options.ProblemDetails.LogLevelInvalid": "O nível de log {0} do Problem Details é {1}, que não é um valor de LogLevel.",
   "Options.Sanitizers.Html.AttributeNotAllowed": "O atributo de evento {0} não pode ser liberado no sanitizador de HTML.",
   "Options.Sanitizers.Html.AttributeRequiresSafeModeOff": "O atributo {0} só pode ser liberado no sanitizador de HTML com o SafeMode desligado.",
   "Options.Sanitizers.Html.ClassWildcardNotAlone": "O curinga * em AllowedClasses precisa ser o único item da lista.",

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -41,9 +42,10 @@ public static partial class TooarkDependencyInjection
   /// </para>
   /// <para>
   /// As <see cref="TooarkProblemDetailsOptions"/>, configuradas com
-  /// <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c>, definem o nível do log de cada exceção
-  /// respondida (por padrão <c>Information</c> para 4xx e <c>Error</c> para 5xx) e se os problemas de validação
-  /// do ASP.NET Core saem na lista <c>errors</c> do Tooark (ligado por padrão).
+  /// <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c> ou lidas da configuração pela sobrecarga
+  /// <see cref="AddTooarkProblemDetails(IServiceCollection, IConfiguration, Action{TooarkProblemDetailsOptions}?)"/>,
+  /// definem o nível do log de cada exceção respondida (por padrão <c>Information</c> para 4xx e <c>Error</c> para 5xx)
+  /// e se os problemas de validação do ASP.NET Core saem na lista <c>errors</c> do Tooark (ligado por padrão).
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -76,5 +78,66 @@ public static partial class TooarkDependencyInjection
 
     // Retorna os serviços
     return services;
+  }
+
+  /// <summary>
+  /// Faz as exceções do Tooark responderem com Problem Details (RFC 9457), como a outra sobrecarga, com as
+  /// <see cref="TooarkProblemDetailsOptions"/> lidas da seção <c>ProblemDetails</c> da configuração.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Registra o mesmo serviço de Problem Details, o mesmo manipulador e a mesma conversão dos problemas de validação que
+  /// <see cref="AddTooarkProblemDetails(IServiceCollection, Action{ProblemDetailsOptions}?)"/>, e acrescenta a leitura
+  /// das opções do Tooark. Serve para variar os níveis do log por ambiente pelo <c>appsettings.{ambiente}.json</c>.
+  /// </para>
+  /// <para>
+  /// A seção é opcional: sem ela, valem os padrões das opções. Ela é lida com a configuração estrita e conferida no
+  /// registro, e não na primeira exceção respondida: uma chave desconhecida falha no startup com
+  /// <c>Options.Configuration.UnknownKey</c>, e um nível que não é um valor de <c>LogLevel</c>, com
+  /// <c>Options.ProblemDetails.LogLevelInvalid</c>.
+  /// </para>
+  /// <para>
+  /// O <paramref name="configure"/> roda depois da seção. Um <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;</c>
+  /// da aplicação continua valendo, na ordem em que foi registrado. As <see cref="ProblemDetailsOptions"/> do ASP.NET
+  /// Core, como o <c>CustomizeProblemDetails</c>, continuam pela outra sobrecarga, que pode ser chamada junto com esta,
+  /// ou por <c>services.Configure&lt;ProblemDetailsOptions&gt;</c>. Chamar mais de uma vez não repete o manipulador nem
+  /// a conversão.
+  /// </para>
+  /// </remarks>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
+  /// <param name="configure">Ação opcional sobre as opções do Tooark, aplicada depois da seção.</param>
+  /// <returns>A coleção de serviços com o Problem Details configurado.</returns>
+  /// <exception cref="ArgumentNullException">Se a coleção de serviços ou a configuração forem nulas.</exception>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a seção traz uma chave desconhecida com a configuração estrita ligada, ou um nível do log que não é um valor
+  /// de <c>LogLevel</c>.
+  /// </exception>
+  public static IServiceCollection AddTooarkProblemDetails(
+    this IServiceCollection services,
+    IConfiguration configuration,
+    Action<TooarkProblemDetailsOptions>? configure = null
+  )
+  {
+    ArgumentNullException.ThrowIfNull(services);
+    ArgumentNullException.ThrowIfNull(configuration);
+
+    // Carrega da configuração e aplica os overrides programáticos por cima
+    void Apply(TooarkProblemDetailsOptions options)
+    {
+      StrictConfiguration.Bind(configuration, TooarkProblemDetailsOptions.Section, options);
+      configure?.Invoke(options);
+    }
+
+    // Valida no startup: sem isso, as opções só seriam lidas pelo manipulador, ao responder a primeira exceção
+    var options = new TooarkProblemDetailsOptions();
+    Apply(options);
+    options.Validate();
+
+    // Registra as opções pelo sistema de options, com a mesma leitura validada acima
+    services.AddOptions<TooarkProblemDetailsOptions>().Configure(Apply);
+
+    // O serviço de Problem Details, o manipulador e a conversão, como na outra sobrecarga
+    return services.AddTooarkProblemDetails();
   }
 }

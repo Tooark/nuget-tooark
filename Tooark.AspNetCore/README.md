@@ -228,6 +228,9 @@ they reach the client.
   the [`Tooark.Exceptions`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Exceptions) exceptions answer
   with Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), in the status each exception
   defines, in controllers and minimal APIs.
+- `TooarkDependencyInjection.AddTooarkProblemDetails(IServiceCollection, IConfiguration, Action<TooarkProblemDetailsOptions>?)`:
+  the same registration, with `TooarkProblemDetailsOptions` read from the `ProblemDetails` section of the
+  configuration (since v5.1.0; see [options from the configuration](#options-from-the-configuration)).
 - `TooarkExceptionHandler`: the `IExceptionHandler` the registration adds. It can be registered on its own with
   `AddExceptionHandler<TooarkExceptionHandler>()`, next to `AddProblemDetails()`.
 - `ProblemDetailsError`: an item of the `errors` list of the body, with `code`, `key` and `message`.
@@ -333,10 +336,11 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 });
 ```
 
-**Options.** `TooarkProblemDetailsOptions` is code only, through `services.Configure<TooarkProblemDetailsOptions>`
-before or after `AddTooarkProblemDetails`: there is no configuration section for it. It is read from the request
-container on each response. The table gives the Tooark default and what each option is for; below it, the practical
-effect.
+**Options.** `TooarkProblemDetailsOptions` is set in code, through `services.Configure<TooarkProblemDetailsOptions>`
+before or after `AddTooarkProblemDetails`, or, since v5.1.0, in the `ProblemDetails` section of the configuration
+(`TooarkProblemDetailsOptions.Section`), with the overload that receives `IConfiguration`
+([below](#options-from-the-configuration)). It is read from the request container on each response. The table gives
+the Tooark default and what each option is for; below it, the practical effect.
 
 | Property                    | Type                       | Default       | What it is for                                                  |
 | --------------------------- | -------------------------- | ------------- | --------------------------------------------------------------- |
@@ -415,6 +419,54 @@ framework. With the validation failure conversion, which is on by default, docum
 `ProblemDetails` (`.ProducesProblem(StatusCodes.Status400BadRequest)`, or
 `[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]` in controllers), not with
 `.ProducesValidationProblem()`: the `HttpValidationProblemDetails` schema describes `errors` as an object per field.
+
+#### Options from the configuration
+
+Since v5.1.0, `AddTooarkProblemDetails(IConfiguration, Action<TooarkProblemDetailsOptions>?)` makes the same
+registration and reads `TooarkProblemDetailsOptions` from the `ProblemDetails` section, so the log levels can change
+per environment through `appsettings.{Environment}.json`:
+
+```json
+{
+  "ProblemDetails": {
+    "ClientErrorLogLevel": "Warning",
+    "ServerErrorLogLevel": "Error",
+    "StatusCodeLogLevels": { "401": "Warning", "404": "Debug" },
+    "ConvertValidationProblems": true
+  }
+}
+```
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration);
+```
+
+- **Optional section**: without it, the defaults of the table above apply.
+- **Checked at registration**: the section is read with the
+  [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration) when the
+  method runs, not when the first exception is answered. An unknown key, such as `ClientErrorLevel`, stops the
+  application from starting with `Options.Configuration.UnknownKey;ProblemDetails;ClientErrorLevel`, and a level that
+  is not a `LogLevel` value, such as `"ClientErrorLogLevel": 9`, with
+  `Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;9` (`InternalServerErrorException`). A level name the
+  configuration binder does not recognize, such as `"Warnin"`, fails at registration with the binder's own
+  `InvalidOperationException`. `"Tooark": { "StrictConfiguration": false }` turns off the unknown key check only.
+- **`Validate()`**: the level check, public so that a test can run it on options built in code. The overload calls it;
+  options set only through `services.Configure` do not go through it.
+- **Order**: the `configure` action runs after the section, and a `services.Configure<TooarkProblemDetailsOptions>`
+  of the application still applies, in the order it was registered.
+- **ASP.NET Core options**: the `ProblemDetailsOptions`, such as `CustomizeProblemDetails`, stay with the other
+  overload, which can be called next to this one: the handler and the conversion are registered once.
+- **Read once**: the section is read when the options are first used, and a change in the file while the application
+  runs is not applied.
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>
+  options.StatusCodeLogLevels[StatusCodes.Status409Conflict] = LogLevel.Debug);
+
+builder.Services.AddTooarkProblemDetails(options =>
+  options.CustomizeProblemDetails = context =>
+    context.ProblemDetails.Extensions["application"] = "orders-api");
+```
 
 ### Results for minimal APIs
 

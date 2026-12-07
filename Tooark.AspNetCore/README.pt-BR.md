@@ -228,6 +228,9 @@ cliente.
   exceções do [`Tooark.Exceptions`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Exceptions)
   responderem com Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), no status que cada
   exceção define, em controllers e minimal APIs.
+- `TooarkDependencyInjection.AddTooarkProblemDetails(IServiceCollection, IConfiguration, Action<TooarkProblemDetailsOptions>?)`:
+  o mesmo registro, com as `TooarkProblemDetailsOptions` lidas da seção `ProblemDetails` da configuração (desde a
+  v5.1.0; veja [opções pela configuração](#opções-pela-configuração)).
 - `TooarkExceptionHandler`: o `IExceptionHandler` que o registro acrescenta. Pode ser registrado sozinho com
   `AddExceptionHandler<TooarkExceptionHandler>()`, ao lado do `AddProblemDetails()`.
 - `ProblemDetailsError`: um item da lista `errors` do corpo, com `code`, `key` e `message`.
@@ -333,10 +336,11 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 });
 ```
 
-**Opções.** As `TooarkProblemDetailsOptions` são só por código, com `services.Configure<TooarkProblemDetailsOptions>`
-antes ou depois do `AddTooarkProblemDetails`: não há seção de configuração para elas. São lidas do container da
-requisição a cada resposta. A tabela traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na
-prática.
+**Opções.** As `TooarkProblemDetailsOptions` são definidas por código, com
+`services.Configure<TooarkProblemDetailsOptions>` antes ou depois do `AddTooarkProblemDetails`, ou, desde a v5.1.0, na
+seção `ProblemDetails` da configuração (`TooarkProblemDetailsOptions.Section`), com a sobrecarga que recebe o
+`IConfiguration` ([abaixo](#opções-pela-configuração)). São lidas do container da requisição a cada resposta. A tabela
+traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na prática.
 
 | Propriedade                 | Tipo                       | Padrão        | Para que serve                                                     |
 | --------------------------- | -------------------------- | ------------- | ------------------------------------------------------------------ |
@@ -415,6 +419,54 @@ conversão das falhas de validação, que vem ligada, documente a falha de valid
 (`.ProducesProblem(StatusCodes.Status400BadRequest)`, ou
 `[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]` nos controllers), e não com
 `.ProducesValidationProblem()`: o esquema do `HttpValidationProblemDetails` descreve `errors` como um objeto por campo.
+
+#### Opções pela configuração
+
+Desde a v5.1.0, o `AddTooarkProblemDetails(IConfiguration, Action<TooarkProblemDetailsOptions>?)` faz o mesmo registro
+e lê as `TooarkProblemDetailsOptions` da seção `ProblemDetails`, para que os níveis de log mudem por ambiente pelo
+`appsettings.{Environment}.json`:
+
+```json
+{
+  "ProblemDetails": {
+    "ClientErrorLogLevel": "Warning",
+    "ServerErrorLogLevel": "Error",
+    "StatusCodeLogLevels": { "401": "Warning", "404": "Debug" },
+    "ConvertValidationProblems": true
+  }
+}
+```
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration);
+```
+
+- **Seção opcional**: sem ela, valem os padrões da tabela acima.
+- **Conferida no registro**: a seção é lida com a
+  [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita)
+  quando o método roda, e não quando a primeira exceção é respondida. Uma chave desconhecida, como `ClientErrorLevel`,
+  impede a aplicação de subir com `Options.Configuration.UnknownKey;ProblemDetails;ClientErrorLevel`, e um nível que
+  não é um valor de `LogLevel`, como `"ClientErrorLogLevel": 9`, com
+  `Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;9` (`InternalServerErrorException`). Um nome de nível que
+  o binder da configuração não reconhece, como `"Warnin"`, falha no registro com a `InvalidOperationException` do
+  próprio binder. `"Tooark": { "StrictConfiguration": false }` desliga só a conferência das chaves desconhecidas.
+- **`Validate()`**: a conferência dos níveis, pública para que um teste a rode em opções montadas por código. A
+  sobrecarga a chama; as opções definidas só pelo `services.Configure` não passam por ela.
+- **Ordem**: a ação `configure` roda depois da seção, e um `services.Configure<TooarkProblemDetailsOptions>` da
+  aplicação continua valendo, na ordem em que foi registrado.
+- **Opções do ASP.NET Core**: as `ProblemDetailsOptions`, como o `CustomizeProblemDetails`, ficam com a outra
+  sobrecarga, que pode ser chamada junto com esta: o manipulador e a conversão são registrados uma vez só.
+- **Lida uma vez**: a seção é lida quando as opções são usadas pela primeira vez, e uma mudança no arquivo com a
+  aplicação rodando não é aplicada.
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>
+  options.StatusCodeLogLevels[StatusCodes.Status409Conflict] = LogLevel.Debug);
+
+builder.Services.AddTooarkProblemDetails(options =>
+  options.CustomizeProblemDetails = context =>
+    context.ProblemDetails.Extensions["application"] = "orders-api");
+```
 
 ### Resultados para minimal APIs
 
