@@ -308,7 +308,10 @@ Example of a service that only validates, with multiple issuers and audiences:
   `CurrentKeyId` must exist in `Keys` with the same spelling (case matters); each identifier uses only letters,
   digits, hyphen and underscore (never a dot), and each key is exactly 32 bytes in Base64. All of this is checked when
   the application starts, with the final options, and the host does not start with an error. Removing a key makes the
-  values encrypted with it unreadable (`Cryptography.KeyNotFound;{id}`).
+  values encrypted with it unreadable (`Cryptography.KeyNotFound;{id}`). `Keys` filled only in a separate
+  `services.Configure` or `PostConfigure` would leave the single-key service in place, with no rotation: since 5.1.0
+  the application does not start, with `Options.Cryptography.RegistrationOnly;Keys` (on 5.0.0 the keys were ignored
+  with no warning).
 
 > ⚠️ **Changed in v5:** the text `Secret` of the 4.x line was removed. The key it derived is the SHA-256 of the
 > text: put that value in `SecretBase64` and everything encrypted on 4.x keeps opening, with no re-encryption,
@@ -1810,6 +1813,7 @@ framework is declared and that reference is gone, with the same assemblies at ru
 | `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` not provided                                                            | Provide the encrypted text to decrypt                            | `BadRequest`          |
 | `CryptographyService`      | `Cryptography.InvalidCipherText`                      | Invalid `CipherText`                                                                 | Provide a valid encrypted text to decrypt                        | `BadRequest`          |
 | `KeyedCryptographyService` | `Options.Cryptography.Keys.NotConfigured`             | Keyed service without keys                                                           | Fill `Keys` or use the single-key `SecretBase64`                 | `InternalServerError` |
+| `AddTooarkCryptography`    | `Options.Cryptography.RegistrationOnly;Keys`          | `Keys` only in a separate `Configure`, with the single-key service registered        | Move `Keys` to the section or to the registration action         | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotConfigured`     | `Keys` without `CurrentKeyId`                                                        | Point `CurrentKeyId` to one of the identifiers in `Keys`         | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotFound;{id}`     | `CurrentKeyId` not among `Keys`                                                      | Use an identifier that exists in `Keys`                          | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.KeyId.Invalid;{id}`             | Identifier with a dot, space or other invalid character                              | Use only letters, digits, hyphen and underscore                  | `InternalServerError` |

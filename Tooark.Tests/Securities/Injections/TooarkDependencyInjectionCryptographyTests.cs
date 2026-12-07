@@ -549,6 +549,58 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal("texto", cryptography.Decrypt(cryptography.Encrypt("texto")));
   }
 
+  // Testa se as chaves identificadas informadas só por um Configure ou PostConfigure à parte, com o serviço de chave
+  // única registrado pela seção, impedem o início da aplicação: a 5.0.0 as ignorava, e a aplicação seguia sem rotação
+  [Theory]
+  [InlineData("PostConfigure")]
+  [InlineData("Configure")]
+  public void AddTooarkSecurities_WithKeysOnlyFromASeparateConfigure_ShouldThrowOnStart(string kind)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSecurities(SingleKeyConfiguration());
+
+    if (kind == "PostConfigure")
+    {
+      services.PostConfigure<CryptographyOptions>(AddKeys);
+    }
+    else
+    {
+      services.Configure<CryptographyOptions>(AddKeys);
+    }
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Cryptography.RegistrationOnly;Keys", exception.Message);
+  }
+
+  // Testa se, sem host, as chaves identificadas informadas só por um Configure à parte falham na primeira injeção do
+  // serviço, e não deixam o serviço de chave única cifrar como se houvesse rotação
+  [Fact]
+  public void AddTooarkCryptography_WithKeysOnlyFromASeparateConfigureAndWithoutHost_ShouldThrowOnFirstInjection()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCryptography(SingleKeyConfiguration());
+    services.Configure<CryptographyOptions>(AddKeys);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ICryptographyService>());
+
+    // Assert
+    Assert.Equal("Options.Cryptography.RegistrationOnly;Keys", exception.Message);
+  }
+
+  // Chaves identificadas válidas, com a corrente apontada
+  private static void AddKeys(CryptographyOptions options)
+  {
+    options.Keys["k1"] = CryptographyTestKeys.FromText("chave-k1");
+    options.CurrentKeyId = "k1";
+  }
+
   // Testa se o Configure que estraga a chave válida da seção também é conferido no início
   [Fact]
   public void AddTooarkSecurities_WithConfigureThatBreaksTheKey_ShouldThrowOnStart()

@@ -174,6 +174,7 @@
   "Options.Cryptography.KeyId.Invalid": "El identificador de clave de cifrado {0} no es válido. Use solo letras, dígitos, guion y guion bajo.",
   "Options.Cryptography.Keys.Invalid": "La clave de cifrado {0} no es un Base64 válido de 32 bytes.",
   "Options.Cryptography.Keys.NotConfigured": "No hay ninguna clave de cifrado configurada en Keys.",
+  "Options.Cryptography.RegistrationOnly": "La opción {0} de la criptografía se decide en el registro: infórmela en la sección Cryptography o en la Action de AddTooarkCryptography, y no en un Configure aparte.",
   "Options.Cryptography.SecretBase64Invalid": "El secreto en Base64 no es válido.",
   "Options.Cryptography.SecretBase64InvalidSize": "El secreto en Base64 tiene un tamaño no válido.",
   "Options.Cryptography.SecretNotConfigured": "El secreto de cifrado no está configurado.",

@@ -52,11 +52,13 @@ public static partial class TooarkDependencyInjection
   /// Faz o mesmo que <see cref="AddTooarkCryptography(IServiceCollection, IConfiguration)"/>, com
   /// <paramref name="configure"/> aplicado depois da leitura da seção. O modo (chave única ou
   /// <see cref="CryptographyOptions.Keys"/>) é decidido aqui, no registro, pela seção e pela ação: as chaves
-  /// identificadas precisam vir de uma das duas. As chaves do modo são conferidas no início da aplicação
-  /// (<c>ValidateOnStart</c>), com as opções finais, que incluem um <c>services.Configure&lt;CryptographyOptions&gt;</c>
-  /// ou <c>PostConfigure</c> da aplicação: <see cref="CryptographyOptions.SecretBase64"/> na chave única, e as chaves
-  /// identificadas, mais a chave legada quando informada, com <see cref="CryptographyOptions.Keys"/>. Sem host, a
-  /// falha chega na primeira injeção do serviço.
+  /// identificadas precisam vir de uma das duas, e, informadas só num <c>Configure</c> à parte, impedem a aplicação
+  /// de subir (<c>Options.Cryptography.RegistrationOnly;Keys</c>). As chaves do modo são conferidas no início da
+  /// aplicação (<c>ValidateOnStart</c>), com as opções finais, que incluem um
+  /// <c>services.Configure&lt;CryptographyOptions&gt;</c> ou <c>PostConfigure</c> da aplicação:
+  /// <see cref="CryptographyOptions.SecretBase64"/> na chave única, e as chaves identificadas, mais a chave legada
+  /// quando informada, com <see cref="CryptographyOptions.Keys"/>. Sem host, a falha chega na primeira injeção do
+  /// serviço.
   /// </para>
   /// <para>
   /// A seção é lida uma única vez nas opções registradas, mesmo com <c>AddTooarkSecurities</c> na mesma aplicação, e

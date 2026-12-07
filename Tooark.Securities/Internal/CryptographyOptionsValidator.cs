@@ -11,7 +11,8 @@ namespace Tooark.Securities.Internal;
 /// Roda sobre as opções que o serviço registrado recebe: a seção, as ações do registro e qualquer
 /// <c>services.Configure&lt;CryptographyOptions&gt;</c> ou <c>PostConfigure</c> da aplicação. Confere as chaves do
 /// modo decidido no registro (chave única ou <see cref="CryptographyOptions.Keys"/>), que é o do serviço registrado.
-/// Com o <c>ValidateOnStart</c>, o host não sobe com uma chave ausente ou inválida; sem host, a falha chega na
+/// No modo de chave única, <see cref="CryptographyOptions.Keys"/> preenchido só nas opções finais falha com
+/// <c>Options.Cryptography.RegistrationOnly;Keys</c>, em vez de ser ignorado. Com o <c>ValidateOnStart</c>, o host não sobe com uma chave ausente ou inválida; sem host, a falha chega na
 /// primeira injeção do serviço.
 /// </remarks>
 /// <param name="marker">O registro feito por <c>AddTooarkCryptography</c>, com o modo.</param>
@@ -23,7 +24,10 @@ internal sealed class CryptographyOptionsValidator(CryptographyRegistrationMarke
   /// <param name="name">Nome das opções.</param>
   /// <param name="options">Opções da criptografia já configuradas.</param>
   /// <returns>Sucesso quando as chaves são válidas; as opções nomeadas, que o pacote não usa, ficam de fora.</returns>
-  /// <exception cref="InternalServerErrorException">Quando as chaves são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando as chaves são inválidas, ou quando <see cref="CryptographyOptions.Keys"/> chega só por um <c>Configure</c>
+  /// à parte no modo de chave única (<c>Options.Cryptography.RegistrationOnly;Keys</c>).
+  /// </exception>
   public ValidateOptionsResult Validate(string? name, CryptographyOptions options)
   {
     if (name != Microsoft.Extensions.Options.Options.DefaultName)
@@ -44,6 +48,13 @@ internal sealed class CryptographyOptionsValidator(CryptographyRegistrationMarke
     }
     else
     {
+      // As chaves identificadas escolhem o serviço no registro: informadas só num Configure à parte, o serviço de chave
+      // única seguiria sem rotação, e a aplicação, achando que tem
+      if (options.Keys.Count > 0)
+      {
+        throw new InternalServerErrorException($"Options.Cryptography.RegistrationOnly;{nameof(CryptographyOptions.Keys)}");
+      }
+
       CryptographyService.ReadKey(options);
     }
 

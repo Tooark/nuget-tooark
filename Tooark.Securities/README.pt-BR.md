@@ -308,7 +308,9 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e minúsculas contam); cada identificador usa
   só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem exatamente 32 bytes em Base64. Tudo isso é
   conferido no início da aplicação, com as opções finais, e o host não sobe com um erro. Remover uma chave torna
-  ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`).
+  ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`). `Keys` preenchido só num
+  `services.Configure` ou `PostConfigure` à parte deixaria o serviço de chave única, sem rotação: desde a 5.1.0 a
+  aplicação não sobe, com `Options.Cryptography.RegistrationOnly;Keys` (na 5.0.0, as chaves eram ignoradas sem aviso).
 
 > ⚠️ **Mudou na v5:** o `Secret` em texto da linha 4.x foi removido. A chave que ele derivava é o SHA-256 do
 > texto: informe esse valor em `SecretBase64` e tudo o que foi cifrado na 4.x continua abrindo, sem recifrar
@@ -1808,6 +1810,7 @@ sai, com os mesmos assemblies em execução.
 | `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` não fornecido                                                       | Forneça o texto criptografado para descriptografar                    | `BadRequest`          |
 | `CryptographyService`      | `Cryptography.InvalidCipherText`                      | `CipherText` inválido                                                            | Forneça um texto criptografado válido para descriptografar            | `BadRequest`          |
 | `KeyedCryptographyService` | `Options.Cryptography.Keys.NotConfigured`             | Serviço identificado sem chaves                                                  | Preencha `Keys` ou use o `SecretBase64` de chave única                | `InternalServerError` |
+| `AddTooarkCryptography`    | `Options.Cryptography.RegistrationOnly;Keys`          | `Keys` só num `Configure` à parte, com o serviço de chave única registrado       | Leve `Keys` para a seção ou para a ação do registro                   | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotConfigured`     | `Keys` sem `CurrentKeyId`                                                        | Aponte `CurrentKeyId` para um dos identificadores de `Keys`           | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotFound;{id}`     | `CurrentKeyId` fora de `Keys`                                                    | Use um identificador que exista em `Keys`                             | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.KeyId.Invalid;{id}`             | Identificador com ponto, espaço ou outro caractere inválido                      | Use só letras, dígitos, hífen e sublinhado                            | `InternalServerError` |

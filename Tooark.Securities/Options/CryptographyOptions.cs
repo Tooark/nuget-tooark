@@ -131,18 +131,20 @@ public class CryptographyOptions
   /// </summary>
   /// <remarks>
   /// <para>
-  /// Cada entrada mapeia um identificador (letras, dígitos, hífen e sublinhado, sem ponto) para uma chave AES-256
-  /// em Base64, de exatamente 32 bytes. Preenchido, o registro passa a ser o do
-  /// <see cref="Interfaces.IKeyedCryptographyService"/>, que atende também quem injeta o
-  /// <see cref="Interfaces.ICryptographyService"/>: os valores novos saem no formato
-  /// <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>, com a chave de <see cref="CurrentKeyId"/>, e cada valor abre com a
-  /// chave do próprio prefixo. O prefixo aumenta o tamanho do valor gravado: dimensione a coluna.
+  /// Cada entrada mapeia um identificador (letras, dígitos, hífen e sublinhado, sem ponto) para uma chave AES-256 em
+  /// Base64, de exatamente 32 bytes. Preenchido na seção ou na ação do <c>AddTooarkCryptography</c>, onde o modo é
+  /// decidido, o registro passa a ser o do <see cref="Interfaces.IKeyedCryptographyService"/>, que atende também quem
+  /// injeta o <see cref="Interfaces.ICryptographyService"/>: os valores novos saem no formato
+  /// <c>tk1.&lt;id&gt;.&lt;payload&gt;</c>, com a chave de <see cref="CurrentKeyId"/>, e cada valor abre com a chave
+  /// do próprio prefixo. O prefixo aumenta o tamanho do valor gravado: dimensione a coluna.
   /// </para>
   /// <para>
   /// As chaves e os identificadores são conferidos no início da aplicação, e a aplicação não sobe com um deles
   /// inválido (<c>Options.Cryptography.KeyId.Invalid;{id}</c> ou <c>Options.Cryptography.Keys.Invalid;{id}</c>).
   /// Remover uma chave torna ilegíveis os valores cifrados com ela: o <c>Decrypt</c> lança
-  /// <c>Cryptography.KeyNotFound;{id}</c>.
+  /// <c>Cryptography.KeyNotFound;{id}</c>. Preenchido só num <c>Configure</c> à parte, com o serviço de chave única
+  /// registrado, a aplicação não sobe (<c>Options.Cryptography.RegistrationOnly;Keys</c>), em vez de seguir sem
+  /// rotação.
   /// </para>
   /// </remarks>
   public Dictionary<string, string> Keys { get; set; } = [];
