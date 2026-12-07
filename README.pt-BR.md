@@ -110,7 +110,8 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
 
 - **Seções conferidas:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
   `HttpClients:{nome}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provedor}`, `PasswordHash`,
-  `Sanitizers`, `Secrets` e `Storage`.
+  `ProblemDetails` (quando lida pela sobrecarga do `AddTooarkProblemDetails` com `IConfiguration`), `Sanitizers`,
+  `Secrets` e `Storage`.
 - **Só o que os pacotes registrados leem.** A conferência acontece no registro (`AddTooark...`): um pacote que a
   aplicação não registra não confere nada, e as outras seções da aplicação (`Logging`, as suas) não são tocadas.
 - **Chaves ausentes continuam opcionais.** A opção só recusa o que sobra, nunca o que falta.

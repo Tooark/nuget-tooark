@@ -110,7 +110,8 @@ The check is on by default (on the 4.x line it was opt-in). To turn it off:
 
 - **Sections checked:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
   `HttpClients:{name}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provider}`, `PasswordHash`,
-  `Sanitizers`, `Secrets` and `Storage`.
+  `ProblemDetails` (when read by the `AddTooarkProblemDetails` overload with `IConfiguration`), `Sanitizers`,
+  `Secrets` and `Storage`.
 - **Only what the registered packages read.** The check runs at registration (`AddTooark...`): a package the
   application does not register checks nothing, and the application's other sections (`Logging`, your own) are
   left alone.

@@ -355,7 +355,12 @@ to run the security scanner locally.
 
 - `Shared/<File>.cs`, linked in the `.csproj` and compiled as an internal
   type: for an internal detail used by more than one package that must not
-  become public API (`StrictConfiguration`, `AwsSdkSupport`).
+  become public API (`StrictConfiguration`, `AwsSdkSupport`, `OptionsGuard`,
+  `Transliteration`).
+  The same internal type ends up in each package that links the file, so when
+  two of them grant `InternalsVisibleTo` to the tests, the name is ambiguous
+  there (CS0433): the tests reach the type by reflection over each assembly
+  (see `StrictConfigurationSharedTests` and `OptionsGuardSharedTests`).
 - A public member in `Tooark.Utils` or `Tooark.Validations`: when the
   consumer also benefits from it.
 - Before writing a helper, look in both: regex with timeout (`Validation`),
