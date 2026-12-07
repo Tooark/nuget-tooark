@@ -55,7 +55,7 @@ public class PaginationDto
     ArgumentNullException.ThrowIfNull(request);
 
     // Monta o link atual da requisição
-    CurrentLink = BuildCurrentLink(request);
+    SetCurrentLink(request);
   }
 
   /// <summary>
@@ -74,17 +74,14 @@ public class PaginationDto
     // Total de registros
     Total = total;
 
-    // URL base da requisição
-    var baseUrl = BuildBaseUrl(request);
-
-    // URL atual da requisição. Base + QueryString
-    CurrentLink = $"{baseUrl}{request.QueryString}";
+    // Link atual e URL base da requisição
+    var baseUrl = SetCurrentLink(request);
 
     // Verifica se existem registros
     if (total > 0)
     {
       // QueryString da requisição
-      var query = QueryHelpers.ParseQuery(request.QueryString.ToString());
+      var query = ParseQuery(request);
 
       // Define o índice da página da requisição
       PageIndex = GetQueryValue(PageIndexKey, query);
@@ -116,17 +113,14 @@ public class PaginationDto
     PageSize = pageSize;
     PageIndex = pageIndex;
 
-    // URL base da requisição
-    var baseUrl = BuildBaseUrl(request);
-
-    // URL atual da requisição. Base + QueryString
-    CurrentLink = $"{baseUrl}{request.QueryString}";
+    // Link atual e URL base da requisição
+    var baseUrl = SetCurrentLink(request);
 
     // Verifica se existem registros e se a paginação faz sentido
     if (HasPages())
     {
       // QueryString da requisição
-      var query = QueryHelpers.ParseQuery(request.QueryString.ToString());
+      var query = ParseQuery(request);
 
       // Atualiza o tamanho da página na QueryString
       query[PageSizeKey] = PageSize.ToString();
@@ -162,17 +156,14 @@ public class PaginationDto
     PageSize = searchDto.PageSize;
     PageIndex = searchDto.PageIndex;
 
-    // URL base da requisição
-    var baseUrl = BuildBaseUrl(request);
-
-    // URL atual da requisição. Base + QueryString
-    CurrentLink = $"{baseUrl}{request.QueryString}";
+    // Link atual e URL base da requisição
+    var baseUrl = SetCurrentLink(request);
 
     // Verifica se existem registros e se a paginação faz sentido
     if (HasPages())
     {
       // QueryString da requisição
-      var query = QueryHelpers.ParseQuery(request.QueryString.ToString());
+      var query = ParseQuery(request);
 
       // Verifica se existe parâmetro de busca
       if (!string.IsNullOrEmpty(searchDto.Search))
@@ -254,23 +245,29 @@ public class PaginationDto
   #region Private Methods
 
   /// <summary>
-  /// Monta a URL base da requisição, sem a query string.
+  /// Define o link atual da requisição e devolve a URL base, usada nos links de navegação.
   /// </summary>
   /// <param name="request">Requisição HTTP atual.</param>
-  /// <returns>Retorna a URL base da requisição.</returns>
-  private static string BuildBaseUrl(HttpRequest request)
+  /// <returns>Retorna a URL base da requisição, sem a query string.</returns>
+  private string SetCurrentLink(HttpRequest request)
   {
-    return $"{request.Scheme}://{request.Host}{request.Path}";
+    // URL base da requisição
+    var baseUrl = $"{request.Scheme}://{request.Host}{request.Path}";
+
+    // URL atual da requisição. Base + QueryString
+    CurrentLink = $"{baseUrl}{request.QueryString}";
+
+    return baseUrl;
   }
 
   /// <summary>
-  /// Helper para montar o link atual da requisição.
+  /// Lê os parâmetros da query string da requisição.
   /// </summary>
   /// <param name="request">Requisição HTTP atual.</param>
-  /// <returns>Retorna o link completo da requisição.</returns>
-  private static string BuildCurrentLink(HttpRequest request)
+  /// <returns>Retorna o dicionário de parâmetros da QueryString.</returns>
+  private static Dictionary<string, StringValues> ParseQuery(HttpRequest request)
   {
-    return $"{BuildBaseUrl(request)}{request.QueryString}";
+    return QueryHelpers.ParseQuery(request.QueryString.ToString());
   }
 
   /// <summary>
