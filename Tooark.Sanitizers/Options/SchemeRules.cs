@@ -6,7 +6,7 @@ namespace Tooark.Sanitizers.Options;
 /// <summary>
 /// Regras comuns aos esquemas de URL liberados nas opções.
 /// </summary>
-internal static class SchemeRules
+internal static partial class SchemeRules
 {
   #region Constants
 
@@ -15,12 +15,6 @@ internal static class SchemeRules
   /// </summary>
   internal static readonly IReadOnlySet<string> Blocked =
     new HashSet<string>(["javascript", "vbscript", "data"], StringComparer.OrdinalIgnoreCase);
-
-  /// <summary>
-  /// Sintaxe de um esquema de URL: letra seguida de letras, dígitos, <c>+</c>, <c>-</c> ou <c>.</c>.
-  /// </summary>
-  private static readonly Regex Syntax =
-    new("^[a-z][a-z0-9+.-]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
   #endregion
 
@@ -38,7 +32,7 @@ internal static class SchemeRules
       // Aceita o esquema com ou sem os dois-pontos, como aparece em uma URL
       var name = scheme?.Trim().TrimEnd(':') ?? string.Empty;
 
-      if (!Syntax.IsMatch(name))
+      if (!SyntaxRegex().IsMatch(name))
       {
         throw new InternalServerErrorException($"Options.Sanitizers.SchemeInvalid;{scheme}");
       }
@@ -57,6 +51,17 @@ internal static class SchemeRules
   /// <returns>Os esquemas normalizados.</returns>
   internal static IEnumerable<string> Normalize(IEnumerable<string> schemes) =>
     schemes.Select(scheme => scheme.Trim().TrimEnd(':').ToLowerInvariant());
+
+  #endregion
+
+  #region Regex Generated Methods
+
+  /// <summary>
+  /// Sintaxe de um esquema de URL: letra seguida de letras, dígitos, <c>+</c>, <c>-</c> ou <c>.</c>.
+  /// </summary>
+  /// <returns>Regex gerada em tempo de compilação.</returns>
+  [GeneratedRegex("^[a-z][a-z0-9+.-]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+  private static partial Regex SyntaxRegex();
 
   #endregion
 }

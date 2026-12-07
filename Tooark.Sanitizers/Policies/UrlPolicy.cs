@@ -121,7 +121,7 @@ internal sealed class UrlPolicy(IEnumerable<string> schemes, bool allowRelative,
   /// <param name="url">A URL original.</param>
   /// <returns>A URL sem esses caracteres.</returns>
   private static string Strip(string url) =>
-    string.Concat(url.Where(c => !(c <= '\u001F' || (c >= '\u007F' && c <= '\u009F') || char.IsWhiteSpace(c) || c == '﻿')));
+    string.Concat(url.Where(c => !(c <= '\u001F' || (c >= '\u007F' && c <= '\u009F') || char.IsWhiteSpace(c) || c == '\uFEFF')));
 
   #endregion
 }

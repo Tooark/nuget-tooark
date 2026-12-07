@@ -20,6 +20,7 @@ public class UrlSanitizerServiceTests
   [InlineData("HTTPS://TOOARK.COM", "HTTPS://TOOARK.COM")]
   [InlineData("  https://tooark.com  ", "https://tooark.com")]
   [InlineData("https://too\nark.com", "https://tooark.com")]
+  [InlineData("https://too﻿ark.com", "https://tooark.com")]
   public void Sanitize_ShouldKeepHttpUrls(string url, string esperado)
   {
     // Arrange
@@ -44,7 +45,7 @@ public class UrlSanitizerServiceTests
   [InlineData("\u0000javascript:alert(1)")]
   [InlineData("java\u0000script:alert(1)")]
   [InlineData(" javascript:alert(1)")]
-  [InlineData("﻿javascript:alert(1)")]
+  [InlineData("\uFEFFjavascript:alert(1)")]
   [InlineData("vbscript:msgbox(1)")]
   [InlineData("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==")]
   [InlineData("DATA:image/png;base64,iVBORw0KGgo=")]

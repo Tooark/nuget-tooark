@@ -27,7 +27,7 @@ namespace Tooark.Sanitizers;
 /// O documento devolvido é novo e reconstruído só com o que a lista de permissão conhece: chaves e atributos
 /// desconhecidos não são copiados. O schema segue o do <c>@tooark/wysiwyg</c> 1.4.
 /// </remarks>
-public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
+public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
 {
   #region Constants
 
@@ -87,33 +87,9 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
   private static readonly IReadOnlySet<string> ListTypes = new HashSet<string>(["1", "a", "A", "i", "I"], StringComparer.Ordinal);
 
   /// <summary>
-  /// Tempo máximo de cada expressão regular.
+  /// Tempo máximo de cada expressão regular, em milissegundos.
   /// </summary>
-  private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
-
-  /// <summary>
-  /// Cor aceita: a mesma regra do <c>isSafeColor</c> do componente, sem <c>;</c> para não injetar outra declaração.
-  /// </summary>
-  private static readonly Regex Color = new(
-    @"^(#[0-9a-f]{3,8}|[a-z]{3,24}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]{1,40}\))$",
-    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-    RegexTimeout
-  );
-
-  /// <summary>
-  /// Linguagem de bloco de código, que vira classe CSS na renderização.
-  /// </summary>
-  private static readonly Regex Language = new(@"^[a-z0-9_+#.-]{1,32}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
-
-  /// <summary>
-  /// Valor de <c>rel</c> do link: palavras separadas por um espaço.
-  /// </summary>
-  private static readonly Regex Rel = new(@"^[a-z]{1,20}( [a-z]{1,20}){0,4}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
-
-  /// <summary>
-  /// Largura ou altura de imagem em texto: número, em pixels ou em porcentagem.
-  /// </summary>
-  private static readonly Regex Dimension = new(@"^\d{1,5}(\.\d{1,2})?(px|%)?$", RegexOptions.CultureInvariant, RegexTimeout);
+  private const int RegexTimeoutMilliseconds = 100;
 
   /// <summary>
   /// Regra de URL do componente: http(s), mailto, tel e relativa com prefixo, sem usuário e senha na URL.
@@ -330,7 +306,7 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
         "width" or "height" => SizeOf(value),
         "start" => value is JsonValue number && number.TryGetValue(out int start) ? start : null,
         "type" => StringOf(value) is { } listType && ListTypes.Contains(listType) ? listType : null,
-        "language" => StringOf(value) is { } language && Language.IsMatch(language) ? language : null,
+        "language" => StringOf(value) is { } language && LanguageRegex().IsMatch(language) ? language : null,
         _ => null
       };
 
@@ -384,9 +360,9 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
       JsonNode? accepted = name switch
       {
         "target" => value is not null && LinkTargets.Contains(value) ? value : null,
-        "rel" => value is not null && Rel.IsMatch(value) ? value : null,
+        "rel" => value is not null && RelRegex().IsMatch(value) ? value : null,
         "title" => value,
-        "color" or "backgroundColor" => value is not null && Color.IsMatch(value.Trim()) ? value.Trim() : null,
+        "color" or "backgroundColor" => value is not null && ColorRegex().IsMatch(value.Trim()) ? value.Trim() : null,
         _ => null
       };
 
@@ -441,7 +417,7 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
       return double.IsFinite(number) && number > 0 && number <= 100_000 ? JsonValue.Create(number) : null;
     }
 
-    return json.TryGetValue(out string? text) && Dimension.IsMatch(text) ? JsonValue.Create(text) : null;
+    return json.TryGetValue(out string? text) && DimensionRegex().IsMatch(text) ? JsonValue.Create(text) : null;
   }
 
   /// <summary>
@@ -458,6 +434,42 @@ public sealed class WysiwygSanitizerService : IWysiwygSanitizerService
   /// <returns>O texto, ou nulo quando o valor não é texto.</returns>
   private static string? StringOf(JsonNode? value) =>
     value is JsonValue json && json.TryGetValue(out string? text) ? text : null;
+
+  #endregion
+
+  #region Regex Generated Methods
+
+  /// <summary>
+  /// Cor aceita: a mesma regra do <c>isSafeColor</c> do componente, sem <c>;</c> para não injetar outra declaração.
+  /// </summary>
+  /// <returns>Regex gerada em tempo de compilação.</returns>
+  [GeneratedRegex(
+    @"^(#[0-9a-f]{3,8}|[a-z]{3,24}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]{1,40}\))$",
+    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+    RegexTimeoutMilliseconds
+  )]
+  private static partial Regex ColorRegex();
+
+  /// <summary>
+  /// Linguagem de bloco de código, que vira classe CSS na renderização.
+  /// </summary>
+  /// <returns>Regex gerada em tempo de compilação.</returns>
+  [GeneratedRegex(@"^[a-z0-9_+#.-]{1,32}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  private static partial Regex LanguageRegex();
+
+  /// <summary>
+  /// Valor de <c>rel</c> do link: palavras separadas por um espaço.
+  /// </summary>
+  /// <returns>Regex gerada em tempo de compilação.</returns>
+  [GeneratedRegex(@"^[a-z]{1,20}( [a-z]{1,20}){0,4}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  private static partial Regex RelRegex();
+
+  /// <summary>
+  /// Largura ou altura de imagem em texto: número, em pixels ou em porcentagem.
+  /// </summary>
+  /// <returns>Regex gerada em tempo de compilação.</returns>
+  [GeneratedRegex(@"^\d{1,5}(\.\d{1,2})?(px|%)?$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  private static partial Regex DimensionRegex();
 
   #endregion
 }
