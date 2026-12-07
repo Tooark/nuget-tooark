@@ -107,8 +107,9 @@ public class SecretsOptions
   /// </para>
   /// <para>
   /// O cache fica na memória do processo, por nome, com a caixa exata. Um segredo inexistente não entra no cache, para
-  /// ser lido assim que for criado. O <c>GetFieldAsync</c> usa o mesmo cache. Não afeta a fonte de configuração, lida
-  /// uma vez no startup.
+  /// ser lido assim que for criado. O valor vencido sai da memória na leitura seguinte do mesmo nome, antes da consulta
+  /// ao cofre, mesmo que ela falhe ou não encontre o segredo; um nome que não é lido de novo fica guardado. O
+  /// <c>GetFieldAsync</c> usa o mesmo cache. Não afeta a fonte de configuração, lida uma vez no startup.
   /// </para>
   /// </remarks>
   public int CacheMinutes { get; set; } = 5;

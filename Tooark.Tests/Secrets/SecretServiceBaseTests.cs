@@ -26,12 +26,26 @@ public class SecretServiceBaseTests
 
     public int Leituras { get; private set; }
 
+    public Exception? Falha { get; set; }
+
     protected override Task<string?> ReadAsync(string name, CancellationToken cancellationToken)
     {
       Leituras++;
+
+      if (Falha is not null)
+      {
+        return Task.FromException<string?>(Falha);
+      }
+
       return Task.FromResult(Segredos.TryGetValue(name, out var valor) ? valor : null);
     }
   }
+
+  // Conta os valores guardados no cache da base, que é privado
+  private static int ValoresEmCache(SecretServiceBase servico) =>
+    ((System.Collections.ICollection)typeof(SecretServiceBase)
+      .GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+      .GetValue(servico)!).Count;
 
   // Cria o serviço com o cache informado
   private static (ServicoFalso Servico, RelogioFalso Relogio) Criar(int cacheMinutos = 5)
@@ -79,6 +93,59 @@ public class SecretServiceBaseTests
     // Assert
     Assert.Equal("nova-senha", valor);
     Assert.Equal(2, servico.Leituras);
+  }
+
+  // Testa se o valor vencido sai da memória quando o segredo deixou de existir no cofre
+  [Fact]
+  public async Task GetAsync_ShouldRemoveExpiredValue_WhenSecretIsDeleted()
+  {
+    // Arrange
+    var (servico, relogio) = Criar();
+    await servico.GetAsync("banco", TestContext.Current.CancellationToken);
+    servico.Segredos.Remove("banco");
+    relogio.Agora = relogio.Agora.AddMinutes(5);
+
+    // Act
+    var valor = await servico.GetAsync("banco", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Null(valor);
+    Assert.Equal(0, ValoresEmCache(servico));
+  }
+
+  // Testa se o valor vencido sai da memória mesmo quando a nova leitura falha
+  [Fact]
+  public async Task GetAsync_ShouldRemoveExpiredValue_WhenReadFails()
+  {
+    // Arrange
+    var (servico, relogio) = Criar();
+    await servico.GetAsync("banco", TestContext.Current.CancellationToken);
+    servico.Falha = new InternalServerErrorException("Secrets.OperationFailed");
+    relogio.Agora = relogio.Agora.AddMinutes(5);
+
+    // Act
+    await Assert.ThrowsAsync<InternalServerErrorException>(() => servico.GetAsync("banco", TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal(0, ValoresEmCache(servico));
+  }
+
+  // Testa se o valor ainda válido continua no cache
+  [Fact]
+  public async Task GetAsync_ShouldKeepValidValue_InCache()
+  {
+    // Arrange
+    var (servico, relogio) = Criar();
+    await servico.GetAsync("banco", TestContext.Current.CancellationToken);
+    servico.Falha = new InternalServerErrorException("Secrets.OperationFailed");
+    relogio.Agora = relogio.Agora.AddMinutes(4);
+
+    // Act
+    var valor = await servico.GetAsync("banco", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("senha", valor);
+    Assert.Equal(1, ValoresEmCache(servico));
   }
 
   // Testa se o cache zerado lê o cofre toda vez

@@ -141,8 +141,10 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
   even with `Optional`.
 - **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the
   store; a rotated secret only shows up after the stored value expires. The cache lives in the process memory, per
-  name, with the exact casing, and also serves `GetFieldAsync`. A negative value stops the application from starting,
-  with `Options.Secrets.CacheMinutesInvalid`.
+  name, with the exact casing, and also serves `GetFieldAsync`. An expired value leaves memory on the next read of the
+  same name, before the store is called, even when that call fails or does not find the secret; a name that is not
+  read again stays stored. A negative value stops the application from starting, with
+  `Options.Secrets.CacheMinutesInvalid`.
 
 The options are validated at registration, both of the source and of `ISecretService`. With Tooark's strict
 configuration, on by default, a key in the `Secrets` section that the provider in use does not know also stops the

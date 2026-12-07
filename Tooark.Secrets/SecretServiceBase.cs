@@ -12,7 +12,8 @@ namespace Tooark.Secrets;
 /// <remarks>
 /// O provedor implementa só a leitura de um segredo pelo nome. A base valida os argumentos, guarda o valor em cache
 /// pelo tempo das opções e extrai o campo de um segredo JSON. Segredo inexistente não entra no cache, para que um
-/// segredo criado depois seja lido na chamada seguinte.
+/// segredo criado depois seja lido na chamada seguinte. O valor vencido sai do cache na leitura seguinte do mesmo
+/// nome, antes de o cofre ser consultado.
 /// </remarks>
 public abstract class SecretServiceBase : ISecretService
 {
@@ -62,12 +63,19 @@ public abstract class SecretServiceBase : ISecretService
 
     var now = _timeProvider.GetUtcNow();
 
-    if (_cache.TryGetValue(name, out var cached) && cached.ExpiresAt > now)
+    if (_cache.TryGetValue(name, out var cached))
     {
-      return cached.Value;
+      if (cached.ExpiresAt > now)
+      {
+        return cached.Value;
+      }
+
+      // O valor vencido sai da memória antes da nova leitura, mesmo que ela falhe ou não encontre o segredo. Só sai
+      // a entrada lida aqui: uma que outra chamada acabou de gravar fica
+      _cache.TryRemove(new KeyValuePair<string, CacheEntry>(name, cached));
     }
 
-    var value = await ReadAsync(name, cancellationToken);
+    var value = await ReadAsync(name, cancellationToken).ConfigureAwait(false);
 
     if (value is not null && _cacheDuration > TimeSpan.Zero)
     {

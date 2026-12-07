@@ -139,8 +139,9 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
   300 segundos; fora disso, a aplicação não sobe, com `Options.Secrets.TimeoutInvalid;1;300`, mesmo com `Optional`.
 - **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
   um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,
-  com a caixa exata, e vale também para o `GetFieldAsync`. Um valor negativo impede a aplicação de subir, com
-  `Options.Secrets.CacheMinutesInvalid`.
+  com a caixa exata, e vale também para o `GetFieldAsync`. O valor vencido sai da memória na leitura seguinte do mesmo
+  nome, antes de o cofre ser consultado, mesmo que a consulta falhe ou não encontre o segredo; um nome que não é lido
+  de novo continua guardado. Um valor negativo impede a aplicação de subir, com `Options.Secrets.CacheMinutesInvalid`.
 
 As opções são validadas no registro, tanto da fonte quanto do `ISecretService`. Com a configuração estrita do Tooark,
 ligada por padrão, uma chave da seção `Secrets` que o provedor em uso não conhece também impede a aplicação de subir.
