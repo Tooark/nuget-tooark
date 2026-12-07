@@ -98,15 +98,10 @@ public sealed class GcpStorageService : StorageServiceBase
       CacheControl = DefaultCacheControl
     };
 
-    // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: o envio é sempre do stream
-    // inteiro, como na AWS
-    if (content.CanSeek && content.Position != 0)
-    {
-      content.Seek(0, SeekOrigin.Begin);
-    }
-
     // Um número inteiro de MiB é sempre múltiplo de 256 KiB, como o Google exige dos blocos
     var options = new UploadObjectOptions { ChunkSize = (int)UploadPartSizeBytes };
+
+    // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: a base já o entrega do início
     var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken).ConfigureAwait(false);
 
     return ToDto(bucket, key, uploaded);

@@ -245,6 +245,9 @@ provider implements the protected `...CoreAsync` methods, which receive everythi
 `GetSignedUrlCoreAsync` (`ExistsAsync` comes from `GetInfoCoreAsync`); in `DirectUploadServiceBase`,
 `StartUploadCoreAsync`, `CompleteUploadCoreAsync`, `AbortUploadCoreAsync` and `CreateUploadFormCoreAsync`.
 
+`UploadAsync` rewinds a seekable stream before calling `UploadCoreAsync`, so the provider always sends the whole
+content; a non-seekable stream goes as is.
+
 The bases also give the provider what every provider needs from the options, as protected members:
 
 - **`UploadPartSizeBytes`** (both bases): `UploadPartSizeMegabytes` in bytes, for the upload's parts and blocks.

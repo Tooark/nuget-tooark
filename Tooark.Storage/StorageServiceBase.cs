@@ -42,6 +42,12 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
     var resolvedBucket = StorageGuard.ResolveBucket(bucket, options);
     var validKey = StorageGuard.ValidateKey(key);
 
+    // O envio é sempre do stream inteiro: os SDKs leem da posição atual, e um stream fora do início sairia cortado
+    if (content.CanSeek && content.Position != 0)
+    {
+      content.Seek(0, SeekOrigin.Begin);
+    }
+
     return UploadCoreAsync(resolvedBucket, validKey, content, contentType, cancellationToken);
   }
 
@@ -85,7 +91,9 @@ public abstract class StorageServiceBase(StorageOptions options) : IStorageServi
   /// </summary>
   /// <param name="bucket">O bucket já resolvido.</param>
   /// <param name="key">A chave já validada.</param>
-  /// <param name="content">O conteúdo do objeto.</param>
+  /// <param name="content">
+  /// O conteúdo do objeto. Um stream que permite busca chega no início; um que não permite chega como veio.
+  /// </param>
   /// <param name="contentType">O tipo do conteúdo, quando informado.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>Os dados do objeto enviado.</returns>

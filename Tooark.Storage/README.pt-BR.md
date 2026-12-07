@@ -243,6 +243,9 @@ implementa os métodos protegidos `...CoreAsync`, que recebem tudo já resolvido
 `ExistsAsync` vem do `GetInfoCoreAsync`); no `DirectUploadServiceBase`, o `StartUploadCoreAsync`, o
 `CompleteUploadCoreAsync`, o `AbortUploadCoreAsync` e o `CreateUploadFormCoreAsync`.
 
+O `UploadAsync` volta ao início um stream que permite busca antes de chamar o `UploadCoreAsync`, para o provedor
+enviar sempre o conteúdo inteiro; um stream sem busca segue como veio.
+
 As bases também entregam ao provedor, em membros protegidos, o que todo provedor precisa das opções:
 
 - **`UploadPartSizeBytes`** (as duas bases): o `UploadPartSizeMegabytes` em bytes, para as partes e os blocos do

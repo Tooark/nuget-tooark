@@ -39,13 +39,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
   {
     var partSize = UploadPartSizeBytes;
 
-    // O SDK mede o conteúdo a partir da posição atual e depois volta ao início: um stream fora do início sairia
-    // cortado no multipart. O envio é sempre do stream inteiro, como no PutObject
-    if (content.CanSeek && content.Position != 0)
-    {
-      content.Seek(0, SeekOrigin.Begin);
-    }
-
+    // O SDK mede o conteúdo a partir da posição atual: a base já entrega o stream do início, e o multipart sai inteiro
     var request = new TransferUtilityUploadRequest
     {
       BucketName = bucket,
