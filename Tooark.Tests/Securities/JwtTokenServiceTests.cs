@@ -828,6 +828,46 @@ public class JwtTokenServiceTests
     Assert.Equal("Token.InvalidSignature", result.ErrorToken);
   }
 
+  // Testa se a assinatura inválida, que é entrada do chamador, é registrada como aviso, com a exceção no parâmetro
+  // próprio do log e um texto constante, sem nenhum erro
+  [Fact]
+  public void Validate_WithInvalidSignature_ShouldLogWarningWithException()
+  {
+    // Arrange
+    var capturing = new Tooark.Tests.AspNetCore.CapturingLoggerProvider();
+    using var factory = LoggerFactory.Create(builder => builder.AddProvider(capturing));
+    var service = new JwtTokenService(MEOptions.Options.Create(GetSymmetricOptions()), factory.CreateLogger<JwtTokenService>());
+
+    // Act
+    var result = service.Validate(MalformedToken);
+
+    // Assert
+    var entry = Assert.Single(capturing.Entries);
+    Assert.Equal("Token.InvalidSignature", result.ErrorToken);
+    Assert.Equal(LogLevel.Warning, entry.Level);
+    Assert.Equal(typeof(JwtTokenService).FullName, entry.Category);
+    Assert.IsAssignableFrom<SecurityTokenInvalidSignatureException>(entry.Exception);
+    Assert.Equal("Invalid JWT signature detected.", entry.Message);
+  }
+
+  // Testa se a chave que não abre no tipo do algoritmo leva a causa criptográfica na exceção, sem depender de log
+  [Theory]
+  [InlineData("RS256")]
+  [InlineData("ES256")]
+  public void Constructor_WithKeyThatDoesNotOpen_ShouldKeepTheCryptographicCause(string algorithm)
+  {
+    // Arrange
+    var invalidKey = Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+    var options = MEOptions.Options.Create(new JwtOptions { Algorithm = algorithm, PrivateKey = invalidKey, PublicKey = invalidKey });
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => new JwtTokenService(options));
+
+    // Assert
+    Assert.Equal("Options.Jwt.InvalidKey", exception.Message);
+    Assert.IsAssignableFrom<CryptographicException>(exception.InnerException);
+  }
+
   // Teste de validação com token que causa ArgumentException
   [Fact]
   public void Validate_WithEmptyToken_ShouldReturnTokenInvalid()

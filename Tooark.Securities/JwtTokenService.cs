@@ -112,7 +112,7 @@ public class JwtTokenService : IJwtTokenService
     }
 
     // Carrega as chaves com as mesmas regras do esquema de autenticação (fail-fast)
-    _keys = JwtSigningKeys.Load(_jwtOptions, _logger);
+    _keys = JwtSigningKeys.Load(_jwtOptions);
 
     // Com validade zero ou negativa, todo token emitido já nasceria expirado: falha no startup quando há chave de
     // assinatura (o serviço que só valida não emite e não usa o valor)
@@ -197,7 +197,8 @@ public class JwtTokenService : IJwtTokenService
     }
     catch (Exception ex)
     {
-      _logger.LogError("Error validating JWT token.\nException: {exception}", ex);
+      // A falha é absorvida e vira o erro do resultado: o log guarda a exceção, no parâmetro próprio
+      _logger.LogError(ex, "Error validating JWT token.");
 
       return new UserTokenDto("InternalServerError");
     }
@@ -256,7 +257,8 @@ public class JwtTokenService : IJwtTokenService
         return new UserTokenDto("Token.Expired");
 
       case SecurityTokenInvalidSignatureException signatureException:
-        _logger.LogError("Invalid JWT signature detected.\nException: {exception}", signatureException);
+        // Entrada do chamador, e não falha da aplicação: aviso, para um cliente não encher o log de erros
+        _logger.LogWarning(signatureException, "Invalid JWT signature detected.");
 
         return new UserTokenDto("Token.InvalidSignature");
 
@@ -266,7 +268,7 @@ public class JwtTokenService : IJwtTokenService
         return new UserTokenDto("Token.Invalid");
 
       default:
-        _logger.LogError("Error validating JWT token.\nException: {exception}", result.Exception);
+        _logger.LogError(result.Exception, "Error validating JWT token.");
 
         return new UserTokenDto("InternalServerError");
     }

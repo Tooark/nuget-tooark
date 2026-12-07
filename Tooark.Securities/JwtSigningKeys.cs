@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
 using Tooark.Securities.Options;
@@ -82,15 +81,14 @@ internal sealed class JwtSigningKeys
   /// Carrega as chaves das opções, falhando no startup quando a configuração é inválida.
   /// </summary>
   /// <param name="options">Opções de configuração do JWT.</param>
-  /// <param name="logger">Logger para registrar a falha de carga de chave, opcional.</param>
   /// <returns>As chaves carregadas.</returns>
   /// <exception cref="InternalServerErrorException">Quando a chave secreta não está configurada para algoritmos simétricos.</exception>
   /// <exception cref="InternalServerErrorException">Quando as chaves pública/privada não estão configuradas para algoritmos assimétricos.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave pública ou a privada não é um Base64 válido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave RSA tem tamanho inválido.</exception>
   /// <exception cref="InternalServerErrorException">Quando a chave ECDsa tem curva inválida.</exception>
-  /// <exception cref="InternalServerErrorException">Quando a chave é inválida ou o algoritmo não é suportado.</exception>
-  public static JwtSigningKeys Load(JwtOptions options, ILogger? logger = null)
+  /// <exception cref="InternalServerErrorException">Quando a chave é inválida (com a causa criptográfica em <see cref="Exception.InnerException"/>) ou o algoritmo não é suportado.</exception>
+  public static JwtSigningKeys Load(JwtOptions options)
   {
     // Suporte a algoritmo e chave simétrica ou assimétrica
     var algorithm = options.Algorithm;
@@ -180,9 +178,8 @@ internal sealed class JwtSigningKeys
       }
       catch (Exception ex) when (ex is CryptographicException or NotSupportedException)
       {
-        logger?.LogError("Error loading RSA key into JWT.\n{exception}", ex);
-
-        throw new InternalServerErrorException("Options.Jwt.InvalidKey");
+        // A causa criptográfica vai na exceção, e não no log: quem chama decide se e como registrar
+        throw new InternalServerErrorException("Options.Jwt.InvalidKey", ex);
       }
     }
     else if (algorithm.StartsWith("ES")) // ECDsa (assimétrico)
@@ -228,9 +225,8 @@ internal sealed class JwtSigningKeys
       }
       catch (Exception ex) when (ex is CryptographicException or NotSupportedException)
       {
-        logger?.LogError("Error loading ECDsa key into JWT.\n{exception}", ex);
-
-        throw new InternalServerErrorException("Options.Jwt.InvalidKey");
+        // A causa criptográfica vai na exceção, e não no log: quem chama decide se e como registrar
+        throw new InternalServerErrorException("Options.Jwt.InvalidKey", ex);
       }
     }
     else
