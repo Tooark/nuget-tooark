@@ -292,6 +292,125 @@ public class DistributedCacheInjectionTests
     Assert.Equal("pedidos-tests", provider.GetRequiredService<IOptions<DistributedCacheOptions>>().Value.InstanceName);
   }
 
+  // Testa se um Configure posterior ao registro chega à conexão e ao motor, e não só ao IOptions
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldApplyLaterConfigure()
+  {
+    // Arrange
+    var services = Registrar();
+
+    services.Configure<DistributedCacheOptions>(options =>
+    {
+      options.ConnectionString = "127.0.0.1:2,connectTimeout=300,connectRetry=0";
+      options.InstanceName = "pedidos-v2";
+      options.TimeoutMilliseconds = 600;
+    });
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name);
+    var conexao = provider.GetRequiredService<RedisConnection>();
+
+    // Assert
+    Assert.Equal("pedidos-v2:", motor.CacheKeyPrefix);
+    Assert.Equal("pedidos-v2", motor.BackplaneChannelPrefix);
+    Assert.Equal(TimeSpan.FromMilliseconds(600), motor.DefaultEntryOptions.DistributedCacheHardTimeout);
+    Assert.Equal("127.0.0.1:2", Assert.Single(conexao.Configuration.EndPoints).ToString());
+    Assert.False(conexao.Configuration.AbortOnConnectFail);
+  }
+
+  // Testa se um Configure posterior inválido é recusado na criação do motor e da conexão, em vez de ignorado
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldRevalidateLaterConfigure()
+  {
+    // Arrange
+    var services = Registrar();
+
+    services.Configure<DistributedCacheOptions>(options => options.TimeoutMilliseconds = 10);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name));
+    var conexao = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<RedisConnection>());
+
+    // Assert
+    Assert.Equal("Options.Cache.Distributed.TimeoutInvalid;100;60000", motor.Message);
+    Assert.Equal("Options.Cache.Distributed.TimeoutInvalid;100;60000", conexao.Message);
+  }
+
+  // Testa se o backplane e a trava, decididos no registro, recusam a mudança por um Configure à parte, antes ou depois
+  // do registro: o serviço registrado, ou a falta dele, não acompanharia a opção
+  [Theory]
+  [InlineData(nameof(DistributedCacheOptions.Backplane), false)]
+  [InlineData(nameof(DistributedCacheOptions.Backplane), true)]
+  [InlineData(nameof(DistributedCacheOptions.DistributedLock), false)]
+  [InlineData(nameof(DistributedCacheOptions.DistributedLock), true)]
+  public void AddTooarkCacheDistributed_ShouldRejectRegistrationOnlyOptionsChangedApart(string opcao, bool antes)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    void Mudar(DistributedCacheOptions options)
+    {
+      if (opcao == nameof(DistributedCacheOptions.Backplane))
+      {
+        options.Backplane = false;
+      }
+      else
+      {
+        options.DistributedLock = false;
+      }
+    }
+
+    if (antes)
+    {
+      services.Configure<DistributedCacheOptions>(Mudar);
+    }
+
+    services.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    services.AddTooarkCacheDistributed(options =>
+    {
+      options.ConnectionString = ServidorForaDoAr;
+      options.InstanceName = "pedidos-tests";
+    });
+
+    if (!antes)
+    {
+      services.Configure<DistributedCacheOptions>(Mudar);
+    }
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<CacheEngine>());
+
+    // Assert
+    Assert.Equal($"Options.Cache.Distributed.RegistrationOnly;{opcao}", exception.Message);
+  }
+
+  // Testa se o backplane e a trava repetidos com o mesmo valor por um Configure à parte são aceitos
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldAcceptRegistrationOnlyOptionsWithSameValue()
+  {
+    // Arrange
+    var services = Registrar(options => options.Backplane = false);
+
+    services.Configure<DistributedCacheOptions>(options =>
+    {
+      options.Backplane = false;
+      options.DistributedLock = true;
+    });
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name);
+
+    // Assert
+    Assert.Equal(TimeSpan.FromSeconds(5), motor.TagsDefaultEntryOptions.MemoryCacheDuration);
+    Assert.Null(provider.GetKeyedService<IFusionCacheBackplane>(CacheEngine.Name));
+    Assert.NotNull(provider.GetKeyedService<IFusionCacheDistributedLocker>(CacheEngine.Name));
+  }
+
   // Testa se a seção Cache:Distributed é lida, com a Action por cima, junto com a seção Cache do núcleo
   [Fact]
   public void AddTooarkCacheDistributed_ShouldBindSectionAndApplyActionOnTop()

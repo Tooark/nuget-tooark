@@ -19,6 +19,11 @@ namespace Tooark.Caching.Distributed.Options;
 /// com <c>Options.Cache.Distributed.*</c>: um valor fora da faixa ou uma connection string ilegível falha no startup, e
 /// não na primeira leitura do cache.
 /// </para>
+/// <para>
+/// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> à parte também chega à conexão e ao motor, revalidado
+/// quando eles são criados. <see cref="Backplane"/> e <see cref="DistributedLock"/> são a exceção: decididos no registro,
+/// mudá-los fora dele falha com <c>Options.Cache.Distributed.RegistrationOnly</c>.
+/// </para>
 /// </remarks>
 public sealed partial class DistributedCacheOptions
 {
@@ -106,6 +111,10 @@ public sealed partial class DistributedCacheOptions
   /// tag chega às demais instâncias em até 5 segundos, quando elas releem a marca da tag no servidor. Desligue só com
   /// uma instância, ou quando as demais podem servir o valor antigo pelo tempo da entrada.
   /// </para>
+  /// <para>
+  /// Decidido no registro, pela seção ou pela <c>Action</c>: um <c>Configure</c> à parte que o muda falha com
+  /// <c>Options.Cache.Distributed.RegistrationOnly;Backplane</c>.
+  /// </para>
   /// </remarks>
   public bool Backplane { get; set; } = true;
 
@@ -121,6 +130,10 @@ public sealed partial class DistributedCacheOptions
   /// <para>
   /// A trava usa scripts Lua (<c>EVAL</c>): no Garnet, suba o servidor com o Lua ligado (<c>--lua</c>) ou desligue a
   /// trava. Com o servidor fora do ar, a instância roda o factory sem a trava.
+  /// </para>
+  /// <para>
+  /// Decidida no registro, pela seção ou pela <c>Action</c>: um <c>Configure</c> à parte que a muda falha com
+  /// <c>Options.Cache.Distributed.RegistrationOnly;DistributedLock</c>.
   /// </para>
   /// </remarks>
   public bool DistributedLock { get; set; } = true;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Tooark.Caching.Distributed.Internal;
 using Tooark.Caching.Distributed.Options;
 using Tooark.Caching.Interfaces;
@@ -48,6 +49,12 @@ public static partial class TooarkDependencyInjection
   /// <para>
   /// As opções são lidas com a configuração estrita e validadas aqui, no registro, para que uma configuração inválida
   /// falhe no startup. A <c>Action</c> é aplicada por cima da seção. Só o primeiro registro vale.
+  /// </para>
+  /// <para>
+  /// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> à parte também vale: a conexão e o motor leem o
+  /// <c>IOptions</c> e o revalidam ao serem criados. <see cref="DistributedCacheOptions.Backplane"/> e
+  /// <see cref="DistributedCacheOptions.DistributedLock"/> são decididos no registro: mudá-los fora dele falha na criação
+  /// do motor com <c>Options.Cache.Distributed.RegistrationOnly</c>.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -131,14 +138,18 @@ public static partial class TooarkDependencyInjection
 
     services.AddOptions<DistributedCacheOptions>().Configure(Apply);
 
-    var redis = options.CreateConfiguration();
+    // O backplane e a trava são decididos aqui: registrados ou não, e o motor só usa o que está registrado
+    var backplane = options.Backplane;
+    var distributedLock = options.DistributedLock;
 
-    // A conexão única, aberta no primeiro pedido e descartada com o contêiner
-    services.TryAddSingleton(_ => new RedisConnection(redis));
+    // A conexão única, aberta no primeiro pedido e descartada com o contêiner, com as opções que chegaram ao IOptions
+    services.TryAddSingleton(provider => new RedisConnection(
+      Current(provider.GetRequiredService<IOptions<DistributedCacheOptions>>(), backplane, distributedLock).CreateConfiguration()));
 
     // O motor lê estas opções nomeadas e aplica as do núcleo por cima: prefixo, canal, tempos limite e circuito são
-    // do nível distribuído
-    services.AddOptions<FusionCacheOptions>(EngineName).Configure(engine => Configure(engine, options));
+    // do nível distribuído, lidos do IOptions para que um Configure posterior ao registro também valha
+    services.AddOptions<FusionCacheOptions>(EngineName)
+      .Configure<IOptions<DistributedCacheOptions>>((engine, current) => Configure(engine, Current(current, backplane, distributedLock)));
 
     services.TryAddKeyedSingleton<IDistributedCache>(EngineName, (provider, _) => new RedisCache(
       MicrosoftOptions.Create(new RedisCacheOptions
@@ -148,14 +159,14 @@ public static partial class TooarkDependencyInjection
 
     services.TryAddKeyedSingleton<IFusionCacheSerializer>(EngineName, (_, _) => new FusionCacheSystemTextJsonSerializer());
 
-    if (options.Backplane)
+    if (backplane)
     {
       services.TryAddKeyedSingleton<IFusionCacheBackplane>(EngineName, (provider, _) => new RedisBackplane(
         new RedisBackplaneOptions { ConnectionMultiplexerFactory = provider.GetRequiredService<RedisConnection>().GetAsync },
         provider.GetService<ILogger<RedisBackplane>>()));
     }
 
-    if (options.DistributedLock)
+    if (distributedLock)
     {
       services.TryAddKeyedSingleton<IFusionCacheDistributedLocker>(EngineName, (provider, _) => new RedisDistributedLocker(
         new RedisDistributedLockerOptions { ConnectionMultiplexerFactory = provider.GetRequiredService<RedisConnection>().GetAsync },
@@ -163,6 +174,38 @@ public static partial class TooarkDependencyInjection
     }
 
     return services;
+  }
+
+  /// <summary>
+  /// As opções que chegaram ao sistema de options, revalidadas: um <c>Configure</c> fora do registro também vale e é
+  /// conferido, menos no backplane e na trava, que são decididos no registro.
+  /// </summary>
+  /// <param name="current">As opções do sistema de options.</param>
+  /// <param name="backplane">Se o backplane foi registrado.</param>
+  /// <param name="distributedLock">Se a trava distribuída foi registrada.</param>
+  /// <returns>As opções validadas.</returns>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando alguma opção é inválida, ou quando o backplane ou a trava mudaram fora do registro
+  /// (<c>Options.Cache.Distributed.RegistrationOnly;{opção}</c>).
+  /// </exception>
+  internal static DistributedCacheOptions Current(IOptions<DistributedCacheOptions> current, bool backplane, bool distributedLock)
+  {
+    var options = current.Value;
+
+    options.Validate();
+
+    // Sem esta conferência, o backplane ligado por um Configure à parte ficaria sem registro, e o motor seguiria sem ele
+    if (options.Backplane != backplane)
+    {
+      throw new InternalServerErrorException($"Options.Cache.Distributed.RegistrationOnly;{nameof(DistributedCacheOptions.Backplane)}");
+    }
+
+    if (options.DistributedLock != distributedLock)
+    {
+      throw new InternalServerErrorException($"Options.Cache.Distributed.RegistrationOnly;{nameof(DistributedCacheOptions.DistributedLock)}");
+    }
+
+    return options;
   }
 
   /// <summary>

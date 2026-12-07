@@ -157,6 +157,7 @@
   "Options.Cache.Distributed.InstanceNameInvalid": "O nome da instância do cache distribuído {0} é inválido. Use até 64 letras, dígitos, '.', '-', '_' ou ':', começando e terminando com letra ou dígito.",
   "Options.Cache.Distributed.InstanceNameRequired": "O nome da instância do cache distribuído (Cache:Distributed:InstanceName) não está configurado.",
   "Options.Cache.Distributed.LockTimeoutInvalid": "O tempo de espera da trava distribuída precisa estar entre {0} e {1} milissegundos.",
+  "Options.Cache.Distributed.RegistrationOnly": "A opção {0} do cache distribuído é decidida no registro: informe-a na seção Cache:Distributed ou na Action do AddTooarkCacheDistributed, e não num Configure à parte.",
   "Options.Cache.Distributed.TimeoutInvalid": "O tempo limite do cache distribuído precisa estar entre {0} e {1} milissegundos.",
   "Options.Cache.EagerRefreshThresholdInvalid": "O limite da atualização antecipada do cache precisa ser maior que 0 e menor que 1.",
   "Options.Cache.FailSafe.MaxStaleInvalid": "O tempo em que o cache guarda o valor vencido para o fail-safe precisa estar entre {0} e {1} segundos.",

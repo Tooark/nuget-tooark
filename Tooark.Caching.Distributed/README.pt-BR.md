@@ -100,6 +100,12 @@ desconhecida, um valor fora da faixa ou uma connection string ilegível falha no
 registro, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar. Só o primeiro
 registro vale.
 
+Um `services.Configure<DistributedCacheOptions>` à parte, antes ou depois do registro, também chega à conexão e ao
+motor, e é validado de novo quando eles são criados. `Backplane` e `DistributedLock` são a exceção: decidem no registro
+quais serviços existem, então informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte falha na criação do
+motor, com `Options.Cache.Distributed.RegistrationOnly`. Até a v5.0.0, a conexão e o motor ignoravam um `Configure` à
+parte, sem erro.
+
 | Registro                                               | O que registra                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `AddTooarkCacheDistributed(configuration, configure?)` | As opções de `Cache:Distributed`, a conexão, o nível distribuído, o backplane e a trava    |
@@ -318,7 +324,8 @@ instância.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCacheDistributed`):
+Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCacheDistributed`) e de novo na criação do
+motor e da conexão, se um `services.Configure<DistributedCacheOptions>` à parte alterou as opções:
 
 | Mensagem                                                      | Descrição                                                                  | Solução                                                                 |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -330,6 +337,7 @@ Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCa
 | `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` fora de 100 a 60000                                  | Use um valor na faixa                                                   |
 | `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` fora de 100 a 60000                              | Use um valor na faixa                                                   |
 | `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` fora de 0 a 3600                                   | Use um valor na faixa; `0` desliga o circuito                           |
+| `Options.Cache.Distributed.RegistrationOnly;{option}`         | `Backplane` ou `DistributedLock` mudados num `Configure` à parte           | Informe-os em `Cache:Distributed` ou na `Action` do registro            |
 | `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Chave desconhecida em `Cache:Distributed`, com a configuração estrita      | Corrija o nome da chave, ou remova-a da seção                           |
 
 ---

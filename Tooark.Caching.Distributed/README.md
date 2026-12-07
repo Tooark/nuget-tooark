@@ -99,6 +99,12 @@ unknown key, a value out of range or an unreadable connection string fails at st
 registration but when the cache first uses it, and the application starts with the server down. Only the first
 registration counts.
 
+A separate `services.Configure<DistributedCacheOptions>`, before or after the registration, also reaches the connection
+and the engine, and is validated again when they are created. `Backplane` and `DistributedLock` are the exception: they
+decide at registration which services exist, so set them in the section or in the `Action`. Changing them in a separate
+`Configure` fails when the engine is created, with `Options.Cache.Distributed.RegistrationOnly`. Up to v5.0.0, the
+connection and the engine ignored a separate `Configure` without an error.
+
 | Registration                                           | What it registers                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `AddTooarkCacheDistributed(configuration, configure?)` | The options of `Cache:Distributed`, the connection, the distributed level, the backplane and the lock |
@@ -317,7 +323,8 @@ separation by instance name.
 
 ## ⚠️ Error Codes and Solutions
 
-The errors are `InternalServerErrorException` thrown at registration (`AddTooarkCacheDistributed`):
+The errors are `InternalServerErrorException` thrown at registration (`AddTooarkCacheDistributed`), and again when the
+engine and the connection are created, if a separate `services.Configure<DistributedCacheOptions>` changed the options:
 
 | Message                                                       | Description                                                                   | Solution                                                               |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -329,6 +336,7 @@ The errors are `InternalServerErrorException` thrown at registration (`AddTooark
 | `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` outside 100 to 60000                                    | Use a value in the range                                               |
 | `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` outside 100 to 60000                                | Use a value in the range                                               |
 | `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` outside 0 to 3600                                     | Use a value in the range; `0` turns the circuit off                    |
+| `Options.Cache.Distributed.RegistrationOnly;{option}`         | `Backplane` or `DistributedLock` changed in a separate `Configure`            | Set them in `Cache:Distributed` or in the `Action` of the registration |
 | `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Unknown key in `Cache:Distributed`, with strict configuration on              | Fix the key name, or remove it from the section                        |
 
 ---

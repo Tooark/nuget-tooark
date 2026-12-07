@@ -157,6 +157,7 @@
   "Options.Cache.Distributed.InstanceNameInvalid": "The distributed cache instance name {0} is invalid. Use up to 64 letters, digits, '.', '-', '_' or ':', starting and ending with a letter or a digit.",
   "Options.Cache.Distributed.InstanceNameRequired": "The distributed cache instance name (Cache:Distributed:InstanceName) is not configured.",
   "Options.Cache.Distributed.LockTimeoutInvalid": "The distributed lock timeout must be between {0} and {1} milliseconds.",
+  "Options.Cache.Distributed.RegistrationOnly": "The distributed cache option {0} is decided at registration: set it in the Cache:Distributed section or in the AddTooarkCacheDistributed Action, not in a separate Configure.",
   "Options.Cache.Distributed.TimeoutInvalid": "The distributed cache timeout must be between {0} and {1} milliseconds.",
   "Options.Cache.EagerRefreshThresholdInvalid": "The cache eager refresh threshold must be greater than 0 and less than 1.",
   "Options.Cache.FailSafe.MaxStaleInvalid": "The time the cache keeps an expired value for the fail-safe must be between {0} and {1} seconds.",
