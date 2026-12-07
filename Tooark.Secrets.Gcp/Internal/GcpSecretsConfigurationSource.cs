@@ -1,8 +1,7 @@
 using Microsoft.Extensions.Configuration;
-using Tooark.Secrets.Gcp.Clients;
 using Tooark.Secrets.Gcp.Options;
 
-namespace Tooark.Secrets.Gcp.Configuration;
+namespace Tooark.Secrets.Gcp.Internal;
 
 /// <summary>
 /// Fonte de configuração do Google Cloud.

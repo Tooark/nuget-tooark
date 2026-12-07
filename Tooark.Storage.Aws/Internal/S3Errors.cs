@@ -3,7 +3,7 @@ using Amazon.Runtime;
 using Amazon.S3;
 using Tooark.Exceptions;
 
-namespace Tooark.Storage.Aws;
+namespace Tooark.Storage.Aws.Internal;
 
 /// <summary>
 /// Tradução das exceções do S3 para as do Tooark, comum ao storage e ao upload direto.

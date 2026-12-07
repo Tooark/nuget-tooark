@@ -1,9 +1,8 @@
 using System.Text.Json;
 using Tooark.Secrets.Configuration;
-using Tooark.Secrets.Vault.Clients;
 using Tooark.Secrets.Vault.Options;
 
-namespace Tooark.Secrets.Vault.Configuration;
+namespace Tooark.Secrets.Vault.Internal;
 
 /// <summary>
 /// Fonte de configuração com os segredos do KV v2 abaixo de um caminho.

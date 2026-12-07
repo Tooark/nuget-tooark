@@ -2,7 +2,7 @@ using Google.Cloud.SecretManager.V1;
 using Grpc.Core;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
-using Tooark.Secrets.Gcp.Clients;
+using Tooark.Secrets.Gcp.Internal;
 using Tooark.Secrets.Gcp.Options;
 
 namespace Tooark.Secrets.Gcp;

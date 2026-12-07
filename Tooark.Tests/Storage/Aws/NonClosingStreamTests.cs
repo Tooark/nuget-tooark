@@ -10,7 +10,7 @@ public class NonClosingStreamTests
 {
   // O tipo é interno do pacote, que não expõe os internos aos testes: é criado pelo nome
   private static Stream Criar(Stream conteudo) => (Stream)Activator.CreateInstance(
-    typeof(AwsStorageService).Assembly.GetType("Tooark.Storage.Aws.NonClosingStream", throwOnError: true)!, conteudo)!;
+    typeof(AwsStorageService).Assembly.GetType("Tooark.Storage.Aws.Internal.NonClosingStream", throwOnError: true)!, conteudo)!;
 
   // A leitura passa pelo stream de dentro, em todas as formas
   [Fact]

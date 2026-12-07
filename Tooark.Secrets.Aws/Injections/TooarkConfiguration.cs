@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Tooark.Exceptions;
-using Tooark.Secrets.Aws.Configuration;
+using Tooark.Secrets.Aws.Internal;
 using Tooark.Secrets.Aws.Options;
 using Tooark.Secrets.Configuration;
 

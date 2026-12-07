@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Options;
-using Tooark.Secrets.Vault.Clients;
+using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
 namespace Tooark.Secrets.Vault;

@@ -1,4 +1,5 @@
 using Tooark.Exceptions;
+using Tooark.Storage.Internal;
 
 namespace Tooark.Storage.Options;
 

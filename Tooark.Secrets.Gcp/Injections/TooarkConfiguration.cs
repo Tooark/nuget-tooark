@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Tooark.Exceptions;
 using Tooark.Secrets.Configuration;
-using Tooark.Secrets.Gcp.Configuration;
+using Tooark.Secrets.Gcp.Internal;
 using Tooark.Secrets.Gcp.Options;
 
 namespace Tooark.Secrets.Gcp.Injections;

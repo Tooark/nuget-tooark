@@ -6,7 +6,7 @@ using Google.Cloud.SecretManager.V1;
 using Grpc.Core;
 using Tooark.Exceptions;
 
-namespace Tooark.Secrets.Gcp.Clients;
+namespace Tooark.Secrets.Gcp.Internal;
 
 /// <summary>
 /// Operações do Google Cloud sobre os clientes do Secret Manager e do Parameter Manager.

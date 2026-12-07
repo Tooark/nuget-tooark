@@ -2,6 +2,7 @@ using Amazon.SecretsManager;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Tooark.Secrets.Aws.Internal;
 using Tooark.Secrets.Aws.Options;
 using Tooark.Secrets.Interfaces;
 using Tooark.Secrets.Options;

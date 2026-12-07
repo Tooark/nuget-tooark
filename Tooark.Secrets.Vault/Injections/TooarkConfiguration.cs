@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Tooark.Exceptions;
 using Tooark.Secrets.Configuration;
-using Tooark.Secrets.Vault.Configuration;
+using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
 namespace Tooark.Secrets.Vault.Injections;

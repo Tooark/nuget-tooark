@@ -1,8 +1,7 @@
 using Tooark.Secrets.Configuration;
-using Tooark.Secrets.Gcp.Clients;
 using Tooark.Secrets.Gcp.Options;
 
-namespace Tooark.Secrets.Gcp.Configuration;
+namespace Tooark.Secrets.Gcp.Internal;
 
 /// <summary>
 /// Fonte de configuração com os segredos do Secret Manager e os parâmetros do Parameter Manager.

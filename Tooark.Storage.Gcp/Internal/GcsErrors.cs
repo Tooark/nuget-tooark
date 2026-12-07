@@ -3,7 +3,7 @@ using Google;
 using Google.Cloud.Storage.V1;
 using Tooark.Exceptions;
 
-namespace Tooark.Storage.Gcp;
+namespace Tooark.Storage.Gcp.Internal;
 
 /// <summary>
 /// Tradução das exceções do Google Cloud Storage para as do Tooark, comum ao storage e ao upload direto.

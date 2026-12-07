@@ -6,7 +6,7 @@ using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Moq;
-using Tooark.Secrets.Gcp.Clients;
+using Tooark.Secrets.Gcp.Internal;
 
 namespace Tooark.Tests.Secrets.Gcp;
 

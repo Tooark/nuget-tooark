@@ -6,7 +6,7 @@ using Tooark.Secrets.Aws.Options;
 using Tooark.Secrets.Configuration;
 using Filter = Amazon.SecretsManager.Model.Filter;
 
-namespace Tooark.Secrets.Aws.Configuration;
+namespace Tooark.Secrets.Aws.Internal;
 
 /// <summary>
 /// Fonte de configuração com os segredos do Secrets Manager e os parâmetros do Parameter Store.

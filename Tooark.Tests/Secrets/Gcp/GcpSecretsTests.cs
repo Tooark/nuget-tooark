@@ -4,9 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Tooark.Exceptions;
 using Tooark.Secrets.Gcp;
-using Tooark.Secrets.Gcp.Clients;
-using Tooark.Secrets.Gcp.Configuration;
 using Tooark.Secrets.Gcp.Injections;
+using Tooark.Secrets.Gcp.Internal;
 using Tooark.Secrets.Gcp.Options;
 using Tooark.Secrets.Interfaces;
 

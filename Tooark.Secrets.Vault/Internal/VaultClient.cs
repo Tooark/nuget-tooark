@@ -4,7 +4,7 @@ using System.Text.Json;
 using Tooark.Exceptions;
 using Tooark.Secrets.Vault.Options;
 
-namespace Tooark.Secrets.Vault.Clients;
+namespace Tooark.Secrets.Vault.Internal;
 
 /// <summary>
 /// Cliente mínimo do KV versão 2 do HashiCorp Vault e do OpenBao, sobre a API HTTP.

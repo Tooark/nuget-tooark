@@ -1,4 +1,4 @@
-namespace Tooark.Secrets.Gcp.Clients;
+namespace Tooark.Secrets.Gcp.Internal;
 
 /// <summary>
 /// Operações do Google Cloud usadas pelos segredos, isoladas dos tipos paginados do SDK.

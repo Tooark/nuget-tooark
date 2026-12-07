@@ -3,7 +3,7 @@ using Amazon.SimpleSystemsManagement;
 using Microsoft.Extensions.Configuration;
 using Tooark.Secrets.Aws.Options;
 
-namespace Tooark.Secrets.Aws.Configuration;
+namespace Tooark.Secrets.Aws.Internal;
 
 /// <summary>
 /// Fonte de configuração da AWS.

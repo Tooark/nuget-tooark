@@ -3,6 +3,7 @@ using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
+using Tooark.Secrets.Aws.Internal;
 using Tooark.Secrets.Aws.Options;
 
 namespace Tooark.Secrets.Aws;

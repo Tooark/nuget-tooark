@@ -4,15 +4,15 @@ using Google.Cloud.SecretManager.V1;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using Tooark.Secrets.Aws;
-using Tooark.Secrets.Aws.Configuration;
 using Tooark.Secrets.Aws.Injections;
+using Tooark.Secrets.Aws.Internal;
 using Tooark.Secrets.Aws.Options;
 using Tooark.Secrets.Gcp;
-using Tooark.Secrets.Gcp.Configuration;
 using Tooark.Secrets.Gcp.Injections;
+using Tooark.Secrets.Gcp.Internal;
 using Tooark.Secrets.Gcp.Options;
-using Tooark.Secrets.Vault.Configuration;
 using Tooark.Secrets.Vault.Injections;
+using Tooark.Secrets.Vault.Internal;
 
 namespace Tooark.Tests.Secrets;
 

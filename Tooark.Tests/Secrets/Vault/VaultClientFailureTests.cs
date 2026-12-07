@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Tooark.Exceptions;
 using Tooark.Secrets.Vault;
-using Tooark.Secrets.Vault.Clients;
+using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
 namespace Tooark.Tests.Secrets.Vault;

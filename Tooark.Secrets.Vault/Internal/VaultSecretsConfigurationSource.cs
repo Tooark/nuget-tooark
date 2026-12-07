@@ -1,8 +1,7 @@
 using Microsoft.Extensions.Configuration;
-using Tooark.Secrets.Vault.Clients;
 using Tooark.Secrets.Vault.Options;
 
-namespace Tooark.Secrets.Vault.Configuration;
+namespace Tooark.Secrets.Vault.Internal;
 
 /// <summary>
 /// Fonte de configuração do Vault e do OpenBao.

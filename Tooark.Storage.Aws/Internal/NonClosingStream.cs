@@ -1,4 +1,4 @@
-namespace Tooark.Storage.Aws;
+namespace Tooark.Storage.Aws.Internal;
 
 /// <summary>
 /// Stream que repassa a leitura a outro e ignora o fechamento.

@@ -3,6 +3,7 @@ using Google.Cloud.Storage.V1;
 using Microsoft.Extensions.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
+using Tooark.Storage.Gcp.Internal;
 using Tooark.Storage.Gcp.Options;
 using StorageObject = Google.Apis.Storage.v1.Data.Object;
 

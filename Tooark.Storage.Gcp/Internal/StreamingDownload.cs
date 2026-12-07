@@ -2,7 +2,7 @@ using System.IO.Pipelines;
 using System.Runtime.ExceptionServices;
 using Tooark.Exceptions;
 
-namespace Tooark.Storage.Gcp;
+namespace Tooark.Storage.Gcp.Internal;
 
 /// <summary>
 /// Transforma um download que escreve num stream de destino num stream de leitura, sem guardar o conteúdo.

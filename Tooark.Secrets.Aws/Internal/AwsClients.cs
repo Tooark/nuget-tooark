@@ -7,7 +7,7 @@ using Amazon.SecretsManager.Model;
 using Amazon.SimpleSystemsManagement;
 using Tooark.Secrets.Aws.Options;
 
-namespace Tooark.Secrets.Aws;
+namespace Tooark.Secrets.Aws.Internal;
 
 /// <summary>
 /// Montagem dos clientes da AWS e leitura comum das respostas.

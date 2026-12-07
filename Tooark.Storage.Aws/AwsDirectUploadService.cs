@@ -3,6 +3,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
+using Tooark.Storage.Aws.Internal;
 using Tooark.Storage.Aws.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;

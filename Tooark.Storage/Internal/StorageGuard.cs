@@ -3,7 +3,7 @@ using System.Text;
 using Tooark.Exceptions;
 using Tooark.Storage.Options;
 
-namespace Tooark.Storage;
+namespace Tooark.Storage.Internal;
 
 /// <summary>
 /// Validações comuns às bases dos serviços de storage.
