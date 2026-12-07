@@ -18,4 +18,10 @@
     <PackageReference Include="Microsoft.Extensions.Localization" />
   </ItemGroup>
 
+  <!-- Tabela de transliteração do ToSlug, a mesma do Normalize do Tooark.Utils, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\Transliteration.cs" Link="Shared\Transliteration.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
 </Project>

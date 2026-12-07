@@ -36,75 +36,26 @@ public static class Normalize
         continue;
       }
 
-      // translitera casos especiais que não decompõem bem
-      switch (char.ToLowerInvariant(c))
+      // Translitera os casos especiais que não se decompõem bem, com a mesma tabela do ToSlug do Tooark.Extensions
+      var transliterated = Transliteration.ToLower(char.ToLowerInvariant(c));
+
+      if (transliterated is not null)
       {
-        case '&': // E comercial
-          normalizedValue.Append("AND");
-          continue;
-        case '@': // Arroba
-          normalizedValue.Append("AT");
-          continue;
-        case '$': // Cifrão
-          normalizedValue.Append("DOLLAR");
-          continue;
-        case '€': // Euro
-          normalizedValue.Append("EURO");
-          continue;
-        case '£': // Libra esterlina
-          normalizedValue.Append("POUND");
-          continue;
-        case '¥': // Iene
-          normalizedValue.Append("YEN");
-          continue;
-        case '©': // Símbolo de copyright
-          normalizedValue.Append('C');
-          continue;
-        case '®': // Símbolo de marca registrada
-          normalizedValue.Append('R');
-          continue;
-        case '™': // Símbolo de marca comercial
-          normalizedValue.Append("TM");
-          continue;
-        case 'º': // Masculino ordinal
-          normalizedValue.Append('O');
-          continue;
-        case 'ª': // Feminino ordinal
-          normalizedValue.Append('A');
-          continue;
-        case 'ß': // Eszett alemão
-          normalizedValue.Append("SS");
-          continue;
-        case 'æ': // Ligadura ae
-          normalizedValue.Append("AE");
-          continue;
-        case 'œ': // Ligadura oe
-          normalizedValue.Append("OE");
-          continue;
-        case 'ø': // O com barra, e o maiúsculo 'Ø'
-          normalizedValue.Append('O');
-          continue;
-        case 'đ': // D com barra, e o maiúsculo 'Đ'
-        case 'ð': // Eth islandês, e o maiúsculo 'Ð'
-          normalizedValue.Append('D');
-          continue;
-        case 'ł': // L com barra, e o maiúsculo 'Ł'
-          normalizedValue.Append('L');
-          continue;
-        case 'þ': // Thorn islandês
-          normalizedValue.Append("TH");
-          continue;
-        default:
-          // Converte o caractere para maiúscula
-          var upper = char.ToUpperInvariant(c);
+        foreach (var letter in transliterated)
+        {
+          normalizedValue.Append(char.ToUpperInvariant(letter));
+        }
 
-          // Verifica se o caractere é um número ou letra maiúscula
-          if ((upper >= '0' && upper <= '9') || (upper >= 'A' && upper <= 'Z'))
-          {
-            normalizedValue.Append(upper);
-          }
+        continue;
+      }
 
-          continue;
+      // Converte o caractere para maiúscula
+      var upper = char.ToUpperInvariant(c);
+
+      // Mantém só números e letras de A a Z
+      if ((upper >= '0' && upper <= '9') || (upper >= 'A' && upper <= 'Z'))
+      {
+        normalizedValue.Append(upper);
       }
     }
 

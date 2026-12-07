@@ -81,7 +81,7 @@ public static class StringExtensions
       var lower = char.ToLowerInvariant(c);
 
       // Transliteração pontual (após remover diacríticos)
-      var transliterated = Transliterate(lower);
+      var transliterated = Transliteration.ToLower(lower);
 
       // O texto transliterado tem só letras de a a z, então entra direto no slug
       if (transliterated is not null)
@@ -251,41 +251,6 @@ public static class StringExtensions
             .Where(word => !string.IsNullOrEmpty(word))
             .Select(word => word.ToLowerInvariant()));
   }
-
-  #endregion
-
-  #region Private Methods
-
-  /// <summary>
-  /// Translitera os símbolos e as letras que não se decompõem ao remover os acentos.
-  /// </summary>
-  /// <remarks>
-  /// É a mesma tabela do <c>Normalize.Value</c> do Tooark.Utils, em minúscula.
-  /// </remarks>
-  /// <param name="lower">O caractere, já em minúscula.</param>
-  /// <returns>O texto transliterado, só com letras de a a z, ou nulo quando o caractere não está na tabela.</returns>
-  private static string? Transliterate(char lower) => lower switch
-  {
-    '&' => "and", // E comercial
-    '@' => "at", // Arroba
-    '$' => "dollar", // Cifrão
-    '€' => "euro", // Euro
-    '£' => "pound", // Libra esterlina
-    '¥' => "yen", // Iene
-    '©' => "c", // Símbolo de copyright
-    '®' => "r", // Símbolo de marca registrada
-    '™' => "tm", // Símbolo de marca comercial
-    'º' => "o", // Masculino ordinal
-    'ª' => "a", // Feminino ordinal
-    'ß' => "ss", // Eszett alemão
-    'æ' => "ae", // Ligadura ae
-    'œ' => "oe", // Ligadura oe
-    'ø' => "o", // O com barra, e o maiúsculo 'Ø'
-    'đ' or 'ð' => "d", // D com barra e eth islandês, e os maiúsculos 'Đ' e 'Ð'
-    'ł' => "l", // L com barra, e o maiúsculo 'Ł'
-    'þ' => "th", // Thorn islandês
-    _ => null,
-  };
 
   #endregion
 }

@@ -15,4 +15,10 @@
     <ProjectReference Include="..\Tooark.Validations\Tooark.Validations.csproj" />
   </ItemGroup>
 
+  <!-- Tabela de transliteração do Normalize, a mesma do ToSlug do Tooark.Extensions, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\Transliteration.cs" Link="Shared\Transliteration.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
 </Project>
