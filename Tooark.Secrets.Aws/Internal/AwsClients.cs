@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using Amazon;
 using Amazon.Runtime;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
@@ -67,35 +66,8 @@ internal static class AwsClients
   /// <param name="options">As opções já validadas.</param>
   /// <param name="profile">Perfil de <see cref="AwsSecretsOptions.Profile"/>, cuja região vale quando as opções não informam uma.</param>
   /// <returns>A mesma configuração.</returns>
-  private static T Configure<T>(T config, AwsSecretsOptions options, AwsProfile? profile) where T : ClientConfig
-  {
-    var region = options.Region?.Trim();
-
-    if (string.IsNullOrWhiteSpace(options.ServiceUrl))
-    {
-      if (!string.IsNullOrEmpty(region))
-      {
-        config.RegionEndpoint = RegionEndpoint.GetBySystemName(region);
-      }
-      else if (profile?.Region is { } profileRegion)
-      {
-        // Sem região nas opções, vale a do perfil escolhido
-        config.RegionEndpoint = profileRegion;
-      }
-    }
-    else
-    {
-      // O SDK descarta a região ao receber o endereço: ela passa a valer só para a assinatura
-      config.ServiceURL = options.ServiceUrl.Trim();
-
-      if (!string.IsNullOrEmpty(region))
-      {
-        config.AuthenticationRegion = region;
-      }
-    }
-
-    return config;
-  }
+  private static T Configure<T>(T config, AwsSecretsOptions options, AwsProfile? profile) where T : ClientConfig =>
+    AwsSdkSupport.Configure(config, options.Region, options.ServiceUrl, profile);
 
   #endregion
 }

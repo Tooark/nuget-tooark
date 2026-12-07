@@ -1,4 +1,3 @@
-using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using Tooark.Storage.Aws.Options;
@@ -20,32 +19,13 @@ internal static class S3ClientFactory
   /// <returns>O cliente do S3.</returns>
   internal static AmazonS3Client Create(AwsStorageOptions options, AwsProfile? profile = null)
   {
-    var config = new AmazonS3Config { ForcePathStyle = options.ForcePathStyle };
-    var region = options.Region?.Trim();
-
-    if (string.IsNullOrWhiteSpace(options.ServiceUrl))
-    {
-      if (!string.IsNullOrEmpty(region))
-      {
-        config.RegionEndpoint = RegionEndpoint.GetBySystemName(region);
-      }
-      else if (profile?.Region is { } profileRegion)
-      {
-        // Sem região nas opções, vale a do perfil escolhido
-        config.RegionEndpoint = profileRegion;
-      }
-    }
-    else
-    {
-      // Serviço compatível: o endereço substitui o da AWS. O SDK descarta a região ao receber o endereço, então a
-      // região informada vale só para a assinatura, que é o que o serviço confere
-      config.ServiceURL = options.ServiceUrl.Trim();
-
-      if (!string.IsNullOrEmpty(region))
-      {
-        config.AuthenticationRegion = region;
-      }
-    }
+    // Com um serviço compatível, o endereço substitui o da AWS e a região vale só para a assinatura
+    var config = AwsSdkSupport.Configure(
+      new AmazonS3Config { ForcePathStyle = options.ForcePathStyle },
+      options.Region,
+      options.ServiceUrl,
+      profile
+    );
 
     // Com perfil, as credenciais vêm só dele
     if (profile is not null)
