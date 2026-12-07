@@ -30,10 +30,13 @@ internal sealed class EntityFrameworkUnitOfWork<TContext>(TContext context) : IU
 
     return strategy.ExecuteAsync(async token =>
     {
-      var transaction = await context.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+      // Os dois awaits voltam ao contexto de sincronização de quem chamou, porque o que vem depois é código da
+      // aplicação: o resto do pipeline com o handler, e o SaveChangesAsync do contexto da aplicação, que pode estar
+      // sobrescrito. Com false, num app Blazor Server, WPF ou WinForms, os dois rodariam numa thread do pool
+      var transaction = await context.Database.BeginTransactionAsync(token).ConfigureAwait(true);
       await using var _ = transaction.ConfigureAwait(false);
 
-      var result = await operation(token).ConfigureAwait(false);
+      var result = await operation(token).ConfigureAwait(true);
 
       await context.SaveChangesAsync(token).ConfigureAwait(false);
       await transaction.CommitAsync(token).ConfigureAwait(false);

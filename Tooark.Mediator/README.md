@@ -116,10 +116,13 @@ A value outside `ENotifyStrategy`, such as `(ENotifyStrategy)7`, fails with
 `Action` of `AddTooarkMediator`, and in `PublishAsync` when it comes from `services.Configure<MediatorOptions>`. It
 never falls back to `ParallelWhenAll`.
 
-The mediator awaits the handlers with `ConfigureAwait(false)`. In an application with a synchronization context
-(Blazor Server, WPF, MAUI), with `Sequential` the second handler onwards does not run on that context: a handler that
-touches the UI must switch back to it itself. ASP.NET Core and workers have no synchronization context, and
-`AsyncLocal` values flow as usual.
+The mediator keeps the caller's synchronization context for the application code. In an application with one (Blazor
+Server, WPF, WinForms, MAUI), with `Sequential` each handler starts on the context where `PublishAsync` was called,
+even when the previous one finishes on a thread-pool thread. The unit of work of `Tooark.Mediator.EntityFrameworkCore`
+also runs the handler, inside the transaction, and the `SaveChangesAsync` of the application's `DbContext` on that
+context. A handler that uses `ConfigureAwait(false)` leaves the context only in its own code. With the cache of
+`Tooark.Mediator.Caching`, the handler runs inside the factory of the cache engine, which may call it on a thread-pool
+thread. ASP.NET Core and workers have no synchronization context, and `AsyncLocal` values flow as usual.
 
 ### Behavior pipeline
 

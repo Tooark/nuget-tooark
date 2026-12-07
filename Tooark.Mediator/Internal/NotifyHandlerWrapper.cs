@@ -60,8 +60,9 @@ internal sealed class NotifyHandlerWrapperImpl<TNotify> : NotifyHandlerWrapper
         var task = handler.HandleAsync(typedNotify, cancellationToken)
           ?? throw new InternalServerErrorException($"Handler.ExecutionFailed;{typeof(TNotify).FullName}");
 
-        // Sem o contexto de sincronização: do segundo manipulador em diante, a execução não volta a ele
-        await task.ConfigureAwait(false);
+        // Volta ao contexto de sincronização de quem publicou: o manipulador seguinte é código da aplicação e, num
+        // app Blazor Server, WPF ou WinForms, pode mexer na tela. Com false, ele começaria numa thread do pool
+        await task.ConfigureAwait(true);
       }
 
       return;

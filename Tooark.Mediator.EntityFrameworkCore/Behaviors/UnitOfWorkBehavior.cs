@@ -32,7 +32,9 @@ internal sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOf
 
     try
     {
-      var response = await next(cancellationToken).ConfigureAwait(false);
+      // Volta ao contexto de sincronização de quem chamou: o SaveChangesAsync abaixo chega ao contexto da aplicação,
+      // que pode estar sobrescrito. Com false, num app Blazor Server, WPF ou WinForms, rodaria numa thread do pool
+      var response = await next(cancellationToken).ConfigureAwait(true);
 
       // Persiste apenas ao concluir o comando mais externo, mantendo a operação como uma unidade
       if (command.IsOutermost)

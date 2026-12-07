@@ -361,10 +361,20 @@ to run the security scanner locally.
 - Every public asynchronous API takes `CancellationToken cancellationToken =
   default` as its last parameter and passes it on.
 - Every `await` in a package uses `ConfigureAwait(false)`, including
-  `await foreach` and `await using`. Rule CA2007 enforces it in the build;
-  the test project is left out. The rule does not flag an `await using` over
-  a struct, such as a `CancellationTokenRegistration`: write it as
+  `await foreach` and `await using`. Rule CA2007 enforces an explicit
+  `ConfigureAwait` in the build; the test project is left out. The rule does
+  not flag an `await using` over a struct, such as a
+  `CancellationTokenRegistration`: write it as
   `var registration = ...; await using (registration.ConfigureAwait(false))`.
+- Exception: an `await` followed, in the same method, by a call into
+  application code (a handler, the next step of a pipeline, a factory, or a
+  method the application may override, such as the `SaveChangesAsync` of its
+  `DbContext`) uses `ConfigureAwait(true)`, with a comment saying why. The
+  application code then runs on the caller's synchronization context (Blazor
+  Server, WPF, WinForms, MAUI), as it would without the library in between.
+  CA2007 accepts it. A test with a single-thread synchronization context
+  covers it, with the awaited task finishing on a thread-pool thread (see
+  `Tooark.Tests/Mediator/SingleThreadSynchronizationContext.cs`).
 - No synchronous wait (`.Result`, `.Wait()`, a timed `WaitForExit`) inside an
   asynchronous flow.
 
@@ -645,7 +655,7 @@ Before opening a PR, confirm:
 - [ ] A new package is in the `PACKAGES` list of `.github/workflows/tooark.yml` (`bash scripts/check-release-packages.sh` passes)
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
 - [ ] A new package is registered in every place listed in [Adding a package](#adding-a-package)
-- [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (on start for a key the application may set apart), `TryAdd*`, `ConfigureAwait(false)`, keys translated
+- [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (on start for a key the application may set apart), `TryAdd*`, `ConfigureAwait(false)` (`true` before application code), keys translated
 - [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
 - [ ] Linked to at least one issue (`Closes #123`) when applicable
 

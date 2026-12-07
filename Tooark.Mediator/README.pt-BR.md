@@ -114,10 +114,13 @@ Um valor fora de `ENotifyStrategy`, como `(ENotifyStrategy)7`, falha com `Mediat
 (`InternalServerErrorException`): no registro, quando vem da `Action` do `AddTooarkMediator`, e no `PublishAsync`,
 quando vem de um `services.Configure<MediatorOptions>`. Ele nunca cai no `ParallelWhenAll`.
 
-O mediador aguarda os handlers com `ConfigureAwait(false)`. Numa aplicação com contexto de sincronização (Blazor
-Server, WPF, MAUI), com `Sequential` o segundo handler em diante não roda nesse contexto: o handler que mexe na tela
-precisa voltar a ele por conta própria. O ASP.NET Core e os workers não têm contexto de sincronização, e os valores de
-`AsyncLocal` seguem como sempre.
+O mediador mantém o contexto de sincronização de quem chamou para o código da aplicação. Numa aplicação com um (Blazor
+Server, WPF, WinForms, MAUI), com `Sequential` cada handler começa no contexto em que o `PublishAsync` foi chamado,
+mesmo quando o anterior termina numa thread do pool. A unidade de trabalho do `Tooark.Mediator.EntityFrameworkCore`
+também roda nele o handler, dentro da transação, e o `SaveChangesAsync` do `DbContext` da aplicação. Um handler que
+usa `ConfigureAwait(false)` sai do contexto só no próprio código. Com o cache do `Tooark.Mediator.Caching`, o handler
+roda dentro do factory do motor do cache, que pode chamá-lo numa thread do pool. O ASP.NET Core e os workers não têm
+contexto de sincronização, e os valores de `AsyncLocal` seguem como sempre.
 
 ### Pipeline de behaviors
 
