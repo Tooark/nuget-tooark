@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
@@ -84,9 +85,13 @@ public static partial class TooarkDependencyInjection
     Action<ObservabilityOptions>? configure = null
   )
   {
+    // Carrega a seção com a configuração estrita: a mesma leitura serve às opções locais e ao IOptions do container
+    void BindSection(ObservabilityOptions target) =>
+      StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, target);
+
     // Carrega as opções da configuração
     var options = new ObservabilityOptions();
-    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
+    BindSection(options);
 
     // Aplica configurações programáticas
     configure?.Invoke(options);
@@ -100,10 +105,15 @@ public static partial class TooarkDependencyInjection
 
     services.AddSingleton<ObservabilityRegistration>();
 
-    // Registra as opções do Observability a partir da configuração
-    services.Configure<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section));
+    // Registra as opções do Observability pelo sistema de options, com a mesma leitura da seção feita acima
+    services.AddOptions<ObservabilityOptions>().Configure(BindSection);
 
-    // Aplica os overrides programáticos também ao IOptions do container
+    // O IOptionsMonitor continua acompanhando a recarga da seção, como no registro com o Configure<T>(seção)
+    services.AddSingleton<IOptionsChangeTokenSource<ObservabilityOptions>>(
+      new ConfigurationChangeTokenSource<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section)));
+
+    // Aplica os overrides programáticos também ao IOptions do container. Ficam no PostConfigure, depois de toda
+    // configuração do container, como sempre ficaram: vencem um Configure<ObservabilityOptions> da aplicação
     if (configure is not null)
     {
       services.PostConfigure(configure);
