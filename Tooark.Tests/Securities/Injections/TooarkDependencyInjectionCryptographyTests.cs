@@ -565,6 +565,24 @@ public class TooarkDependencyInjectionCryptographyTests
     Assert.Equal("Options.Cryptography.SecretBase64InvalidSize", exception.Message);
   }
 
+  // Testa se a conferência das chaves vale só para as opções sem nome, as que o serviço recebe: opções nomeadas, que o
+  // pacote não usa, não são conferidas
+  [Fact]
+  public void AddTooarkCryptography_WithNamedOptions_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCryptography(SingleKeyConfiguration());
+    services.Configure<CryptographyOptions>("outro", options => options.SecretBase64 = "AAAA");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var named = provider.GetRequiredService<IOptionsMonitor<CryptographyOptions>>().Get("outro");
+
+    // Assert
+    Assert.Equal("AAAA", named.SecretBase64);
+  }
+
   // Testa se, sem host para rodar a conferência do início, a chave que falta falha na primeira injeção do serviço,
   // como na 5.0.0
   [Fact]

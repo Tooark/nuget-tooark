@@ -312,6 +312,24 @@ public class TooarkDependencyInjectionJwtTokenTests
     Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
   }
 
+  // Testa se a conferência das chaves vale só para as opções sem nome, as que o serviço recebe: opções nomeadas, que o
+  // pacote não usa, não são conferidas
+  [Fact]
+  public void AddTooarkJwtToken_WithNamedOptions_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkJwtToken(ValidConfiguration());
+    services.Configure<JwtOptions>("outro", options => options.Secret = "short");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var named = provider.GetRequiredService<IOptionsMonitor<JwtOptions>>().Get("outro");
+
+    // Assert
+    Assert.Equal("short", named.Secret);
+  }
+
   // Testa se, sem host para rodar a conferência do início, a chave que falta falha na primeira injeção do serviço,
   // como na 5.0.0
   [Fact]
