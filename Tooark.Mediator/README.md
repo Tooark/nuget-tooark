@@ -121,8 +121,11 @@ Server, WPF, WinForms, MAUI), with `Sequential` each handler starts on the conte
 even when the previous one finishes on a thread-pool thread. The unit of work of `Tooark.Mediator.EntityFrameworkCore`
 also runs the handler, inside the transaction, and the `SaveChangesAsync` of the application's `DbContext` on that
 context. A handler that uses `ConfigureAwait(false)` leaves the context only in its own code. With the cache of
-`Tooark.Mediator.Caching`, the handler runs inside the factory of the cache engine, which may call it on a thread-pool
-thread. ASP.NET Core and workers have no synchronization context, and `AsyncLocal` values flow as usual.
+`Tooark.Mediator.Caching`, when the response is not cached the handler runs inside the factory of the cache engine:
+with memory only, it starts on the caller's context; with the distributed level of `Tooark.Caching.Distributed`, the
+engine reads Redis before calling it, and the handler starts on a thread-pool thread. In both cases the caller's own
+code after `SendAsync` stays on its context. ASP.NET Core and workers have no synchronization context, and
+`AsyncLocal` values flow as usual.
 
 ### Behavior pipeline
 

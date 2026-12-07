@@ -118,9 +118,12 @@ O mediador mantém o contexto de sincronização de quem chamou para o código d
 Server, WPF, WinForms, MAUI), com `Sequential` cada handler começa no contexto em que o `PublishAsync` foi chamado,
 mesmo quando o anterior termina numa thread do pool. A unidade de trabalho do `Tooark.Mediator.EntityFrameworkCore`
 também roda nele o handler, dentro da transação, e o `SaveChangesAsync` do `DbContext` da aplicação. Um handler que
-usa `ConfigureAwait(false)` sai do contexto só no próprio código. Com o cache do `Tooark.Mediator.Caching`, o handler
-roda dentro do factory do motor do cache, que pode chamá-lo numa thread do pool. O ASP.NET Core e os workers não têm
-contexto de sincronização, e os valores de `AsyncLocal` seguem como sempre.
+usa `ConfigureAwait(false)` sai do contexto só no próprio código. Com o cache do `Tooark.Mediator.Caching`, quando a
+resposta não está no cache o handler roda dentro do factory do motor do cache: só com a memória, começa no contexto de
+quem chamou; com o nível distribuído do `Tooark.Caching.Distributed`, o motor lê o Redis antes de chamá-lo, e o
+handler começa numa thread do pool. Nos dois casos, o código de quem chamou, depois do `SendAsync`, continua no
+contexto dele. O ASP.NET Core e os workers não têm contexto de sincronização, e os valores de `AsyncLocal` seguem como
+sempre.
 
 ### Pipeline de behaviors
 
