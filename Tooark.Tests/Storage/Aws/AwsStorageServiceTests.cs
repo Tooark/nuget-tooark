@@ -363,6 +363,22 @@ public class AwsStorageServiceTests
     Assert.False(await servico.ExistsAsync("a.txt", cancellationToken: TestContext.Current.CancellationToken));
   }
 
+  // Testa se o objeto inexistente devolve nulo também com a exceção própria do 404 do HeadObject (AWSSDK.S3 4.1.4)
+  [Fact]
+  public async Task GetInfoAsync_ShouldReturnNull_WhenSdkThrowsNotFoundException()
+  {
+    // Arrange
+    var cliente = new Mock<IAmazonS3>();
+    cliente
+      .Setup(c => c.GetObjectMetadataAsync(Bucket, "a.txt", It.IsAny<CancellationToken>()))
+      .ThrowsAsync(new Amazon.S3.Model.NotFoundException("Not Found") { StatusCode = HttpStatusCode.NotFound, ErrorCode = "NotFound" });
+    var servico = Criar(cliente.Object);
+
+    // Act & Assert
+    Assert.Null(await servico.GetInfoAsync("a.txt", cancellationToken: TestContext.Current.CancellationToken));
+    Assert.False(await servico.ExistsAsync("a.txt", cancellationToken: TestContext.Current.CancellationToken));
+  }
+
   // Testa se a exclusão de objeto existente o exclui e devolve verdadeiro
   [Fact]
   public async Task DeleteAsync_ShouldDelete_WhenObjectExists()

@@ -361,6 +361,30 @@ public class AwsDirectUploadServiceTests
     Assert.Same(erro, ex.InnerException);
   }
 
+  // Testa se o objeto sumido entre a conclusão e a leitura dos metadados vira a exceção do Tooark, também com a exceção
+  // própria do 404 do HeadObject (AWSSDK.S3 4.1.4)
+  [Fact]
+  public async Task CompleteUploadAsync_ShouldMapSdkNotFoundException_WhenMetadataIsMissing()
+  {
+    // Arrange
+    var erro = new Amazon.S3.Model.NotFoundException("Not Found") { StatusCode = HttpStatusCode.NotFound, ErrorCode = "NotFound" };
+    var cliente = ClienteDeConclusao((1, MiB, "\"a\""));
+    cliente.Setup(c => c.GetObjectMetadataAsync(Bucket, "videos/a.mp4", It.IsAny<CancellationToken>())).ThrowsAsync(erro);
+
+    // Act
+    var ex = await Assert.ThrowsAsync<NotFoundException>(() => Criar(cliente.Object).CompleteUploadAsync(new DirectUploadCompleteRequest
+    {
+      Key = "videos/a.mp4",
+      UploadId = "upload-1",
+      Size = MiB,
+      Parts = [new() { PartNumber = 1, ETag = "a" }]
+    }, TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Contains("Storage.ObjectNotFound", ex.GetErrorMessages());
+    Assert.Same(erro, ex.InnerException);
+  }
+
   // Testa se o abort devolve verdadeiro ao abortar e falso quando o upload não existia mais
   [Theory]
   [InlineData(true)]
