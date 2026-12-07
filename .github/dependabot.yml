@@ -9,8 +9,8 @@
 #     Microsoft.Testing.*, Microsoft.NET.Test.Sdk) is grouped separately and
 #     may include majors, because those packages only move together.
 #   - Runtime-bound packages (Microsoft.AspNetCore.Authentication.*,
-#     Microsoft.AspNetCore.DataProtection*, Microsoft.Extensions.*, EF Core,
-#     and coverlet.MTP, which follows the same major)
+#     Microsoft.Extensions.*, EF Core, and coverlet.MTP, which follows the
+#     same major)
 #     follow the line of the single target framework (net10.0 -> 10.0.x).
 #     Dependabot bumps their minor/patch releases; a major bump is ignored, because it only happens together
 #     with a new target framework, in a Tooark major. Up to 4.x these pins
@@ -80,8 +80,6 @@ updates:
     ignore:
       # Runtime-bound lines stay on the line of the target framework: no major bumps.
       - dependency-name: "Microsoft.AspNetCore.Authentication.*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.AspNetCore.DataProtection*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]

@@ -182,9 +182,11 @@ to run the security scanner locally.
 - **ASP.NET Core stays in the packages that need it.** Anything that requires
   the `Microsoft.AspNetCore.App` shared framework goes into a package that
   declares it (`Tooark.AspNetCore`, `Tooark.Dtos`, `Tooark.Observability`,
-  `Tooark.Securities.OpenId`, and `Tooark.Securities`, which gets it from
-  `Microsoft.AspNetCore.Authentication.JwtBearer`); the others must keep running on the base
-  runtime. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
+  `Tooark.Securities` and `Tooark.Securities.OpenId`); the others must keep
+  running on the base runtime. A package that references
+  `Microsoft.AspNetCore.Authentication.*` already brings the shared framework
+  to every consumer, so it declares the `FrameworkReference` too, to make that
+  visible. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
   from the out-of-band `Microsoft.AspNetCore.Http` 2.x package, and v5
   removed it. Code that needs `IFormFile` goes into `Tooark.AspNetCore` (see
   `Tooark.AspNetCore.Files`), built on the `Stream` and file-name members of
@@ -356,11 +358,12 @@ to run the security scanner locally.
 - `Shared/<File>.cs`, linked in the `.csproj` and compiled as an internal
   type: for an internal detail used by more than one package that must not
   become public API (`StrictConfiguration`, `AwsSdkSupport`, `OptionsGuard`,
-  `Transliteration`).
+  `Transliteration`, `ContainerEnvironment`).
   The same internal type ends up in each package that links the file, so when
   two of them grant `InternalsVisibleTo` to the tests, the name is ambiguous
   there (CS0433): the tests reach the type by reflection over each assembly
-  (see `StrictConfigurationSharedTests` and `OptionsGuardSharedTests`).
+  (see `StrictConfigurationSharedTests`, `OptionsGuardSharedTests` and
+  `ContainerEnvironmentTests`).
 - A public member in `Tooark.Utils` or `Tooark.Validations`: when the
   consumer also benefits from it.
 - Before writing a helper, look in both: regex with timeout (`Validation`),
