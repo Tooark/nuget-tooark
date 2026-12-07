@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 using Tooark.ValueObjects;
 
@@ -13,8 +14,10 @@ namespace Tooark.Entities;
 /// Herda de <see cref="DetailedEntity"/> para incluir informações para auditoria.
 /// Esta classe é usada para representar entidades que precisam de auditoria completa.
 /// Contém propriedades para armazenar informações sobre a versão da entidade, se foi excluída logicamente, e se foi restaurada.
+/// Implementa <see cref="IVersioned"/> e <see cref="ISoftDeletable"/>, como <see cref="VersionedEntity"/> e
+/// <see cref="SoftDeletableEntity"/>.
 /// </remarks>
-public abstract class AuditableEntity : DetailedEntity
+public abstract class AuditableEntity : DetailedEntity, IVersioned, ISoftDeletable
 {
   #region Constructors
 

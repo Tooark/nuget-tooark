@@ -257,6 +257,35 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
     Assert.Equal(UserId, reloaded.UpdatedById);
   }
 
+  // Testa se a entidade da aplicação que implementa ISoftDeletable sem herdar das classes do Tooark é excluída
+  // logicamente só com Deleted = true: sem autor, e por isso sem usuário atual
+  [Fact]
+  public async Task Remove_ShouldMarkDeletedWithoutAuthor_WhenApplicationEntityImplementsSoftDeletable()
+  {
+    // Arrange
+    var user = new TestCurrentUser(UserId);
+    var provider = BuildProvider(user);
+
+    var seed = NewContext(provider);
+    seed.Flags.Add(new Flag { Name = "beta" });
+    await seed.SaveChangesAsync(Token);
+
+    // Act
+    user.Id = null;
+
+    var context = NewContext(provider);
+    context.Flags.Remove(await context.Flags.SingleAsync(Token));
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewContext(provider);
+    var reloaded = await verification.Flags.IgnoreQueryFilters().SingleAsync(Token);
+
+    Assert.True(reloaded.Deleted);
+    Assert.Equal("beta", reloaded.Name);
+    Assert.Empty(await verification.Flags.ToListAsync(Token));
+  }
+
   // Testa se a exclusão lógica sem usuário falha e não altera a linha
   [Fact]
   public async Task Remove_ShouldThrow_WhenThereIsNoUser()

@@ -45,6 +45,19 @@ As entidades recebem Value Objects do pacote `Tooark.ValueObjects` — `CreatedB
 `DeletedBy`, `RestoredBy`, `FileStorage` e `Title` — e guardam o valor já convertido. O que entra é o
 objeto de valor (`CreatedBy`); o que a entidade expõe é o `Guid` (`CreatedById`).
 
+### Interfaces de capacidade
+
+| Interface        | Implementada por                         | Descrição                                           |
+| ---------------- | ---------------------------------------- | --------------------------------------------------- |
+| `ISoftDeletable` | `SoftDeletableEntity`, `AuditableEntity` | A entidade suporta exclusão lógica (`bool Deleted`) |
+| `IVersioned`     | `VersionedEntity`, `AuditableEntity`     | A entidade tem versão (`long Version`)              |
+
+As três classes herdam de `DetailedEntity` lado a lado, então as interfaces reconhecem a exclusão lógica e a versão sem
+testar cada classe: `entity is ISoftDeletable`. Elas ficam no namespace `Tooark.Entities.Interfaces`. O
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-convenções)
+aplica por elas o filtro de excluídos e o token de concorrência. Uma entidade da aplicação que as implementa sem uma
+das classes base recebe o filtro e o token, mas não tem autor na exclusão lógica nem incremento automático da versão.
+
 ### Interfaces de tenant
 
 | Interface                             | Descrição                                                                    |
@@ -173,7 +186,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
 - **Métodos**
   - `SetUpdatedBy(UpdatedBy updatedById)` — atualiza e incrementa a versão
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `IVersioned`.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-versionada).
 
@@ -189,7 +202,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `SetDeleted(UpdatedBy changedById)` — marca como deletada e atualiza; ignorada se já estiver deletada
   - `SetRestored(UpdatedBy changedById)` — restaura e atualiza; ignorada se não estiver deletada
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `ISoftDeletable`.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-deletável).
 
@@ -211,7 +224,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `SetDeleted(DeletedBy deletedById)` — marca como deletada, registra o usuário e a data da exclusão, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se já estiver deletada
   - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se não estiver deletada. `DeletedById` e `DeletedAt` guardam a última exclusão
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `IVersioned` e `ISoftDeletable`. Não herda de `VersionedEntity` nem de `SoftDeletableEntity`: para reconhecer a capacidade, teste as interfaces, e não essas classes.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-auditável).
 

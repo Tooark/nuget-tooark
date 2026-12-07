@@ -57,9 +57,9 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   #region Private Fields
 
   /// <summary>
-  /// Nome da propriedade que marca a exclusão lógica, igual nas duas classes base que a declaram.
+  /// Nome da propriedade que marca a exclusão lógica.
   /// </summary>
-  private const string DeletedProperty = nameof(SoftDeletableEntity.Deleted);
+  private const string DeletedProperty = nameof(ISoftDeletable.Deleted);
 
   /// <summary>
   /// Nome da propriedade com o tenant da entidade.
@@ -73,7 +73,7 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   [
     nameof(DetailedEntity.UpdatedAt),
     nameof(DetailedEntity.UpdatedById),
-    nameof(VersionedEntity.Version)
+    nameof(IVersioned.Version)
   ];
 
   #endregion
@@ -306,12 +306,17 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   /// <summary>
   /// Converte a remoção em exclusão lógica quando a entidade a suporta.
   /// </summary>
+  /// <remarks>
+  /// As duas classes base do Tooark são marcadas pelo <c>SetDeleted</c> delas, com o autor. A entidade da aplicação
+  /// que implementa <see cref="ISoftDeletable"/> por conta própria não tem esse método, e recebe só
+  /// <c>Deleted = true</c>, sem autor.
+  /// </remarks>
   /// <param name="entry">A entrada marcada para remoção.</param>
   /// <param name="userId">A função que resolve o autor.</param>
   private static void SoftDelete(EntityEntry entry, Func<Guid> userId)
   {
     // Só as entidades com o campo de exclusão mapeado podem ser excluídas logicamente
-    if (entry.Entity is not (SoftDeletableEntity or AuditableEntity) || entry.Metadata.FindProperty(DeletedProperty) is null)
+    if (entry.Entity is not ISoftDeletable || entry.Metadata.FindProperty(DeletedProperty) is null)
     {
       return;
     }
@@ -324,8 +329,23 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
       return;
     }
 
-    // Resolve o autor antes de mexer no rastreio, para que a falha não deixe a entrada pela metade
-    var author = userId();
+    // Resolve o autor antes de mexer no rastreio, para que a falha não deixe a entrada pela metade. Cada classe base
+    // recebe o autor em um objeto de valor diferente, e as duas ignoram a chamada quando a entidade já está marcada,
+    // então a versão sobe uma única vez.
+    Action? markDeleted = null;
+
+    switch (entry.Entity)
+    {
+      case SoftDeletableEntity softDeletable:
+        var updatedBy = new UpdatedBy(userId());
+        markDeleted = () => softDeletable.SetDeleted(updatedBy);
+        break;
+
+      case AuditableEntity auditable:
+        var deletedBy = new DeletedBy(userId());
+        markDeleted = () => auditable.SetDeleted(deletedBy);
+        break;
+    }
 
     // Voltar para Unchanged, e não para Modified, mantém o UPDATE restrito ao que mudou de fato: a detecção
     // logo abaixo compara os valores atuais com os originais, que a remoção não descartou.
@@ -334,18 +354,14 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
     // O Remove() do dono também marcou as partes dele (owned types) para remoção
     RestoreOwned(entry);
 
-    // Cada classe base recebe o autor em um objeto de valor diferente. As duas ignoram a chamada quando a
-    // entidade já está marcada, então a versão sobe uma única vez.
-    switch (entry.Entity)
+    if (markDeleted is null)
     {
-      case SoftDeletableEntity softDeletable:
-        softDeletable.SetDeleted(new UpdatedBy(author));
-        break;
+      entry.Property(DeletedProperty).CurrentValue = true;
 
-      case AuditableEntity auditable:
-        auditable.SetDeleted(new DeletedBy(author));
-        break;
+      return;
     }
+
+    markDeleted();
 
     // Os métodos da entidade alteram as propriedades depois da detecção já ter rodado
     entry.DetectChanges();

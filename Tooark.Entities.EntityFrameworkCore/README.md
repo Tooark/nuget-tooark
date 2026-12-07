@@ -222,7 +222,7 @@ The result is one increment of `Version` per `SaveChanges` that changed the enti
 
 ## 🧹 Soft Delete
 
-`Remove()` on a `SoftDeletableEntity` or an `AuditableEntity` becomes an update: the interceptor calls the entity's `SetDeleted` with the author and the row stays in the database with `Deleted = true`. Any other entity is deleted for real.
+`Remove()` on a `SoftDeletableEntity` or an `AuditableEntity` becomes an update: the interceptor calls the entity's `SetDeleted` with the author and the row stays in the database with `Deleted = true`. An entity of the application that implements `ISoftDeletable` (from `Tooark.Entities`) without one of these base classes is soft-deleted too, with `Deleted = true` only: it has no `SetDeleted` and no author fields. Any other entity is deleted for real.
 
 ```csharp
 context.Products.Remove(product);
@@ -372,12 +372,12 @@ of tenant X is accepted, and the database deletes it when tenant X deletes the p
 
 `ApplyTooarkConventions()` goes over the entity types that are already in the model and applies:
 
-| Convention          | Applies to the descendants of             | Effect                                                                                                                                    |
-| ------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Soft delete filter  | `SoftDeletableEntity`, `AuditableEntity`  | Query filter `!Deleted` on the entity (on the root of the hierarchy)                                                                      |
-| Concurrency token   | `VersionedEntity`, `AuditableEntity`      | `Version` becomes a concurrency token                                                                                                     |
-| Tenant              | `ITenantEntity`                           | Named filter `Tooark.Tenant`, `TenantId` as concurrency token and an index (with the context; see [Tenant Isolation](#-tenant-isolation)) |
-| Tenant foreign keys | `ITenantEntity`, with `TenantForeignKeys` | Foreign keys between tenant entities composed with the tenant (see [Foreign keys between tenants](#foreign-keys-between-tenants))         |
+| Convention          | Applies to the entities that implement                      | Effect                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Soft delete filter  | `ISoftDeletable` (`SoftDeletableEntity`, `AuditableEntity`) | Query filter `!Deleted` on the entity (on the root of the hierarchy)                                                                      |
+| Concurrency token   | `IVersioned` (`VersionedEntity`, `AuditableEntity`)         | `Version` becomes a concurrency token                                                                                                     |
+| Tenant              | `ITenantEntity`                                             | Named filter `Tooark.Tenant`, `TenantId` as concurrency token and an index (with the context; see [Tenant Isolation](#-tenant-isolation)) |
+| Tenant foreign keys | `ITenantEntity`, with `TenantForeignKeys`                   | Foreign keys between tenant entities composed with the tenant (see [Foreign keys between tenants](#foreign-keys-between-tenants))         |
 
 ### Call it last
 

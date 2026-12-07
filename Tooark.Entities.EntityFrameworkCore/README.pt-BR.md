@@ -221,7 +221,7 @@ O resultado é um incremento da `Version` por `SaveChanges` que alterou a entida
 
 ## 🧹 Exclusão Lógica
 
-O `Remove()` de uma `SoftDeletableEntity` ou de uma `AuditableEntity` vira uma atualização: o interceptor chama o `SetDeleted` da entidade com o autor e a linha fica no banco com `Deleted = true`. Qualquer outra entidade é apagada de verdade.
+O `Remove()` de uma `SoftDeletableEntity` ou de uma `AuditableEntity` vira uma atualização: o interceptor chama o `SetDeleted` da entidade com o autor e a linha fica no banco com `Deleted = true`. Uma entidade da aplicação que implementa `ISoftDeletable` (do `Tooark.Entities`) sem uma dessas classes base também é excluída logicamente, só com `Deleted = true`: ela não tem `SetDeleted` nem campos de autor. Qualquer outra entidade é apagada de verdade.
 
 ```csharp
 context.Products.Remove(product);
@@ -372,12 +372,12 @@ referencia um principal do tenant X é aceito, e o banco o apaga quando o tenant
 
 O `ApplyTooarkConventions()` percorre os tipos de entidade que já estão no modelo e aplica:
 
-| Convenção                      | Vale para as descendentes de             | Efeito                                                                                                                                                    |
-| ------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filtro de excluídos            | `SoftDeletableEntity`, `AuditableEntity` | Filtro de consulta `!Deleted` na entidade (na raiz da hierarquia)                                                                                         |
-| Token de concorrência          | `VersionedEntity`, `AuditableEntity`     | A `Version` vira token de concorrência                                                                                                                    |
-| Tenant                         | `ITenantEntity`                          | Filtro nomeado `Tooark.Tenant`, `TenantId` como token de concorrência e um índice (com o contexto; veja [Isolamento por Tenant](#-isolamento-por-tenant)) |
-| Tenant nas chaves estrangeiras | `ITenantEntity`, com `TenantForeignKeys` | Chaves estrangeiras entre entidades com tenant compostas pelo tenant (veja [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants))       |
+| Convenção                      | Vale para as entidades que implementam                      | Efeito                                                                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filtro de excluídos            | `ISoftDeletable` (`SoftDeletableEntity`, `AuditableEntity`) | Filtro de consulta `!Deleted` na entidade (na raiz da hierarquia)                                                                                         |
+| Token de concorrência          | `IVersioned` (`VersionedEntity`, `AuditableEntity`)         | A `Version` vira token de concorrência                                                                                                                    |
+| Tenant                         | `ITenantEntity`                                             | Filtro nomeado `Tooark.Tenant`, `TenantId` como token de concorrência e um índice (com o contexto; veja [Isolamento por Tenant](#-isolamento-por-tenant)) |
+| Tenant nas chaves estrangeiras | `ITenantEntity`, com `TenantForeignKeys`                    | Chaves estrangeiras entre entidades com tenant compostas pelo tenant (veja [Chaves estrangeiras entre tenants](#chaves-estrangeiras-entre-tenants))       |
 
 ### Chame por último
 

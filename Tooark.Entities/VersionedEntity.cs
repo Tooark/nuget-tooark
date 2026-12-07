@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Tooark.Entities.Interfaces;
 using Tooark.ValueObjects;
 
 namespace Tooark.Entities;
@@ -11,8 +12,9 @@ namespace Tooark.Entities;
 /// <remarks>
 /// Herda de <see cref="DetailedEntity"/> para incluir informações para auditoria.
 /// Esta classe é usada para representar entidades que suportam versionamento.
+/// Implementa <see cref="IVersioned"/>.
 /// </remarks>
-public abstract class VersionedEntity : DetailedEntity
+public abstract class VersionedEntity : DetailedEntity, IVersioned
 {
   #region Constructors
 

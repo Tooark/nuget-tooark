@@ -45,6 +45,20 @@ The entities receive Value Objects from the `Tooark.ValueObjects` package — `C
 `DeletedBy`, `RestoredBy`, `FileStorage` and `Title` — and keep the already converted value. What goes in
 is the value object (`CreatedBy`); what the entity exposes is the `Guid` (`CreatedById`).
 
+### Capability interfaces
+
+| Interface        | Implemented by                           | Description                                      |
+| ---------------- | ---------------------------------------- | ------------------------------------------------ |
+| `ISoftDeletable` | `SoftDeletableEntity`, `AuditableEntity` | The entity supports soft delete (`bool Deleted`) |
+| `IVersioned`     | `VersionedEntity`, `AuditableEntity`     | The entity has a version (`long Version`)        |
+
+The three classes inherit from `DetailedEntity` side by side, so the interfaces recognize soft delete and versioning
+without testing each class: `entity is ISoftDeletable`. They live in the `Tooark.Entities.Interfaces` namespace.
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#-conventions)
+applies the soft delete filter and the concurrency token through them. An entity of the application that implements
+them without one of the base classes gets the filter and the token, but no author on the soft delete and no automatic
+increment of the version.
+
 ### Tenant interfaces
 
 | Interface                             | Description                                                               |
@@ -172,7 +186,7 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
 - **Methods**
   - `SetUpdatedBy(UpdatedBy updatedById)` — updates and increments the version
 - **Notes**
-  - Inherits from `DetailedEntity`.
+  - Inherits from `DetailedEntity` and implements `IVersioned`.
   - On invalid data, throws `BadRequestException`.
   - [Usage Examples](#versioned-entity).
 
@@ -188,7 +202,7 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - `SetDeleted(UpdatedBy changedById)` — marks as deleted and updates; ignored if already deleted
   - `SetRestored(UpdatedBy changedById)` — restores and updates; ignored if not deleted
 - **Notes**
-  - Inherits from `DetailedEntity`.
+  - Inherits from `DetailedEntity` and implements `ISoftDeletable`.
   - On invalid data, throws `BadRequestException`.
   - [Usage Examples](#soft-deletable-entity).
 
@@ -210,7 +224,7 @@ without interrupting the flow. To interrupt, use `EnsureNotDeleted()`, which thr
   - `SetDeleted(DeletedBy deletedById)` — marks as deleted, records the user and date of the deletion, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if already deleted
   - `SetRestored(RestoredBy restoredById)` — restores, records the user and date of the restoration, updates `UpdatedById`/`UpdatedAt` and increments the version; ignored if not deleted. `DeletedById` and `DeletedAt` keep the last deletion
 - **Notes**
-  - Inherits from `DetailedEntity`.
+  - Inherits from `DetailedEntity` and implements `IVersioned` and `ISoftDeletable`. It does not inherit from `VersionedEntity` or `SoftDeletableEntity`: test the interfaces, not those classes, to recognize the capability.
   - On invalid data, throws `BadRequestException`.
   - [Usage Examples](#auditable-entity).
 

@@ -42,14 +42,14 @@ public static class ModelBuilderExtensions
   #region Private Fields
 
   /// <summary>
-  /// Nome da propriedade que marca a exclusão lógica, igual nas duas classes base que a declaram.
+  /// Nome da propriedade que marca a exclusão lógica.
   /// </summary>
-  private const string DeletedProperty = nameof(SoftDeletableEntity.Deleted);
+  private const string DeletedProperty = nameof(ISoftDeletable.Deleted);
 
   /// <summary>
-  /// Nome da propriedade de versão, igual nas duas classes base que a declaram.
+  /// Nome da propriedade de versão.
   /// </summary>
-  private const string VersionProperty = nameof(VersionedEntity.Version);
+  private const string VersionProperty = nameof(IVersioned.Version);
 
   /// <summary>
   /// Nome da propriedade com o tenant da entidade.
@@ -80,9 +80,10 @@ public static class ModelBuilderExtensions
   /// Chame por último no <c>OnModelCreating</c>: o método só enxerga as entidades já adicionadas ao modelo, e
   /// um <c>HasQueryFilter</c> chamado depois substitui o filtro de excluídos. O filtro que a entidade já tem
   /// é preservado e combinado com o de excluídos.
-  /// O filtro vale para as descendentes de <see cref="SoftDeletableEntity"/> e de
-  /// <see cref="AuditableEntity"/>, e o token de concorrência para as de <see cref="VersionedEntity"/> e de
-  /// <see cref="AuditableEntity"/>. Tipos owned ficam de fora, e tipos sem chave recebem só o filtro.
+  /// O filtro vale para as entidades que implementam <see cref="ISoftDeletable"/> (as descendentes de
+  /// <see cref="SoftDeletableEntity"/> e de <see cref="AuditableEntity"/>), e o token de concorrência para as que
+  /// implementam <see cref="IVersioned"/> (as de <see cref="VersionedEntity"/> e de <see cref="AuditableEntity"/>).
+  /// Tipos owned ficam de fora, e tipos sem chave recebem só o filtro.
   /// <para>
   /// Esta sobrecarga não aplica o filtro de tenant, que precisa do contexto para ler o tenant a cada consulta. Um
   /// modelo com entidades que implementam <see cref="ITenantEntity"/> falha na montagem com
@@ -277,20 +278,18 @@ public static class ModelBuilderExtensions
   }
 
   /// <summary>
-  /// Verifica se o tipo descende de uma classe base com exclusão lógica.
+  /// Verifica se o tipo suporta exclusão lógica.
   /// </summary>
   /// <param name="type">O tipo CLR da entidade.</param>
-  /// <returns><c>true</c> quando o tipo suporta exclusão lógica.</returns>
-  private static bool IsSoftDeletable(Type type) =>
-    typeof(SoftDeletableEntity).IsAssignableFrom(type) || typeof(AuditableEntity).IsAssignableFrom(type);
+  /// <returns><c>true</c> quando o tipo implementa <see cref="ISoftDeletable"/>.</returns>
+  private static bool IsSoftDeletable(Type type) => typeof(ISoftDeletable).IsAssignableFrom(type);
 
   /// <summary>
-  /// Verifica se o tipo descende de uma classe base com versão.
+  /// Verifica se o tipo tem versão.
   /// </summary>
   /// <param name="type">O tipo CLR da entidade.</param>
-  /// <returns><c>true</c> quando o tipo tem versão.</returns>
-  private static bool IsVersioned(Type type) =>
-    typeof(VersionedEntity).IsAssignableFrom(type) || typeof(AuditableEntity).IsAssignableFrom(type);
+  /// <returns><c>true</c> quando o tipo implementa <see cref="IVersioned"/>.</returns>
+  private static bool IsVersioned(Type type) => typeof(IVersioned).IsAssignableFrom(type);
 
   /// <summary>
   /// Verifica se o tipo pertence a um tenant.

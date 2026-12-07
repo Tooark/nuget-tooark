@@ -185,6 +185,21 @@ public class ModelBuilderExtensionsTests : EntityFrameworkCoreTestBase
     Assert.DoesNotContain(model.FindEntityType(typeof(Article))!.GetProperties(), property => property.IsConcurrencyToken);
   }
 
+  // Testa se a entidade da aplicação que implementa IVersioned e ISoftDeletable recebe o token e o filtro
+  [Fact]
+  public void ApplyTooarkConventions_ShouldApplyTokenAndFilter_WhenApplicationEntityImplementsInterfaces()
+  {
+    // Arrange
+    var model = NewContext(BuildProvider()).Model;
+
+    // Act
+    var flag = model.FindEntityType(typeof(Flag))!;
+
+    // Assert
+    Assert.True(flag.FindProperty(nameof(Flag.Version))!.IsConcurrencyToken);
+    Assert.NotEmpty(flag.GetDeclaredQueryFilters());
+  }
+
   // Testa se dois contextos atualizando a mesma linha fazem a segunda gravação falhar
   [Fact]
   public async Task SaveChanges_ShouldThrowConcurrency_WhenTwoContextsUpdateTheSameRow()
