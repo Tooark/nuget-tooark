@@ -12,7 +12,7 @@ namespace Tooark.Tests.Configuration;
 public class OptionsGuardSharedTests
 {
   // Quantos pacotes compilam a conferência
-  private const int Pacotes = 3;
+  private const int Pacotes = 4;
 
   // Os pacotes que compilam a conferência, pelo nome do assembly
   public static TheoryData<string> Assemblies()

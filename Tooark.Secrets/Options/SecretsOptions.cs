@@ -127,10 +127,7 @@ public class SecretsOptions
   {
     // Fora do intervalo, o startup ficaria preso por horas ou a carga estouraria o temporizador e, com a fonte
     // opcional, a aplicação subiria sem os valores do cofre
-    if (TimeoutSeconds is < 1 or > MaximumTimeoutSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Secrets.TimeoutInvalid;1;{MaximumTimeoutSeconds}");
-    }
+    OptionsGuard.Range("Options.Secrets.TimeoutInvalid", TimeoutSeconds, 1, MaximumTimeoutSeconds);
 
     if (CacheMinutes < 0)
     {
