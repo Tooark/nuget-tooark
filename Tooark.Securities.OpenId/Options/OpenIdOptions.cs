@@ -482,18 +482,9 @@ public class OpenIdOptions
   /// </summary>
   /// <param name="endpoint">Endereço a verificar.</param>
   /// <returns>True quando o endereço é aceitável.</returns>
-  protected bool IsValidEndpoint(string endpoint)
-  {
-    // Precisa ser uma URL absoluta
-    if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
-    {
-      return false;
-    }
-
+  protected bool IsValidEndpoint(string endpoint) =>
     // HTTPS sempre; HTTP apenas quando explicitamente liberado
-    return uri.Scheme == Uri.UriSchemeHttps
-      || (!RequireHttpsMetadata && uri.Scheme == Uri.UriSchemeHttp);
-  }
+    OptionsGuard.IsHttpUrl(endpoint, RequireHttpsMetadata, out _);
 
   /// <summary>
   /// Verifica se o caminho é relativo à raiz da aplicação.

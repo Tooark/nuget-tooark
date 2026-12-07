@@ -251,9 +251,10 @@ public class EntraOptionsTests
 
   // Teste para verificar que a instância precisa ser uma URL HTTPS
   [Theory]
-  [InlineData("http://login.microsoftonline.com/")]
-  [InlineData("login.microsoftonline.com")]
-  public void Validate_WithInvalidInstance_ShouldThrow(string instance)
+  [InlineData("http://login.microsoftonline.com/", "http://login.microsoftonline.com/")]
+  [InlineData("login.microsoftonline.com", "login.microsoftonline.com/")]
+  [InlineData("ftp://login.microsoftonline.com", "ftp://login.microsoftonline.com/")]
+  public void Validate_WithInvalidInstance_ShouldThrow(string instance, string normalizada)
   {
     // Arrange
     var options = CreateValidOptions();
@@ -263,7 +264,8 @@ public class EntraOptionsTests
     var ex = Assert.Throws<InternalServerErrorException>(() => options.Validate(true));
 
     // Assert
-    Assert.Contains(ex.GetErrorMessages(), message => message.StartsWith("Options.OpenId.Entra.Instance.Invalid;"));
+    // A mensagem leva a instância já com a barra final que o setter acrescenta
+    Assert.Contains(ex.GetErrorMessages(), message => message == $"Options.OpenId.Entra.Instance.Invalid;{normalizada}");
   }
 
   // Teste para verificar que multi-tenant exige emissores explícitos

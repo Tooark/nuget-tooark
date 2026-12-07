@@ -357,7 +357,7 @@ public class EntraOptions : OpenIdOptions
     }
 
     // A instância compõe a Authority, então precisa ser válida por si só
-    if (!Uri.TryCreate(Instance, UriKind.Absolute, out var instance) || instance.Scheme != Uri.UriSchemeHttps)
+    if (!OptionsGuard.IsHttpUrl(Instance, requireHttps: true, out _))
     {
       throw new InternalServerErrorException($"Options.OpenId.Entra.Instance.Invalid;{Instance}");
     }

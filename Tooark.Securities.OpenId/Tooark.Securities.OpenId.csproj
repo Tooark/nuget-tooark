@@ -29,9 +29,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
   </ItemGroup>
 
-  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <!-- Leitura das seções com a configuração estrita opcional e conferência das opções, compartilhadas como código-fonte (tipos internos) -->
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Compile Include="..\Shared\OptionsGuard.cs" Link="Shared\OptionsGuard.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 
