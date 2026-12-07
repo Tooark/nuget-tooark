@@ -544,6 +544,71 @@ public class VaultSecretsTests
     Assert.Empty(registrado.Requisicoes);
   }
 
+  // Testa se a fonte de configuração com handler carrega os segredos pelas chamadas ao handler da aplicação
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldLoadThroughTheHandlerOfTheApplication()
+  {
+    // Arrange
+    var cofre = Cofre();
+
+    // Act
+    var configuracao = new ConfigurationBuilder().AddTooarkSecretsVault(cofre, ComToken).Build();
+
+    // Assert
+    Assert.Equal("segredo-jwt", configuracao["Jwt:Secret"]);
+    Assert.Equal("chave-s3", configuracao["Storage:SecretKey"]);
+    Assert.Contains(cofre.Requisicoes, requisicao => requisicao.Caminho == "/v1/secret/data/arkuest/prod");
+  }
+
+  // Testa se a fonte de configuração não descarta o handler da aplicação depois da carga
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldNotDisposeTheHandlerAfterTheLoad()
+  {
+    // Arrange
+    using var handler = new HandlerDescartavel();
+
+    // Act
+    // A carga falha no handler que recusa as chamadas; com a fonte opcional, a configuração é montada mesmo assim
+    new ConfigurationBuilder().AddTooarkSecretsVault(handler, opcoes =>
+    {
+      ComToken(opcoes);
+      opcoes.Optional = true;
+    }).Build();
+
+    // Assert
+    Assert.False(handler.Descartado);
+  }
+
+  // Testa se a fonte de configuração com handler recusa o builder e o handler nulos
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldThrow_WhenTheBuilderOrTheHandlerIsNull()
+  {
+    // Arrange
+    var cofre = Cofre();
+
+    // Act
+    var semBuilder = Assert.Throws<ArgumentNullException>(() => TooarkConfiguration.AddTooarkSecretsVault(null!, cofre, ComToken));
+    var semHandler = Assert.Throws<ArgumentNullException>(() => new ConfigurationBuilder().AddTooarkSecretsVault((HttpMessageHandler)null!, ComToken));
+
+    // Assert
+    Assert.Equal(("builder", "handler"), (semBuilder.ParamName, semHandler.ParamName));
+  }
+
+  // Testa se a chamada com um argumento só continua indo para a sobrecarga sem handler, sem ambiguidade
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldKeepTheCallWithOneArgument()
+  {
+    // Arrange
+    var builder = new ConfigurationBuilder();
+
+    // Act
+    // Só compila se a chamada não for ambígua; falha nas opções (sem endereço ou sem caminho), e não no handler
+    var ex = Record.Exception(() => builder.AddTooarkSecretsVault(null));
+
+    // Assert
+    Assert.IsType<InternalServerErrorException>(ex);
+  }
+
   // Testa se o handler padrão recicla as conexões a cada 5 minutos, para a troca de DNS do cofre valer
   [Fact]
   public void CreateDefaultHandler_ShouldLimitTheConnectionLifetime()

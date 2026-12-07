@@ -81,14 +81,22 @@ disposed with the service, and its connection lifetime applies. The registration
 with an `HttpMessageHandler` in the container: register the service before `AddTooarkSecretsVault`, which keeps the
 first `ISecretService` and still registers and validates the options.
 
+The configuration source takes the same handler: `AddTooarkSecretsVault(handler, configure)`. The action is required
+in this overload (pass `null` when you do not use it), so that a call with a single argument is never ambiguous
+between the two. The handler is only used during the load and is not disposed after it.
+
 ```csharp
 using Microsoft.Extensions.Options;
 using Tooark.Secrets.Interfaces;
 using Tooark.Secrets.Vault;
+using Tooark.Secrets.Vault.Injections;
 using Tooark.Secrets.Vault.Options;
 
 var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
 handler.SslOptions.RemoteCertificateValidationCallback = ValidateWithCompanyCa;
+
+// The configuration source and the service go through the same handler
+builder.Configuration.AddTooarkSecretsVault(handler, null);
 
 builder.Services.AddSingleton<ISecretService>(provider =>
   new VaultSecretService(handler, provider.GetRequiredService<IOptions<VaultSecretsOptions>>()));
