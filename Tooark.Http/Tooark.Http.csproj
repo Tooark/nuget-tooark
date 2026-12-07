@@ -1,22 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Http</PackageId>
-    <Title>Tooark.Http</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, http, httpclient, resilience, ssrf, .NET</PackageTags>
-    <Summary>Outbound HTTP for .NET projects: a thin service over IHttpClientFactory, resilience and an SSRF guard.</Summary>
-    <PackageDescription>Library for outbound HTTP in .NET projects: a thin JSON service over IHttpClientFactory with resilience, error mapping to the Tooark exceptions and an outbound guard against SSRF.</PackageDescription>
     <Description>Library for outbound HTTP in .NET projects: a thin JSON service over IHttpClientFactory with resilience, error mapping to the Tooark exceptions and an outbound guard against SSRF.</Description>
+    <PackageTags>tooark;toolkit;http;httpclient;resilience;ssrf;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
+    <!-- Os testes trocam a resolução de DNS da guarda de saída e exercitam a regra de bloqueio -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
+    <ProjectReference Include="..\Tooark.Notifications\Tooark.Notifications.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
   <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->

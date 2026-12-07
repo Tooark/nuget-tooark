@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Observability</PackageId>
-    <Title>Tooark.Observability</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, observability, opentelemetry, tracing, metrics, logging, .NET</PackageTags>
-    <Summary>OpenTelemetry-based observability for .NET applications with easy configuration.</Summary>
-    <PackageDescription>Package providing OpenTelemetry-based observability (traces, metrics, logs) with sensible defaults and easy configuration via appsettings for .NET applications.</PackageDescription>
-    <Description>Library for managing OpenTelemetry observability with predefined configurations for traces, metrics, and logs, ensuring consistent telemetry collection for .NET projects.</Description>
+    <Description>Library with OpenTelemetry-based observability (traces, metrics and logs) for .NET applications, with sensible defaults and configuration through appsettings.</Description>
+    <PackageTags>tooark;toolkit;observability;opentelemetry;tracing;metrics;logging;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam a normalização das chaves de atributo e dos cabeçalhos OTLP -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />

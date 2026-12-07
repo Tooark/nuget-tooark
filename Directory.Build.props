@@ -1,9 +1,19 @@
 <Project>
 
   <PropertyGroup>
+    <!--
+      O alvo, o autor e os metadados comuns dos pacotes ficam aqui; o csproj de cada lib só declara a Description e
+      as PackageTags. O PackageId e o Title vêm do nome do projeto (padrão do SDK). Trocar o alvo em uma major é
+      editar esta linha (e o docs/build.py lê o alvo daqui).
+    -->
+    <TargetFramework>net10.0</TargetFramework>
     <Version>5.1.0</Version>
-    <Owners>Tooark</Owners>
+    <Authors>Paulo Sergio de Freitas Junior</Authors>
     <Company>Tooark</Company>
+    <!--
+      Ano fixo, atualizado no primeiro lançamento de cada ano: um valor calculado pela data faria o mesmo commit
+      gerar pacotes diferentes conforme o ano do build, contra o Deterministic e o ContinuousIntegrationBuild abaixo.
+    -->
     <Copyright>Copyright (c) 2026 Tooark</Copyright>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

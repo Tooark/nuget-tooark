@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Extensions</PackageId>
-    <Title>Tooark.Extensions</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, extensions, utilities, localization, i18n, stringlocalizer, string, slug, enumerable, .NET</PackageTags>
-    <Summary>Management of extensions and utilities for .NET projects.</Summary>
-    <PackageDescription>Package for managing extensions and utilities for .NET applications.</PackageDescription>
-    <Description>Library for managing extensions and utilities, facilitating the development and maintenance of .NET projects.</Description>
+    <Description>Library with extensions and utilities for .NET projects: a JSON string localizer for IStringLocalizer with the Tooark message catalog in Portuguese, English and Spanish, and string and enumerable extensions.</Description>
+    <PackageTags>tooark;toolkit;extensions;utilities;localization;i18n;stringlocalizer;string;slug;enumerable;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Localization" />
   </ItemGroup>
 

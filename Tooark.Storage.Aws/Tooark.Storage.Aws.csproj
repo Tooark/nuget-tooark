@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Storage.Aws</PackageId>
-    <Title>Tooark.Storage.Aws</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, storage, aws, s3, minio, signed url, presigned url, .NET</PackageTags>
-    <Summary>Amazon S3 provider for the Tooark storage abstractions.</Summary>
-    <PackageDescription>Package that implements the Tooark IStorageService on Amazon S3 and S3-compatible services (MinIO, LocalStack, Cloudflare R2), with presigned URLs for reading and writing.</PackageDescription>
-    <Description>Library with the Amazon S3 provider of Tooark.Storage: upload, download, delete, metadata and presigned URLs, with credentials from the options or from the AWS default credential chain.</Description>
+    <Description>Library that implements the Tooark IStorageService and IDirectUploadService on Amazon S3 and S3-compatible services (MinIO, LocalStack, Cloudflare R2): upload, streaming download, delete, metadata, presigned URLs for reading and writing, and direct upload from the browser in parts or with presigned POST forms.</Description>
+    <PackageTags>tooark;toolkit;storage;aws;s3;minio;signed-url;presigned-url;direct-upload;multipart-upload;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

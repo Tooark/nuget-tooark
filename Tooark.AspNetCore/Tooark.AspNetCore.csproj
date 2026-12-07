@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.AspNetCore</PackageId>
-    <Title>Tooark.AspNetCore</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, aspnetcore, mvc, modelstate, problemdetails, exceptionhandler, minimalapi, filters, middlewares, tenant, multitenancy, .NET</PackageTags>
-    <Summary>ASP.NET Core integration for Tooark.</Summary>
-    <PackageDescription>Package with the ASP.NET Core specific pieces of Tooark for .NET applications.</PackageDescription>
-    <Description>Library that concentrates everything in Tooark that depends on ASP.NET Core, keeping the other packages free of the shared framework requirement.</Description>
+    <Description>Library with the ASP.NET Core pieces of Tooark: Problem Details (RFC 9457) for the Tooark exceptions in controllers and minimal APIs, the ResponseDto envelope for ModelState failures, MVC validation of the Tooark attributes, IFormFile extensions and the tenant of each request, resolved from the signed-in user.</Description>
+    <PackageTags>tooark;toolkit;aspnetcore;mvc;modelstate;problemdetails;exception-handler;minimal-api;filters;middlewares;tenant;multitenancy;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +12,9 @@
     <ProjectReference Include="..\Tooark.Entities\Tooark.Entities.csproj" />
     <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
     <ProjectReference Include="..\Tooark.Extensions\Tooark.Extensions.csproj" />
+    <ProjectReference Include="..\Tooark.Notifications\Tooark.Notifications.csproj" />
+    <ProjectReference Include="..\Tooark.Utils\Tooark.Utils.csproj" />
+    <ProjectReference Include="..\Tooark.Validations\Tooark.Validations.csproj" />
   </ItemGroup>
 
   <ItemGroup>

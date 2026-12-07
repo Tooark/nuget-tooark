@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Securities</PackageId>
-    <Title>Tooark.Securities</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, security, cryptography, token, dataprotection, .NET</PackageTags>
-    <Summary>Management of predefined and validated Security Objects for .NET projects.</Summary>
-    <PackageDescription>Package for managing predefined and validated Security Objects for .NET applications.</PackageDescription>
-    <Description>Library managing predefined and validated Security Objects, ensuring data integrity and consistency for .NET projects.</Description>
+    <Description>Security library for .NET applications: AES cryptography with key rotation, JWT issuing, validation and Bearer authentication, PBKDF2 password hashing, secure tokens, TOTP second factor with recovery codes, and the configuration of ASP.NET Core Data Protection.</Description>
+    <PackageTags>tooark;toolkit;security;cryptography;aes;jwt;password-hashing;pbkdf2;totp;token;dataprotection;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam os membros internos (Base32, Base64Url, validação das chaves) -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

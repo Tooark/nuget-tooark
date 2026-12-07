@@ -201,12 +201,23 @@ to run the security scanner locally.
 - `TargetFramework`, `Authors`, version, license, icon and README come from
   `Directory.Build.props`. Do not declare `PackageId`, `Title`, `Summary` or
   `PackageDescription`.
-- Every package or project whose type appears in the code of the package is
-  declared in the `.csproj`, even when it would arrive transitively. A
-  reference that only shows up in an `<exception cref>` is not declared: use
-  `<c>` there instead.
+- Every Tooark project and every third-party package whose type appears in the
+  code of the package is declared in the `.csproj`, even when it would arrive
+  transitively. For the `Microsoft.Extensions` abstractions, declare the
+  package of each entry point the code uses:
+  `Microsoft.Extensions.DependencyInjection.Abstractions` for the registration,
+  `Microsoft.Extensions.Options.ConfigurationExtensions` for reading a section,
+  `Microsoft.Extensions.Http` for `IHttpClientFactory`. What those bring along
+  (`Options`, `Primitives`, `Configuration.Abstractions`,
+  `Logging.Abstractions`) does not need its own line, and a package that
+  declares the `Microsoft.AspNetCore.App` shared framework gets all of them
+  from it. A reference that only shows up in an `<exception cref>` is not
+  declared: use `<c>` there instead.
 - A runtime-bound package used directly gets a `PackageVersion` on the line of
-  the target framework.
+  the target framework. A runtime-bound package that only arrives through a
+  dependency and resolves below that line also gets one, without a
+  `PackageReference` (transitive pinning); it then becomes a dependency of every
+  package that receives it, so pin only what would otherwise fall behind.
 - `InternalsVisibleTo` goes into the `.csproj`
   (`<InternalsVisibleTo Include="Tooark.Tests" />`), with a comment saying
   what the tests exercise. Do not create an `AssemblyInfo.cs`.

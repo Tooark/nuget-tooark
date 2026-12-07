@@ -27,9 +27,10 @@ permissions:
 env:
   SECURITY_SCANNER_IMAGE: ghcr.io/tooark/security-scanner:1.12
   NUGET_SOURCE: https://api.nuget.org/v3/index.json
-  # Projetos empacotados, em ordem de dependência: o agregador Tooark, tudo o que ele referencia e os pacotes que
-  # ficam fora do agregador (provedores de storage e de segredos, cache e mídia). Todo projeto empacotável da
-  # solução precisa estar aqui; o CI confere com scripts/check-release-packages.sh.
+  # Projetos empacotados: o agregador Tooark, tudo o que ele referencia e os pacotes que ficam fora do agregador
+  # (provedores de storage e de segredos, cache e mídia). A ordem não importa: o pack roda com --no-build, depois do
+  # build da solução. Todo projeto empacotável da solução precisa estar aqui; o CI confere com
+  # scripts/check-release-packages.sh.
   PACKAGES: >-
     Tooark.Notifications
     Tooark.Validations

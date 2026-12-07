@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark</PackageId>
-    <Title>Tooark</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, aggregate, mediator, validation, observability, .NET</PackageTags>
-    <Summary>Tooark management for .NET projects.</Summary>
-    <PackageDescription>Package with all Tooark resources for .NET applications.</PackageDescription>
-    <Description>Library with all Tooark resources and features aimed at .NET projects.</Description>
+    <Description>Package that brings the general-purpose Tooark libraries in a single reference and registers their services with one AddTooarkService call.</Description>
+    <PackageTags>tooark;toolkit;aggregate;mediator;validation;observability;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

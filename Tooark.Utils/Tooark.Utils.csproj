@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Utils</PackageId>
-    <Title>Tooark.Utils</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, utils, helpers, culture, localization, globalization, normalize, .NET</PackageTags>
-    <Summary>Management of general utility functions for .NET projects.</Summary>
-    <PackageDescription>General utility package for .NET applications.</PackageDescription>
-    <Description>A library of general utility functions that aid development, including methods for manipulating strings, dates, collections, and more.</Description>
+    <Description>Library of general utilities for .NET projects: file conversion and validation, recognition of the real file format by its signature (magic bytes) with the MIME type, string generation, localized lookups in lists, languages and text normalization.</Description>
+    <PackageTags>tooark;toolkit;utils;helpers;file;mime;signature;culture;localization;globalization;normalize;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam as implementações internas de arquivo, assinatura, geração de texto, idioma e normalização -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />

@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Storage.Gcp</PackageId>
-    <Title>Tooark.Storage.Gcp</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, storage, gcp, google cloud storage, gcs, signed url, .NET</PackageTags>
-    <Summary>Google Cloud Storage provider for the Tooark storage abstractions.</Summary>
-    <PackageDescription>Package that implements the Tooark IStorageService on Google Cloud Storage, with V4 signed URLs for reading and writing.</PackageDescription>
-    <Description>Library with the Google Cloud Storage provider of Tooark.Storage: upload, download, delete, metadata and V4 signed URLs, with a service account key from the options or Application Default Credentials.</Description>
+    <Description>Library that implements the Tooark IStorageService and IDirectUploadService on Google Cloud Storage: upload, streaming download, delete, metadata, V4 signed URLs for reading and writing, and direct upload from the browser with resumable sessions or V4 POST forms.</Description>
+    <PackageTags>tooark;toolkit;storage;gcp;google-cloud-storage;gcs;signed-url;direct-upload;resumable-upload;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam a tradução dos erros, o download em streaming e a montagem da credencial -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Storage\Tooark.Storage.csproj" />

@@ -1,13 +1,9 @@
-using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
 using Tooark.Securities.OpenId.Options;
-
-// Permite acesso interno para testes unitários
-[assembly: InternalsVisibleTo("Tooark.Tests")]
 
 namespace Tooark.Securities.OpenId.Injections;
 

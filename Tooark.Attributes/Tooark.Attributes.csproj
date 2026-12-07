@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Attributes</PackageId>
-    <Title>Tooark.Attributes</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, attributes, validation, dataannotations, .NET</PackageTags>
-    <Summary>Management of attribute validators for .NET projects.</Summary>
-    <PackageDescription>Package for creating attribute validators for .NET applications.</PackageDescription>
-    <Description>Library for creating attribute validators for properties, fields or parameters, ensuring data integrity and compliance for .NET projects.</Description>
+    <Description>Library with attribute validators for properties, fields or parameters, integrated with System.ComponentModel.DataAnnotations, ensuring data integrity for .NET projects.</Description>
+    <PackageTags>tooark;toolkit;attributes;validation;dataannotations;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

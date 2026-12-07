@@ -398,12 +398,18 @@ def version():
     return re.search(r"<Version>([^<]+)</Version>", (ROOT / "Directory.Build.props").read_text("utf-8")).group(1)
 
 
+def target_frameworks():
+    """Alvos dos pacotes, lidos do Directory.Build.props: ['net10.0'] (ou ['net8.0', 'net10.0'] com
+    TargetFrameworks). Nem a página inicial nem a referência da API os escrevem à mão, para a troca de alvos de uma
+    major não deixar o site desatualizado."""
+    props = (ROOT / "Directory.Build.props").read_text("utf-8")
+    targets = re.search(r"<TargetFrameworks?>([^<]+)</TargetFrameworks?>", props).group(1)
+    return [t.strip() for t in targets.split(";") if t.strip()]
+
+
 def frameworks():
-    """Alvos dos pacotes, lidos do agregador: ['.NET 8', '.NET 10']. A página inicial nunca os escreve à mão,
-    para a troca de alvos de uma major não deixar o site desatualizado."""
-    project = (ROOT / "Tooark" / "Tooark.csproj").read_text("utf-8")
-    targets = re.search(r"<TargetFrameworks?>([^<]+)</TargetFrameworks?>", project).group(1)
-    return [f".NET {t.strip().removeprefix('net').split('.')[0]}" for t in targets.split(";") if t.strip()]
+    """Os alvos como a página inicial os mostra: ['.NET 10']."""
+    return [f".NET {t.removeprefix('net').split('.')[0]}" for t in target_frameworks()]
 
 
 def language_count():
@@ -509,7 +515,7 @@ def api_metadata():
         "metadata": [{
             "src": [{"src": "../../..", "files": [f"{p}/{p}.csproj" for p in projects]}],
             "dest": "api",
-            "properties": {"TargetFramework": "net10.0"},
+            "properties": {"TargetFramework": target_frameworks()[-1]},
             "namespaceLayout": "flattened",
             "memberLayout": "samePage",
             "enumSortOrder": "declaringOrder",

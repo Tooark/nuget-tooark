@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
@@ -12,10 +11,6 @@ using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
 using Tooark.Exceptions;
 using Tooark.Observability.Options;
-
-// Permite acesso interno para testes unitários
-// (necessário para testar métodos internos como NormalizeAttributeKey, ValidateAndNormalizeOtlpHeaders, etc.)
-[assembly: InternalsVisibleTo("Tooark.Tests")]
 
 namespace Tooark.Observability.Injections;
 
