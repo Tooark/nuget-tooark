@@ -50,6 +50,10 @@ The package has **no cloud SDK**: each store lives in its own package.
   Kubernetes/AppRole auth in Vault. A store access key kept in `appsettings.json` would only move the secret around.
 - **Fails at startup** — an unreachable store, a missing permission or a timeout keeps the application from starting,
   unless `Optional`.
+- **One provider per application** — AWS, Google Cloud and Vault read the same `Secrets` section, so two of them do
+  not live together. With Tooark's strict configuration, on by default, the keys that belong to one (such as Google
+  Cloud's `ProjectId`) stop the other from starting; without it, the first registered `ISecretService` wins, and the
+  second registration is ignored without warning.
 
 ---
 

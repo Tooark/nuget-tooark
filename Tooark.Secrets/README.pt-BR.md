@@ -51,6 +51,10 @@ O pacote **não tem SDK de nuvem**: cada cofre fica no próprio pacote.
   lugar.
 - **Falha no startup** — cofre inacessível, sem permissão ou fora do tempo limite impede a aplicação de subir, salvo
   com `Optional`.
+- **Um provedor por aplicação** — AWS, Google Cloud e Vault leem a mesma seção `Secrets`, então dois deles não
+  convivem. Com a configuração estrita, ligada por padrão, as chaves próprias de um (como o `ProjectId` do Google
+  Cloud) impedem o outro de subir; sem ela, vale o primeiro `ISecretService` registrado, e o segundo registro é
+  ignorado sem aviso.
 
 ---
 
