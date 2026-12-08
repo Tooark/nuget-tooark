@@ -65,11 +65,49 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration);
 
 O `AddTooarkSecretsGcp` do `IConfigurationBuilder` exige `SecretsPrefix`, `ParametersPrefix` ou os dois. O do
 `IServiceCollection` registra o `ISecretService`; o cliente do Secret Manager é criado no primeiro uso, e um
-`SecretManagerServiceClient` já registrado pela aplicação é usado no lugar dele. Só o primeiro registro vale: uma
-segunda chamada confere as próprias opções e não troca as opções nem o serviço.
+`SecretManagerServiceClient` já registrado pela aplicação é usado no lugar dele.
+
+O registro do `IServiceCollection` lê a seção com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
+seção, a `Action` e qualquer `services.Configure<GcpSecretsOptions>` ou `PostConfigure` da aplicação. Um valor
+inválido impede o host de subir; sem host, a falha chega na primeira injeção do serviço. Só o primeiro registro vale:
+uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
 
 Criar o `GcpSecretService` direto, sem o registro, também valida as opções: sem `ProjectId`, falha com
 `Options.Secrets.Gcp.ProjectIdNotConfigured`.
+
+### De onde vêm as opções do `ISecretService`
+
+As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+
+**1. A seção** (`appsettings.json` ou a variável de ambiente `Secrets__ProjectId`):
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration,
+    options => options.ProjectId = "meu-projeto");
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+
+```csharp
+using Tooark.Secrets.Gcp.Options;
+
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+
+// projectId: o projeto que a aplicação lê de outro lugar
+builder.Services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = projectId);
+```
+
+A fonte de configuração (`builder.Configuration.AddTooarkSecretsGcp()`) lê o cofre na montagem da configuração, antes
+de o contêiner existir: ela não enxerga um `services.Configure` e confere as próprias opções ao ser adicionada.
+Informe as opções dela na seção ou na `Action` dela.
 
 ### Propriedades de `GcpSecretsOptions`
 

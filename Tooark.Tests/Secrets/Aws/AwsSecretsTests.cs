@@ -7,6 +7,7 @@ using Amazon.SimpleSystemsManagement;
 using Amazon.SimpleSystemsManagement.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Moq;
 using Tooark.Exceptions;
 using Tooark.Secrets.Aws;
@@ -231,7 +232,7 @@ public class AwsSecretsTests
     Assert.Contains($"Options.Secrets.Aws.RegionInvalid;{regiao}", ex.GetErrorMessages());
   }
 
-  // Testa se um perfil que não existe falha no registro, mesmo com a fonte opcional
+  // Testa se um perfil que não existe falha ao adicionar a fonte e impede o início da aplicação, mesmo com a fonte opcional
   [Fact]
   public void AddTooarkSecretsAws_ShouldThrow_WhenProfileDoesNotExist_EvenWhenOptional()
   {
@@ -246,7 +247,7 @@ public class AwsSecretsTests
 
     // Act
     var daFonte = Assert.Throws<InternalServerErrorException>(() => builder.AddTooarkSecretsAws());
-    var doServico = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkSecretsAws(builder.Build()));
+    var doServico = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(new ServiceCollection().AddTooarkSecretsAws(builder.Build())));
 
     // Assert
     Assert.Contains($"Options.Secrets.Aws.ProfileNotFound;{perfil}", daFonte.GetErrorMessages());
@@ -387,17 +388,123 @@ public class AwsSecretsTests
     Assert.Same(proprio, provider.GetRequiredService<IAmazonSecretsManager>());
   }
 
-  // Testa se o registro recusa opções inválidas
+  // Testa se opções inválidas impedem o início da aplicação
   [Fact]
-  public void AddTooarkSecretsAws_ShouldThrow_WhenOptionsAreInvalid()
+  public void AddTooarkSecretsAws_ShouldThrowOnStart_WhenOptionsAreInvalid()
   {
     // Arrange
     var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:CacheMinutes"] = "-1" }).Build();
+    var services = new ServiceCollection().AddTooarkSecretsAws(configuracao);
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkSecretsAws(configuracao));
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Secrets.CacheMinutesInvalid", ex.GetErrorMessages());
+  }
+
+  // Testa se a região e o endereço informados num Configure ou PostConfigure à parte, antes ou depois do registro,
+  // chegam ao cliente
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public void AddTooarkSecretsAws_WithClientOptionsFromASeparateConfigure_ShouldReachTheClient(bool postConfigure, bool before)
+  {
+    // Arrange
+    static void Cliente(AwsSecretsOptions options)
+    {
+      options.ServiceUrl = "http://localhost:4566";
+      options.Region = "sa-east-1";
+    }
+
+    void Informar(IServiceCollection services)
+    {
+      if (postConfigure)
+      {
+        services.PostConfigure<AwsSecretsOptions>(Cliente);
+      }
+      else
+      {
+        services.Configure<AwsSecretsOptions>(Cliente);
+      }
+    }
+
+    var services = new ServiceCollection();
+
+    if (before)
+    {
+      Informar(services);
+    }
+
+    services.AddTooarkSecretsAws(new ConfigurationBuilder().Build());
+
+    if (!before)
+    {
+      Informar(services);
+    }
+
+    // Act
+    ValidateOnStart(services);
+    using var provider = services.BuildServiceProvider();
+    var cliente = (AmazonSecretsManagerClient)provider.GetRequiredService<IAmazonSecretsManager>();
+
+    // Assert
+    Assert.StartsWith("http://localhost:4566", cliente.Config.ServiceURL);
+    Assert.Equal("sa-east-1", cliente.Config.AuthenticationRegion);
+  }
+
+  // Testa se um PostConfigure à parte com um endereço inválido impede o início da aplicação
+  [Fact]
+  public void AddTooarkSecretsAws_WithPostConfigureThatBreaksAValue_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection().AddTooarkSecretsAws(new ConfigurationBuilder().Build());
+    services.PostConfigure<AwsSecretsOptions>(options => options.ServiceUrl = "localhost:4566");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Aws.ServiceUrlInvalid;localhost:4566", ex.GetErrorMessages());
+  }
+
+  // Testa se, sem host, uma opção inválida falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkSecretsAws_WithInvalidOptionAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:CacheMinutes"] = "-1" }).Build();
+    using var provider = new ServiceCollection().AddTooarkSecretsAws(configuracao).BuildServiceProvider();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ISecretService>());
+
+    // Assert
+    Assert.Contains("Options.Secrets.CacheMinutesInvalid", ex.GetErrorMessages());
+  }
+
+  // Testa se as opções nomeadas, que o pacote não usa, ficam fora da conferência
+  [Fact]
+  public void AddTooarkSecretsAws_WithNamedOptions_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = new ServiceCollection().AddTooarkSecretsAws(new ConfigurationBuilder().Build());
+    services.Configure<AwsSecretsOptions>("outro", options => options.CacheMinutes = -1);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var outras = provider.GetRequiredService<IOptionsMonitor<AwsSecretsOptions>>().Get("outro");
+
+    // Assert
+    Assert.Equal(-1, outras.CacheMinutes);
+  }
+
+  // Roda a conferência das opções que o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
   }
 }

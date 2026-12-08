@@ -1,0 +1,85 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Tooark.Shared;
+
+/// <summary>
+/// Conferência das opções finais de um pacote Tooark no início da aplicação.
+/// </summary>
+/// <remarks>
+/// <para>
+/// As opções finais somam a seção, a <c>Action</c> do registro e qualquer <c>services.Configure</c> ou
+/// <c>PostConfigure</c> da aplicação, que pode informar um valor lido de um cofre. Conferi-las no registro só enxerga as
+/// duas primeiras: um valor obrigatório informado à parte faria o registro falhar, e um valor quebrado à parte passaria
+/// sem conferência. Com o <c>ValidateOnStart</c>, o host não sobe com uma opção ausente ou inválida; sem host, como numa
+/// aplicação de console que monta o <c>ServiceProvider</c> por conta própria, a falha chega na primeira leitura das
+/// opções.
+/// </para>
+/// <para>
+/// A conferência lança a exceção do pacote, com a chave de mensagem, em vez de devolver uma falha de validação. Cada
+/// registro do pacote chama este método uma vez, guardado pelo marcador do registro: o validador é uma instância por
+/// nome de opções, e não passa por <c>TryAddEnumerable</c>, que descartaria o de um segundo cliente nomeado.
+/// </para>
+/// <para>
+/// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
+/// interno, como o <c>StrictConfiguration</c>: a regra fica em um lugar só, sem API pública nova.
+/// </para>
+/// </remarks>
+internal static class OptionsOnStart
+{
+  #region Methods
+
+  /// <summary>
+  /// Registra a conferência das opções finais no início da aplicação.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="validate">
+  /// Conferência das opções finais, que lança a exceção do pacote quando uma opção é inválida.
+  /// </param>
+  /// <param name="name">
+  /// Nome das opções conferidas; nulo para as opções sem nome. As de outros nomes ficam de fora.
+  /// </param>
+  internal static void Validate<TOptions>(IServiceCollection services, Action<TOptions> validate, string? name = null)
+    where TOptions : class
+  {
+    var optionsName = name ?? Microsoft.Extensions.Options.Options.DefaultName;
+
+    services.AddSingleton<IValidateOptions<TOptions>>(new Validator<TOptions>(optionsName, validate));
+    services.AddOptions<TOptions>(optionsName).ValidateOnStart();
+  }
+
+  #endregion
+
+  #region Types
+
+  /// <summary>
+  /// Validador das opções de um nome, que delega a conferência ao pacote.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="optionsName">Nome das opções conferidas.</param>
+  /// <param name="validate">Conferência do pacote.</param>
+  private sealed class Validator<TOptions>(string optionsName, Action<TOptions> validate) : IValidateOptions<TOptions>
+    where TOptions : class
+  {
+    /// <summary>
+    /// Confere as opções do nome registrado.
+    /// </summary>
+    /// <param name="name">Nome das opções.</param>
+    /// <param name="options">Opções já configuradas.</param>
+    /// <returns>Sucesso quando as opções são válidas; as de outros nomes ficam de fora.</returns>
+    public ValidateOptionsResult Validate(string? name, TOptions options)
+    {
+      if (!string.Equals(name, optionsName, StringComparison.Ordinal))
+      {
+        return ValidateOptionsResult.Skip;
+      }
+
+      validate(options);
+
+      return ValidateOptionsResult.Success;
+    }
+  }
+
+  #endregion
+}

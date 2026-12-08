@@ -36,8 +36,8 @@ public sealed class GcpSecretService : SecretServiceBase
   /// Cria o serviço sobre o cliente do Secret Manager informado.
   /// </summary>
   /// <remarks>
-  /// As opções são validadas aqui, como no registro: sem <see cref="GcpSecretsOptions.ProjectId"/>, a criação falha
-  /// com <c>Options.Secrets.Gcp.ProjectIdNotConfigured</c>.
+  /// As opções são validadas aqui, como no início da aplicação: sem <see cref="GcpSecretsOptions.ProjectId"/>, a
+  /// criação falha com <c>Options.Secrets.Gcp.ProjectIdNotConfigured</c>.
   /// </remarks>
   /// <param name="client">O cliente do Secret Manager.</param>
   /// <param name="options">As opções dos segredos no Google Cloud.</param>

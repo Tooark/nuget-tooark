@@ -137,9 +137,12 @@ As opções comuns ficam na seção `Storage`, junto com as do provedor
   valor inválido impede a aplicação de subir, com `Options.Storage.CacheControlInvalid`. O `UploadAsync` não tem
   `Cache-Control` por chamada, para manter o contrato: use esta opção, ou o upload direto.
 
-As opções são validadas no registro do provedor: um valor fora do intervalo impede a aplicação de subir. Com a
-configuração estrita do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece, como
-`CredentialsJson` com o provedor da AWS, também impede.
+A seção é lida no registro do provedor com a configuração estrita do Tooark, ligada por padrão: uma chave que o
+provedor em uso não conhece, como `CredentialsJson` com o provedor da AWS, falha ali. Os valores são conferidos no
+início da aplicação, com as opções finais: a seção, a `Action` do registro e qualquer `services.Configure<...>` ou
+`PostConfigure` da aplicação, que pode informar uma credencial lida de um cofre. Um valor fora do intervalo impede a
+aplicação de subir; sem host, a falha chega na primeira injeção do serviço. O cliente do provedor é montado com essas
+mesmas opções finais.
 
 ---
 

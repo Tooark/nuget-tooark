@@ -65,8 +65,47 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration);
 
 The `IConfigurationBuilder` `AddTooarkSecretsAws` requires `SecretsPrefix`, `ParametersPath` or both. The
 `IServiceCollection` one registers `ISecretService` and the Secrets Manager client as `IAmazonSecretsManager`; a
-client already registered by the application is kept. Only the first registration counts: a second call checks its
-own options and profile and does not replace the options or the client.
+client already registered by the application is kept.
+
+The `IServiceCollection` registration reads the section with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values and the profile are checked when the application starts (`ValidateOnStart`), with the final
+options: the section, the `Action` and any `services.Configure<AwsSecretsOptions>` or `PostConfigure` of the
+application. An invalid value keeps the host from starting; without a host, the failure comes on the first injection
+of the service. Only the first registration counts: a second call checks its own section and does not replace the
+options or the service.
+
+### Where the `ISecretService` options come from
+
+The `ISecretService` options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or the environment variables `Secrets__Region` and `Secrets__Profile`):
+
+```csharp
+builder.Services.AddTooarkSecretsAws(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkSecretsAws(builder.Configuration,
+    options => options.Region = "sa-east-1");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+
+```csharp
+using Tooark.Secrets.Aws.Options;
+
+builder.Services.AddTooarkSecretsAws(builder.Configuration);
+
+// awsRegion: the region the application reads from elsewhere
+builder.Services.PostConfigure<AwsSecretsOptions>(options => options.Region = awsRegion);
+```
+
+The configuration source (`builder.Configuration.AddTooarkSecretsAws()`) reads the store while the configuration is
+built, before the container exists: it does not see a `services.Configure` and checks its own options when it is
+added. Provide its options in the section or in its own `Action`.
 
 ### `AwsSecretsOptions` properties
 

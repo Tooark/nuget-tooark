@@ -622,4 +622,115 @@ public class VaultSecretsTests
     var sockets = Assert.IsType<SocketsHttpHandler>(handler);
     Assert.Equal(TimeSpan.FromMinutes(5), sockets.PooledConnectionLifetime);
   }
+
+  // Testa se o token informado só num Configure ou PostConfigure à parte, antes ou depois do registro, deixa a
+  // aplicação subir e chega ao serviço; na 5.0.0, o registro falhava com Options.Secrets.Vault.TokenNotConfigured
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public void AddTooarkSecretsVault_WithTokenFromASeparateConfigure_ShouldStart(bool postConfigure, bool before)
+  {
+    // Arrange
+    void Informar(IServiceCollection services)
+    {
+      if (postConfigure)
+      {
+        services.PostConfigure<VaultSecretsOptions>(options => options.Token = "token-do-cofre");
+      }
+      else
+      {
+        services.Configure<VaultSecretsOptions>(options => options.Token = "token-do-cofre");
+      }
+    }
+
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    var services = new ServiceCollection();
+
+    if (before)
+    {
+      Informar(services);
+    }
+
+    services.AddTooarkSecretsVault(configuracao);
+
+    if (!before)
+    {
+      Informar(services);
+    }
+
+    // Act
+    ValidateOnStart(services);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.IsType<VaultSecretService>(provider.GetRequiredService<ISecretService>());
+    Assert.Equal("token-do-cofre", provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<VaultSecretsOptions>>().Value.Token);
+  }
+
+  // Testa se a credencial ausente nas opções finais impede o início da aplicação, e não falha mais no registro
+  [Fact]
+  public void AddTooarkSecretsVault_WithoutToken_ShouldThrowOnStart()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSecretsVault(configuracao);
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.TokenNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Testa se um PostConfigure à parte que quebra um valor impede o início da aplicação
+  [Fact]
+  public void AddTooarkSecretsVault_WithPostConfigureThatBreaksAValue_ShouldThrowOnStart()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz"
+    }).Build();
+    var services = new ServiceCollection();
+    services.AddTooarkSecretsVault(configuracao);
+    services.PostConfigure<VaultSecretsOptions>(options => options.AuthMethod = "ldap");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.AuthMethodInvalid;ldap", ex.GetErrorMessages());
+  }
+
+  // Testa se, sem host, a credencial ausente falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkSecretsVault_WithoutTokenAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    using var provider = new ServiceCollection().AddTooarkSecretsVault(configuracao).BuildServiceProvider();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ISecretService>());
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.TokenNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Roda a conferência das opções que o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
+  }
 }

@@ -29,8 +29,8 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
   /// Cria o serviço a partir das opções.
   /// </summary>
   /// <remarks>
-  /// As opções são validadas aqui, como no registro: sem endereço, ou com o método de autenticação incompleto, a
-  /// criação falha com a chave de mensagem da opção. As variáveis <c>VAULT_*</c> e <c>BAO_*</c> só entram pelo
+  /// As opções são validadas aqui, como no início da aplicação: sem endereço, ou com o método de autenticação
+  /// incompleto, a criação falha com a chave de mensagem da opção. As variáveis <c>VAULT_*</c> e <c>BAO_*</c> só entram pelo
   /// registro e pela fonte de configuração; aqui valem as opções como vieram.
   /// </remarks>
   /// <param name="options">As opções dos segredos no Vault.</param>

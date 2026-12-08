@@ -147,9 +147,11 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
   read again stays stored. A negative value stops the application from starting, with
   `Options.Secrets.CacheMinutesInvalid`.
 
-The options are validated at registration, both of the source and of `ISecretService`. With Tooark's strict
-configuration, on by default, a key in the `Secrets` section that the provider in use does not know also stops the
-application from starting.
+The configuration source checks its options when it is added, because it reads the store while the configuration is
+built. The `ISecretService` registration checks the section there and the values when the application starts, with the
+final options: the section, the `Action` and any `services.Configure<...>` or `PostConfigure` of the application;
+without a host, the failure comes on the first injection of the service. With Tooark's strict configuration, on by
+default, a key in the `Secrets` section that the provider in use does not know fails both registrations.
 
 ---
 

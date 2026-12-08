@@ -18,15 +18,24 @@ public static partial class TooarkDependencyInjection
   /// <c>Secrets</c> e das variáveis <c>VAULT_*</c> ou <c>BAO_*</c>.
   /// </summary>
   /// <remarks>
+  /// <para>
+  /// A seção é lida aqui, no registro, com a configuração estrita: uma chave desconhecida falha já na chamada. Os
+  /// valores são conferidos no início da aplicação (<c>ValidateOnStart</c>), com as opções finais: a seção, a ação, as
+  /// variáveis <c>VAULT_*</c> ou <c>BAO_*</c> e qualquer <c>services.Configure&lt;VaultSecretsOptions&gt;</c> ou
+  /// <c>PostConfigure</c> da aplicação, que pode informar o token. Um endereço ou uma credencial ausentes impedem o
+  /// host de subir; sem host, a falha chega na primeira injeção do serviço.
+  /// </para>
+  /// <para>
   /// Para carregar os segredos na configuração, use o <c>AddTooarkSecretsVault</c> do <c>IConfigurationBuilder</c>.
-  /// Só o primeiro registro vale: uma segunda chamada confere as próprias opções e não troca as opções nem o serviço.
+  /// Só o primeiro registro vale: uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o serviço de segredos adicionado.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.</exception>
   public static IServiceCollection AddTooarkSecretsVault(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -44,12 +53,11 @@ public static partial class TooarkDependencyInjection
       options.ApplyEnvironment(Environment.GetEnvironmentVariable);
     }
 
-    // Valida no startup, e não na primeira leitura
-    var options = new VaultSecretsOptions();
-    Apply(options);
-    options.Validate();
+    // Confere a seção no registro: uma chave desconhecida falha aqui. Os valores dependem das opções finais, que um
+    // Configure à parte ainda completa, como o token lido de outro cofre, e são conferidos no início da aplicação
+    Apply(new VaultSecretsOptions());
 
-    // Um segundo registro empilharia outro Configure e misturaria as opções das duas chamadas: a configuração dele foi
+    // Um segundo registro empilharia outro Configure e misturaria as opções das duas chamadas: a seção dele foi
     // conferida acima, e só o primeiro registro vale. O marcador é do método, e não do serviço, para que um serviço ou
     // um cliente que a aplicação registrou antes continue valendo com as opções registradas aqui
     if (services.Any(descriptor => descriptor.ServiceType == typeof(SecretsVaultRegistration)))
@@ -60,6 +68,9 @@ public static partial class TooarkDependencyInjection
     services.AddSingleton<SecretsVaultRegistration>();
 
     services.AddOptions<VaultSecretsOptions>().Configure(Apply);
+
+    // Confere as opções finais no início da aplicação, e não na primeira leitura
+    OptionsOnStart.Validate<VaultSecretsOptions>(services, options => options.Validate());
 
     // Pela factory, e não pelo tipo: o contêiner escolheria o construtor com handler se a aplicação registrasse um
     // HttpMessageHandler para outro fim

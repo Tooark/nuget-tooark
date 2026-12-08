@@ -8,8 +8,8 @@ namespace Tooark.Storage.Gcp.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e validadas no registro. A credencial é carregada no
-/// primeiro uso do storage e fica guardada, e serve às operações e à assinatura das URLs; a carga que falha não fica
+/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e conferidas no início da aplicação, com as opções
+/// finais. A credencial é carregada delas no primeiro uso do storage e fica guardada, e serve às operações e à assinatura das URLs; a carga que falha não fica
 /// guardada, e o uso seguinte tenta de novo. Se a aplicação já registrou o
 /// próprio <c>StorageClient</c>, ele é usado nas operações, e a credencial das opções vale só para assinar URLs.
 /// </para>
@@ -55,7 +55,7 @@ public class GcpStorageOptions : StorageOptions
   /// trabalho do processo.
   /// </para>
   /// <para>
-  /// O arquivo precisa existir no registro; sem ele, a aplicação não sobe, com
+  /// O arquivo precisa existir no início da aplicação; sem ele, a aplicação não sobe, com
   /// <c>Options.Storage.Gcp.CredentialsNotFound;{caminho}</c>. O conteúdo é lido no primeiro uso e fica guardado: um
   /// arquivo trocado depois disso só vale com a aplicação reiniciada. Um conteúdo inválido lança
   /// <c>Options.Storage.Gcp.CredentialsInvalid</c>. Junto com <see cref="CredentialsJson"/>, impede a aplicação de

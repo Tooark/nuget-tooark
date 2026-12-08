@@ -65,8 +65,46 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration);
 
 O `AddTooarkSecretsAws` do `IConfigurationBuilder` exige `SecretsPrefix`, `ParametersPath` ou os dois. O do
 `IServiceCollection` registra o `ISecretService` e o cliente do Secrets Manager como `IAmazonSecretsManager`; um
-cliente já registrado pela aplicação é mantido. Só o primeiro registro vale: uma segunda chamada confere as próprias
-opções e o perfil e não troca as opções nem o cliente.
+cliente já registrado pela aplicação é mantido.
+
+O registro do `IServiceCollection` lê a seção com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores e o perfil são conferidos no início da aplicação (`ValidateOnStart`), com as opções
+finais: a seção, a `Action` e qualquer `services.Configure<AwsSecretsOptions>` ou `PostConfigure` da aplicação. Um
+valor inválido impede o host de subir; sem host, a falha chega na primeira injeção do serviço. Só o primeiro registro
+vale: uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
+
+### De onde vêm as opções do `ISecretService`
+
+As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+
+**1. A seção** (`appsettings.json` ou as variáveis de ambiente `Secrets__Region` e `Secrets__Profile`):
+
+```csharp
+builder.Services.AddTooarkSecretsAws(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkSecretsAws(builder.Configuration,
+    options => options.Region = "sa-east-1");
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+
+```csharp
+using Tooark.Secrets.Aws.Options;
+
+builder.Services.AddTooarkSecretsAws(builder.Configuration);
+
+// awsRegion: a região que a aplicação lê de outro lugar
+builder.Services.PostConfigure<AwsSecretsOptions>(options => options.Region = awsRegion);
+```
+
+A fonte de configuração (`builder.Configuration.AddTooarkSecretsAws()`) lê o cofre na montagem da configuração, antes
+de o contêiner existir: ela não enxerga um `services.Configure` e confere as próprias opções ao ser adicionada.
+Informe as opções dela na seção ou na `Action` dela.
 
 ### Propriedades de `AwsSecretsOptions`
 

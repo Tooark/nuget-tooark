@@ -13,8 +13,11 @@ namespace Tooark.Secrets.Options;
 /// Credentials do Google, auth Kubernetes ou AppRole no Vault).
 /// </para>
 /// <para>
-/// As opções são validadas no registro, e um valor inválido impede a aplicação de subir. Com a configuração estrita
-/// do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece também impede.
+/// A fonte de configuração confere as opções ao ser adicionada; o registro do <see cref="Interfaces.ISecretService"/>
+/// confere a seção ali e os valores no início da aplicação, com as opções finais, que incluem um
+/// <c>services.Configure</c> ou <c>PostConfigure</c> da aplicação. Um valor inválido impede a aplicação de subir. Com
+/// a configuração estrita do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece falha no
+/// registro.
 /// </para>
 /// </remarks>
 public class SecretsOptions

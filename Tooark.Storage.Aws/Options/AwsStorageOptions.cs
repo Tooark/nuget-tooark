@@ -8,9 +8,11 @@ namespace Tooark.Storage.Aws.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e validadas no registro: uma combinação inválida impede
-/// a aplicação de subir. Região, credenciais, endereço e <see cref="ForcePathStyle"/> montam o cliente do S3; se a
-/// aplicação já registrou o próprio <c>IAmazonS3</c>, ele é usado e essas opções não se aplicam.
+/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e conferidas no início da aplicação, com as opções
+/// finais, que incluem um <c>services.Configure</c> ou <c>PostConfigure</c> da aplicação: uma combinação inválida
+/// impede a aplicação de subir. Região, credenciais, endereço e <see cref="ForcePathStyle"/> das opções finais montam
+/// o cliente do S3; se a aplicação já registrou o próprio <c>IAmazonS3</c>, ele é usado e essas opções não se
+/// aplicam.
 /// </para>
 /// <para>
 /// Sem <see cref="AccessKey"/> e <see cref="SecretKey"/>, as credenciais vêm da cadeia da AWS, nesta ordem: as

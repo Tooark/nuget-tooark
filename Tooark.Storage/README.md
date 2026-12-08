@@ -138,9 +138,12 @@ The common options live in the `Storage` section, together with the provider's
   invalid value stops the application from starting, with `Options.Storage.CacheControlInvalid`. `UploadAsync` has no
   `Cache-Control` per call, to keep its contract unchanged: use this option, or the direct upload.
 
-The options are validated when the provider is registered: a value outside its range stops the application from
-starting. With Tooark's strict configuration, on by default, a key in the section that the provider in use does not
-know, such as `CredentialsJson` with the AWS provider, also stops it.
+The section is read when the provider is registered, with Tooark's strict configuration, on by default: a key that the
+provider in use does not know, such as `CredentialsJson` with the AWS provider, fails there. The values are checked
+when the application starts, with the final options: the section, the registration's `Action` and any
+`services.Configure<...>` or `PostConfigure` of the application, which can provide a credential read from a secret
+store. A value outside its range stops the application from starting; without a host, the failure comes on the first
+injection of the service. The provider's client is built from those same final options.
 
 ---
 

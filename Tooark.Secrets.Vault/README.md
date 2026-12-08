@@ -69,8 +69,15 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 ```
 
 The `IConfigurationBuilder` `AddTooarkSecretsVault` requires `Path`. The `IServiceCollection` one registers
-`ISecretService`, which reads any KV path. Only the first registration counts: a second call checks its own options
-and does not replace the options or the service.
+`ISecretService`, which reads any KV path.
+
+The `IServiceCollection` registration reads the section with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values, with the `VAULT_*` and `BAO_*` variables, are checked when the application starts
+(`ValidateOnStart`), with the final options: the section, the `Action` and any
+`services.Configure<VaultSecretsOptions>` or `PostConfigure` of the application. An invalid value keeps the host from
+starting; without a host, the failure comes on the first injection of the service. Only the first registration counts:
+a second call checks its own section and does not replace the options or the service.
 
 Creating `VaultSecretService` directly, without the registration, validates the options the same way and fails with
 the same message keys, such as `Options.Secrets.Vault.AddressNotConfigured`. The `VAULT_*` and `BAO_*` variables only
@@ -103,6 +110,39 @@ builder.Services.AddSingleton<ISecretService>(provider =>
   new VaultSecretService(handler, provider.GetRequiredService<IOptions<VaultSecretsOptions>>()));
 builder.Services.AddTooarkSecretsVault(builder.Configuration);
 ```
+
+### Where the `ISecretService` options come from
+
+The `ISecretService` options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or the environment variables `VAULT_ADDR` and `VAULT_TOKEN`, or `BAO_ADDR` and
+`BAO_TOKEN`):
+
+```csharp
+builder.Services.AddTooarkSecretsVault(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkSecretsVault(builder.Configuration,
+    options => options.Address = "https://vault.company.com:8200");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+
+```csharp
+using Tooark.Secrets.Vault.Options;
+
+builder.Services.AddTooarkSecretsVault(builder.Configuration);
+
+// tokenStore: where the application reads the store token from
+builder.Services.PostConfigure<VaultSecretsOptions>(options => options.Token = tokenStore.Read());
+```
+
+The configuration source (`builder.Configuration.AddTooarkSecretsVault()`) reads the store while the configuration is
+built, before the container exists: it does not see a `services.Configure` and checks its own options when it is
+added. Provide its options in the section or in its own `Action`.
 
 ### `VaultSecretsOptions` properties
 
@@ -140,10 +180,10 @@ command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A va
   [Behavior on Vault](#-behavior-on-vault)). Required for the configuration source; without it, the application does
   not start, with `Options.Secrets.SourceNotConfigured`. `ISecretService` does not use `Path` and reads any KV path.
 - **`AuthMethod`**: compared case-insensitively; any other value stops the application from starting, with
-  `Options.Secrets.Vault.AuthMethodInvalid;{value}`. Each method requires its own credentials at registration: `Token`
-  (`Options.Secrets.Vault.TokenNotConfigured`), `RoleId` and `SecretId` (`Options.Secrets.Vault.AppRoleNotConfigured`)
-  or `Role` (`Options.Secrets.Vault.KubernetesRoleNotConfigured`). The configuration source and `ISecretService` each
-  log in on their own. See [Authentication](#-authentication).
+  `Options.Secrets.Vault.AuthMethodInvalid;{value}`. Each method requires its own credentials in the final options:
+  `Token` (`Options.Secrets.Vault.TokenNotConfigured`), `RoleId` and `SecretId`
+  (`Options.Secrets.Vault.AppRoleNotConfigured`) or `Role` (`Options.Secrets.Vault.KubernetesRoleNotConfigured`). The
+  configuration source and `ISecretService` each log in on their own. See [Authentication](#-authentication).
 - **`AuthMount`**: the login goes to `/v1/auth/{AuthMount}/login`. Set it when the method was enabled at another path,
   such as one path per Kubernetes cluster. Not used in the `Token` method, but checked in every method: it follows
   the same rule as `Mount`, with `Options.Secrets.Vault.AuthMountInvalid;{value}`.
@@ -153,8 +193,8 @@ command-line client's environment variables: first `VAULT_*`, then `BAO_*`. A va
   login, including the new logins after the token expires, and the source and `ISecretService` log in once each: a
   single-use or short-lived Secret ID makes one of those logins fail, with `Secrets.Vault.LoginFailed`.
 - **`KubernetesTokenPath`**: default `/var/run/secrets/kubernetes.io/serviceaccount/token`. The file is read on every
-  login, so a token that Kubernetes renews in the file applies to the next login. Its existence is not checked at
-  registration: without the file, the login fails with `Secrets.Vault.KubernetesTokenNotFound;{path}`.
+  login, so a token that Kubernetes renews in the file applies to the next login. Its existence is not checked with
+  the options: without the file, the login fails with `Secrets.Vault.KubernetesTokenNotFound;{path}`.
 - **`RequestTimeoutSeconds`**: applies to each login, read and listing, in the source and in `ISecretService`, with the
   default handler or yours. When it runs out without a response, the call fails with `Secrets.OperationFailed`, with
   the `TaskCanceledException` in `InnerException`. The default, 100, is the one of the .NET `HttpClient`. In

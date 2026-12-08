@@ -25,7 +25,7 @@ public class GcpStorageServiceTests
   private const string Bucket = "tooark-testes";
 
   // Chave de conta de serviço falsa, com chave RSA gerada na hora: a assinatura de URL é local e não usa rede
-  internal static string ContaDeServicoFalsa()
+  internal static string ContaDeServicoFalsa(string email = "testes@tooark-testes.iam.gserviceaccount.com")
   {
     using var rsa = RSA.Create(2048);
 
@@ -35,7 +35,7 @@ public class GcpStorageServiceTests
       ["project_id"] = "tooark-testes",
       ["private_key_id"] = "chave-teste",
       ["private_key"] = rsa.ExportPkcs8PrivateKeyPem(),
-      ["client_email"] = "testes@tooark-testes.iam.gserviceaccount.com",
+      ["client_email"] = email,
       ["client_id"] = "123456789",
       ["token_uri"] = "https://oauth2.googleapis.com/token"
     });

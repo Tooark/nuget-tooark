@@ -67,11 +67,49 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration);
 builder.Services.AddTooarkStorageGcp(builder.Configuration, options => options.Bucket = "another-bucket");
 ```
 
-The registration validates the options and fails at startup when they are invalid. The credential is loaded on first
-use, and the client is registered as `StorageClient`, with one instance for the whole application. A load that fails
-is not kept: the next use tries again, so a key file that was not ready yet or an environment credential that was
-unavailable does not require a restart. Only the first registration counts: a second call checks its own options and
-does not replace the options, the credential or the client.
+The section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
+section, the `Action` and any `services.Configure<GcpStorageOptions>` or `PostConfigure` of the application. An
+invalid value keeps the host from starting; without a host, as in a console application that builds the
+`ServiceProvider` itself, the failure comes on the first injection of the service. On 5.0.0 the values were checked at
+registration, from the section and the `Action` only, and the credential came from those options: a key given in a
+separate `Configure` was ignored without an error.
+
+The credential is loaded from the final options on first use, and the client is registered as `StorageClient`, with
+one instance for the whole application. A load that fails is not kept: the next use tries again, so a key file that
+was not ready yet or an environment credential that was unavailable does not require a restart. Only the first
+registration counts: a second call checks its own section and does not replace the options, the credential or the
+client.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json`, the environment variable `Storage__CredentialsJson`, or a secret store loaded
+into the configuration):
+
+```csharp
+builder.Services.AddTooarkStorageGcp(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkStorageGcp(builder.Configuration,
+    options => options.CredentialsPath = "/var/secrets/gcs/key.json");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+
+```csharp
+using Tooark.Storage.Gcp.Options;
+
+builder.Services.AddTooarkStorageGcp(builder.Configuration);
+
+// secretStore: the application's client for its secret store
+builder.Services.PostConfigure<GcpStorageOptions>(options => options.CredentialsJson = secretStore.Get("gcs-key"));
+```
 
 ### `GcpStorageOptions` properties
 
@@ -91,9 +129,9 @@ starting, with `Options.Storage.Gcp.CredentialsAmbiguous`.
   key. The content is only read on the storage's first use: malformed JSON or another credential type does not stop
   the application from starting, and the first use throws `Options.Storage.Gcp.CredentialsInvalid`.
 - **`CredentialsPath`**: for a key delivered as a file, such as a secret volume mounted in the container; it has the
-  same effect as `CredentialsJson`. The file must exist at registration, otherwise the application does not start,
-  with `Options.Storage.Gcp.CredentialsNotFound;{path}`; a relative path starts from the process working directory.
-  The content is read on first use and kept: a file replaced after that only applies after the application restarts.
+  same effect as `CredentialsJson`. The file must exist when the application starts, otherwise it does not start, with
+  `Options.Storage.Gcp.CredentialsNotFound;{path}`; a relative path starts from the process working directory. The
+  content is read on first use and kept: a file replaced after that only applies after the application restarts.
 
 ---
 
@@ -259,14 +297,16 @@ come, and the file goes last.
 
 ## ⚠️ Error Codes and Solutions
 
-The configuration errors are `InternalServerErrorException`. Option errors come **at registration**
-(`AddTooarkStorageGcp`); credential errors come **on first use**, when it is loaded. The common operation errors are in
+The configuration errors are `InternalServerErrorException`. Option errors come **when the application starts**, with
+the final options, or, without a host, on the first injection of the service; an unknown key in the section, at
+registration (`AddTooarkStorageGcp`); credential errors come **on first use**, when it is loaded. The common operation
+errors are in
 the [`Tooark.Storage` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#️-error-codes-and-solutions).
 
 | Message                                          | When         | Description                                                                     | Solution                                                         |
 | ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `Options.Storage.Gcp.CredentialsAmbiguous`       | Registration | `CredentialsJson` and `CredentialsPath` together                                | Provide only one of them                                         |
-| `Options.Storage.Gcp.CredentialsNotFound;{path}` | Registration | The `CredentialsPath` file does not exist                                       | Check the path and the mounted volume                            |
+| `Options.Storage.Gcp.CredentialsAmbiguous`       | Start        | `CredentialsJson` and `CredentialsPath` together                                | Provide only one of them                                         |
+| `Options.Storage.Gcp.CredentialsNotFound;{path}` | Start        | The `CredentialsPath` file does not exist                                       | Check the path and the mounted volume                            |
 | `Options.Storage.Gcp.CredentialsInvalid`         | First use    | The JSON is not a valid service account key                                     | Use the JSON key generated for the service account               |
 | `Options.Storage.Gcp.CredentialsUnavailable`     | First use    | No key in the options and no ADC in the environment                             | Provide the key or configure Application Default Credentials     |
 | `Storage.SigningNotSupported`                    | Signing      | The credential cannot sign (a user credential), or Google refused the signature | Use a service account key or grant Service Account Token Creator |

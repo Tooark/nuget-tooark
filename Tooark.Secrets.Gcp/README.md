@@ -65,11 +65,50 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration);
 
 The `IConfigurationBuilder` `AddTooarkSecretsGcp` requires `SecretsPrefix`, `ParametersPrefix` or both. The
 `IServiceCollection` one registers `ISecretService`; the Secret Manager client is created on first use, and a
-`SecretManagerServiceClient` already registered by the application is used instead. Only the first registration
-counts: a second call checks its own options and does not replace the options or the service.
+`SecretManagerServiceClient` already registered by the application is used instead.
+
+The `IServiceCollection` registration reads the section with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
+section, the `Action` and any `services.Configure<GcpSecretsOptions>` or `PostConfigure` of the application. An
+invalid value keeps the host from starting; without a host, the failure comes on the first injection of the service.
+Only the first registration counts: a second call checks its own section and does not replace the options or the
+service.
 
 Creating `GcpSecretService` directly, without the registration, also validates the options: without `ProjectId`, it
 fails with `Options.Secrets.Gcp.ProjectIdNotConfigured`.
+
+### Where the `ISecretService` options come from
+
+The `ISecretService` options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or the environment variable `Secrets__ProjectId`):
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration,
+    options => options.ProjectId = "my-project");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+
+```csharp
+using Tooark.Secrets.Gcp.Options;
+
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+
+// projectId: the project the application reads from elsewhere
+builder.Services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = projectId);
+```
+
+The configuration source (`builder.Configuration.AddTooarkSecretsGcp()`) reads the store while the configuration is
+built, before the container exists: it does not see a `services.Configure` and checks its own options when it is
+added. Provide its options in the section or in its own `Action`.
 
 ### `GcpSecretsOptions` properties
 

@@ -144,8 +144,11 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
   nome, antes de o cofre ser consultado, mesmo que a consulta falhe ou não encontre o segredo; um nome que não é lido
   de novo continua guardado. Um valor negativo impede a aplicação de subir, com `Options.Secrets.CacheMinutesInvalid`.
 
-As opções são validadas no registro, tanto da fonte quanto do `ISecretService`. Com a configuração estrita do Tooark,
-ligada por padrão, uma chave da seção `Secrets` que o provedor em uso não conhece também impede a aplicação de subir.
+A fonte de configuração confere as opções ao ser adicionada, porque lê o cofre na montagem da configuração. O registro
+do `ISecretService` confere a seção ali e os valores no início da aplicação, com as opções finais: a seção, a `Action`
+e qualquer `services.Configure<...>` ou `PostConfigure` da aplicação; sem host, a falha chega na primeira injeção do
+serviço. Com a configuração estrita do Tooark, ligada por padrão, uma chave da seção `Secrets` que o provedor em uso
+não conhece falha nos dois registros.
 
 ---
 
