@@ -169,10 +169,12 @@ to run the security scanner locally.
   that role).
 - **Nullable is enabled** across the solution — no `!` to silence a real
   possibility of null.
-- **Fail fast, never silently.** Every option with an invalid value throws at
-  startup, in the registration; it is never corrected silently, and a
-  security-sensitive option never falls back to another algorithm, key or
-  default. An unknown enum value always fails. See [Options](#options).
+- **Fail fast, never silently.** Every option with an invalid value stops the
+  application from starting: an unknown key fails at registration, and the
+  values are checked on the final options when the host starts. An invalid
+  value is never corrected silently, and a security-sensitive option never
+  falls back to another algorithm, key or default. An unknown enum value
+  always fails. See [Options](#options).
 - **Messages are keys, not text.** Packages throw and notify with keys such as
   `Options.Jwt.SecretTooShort;32`; the text lives in the resource files of
   `Tooark.Extensions`. See [Errors](#errors) for when the .NET argument
@@ -277,7 +279,12 @@ to run the security scanner locally.
   `InternalServerErrorException("Options.<Package>.<Rule>;parameter")`. An
   invalid value is never corrected silently, and an unknown enum value always
   fails.
-- The registration follows this shape (see `Tooark.Sanitizers`):
+- The final options add up the section, the `Action` of the registration and
+  any `services.Configure<T>` or `PostConfigure<T>` of the application, which
+  may bring a value read from a vault. The registration only sees the first
+  two, so it checks only the keys there; the values are checked on the final
+  options, when the application starts. The registration follows this shape
+  (see `Tooark.Sanitizers`):
 
   ```csharp
   void Apply(XOptions options)
@@ -290,33 +297,62 @@ to run the security scanner locally.
     configure?.Invoke(options);
   }
 
-  // Validates at startup, not at the first read
-  var options = new XOptions();
-  Apply(options);
-  options.Validate();
+  // An unknown key in the section fails here, at registration
+  Apply(new XOptions());
+
+  // The guard of a second call, when there is one, comes here
 
   services.AddOptions<XOptions>().Configure(Apply);
+
+  // The values are checked on the final options, when the host starts
+  OptionsOnStart.Validate<XOptions>(services, options => options.Validate());
   ```
 
-- A cryptographic key that a service loads from its options, such as the JWT
-  and cryptography keys in `Tooark.Securities`, may come from outside the
-  section and the action: a value read from a vault in a separate
-  `services.Configure<T>` or `PostConfigure`. Do not require it at
-  registration, which runs before that `Configure` and would fail an
-  application that worked. Check it on the final options instead, with an
-  `IValidateOptions<T>` that throws the same `InternalServerErrorException`
-  and `services.AddOptions<T>().ValidateOnStart()`. The host does not start,
-  and without a host the failure comes on the first read, when the service is
-  created.
+- `OptionsOnStart` (linked from `Shared/`) registers an `IValidateOptions<T>`
+  that throws the exception of the package, and `ValidateOnStart`. The host
+  does not start; without a host, as in a console application that builds the
+  `ServiceProvider` itself, the failure comes on the first read of the
+  options. A second call for the same type and name adds nothing, and named
+  options (a named HTTP client) pass their name.
+- Do not call `Validate()` on the instance of the registration: a value
+  required there fails an application that sets it in a separate `Configure`,
+  and a value broken in a separate `Configure` passes unchecked.
+- The service reads the options from `IOptions<T>` or
+  `IOptionsMonitor<T>.Get(name)`, never the local instance of the
+  registration, so a separate `Configure` reaches it.
+- **Options decided at registration.** An option that decides at registration
+  which services or handlers exist (`Resilience` and `OutboundGuard.Enabled`
+  in `Tooark.Http`, `Backplane` and `DistributedLock` in
+  `Tooark.Caching.Distributed`, `Keys` in `Tooark.Securities`) is read from
+  the instance of the registration. Changed in a separate `Configure`, or in a
+  configuration source added after the registration, it would be ignored: the
+  start check compares it with the final options and throws
+  `Options.<Package>.RegistrationOnly;<option>`. The options class and the
+  README list these options and say where to set them.
+- **Order.** A `Configure` registered before the registration runs before the
+  section is read: a key that is also in the section keeps the value of the
+  section. A `Configure` registered after it and a `PostConfigure` apply on
+  top. The container reads the section lazily, so a configuration source
+  added after the registration also reaches the final options.
+- **Exception: options read while the `ILoggerFactory` is built.** Reading the
+  final options there deadlocks when a separate `Configure` of those options
+  depends on `ILogger`. `Tooark.Observability` builds the logs from the
+  instance of the registration and treats what they use as decided at
+  registration; traces and metrics read the final options when OpenTelemetry
+  builds the providers.
 - Never `services.Configure<T>(section)`, `section.Bind` or a direct
   `GetSection(...).Exists()`: `StrictConfiguration` (linked from `Shared/`)
   is what makes `Tooark:StrictConfiguration` cover the package.
-- The service reads the options from `IOptions<T>`, never the local instance
-  of the registration.
 - The package goes into `Tooark.Tests/Configuration/StrictConfigurationTests.cs`.
+- Tests cover a value set only in a separate `Configure` (accepted and used by
+  the service), an invalid value set there (the host does not start) and, for
+  each option decided at registration, a change there (the `RegistrationOnly`
+  error).
 - The options documentation (XML doc and README) states the Tooark default,
   what the option is for and its effect — never the default of an upstream
-  library.
+  library. The README says that the values are checked at start with the final
+  options, shows where they come from (the section, the `Action` and a
+  separate `Configure`) and lists the options decided at registration.
 
 ### Errors
 
@@ -385,8 +421,8 @@ to run the security scanner locally.
 
 - `Shared/<File>.cs`, linked in the `.csproj` and compiled as an internal
   type: for an internal detail used by more than one package that must not
-  become public API (`StrictConfiguration`, `AwsSdkSupport`, `OptionsGuard`,
-  `Transliteration`, `ContainerEnvironment`).
+  become public API (`StrictConfiguration`, `OptionsOnStart`, `AwsSdkSupport`,
+  `OptionsGuard`, `Transliteration`, `ContainerEnvironment`).
   The same internal type ends up in each package that links the file, so when
   two of them grant `InternalsVisibleTo` to the tests, the name is ambiguous
   there (CS0433): the tests reach the type by reflection over each assembly
@@ -650,6 +686,7 @@ Before opening a PR, confirm:
 - [ ] `dotnet pack --configuration Release` passes (package validation); an intentional break is in the release notes and in the `CompatibilitySuppressions.xml` of the package
 - [ ] New behavior is covered by tests, and the coverage floor passes (`python scripts/check-coverage.py`)
 - [ ] New message keys are translated in `en-US`, `pt-BR` and `es-ES`
+- [ ] New options: unknown keys fail at registration, values are checked at start with the final options (`OptionsOnStart`), and an option decided at registration fails with `RegistrationOnly` when changed after it
 - [ ] Package `README.md` and `README.pt-BR.md` updated **and in sync** when the public surface, options or behavior changed
 - [ ] Root `README.md` and `README.pt-BR.md` updated **and in sync** when the root docs changed
 - [ ] Links between Markdown files are absolute GitHub URLs
