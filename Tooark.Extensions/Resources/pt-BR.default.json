@@ -225,6 +225,7 @@
   "Options.Media.Video.PresetNotSupported": "O preset de codificação {0} não é suportado. Use ultrafast, superfast, veryfast, faster, fast, medium, slow, slower ou veryslow.",
   "Options.Media.Video.ValueInvalid": "O valor de Media:Video:{0} precisa estar entre {1} e {2}.",
   "Options.NotConfigured": "As opções não foram configuradas.",
+  "Options.Observability.RegistrationOnly": "A opção {0} do Observability é decidida no registro: informe-a na seção Observability ou na Action do AddTooarkOpenTelemetry, e não num Configure à parte.",
   "Options.OpenId.Authority.Invalid": "A authority OpenID Connect {0} é inválida.",
   "Options.OpenId.AuthorityNotConfigured": "A authority OpenID Connect não está configurada.",
   "Options.OpenId.CallbackPath.Duplicate": "O caminho OpenID Connect {0} já é atendido pelo provedor {1}.",

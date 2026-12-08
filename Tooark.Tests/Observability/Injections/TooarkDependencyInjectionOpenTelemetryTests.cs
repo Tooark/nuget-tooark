@@ -212,6 +212,7 @@ public class TooarkDependencyInjectionOpenTelemetryTests
       [$"{ObservabilityOptions.Section}:Enabled"] = "false",
       [$"{ObservabilityOptions.Section}:ServiceName"] = "da-secao",
       [$"{ObservabilityOptions.Section}:ServiceVersion"] = "0.0.1",
+      [$"{ObservabilityOptions.Section}:Tracing:SamplingRatio"] = "0.5",
       [$"{ObservabilityOptions.Section}:Tracing:IgnorePaths:0"] = "/status"
     });
 
@@ -219,16 +220,41 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     services.AddTooarkOpenTelemetry(config, options => options.ServiceVersion = "2.0.0");
     services.Configure<ObservabilityOptions>(options =>
     {
-      options.ServiceName = "da-aplicacao";
       options.ServiceVersion = "9.9.9";
+      options.Tracing.SamplingRatio = 0.25;
     });
     using var provider = services.BuildServiceProvider();
     var registered = provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
 
     // Assert
-    Assert.Equal("da-aplicacao", registered.ServiceName);
+    Assert.Equal("da-secao", registered.ServiceName);
     Assert.Equal("2.0.0", registered.ServiceVersion);
+    Assert.Equal(0.25, registered.Tracing.SamplingRatio);
     Assert.Equal([.. new ObservabilityOptions().Tracing.IgnorePaths, "/status"], registered.Tracing.IgnorePaths);
+  }
+
+  // Testa se o nome do serviço trocado num Configure à parte impede a aplicação de subir: o resource e o
+  // TooarkInstrumentation ficariam com o nome da seção, e o IOptions com o outro
+  [Fact]
+  public void AddTooarkOpenTelemetry_ServiceNameFromASeparateConfigure_ShouldFailAtStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = BuildConfig(new Dictionary<string, string?>
+    {
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:ServiceName"] = "da-secao"
+    });
+
+    services.AddTooarkOpenTelemetry(config);
+    services.Configure<ObservabilityOptions>(options => options.ServiceName = "da-aplicacao");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value);
+
+    // Assert
+    Assert.Equal("Options.Observability.RegistrationOnly;ServiceName", exception.Message);
   }
 
   // Testa se o delegate de configuração roda uma única vez sobre o IOptions do container: uma lista que ele acrescenta

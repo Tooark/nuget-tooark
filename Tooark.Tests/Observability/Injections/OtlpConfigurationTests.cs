@@ -1,13 +1,17 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
+using OpenTelemetry.Instrumentation.AspNetCore;
+using OpenTelemetry.Instrumentation.Http;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Tooark.Exceptions;
@@ -434,6 +438,420 @@ public class OtlpConfigurationTests
     // Assert
     Assert.NotEmpty(lines);
     Assert.All(lines, line => Assert.Equal("PRI * HTTP/2.0", line));
+  }
+
+  #endregion
+
+  #region Final options
+
+  // Configuração base dos testes das opções finais: OTLP por HTTP, processador simples, sem coletor. Os pares
+  // informados somam-se à base ou trocam o valor dela
+  private static (string Key, string? Value)[] FinalBase(params (string Key, string? Value)[] extra)
+  {
+    var values = new Dictionary<string, string?>
+    {
+      ["Observability:ServiceName"] = "tests",
+      ["Observability:ResourceAttributes:team"] = "a",
+      ["Observability:Otlp:Enabled"] = "true",
+      ["Observability:Otlp:Endpoint"] = "http://127.0.0.1:4318",
+      ["Observability:Otlp:Protocol"] = "http",
+      ["Observability:Otlp:ExportProcessorType"] = "simple"
+    };
+
+    foreach (var (key, value) in extra)
+    {
+      values[key] = value;
+    }
+
+    return [.. values.Select(pair => (pair.Key, pair.Value))];
+  }
+
+  // Gera um trace e uma métrica pelo container informado e descarrega os provedores
+  private static void EmitTraceAndMetric(ServiceProvider provider)
+  {
+    var tracerProvider = provider.GetRequiredService<TracerProvider>();
+    var meterProvider = provider.GetRequiredService<MeterProvider>();
+    var instrumentation = provider.GetRequiredService<TooarkInstrumentation>();
+
+    using (var activity = instrumentation.ActivitySource.StartActivity("otlp-final"))
+    {
+      activity?.SetTag("test", "final");
+    }
+
+    instrumentation.Meter.CreateCounter<long>("otlp.final").Add(1);
+
+    tracerProvider.ForceFlush(5000);
+    meterProvider.ForceFlush(5000);
+  }
+
+  // O endereço de um PostConfigure à parte vale para os traces e as métricas: nada vai para o endereço da seção
+  [Fact]
+  public async Task Export_ShouldUseTheEndpointOfASeparatePostConfigure_ForTracesAndMetrics()
+  {
+    // Arrange
+    using var sectionCollector = new FakeCollector();
+    using var finalCollector = new FakeCollector();
+    string[] expected = ["POST /v1/traces HTTP/1.1", "POST /v1/metrics HTTP/1.1"];
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(
+      ("Observability:Otlp:Endpoint", $"http://127.0.0.1:{sectionCollector.Port}"),
+      ("Observability:Logging:Otlp:Enabled", "false")
+    )));
+    services.PostConfigure<ObservabilityOptions>(options => options.Otlp.Endpoint = $"http://127.0.0.1:{finalCollector.Port}");
+
+    // Act
+    using (var provider = services.BuildServiceProvider())
+    {
+      EmitTraceAndMetric(provider);
+    }
+
+    var lines = await finalCollector.WaitForAsync(received => expected.All(received.Contains), TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.All(expected, line => Assert.Contains(line, lines));
+    Assert.Empty(sectionCollector.RequestLines);
+  }
+
+  // O intervalo de exportação de um PostConfigure à parte vale: a métrica sai sem o ForceFlush
+  [Fact]
+  public async Task Export_ShouldUseTheExportIntervalOfASeparatePostConfigure()
+  {
+    // Arrange
+    using var collector = new FakeCollector();
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(
+      ("Observability:Otlp:Endpoint", $"http://127.0.0.1:{collector.Port}"),
+      ("Observability:Tracing:Enabled", "false"),
+      ("Observability:Logging:Enabled", "false")
+    )));
+    services.PostConfigure<ObservabilityOptions>(options => options.Metrics.ExportIntervalMilliseconds = 200);
+
+    // Act
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<MeterProvider>();
+    provider.GetRequiredService<TooarkInstrumentation>().Meter.CreateCounter<long>("otlp.interval").Add(1);
+
+    var lines = await collector.WaitForAsync(
+      received => received.Contains("POST /v1/metrics HTTP/1.1"), TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Contains("POST /v1/metrics HTTP/1.1", lines);
+  }
+
+  // Um Configure<OtlpExporterOptions> sem nome, da aplicação, continua chegando aos exportadores dos três sinais
+  [Fact]
+  public void Export_ShouldKeepAnUnnamedOtlpExporterConfigure_ForTheThreeSignals()
+  {
+    // Arrange
+    var calls = 0;
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase()));
+    services.Configure<OtlpExporterOptions>(exporter => exporter.HttpClientFactory = () =>
+    {
+      Interlocked.Increment(ref calls);
+      return new HttpClient();
+    });
+
+    // Act
+    using (var provider = services.BuildServiceProvider())
+    {
+      provider.GetRequiredService<TracerProvider>();
+      provider.GetRequiredService<MeterProvider>();
+      provider.GetRequiredService<ILoggerFactory>().CreateLogger("otlp-unnamed");
+    }
+
+    // Assert
+    Assert.Equal(3, calls);
+  }
+
+  // Um Configure<ObservabilityOptions> à parte que depende do log não trava a aplicação, e o valor dele chega às
+  // opções que os traces leem
+  [Fact]
+  public void Logging_ShouldNotDeadlock_WhenASeparateConfigureDependsOnLogging()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(("Observability:Logging:Otlp:Enabled", "false"))));
+    services.AddOptions<ObservabilityOptions>()
+      .Configure<ILogger<OtlpConfigurationTests>>((options, logger) => options.Otlp.Headers = "x-tenant=a");
+
+    // Act
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<ILoggerFactory>().CreateLogger("otlp-deadlock").LogWarning("otlp deadlock");
+    provider.GetRequiredService<TracerProvider>();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+
+    // Assert
+    Assert.Equal("x-tenant=a", provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value.Otlp.Headers);
+  }
+
+  // A razão de amostragem de um PostConfigure à parte vale: com zero, o trace novo não é gravado
+  [Fact]
+  public void Tracing_ShouldUseTheSamplingRatioOfASeparatePostConfigure()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(
+      ("Observability:ServiceName", $"sampling-{Guid.NewGuid():N}"),
+      ("Observability:Tracing:SamplingRatio", "1")
+    ));
+    services.PostConfigure<ObservabilityOptions>(options => options.Tracing.SamplingRatio = 0);
+
+    // Act
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<TracerProvider>();
+    using var activity = provider.GetRequiredService<TooarkInstrumentation>().ActivitySource.StartActivity("sampled");
+
+    // Assert
+    Assert.False(activity?.Recorded ?? false);
+  }
+
+  // Os caminhos ignorados e os cabeçalhos sensíveis de um PostConfigure à parte chegam à instrumentação
+  [Fact]
+  public void Tracing_ShouldUseTheFiltersAndSensitiveHeadersOfASeparatePostConfigure()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(("Observability:ServiceName", "tests")));
+    services.PostConfigure<ObservabilityOptions>(options =>
+    {
+      options.Tracing.IgnorePaths = [.. options.Tracing.IgnorePaths, "/private"];
+      options.Tracing.DataSensitive.SensitiveRequestHeaders = [.. options.Tracing.DataSensitive.SensitiveRequestHeaders, "x-tenant-secret"];
+    });
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<TracerProvider>();
+    var aspNet = provider.GetRequiredService<IOptionsMonitor<AspNetCoreTraceInstrumentationOptions>>().Get(Microsoft.Extensions.Options.Options.DefaultName);
+    var httpClient = provider.GetRequiredService<IOptionsMonitor<HttpClientTraceInstrumentationOptions>>().Get(Microsoft.Extensions.Options.Options.DefaultName);
+    var context = new DefaultHttpContext();
+    context.Request.Path = "/private/report";
+    using var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/");
+    request.Headers.Add("x-tenant-secret", "s3cr3t");
+    using var activity = new Activity("enrich").Start();
+
+    // Act
+    var traced = aspNet.Filter!(context);
+    httpClient.EnrichWithHttpRequestMessage!(activity, request);
+
+    // Assert
+    Assert.False(traced);
+    Assert.Equal("[REDACTED]", activity.GetTagItem("http.request.header.x-tenant-secret"));
+  }
+
+  // O endpoint ou os cabeçalhos inválidos de um PostConfigure à parte impedem a aplicação de subir
+  [Theory]
+  [InlineData("endpoint", "Options.Otlp.Endpoint.Invalid")]
+  [InlineData("headers", "Options.Otlp.Headers.Invalid;1")]
+  public void StartCheck_ShouldRejectAnInvalidExporterValue_FromASeparatePostConfigure(string value, string expected)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(("Observability:Logging:Otlp:Enabled", "false"))));
+    services.PostConfigure<ObservabilityOptions>(options =>
+    {
+      if (value == "endpoint")
+      {
+        options.Otlp.Endpoint = "not-a-uri";
+      }
+      else
+      {
+        options.Otlp.Headers = "sem-igual";
+      }
+    });
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Equal(expected, exception.Message);
+  }
+
+  // Sem host, o registro sem endpoint não falha: a falha chega quando o provedor de traces é montado
+  [Fact]
+  public void StartCheck_WithoutHost_ShouldFailWhenTheTracerProviderIsBuilt_WhenTheEndpointIsMissing()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(
+      ("Observability:ServiceName", "tests"),
+      ("Observability:Otlp:Enabled", "true"),
+      ("Observability:Logging:Enabled", "false")
+    ));
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<TracerProvider>());
+
+    // Assert
+    Assert.Equal("Options.Otlp.Endpoint.Invalid", exception.Message);
+  }
+
+  // Os logs usam as opções do registro: sem endpoint nelas, a falha diz onde informá-lo
+  [Fact]
+  public void Logging_ShouldFailWithRegistrationOnly_WhenTheEndpointIsMissingAtRegistration()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(
+      ("Observability:ServiceName", "tests"),
+      ("Observability:Otlp:Enabled", "true"),
+      ("Observability:Tracing:Enabled", "false"),
+      ("Observability:Metrics:Enabled", "false")
+    ));
+    services.PostConfigure<ObservabilityOptions>(options => options.Otlp.Endpoint = "http://127.0.0.1:4318");
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ILoggerFactory>());
+
+    // Assert
+    Assert.Equal("Options.Observability.RegistrationOnly;Otlp.Endpoint", exception.Message);
+  }
+
+  // Mudanças à parte nas opções decididas no registro, pelo caminho da opção na mensagem
+  private static readonly Dictionary<string, Action<ObservabilityOptions>> RegistrationOnlyChanges = new()
+  {
+    ["Enabled"] = options => options.Enabled = false,
+    ["ServiceName"] = options => options.ServiceName = "other",
+    ["ServiceVersion"] = options => options.ServiceVersion = "9.9.9",
+    ["ServiceInstanceId"] = options => options.ServiceInstanceId = "instance-2",
+    ["ResourceAttributes"] = options => options.ResourceAttributes["team"] = "b",
+    ["ConfigureResource"] = options => options.ConfigureResource = _ => { },
+    ["UseConsoleExporterInDevelopment"] = options => options.UseConsoleExporterInDevelopment = false,
+    ["Otlp.Enabled"] = options => options.Otlp.Enabled = false,
+    ["Tracing.Enabled"] = options => options.Tracing.Enabled = false,
+    ["Tracing.ActivitySourceName"] = options => options.Tracing.ActivitySourceName = "Other",
+    ["Tracing.AdditionalSources"] = options => options.Tracing.AdditionalSources = ["Module"],
+    ["Tracing.Otlp.Enabled"] = options => options.Tracing.Otlp = new OtlpOverrideOptions { Enabled = false },
+    ["ConfigureTracing"] = options => options.ConfigureTracing = _ => { },
+    ["Metrics.Enabled"] = options => options.Metrics.Enabled = false,
+    ["Metrics.RuntimeMetricsEnabled"] = options => options.Metrics.RuntimeMetricsEnabled = false,
+    ["Metrics.ProcessMetricsEnabled"] = options => options.Metrics.ProcessMetricsEnabled = false,
+    ["Metrics.MeterName"] = options => options.Metrics.MeterName = "Other",
+    ["Metrics.AdditionalMeters"] = options => options.Metrics.AdditionalMeters = ["Module"],
+    ["Metrics.Otlp.Enabled"] = options => options.Metrics.Otlp = new OtlpOverrideOptions { Enabled = false },
+    ["ConfigureMetrics"] = options => options.ConfigureMetrics = _ => { },
+    ["Logging.Enabled"] = options => options.Logging.Enabled = false,
+    ["Logging.IncludeFormattedMessage"] = options => options.Logging.IncludeFormattedMessage = false,
+    ["Logging.IncludeScopes"] = options => options.Logging.IncludeScopes = false,
+    ["Logging.ParseStateValues"] = options => options.Logging.ParseStateValues = false,
+    ["Logging.Otlp.Enabled"] = options => options.Logging.Otlp = new OtlpOverrideOptions { Enabled = false },
+    ["ConfigureLogging"] = options => options.ConfigureLogging = _ => { },
+    ["Otlp.Protocol"] = options => options.Otlp.Protocol = "grpc",
+    ["Otlp.Endpoint"] = options => options.Otlp.Endpoint = "http://127.0.0.1:4319",
+    ["Otlp.ExportProcessorType"] = options => options.Otlp.ExportProcessorType = "batch",
+    ["Otlp.ServerlessOptimized"] = options => options.Otlp.ServerlessOptimized = true,
+    ["Otlp.Headers"] = options => options.Otlp.Headers = "x-tenant=a",
+    ["Otlp.Batch.MaxQueueSize"] = options => options.Otlp.Batch.MaxQueueSize = 100,
+    ["Otlp.Batch.ScheduledDelayMilliseconds"] = options => options.Otlp.Batch.ScheduledDelayMilliseconds = 100,
+    ["Otlp.Batch.ExporterTimeoutMilliseconds"] = options => options.Otlp.Batch.ExporterTimeoutMilliseconds = 100,
+    ["Otlp.Batch.MaxExportBatchSize"] = options => options.Otlp.Batch.MaxExportBatchSize = 100,
+    ["Logging.Otlp.Headers"] = options => options.Logging.Otlp = new OtlpOverrideOptions { Headers = "x-tenant=a" },
+    ["Logging.Otlp.Endpoint"] = options => options.Logging.Otlp = new OtlpOverrideOptions { Endpoint = "http://127.0.0.1:4319" },
+  };
+
+  public static TheoryData<string> RegistrationOnlyOptions => [.. RegistrationOnlyChanges.Keys];
+
+  // Uma opção decidida no registro, mudada num PostConfigure à parte, impede a aplicação de subir com o nome dela
+  [Theory]
+  [MemberData(nameof(RegistrationOnlyOptions))]
+  public void StartCheck_ShouldRejectARegistrationOnlyOption_ChangedInASeparatePostConfigure(string option)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase()));
+    services.PostConfigure(RegistrationOnlyChanges[option]);
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Equal($"Options.Observability.RegistrationOnly;{option}", exception.Message);
+  }
+
+  // As configurações do exportador mudadas à parte valem quando os logs não exportam por OTLP
+  [Fact]
+  public void StartCheck_ShouldAcceptExporterSettings_FromASeparatePostConfigure_WhenLogsDoNotExportByOtlp()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(("Observability:Logging:Otlp:Enabled", "false"))));
+    services.PostConfigure<ObservabilityOptions>(options =>
+    {
+      options.Otlp.Endpoint = "http://127.0.0.1:4319";
+      options.Otlp.Headers = "x-tenant=a";
+      options.Otlp.ExportProcessorType = "batch";
+      options.Otlp.Batch.MaxQueueSize = 100;
+      options.Metrics.ExportIntervalMilliseconds = 1000;
+      options.Tracing.SamplingRatio = 0.5;
+      options.AllowSensitiveData = true;
+    });
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Null(exception);
+  }
+
+  // Repetir à parte os mesmos valores do registro, ou um nome com espaços na seção, não é mudança
+  [Fact]
+  public void StartCheck_ShouldAcceptTheSameValues_AndAServiceNameWithSpaces()
+  {
+    // Arrange
+    var calls = 0;
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(
+      Configuration(FinalBase(("Observability:ServiceName", " api "), ("Observability:Tracing:AdditionalSources:0", "Module"))),
+      options => options.ConfigureTracing = _ => calls++);
+    services.PostConfigure<ObservabilityOptions>(options =>
+    {
+      options.Tracing.AdditionalSources = ["Module"];
+      options.ResourceAttributes = new Dictionary<string, string> { ["team"] = "a" };
+    });
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal("api", provider.GetRequiredService<TooarkInstrumentation>().ServiceName);
+  }
+
+  // Depois da primeira conferência, a recarga da seção não é conferida: os provedores não a leem, e o monitor segue
+  // entregando as opções
+  [Fact]
+  public void StartCheck_ShouldNotCheckAReload_AfterTheFirstCheck()
+  {
+    // Arrange
+    var configuration = (IConfigurationRoot)Configuration(FinalBase());
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(configuration);
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var monitor = provider.GetRequiredService<IOptionsMonitor<ObservabilityOptions>>();
+
+    // Act
+    configuration["Observability:Otlp:Endpoint"] = "not-a-uri";
+    configuration["Observability:Tracing:Enabled"] = "false";
+    configuration.Reload();
+    var exception = Record.Exception(() => monitor.CurrentValue);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal("not-a-uri", monitor.CurrentValue.Otlp.Endpoint);
+    Assert.False(monitor.CurrentValue.Tracing.Enabled);
   }
 
   #endregion

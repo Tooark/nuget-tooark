@@ -324,6 +324,78 @@ var app = builder.Build();
 app.Run();
 ```
 
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which applies on top of the section:
+
+```csharp
+builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options => options.Tracing.SamplingRatio = 0.5);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module:
+
+```csharp
+using Tooark.Observability.Options;
+
+builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+
+builder.Services.PostConfigure<ObservabilityOptions>(options =>
+{
+    options.Tracing.SamplingRatio = 0.1;
+    options.Tracing.IgnorePaths = [.. options.Tracing.IgnorePaths, "/internal"];
+});
+```
+
+Here the `Action` of the registration runs as a `PostConfigure`, after every `services.Configure`: it wins over a
+separate `Configure`, registered before or after it. A `Configure` registered before `AddTooarkOpenTelemetry` runs
+before the section is read: a key that is also in the section keeps the section's value. A `Configure` registered
+after it applies on top of the section, and a `PostConfigure` registered after it applies on top of the `Action`.
+
+**What a separate `Configure` can set.** Traces and metrics read from the final options when OpenTelemetry builds the
+providers:
+
+- the OTLP exporter settings (`Endpoint`, `Protocol`, `Headers`, `ExportProcessorType`, `Batch` and
+  `ServerlessOptimized`), in the global `Otlp` and in the `Otlp` of `Tracing` and `Metrics`;
+- `Metrics.ExportIntervalMilliseconds`;
+- `Tracing.SamplingRatio`;
+- `Tracing.IgnorePathPrefix`, `Tracing.IgnorePaths`, `Tracing.DataSensitive` and `AllowSensitiveData`.
+
+**What is decided at registration.** These options come from the section and the `Action`. Changed in a separate
+`Configure`, they stop the application from starting with `Options.Observability.RegistrationOnly;{option}`, such as
+`Options.Observability.RegistrationOnly;Tracing.AdditionalSources`:
+
+- the keys that decide what is registered: `Enabled`, `Otlp.Enabled`, the `Enabled` and `Otlp.Enabled` of each signal,
+  `UseConsoleExporterInDevelopment`, `Metrics.RuntimeMetricsEnabled` and `Metrics.ProcessMetricsEnabled`;
+- the resource: `ServiceName`, `ServiceVersion`, `ServiceInstanceId`, `ResourceAttributes` and `ConfigureResource`;
+- the sources and meters: `Tracing.ActivitySourceName`, `Tracing.AdditionalSources`, `Metrics.MeterName` and
+  `Metrics.AdditionalMeters`;
+- `ConfigureTracing` and `ConfigureMetrics`, which run on the builder at registration itself;
+- everything the logs use: `Logging.IncludeFormattedMessage`, `Logging.IncludeScopes`, `Logging.ParseStateValues`,
+  `ConfigureLogging` and, with the logs exported by OTLP, the exporter settings that apply to them (those of the
+  global `Otlp` and of `Logging.Otlp`).
+
+The logs are built together with the `ILoggerFactory`, which the host creates before anything else. Reading the final
+options there would hang the application when a separate `Configure` depends on logging, such as a vault client that
+receives an `ILogger`. So, with the logs exported by OTLP, an `Otlp.Headers` set separately stops the application from
+starting with `Options.Observability.RegistrationOnly;Otlp.Headers`. For the collector credential, the recommended
+path is the `Tooark.Secrets` configuration source (`builder.Configuration.AddTooarkSecretsAws()`, for example), added
+before the registration: the value reaches the section and applies to the three signals. Without an endpoint at
+registration, the logs fail with `Options.Observability.RegistrationOnly;Otlp.Endpoint` when the `ILoggerFactory` is
+created.
+
+The final OTLP endpoint and headers are checked when the application starts (`ValidateOnStart`). Without a host, as in
+a console application that builds the `ServiceProvider` itself, the failure comes when the provider of the signal is
+built. `IOptionsMonitor<ObservabilityOptions>` follows a reload of the section, but the providers already built do not
+read it, and the reload is not checked.
+
 ---
 
 ## 📊 Configuration Options
@@ -503,7 +575,9 @@ Log content does not go through the `DataSensitiveOptions` sanitization: do not 
 
 - **`Endpoint`**: this value is what counts; Tooark does not read the `OTEL_EXPORTER_OTLP_ENDPOINT` variable. A
   missing address, or one that is not an absolute URL, stops the application from starting
-  (`Options.Otlp.Endpoint.Invalid`).
+  (`Options.Otlp.Endpoint.Invalid`), checked at start with the final options. The logs use the address of the
+  registration: without it, they fail with `Options.Observability.RegistrationOnly;Otlp.Endpoint` (see [Where the
+  options come from](#where-the-options-come-from)).
 - **`ExportProcessorType`**: with `batch`, the application request does not wait for the send. With `simple`, each
   span or log is sent as soon as it ends, on the thread that ended it, which waits for the collector's response: it is
   for debugging and makes requests slower in production. Applies to traces and logs; metrics follow their own
