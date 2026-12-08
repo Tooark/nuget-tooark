@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
 using Tooark.Sanitizers.Injections;
 using Tooark.Sanitizers.Interfaces;
+using Tooark.Sanitizers.Options;
 
 namespace Tooark.Tests.Sanitizers.Injections;
 
@@ -14,6 +16,13 @@ public class SanitizersInjectionTests
   // Monta a configuração a partir dos pares informados
   private static IConfiguration Configuracao(Dictionary<string, string?> valores) =>
     new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
+
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
 
   // Testa se os três sanitizadores são registrados sem configuração
   [Fact]
@@ -72,16 +81,17 @@ public class SanitizersInjectionTests
     Assert.False(provider.GetRequiredService<IUrlSanitizerService>().IsSafe("/pagina"));
   }
 
-  // Testa se a configuração insegura falha no registro, e não no primeiro uso
+  // Testa se a configuração insegura impede o início da aplicação, e não espera o primeiro uso
   [Fact]
-  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenConfigurationIsUnsafe()
+  public void AddTooarkSanitizers_ShouldThrowOnStart_WhenConfigurationIsUnsafe()
   {
     // Arrange
     var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags:0"] = "script" });
     var services = new ServiceCollection();
+    services.AddTooarkSanitizers(configuracao);
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Sanitizers.Html.TagNotAllowed;script", ex.GetErrorMessages());
@@ -149,31 +159,33 @@ public class SanitizersInjectionTests
     Assert.True(url.IsSafe("/pagina"));
   }
 
-  // Testa se um item em branco na configuração falha no registro, com o nome da opção
+  // Testa se um item em branco na configuração impede o início da aplicação, com o nome da opção
   [Fact]
-  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenListHasEmptyItem()
+  public void AddTooarkSanitizers_ShouldThrowOnStart_WhenListHasEmptyItem()
   {
     // Arrange
     var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedClasses:0"] = " " });
     var services = new ServiceCollection();
+    services.AddTooarkSanitizers(configuracao);
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Sanitizers.Html.ItemEmpty;AllowedClasses", ex.GetErrorMessages());
   }
 
-  // Testa se o iframe na configuração falha no registro com o modo seguro ligado, o padrão
+  // Testa se o iframe na configuração impede o início da aplicação com o modo seguro ligado, o padrão
   [Fact]
-  public void AddTooarkSanitizers_ShouldThrowOnRegistration_WhenIframeIsListedInSafeMode()
+  public void AddTooarkSanitizers_ShouldThrowOnStart_WhenIframeIsListedInSafeMode()
   {
     // Arrange
     var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags:0"] = "iframe" });
     var services = new ServiceCollection();
+    services.AddTooarkSanitizers(configuracao);
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Sanitizers.Html.TagRequiresSafeModeOff;iframe", ex.GetErrorMessages());
@@ -216,5 +228,94 @@ public class SanitizersInjectionTests
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHtmlSanitizerService));
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IUrlSanitizerService));
     Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IWysiwygSanitizerService));
+  }
+
+  // Testa se o modo seguro desligado num PostConfigure à parte deixa subir o iframe listado na seção, e se chega ao
+  // sanitizador
+  [Fact]
+  public void AddTooarkSanitizers_WithSafeModeOffInAPostConfigure_ShouldStartAndKeepTheIframe()
+  {
+    // Arrange
+    var configuracao = Configuracao(new()
+    {
+      ["Sanitizers:Html:AllowedTags:0"] = "iframe",
+      ["Sanitizers:Html:AllowedAttributes:0"] = "src"
+    });
+    var services = new ServiceCollection();
+    services.AddTooarkSanitizers(configuracao);
+    services.PostConfigure<SanitizerOptions>(opcoes => opcoes.Html.SafeMode = false);
+    using var provider = services.BuildServiceProvider();
+    const string html = "<iframe src=\"https://www.youtube.com/embed/abc\"></iframe>";
+
+    // Act
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var resultado = provider.GetRequiredService<IHtmlSanitizerService>().Sanitize(html);
+
+    // Assert
+    Assert.Equal(html, resultado);
+  }
+
+  // Testa se uma lista insegura num services.Configure à parte impede o início da aplicação, e não espera o primeiro
+  // uso do sanitizador
+  [Fact]
+  public void AddTooarkSanitizers_WithUnsafeListFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkSanitizers();
+    services.Configure<SanitizerOptions>(opcoes => opcoes.Url.AllowedSchemes = ["https", "javascript"]);
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.SchemeNotAllowed;javascript", ex.GetErrorMessages());
+  }
+
+  // Testa se, sem host, a lista insegura falha na primeira injeção do sanitizador, e não no registro
+  [Fact]
+  public void AddTooarkSanitizers_WithUnsafeListAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:AllowedTags:0"] = "script" });
+    var services = new ServiceCollection();
+    services.AddTooarkSanitizers(configuracao);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IHtmlSanitizerService>());
+
+    // Assert
+    Assert.Contains("Options.Sanitizers.Html.TagNotAllowed;script", ex.GetErrorMessages());
+  }
+
+  // Testa se uma chave desconhecida na seção continua falhando no registro
+  [Fact]
+  public void AddTooarkSanitizers_WithUnknownKey_ShouldThrowAtRegistration()
+  {
+    // Arrange
+    var configuracao = Configuracao(new() { ["Sanitizers:Html:Tags:0"] = "p" });
+    var services = new ServiceCollection();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkSanitizers(configuracao));
+
+    // Assert
+    Assert.Equal("Options.Configuration.UnknownKey;Sanitizers;Tags", ex.Message);
+  }
+
+  // Testa se chamar o registro duas vezes deixa uma só conferência das opções
+  [Fact]
+  public void AddTooarkSanitizers_CalledTwice_ShouldRegisterASingleValidator()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSanitizers();
+    services.AddTooarkSanitizers();
+
+    // Assert
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<SanitizerOptions>));
   }
 }

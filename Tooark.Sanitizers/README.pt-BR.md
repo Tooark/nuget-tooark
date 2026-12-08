@@ -47,8 +47,8 @@ pequenas e testadas contra os bypasses conhecidos.
 - **Modo seguro ligado por padrão**: `<iframe>`, `srcdoc` e as tags de formulário, que trazem outro site, um documento
   à parte ou um formulário que envia dados para fora, só podem ser listados com o `SafeMode` desligado; as de
   formulário também saem da lista padrão.
-- **Falha no startup**: uma configuração que tenta liberar algo desses, ou que tem um item em branco numa lista, é
-  recusada no registro, e não na primeira requisição.
+- **Falha no startup**: uma configuração que tenta liberar algo desses, ou que tem um item em branco numa lista,
+  impede a aplicação de subir, conferida no início com as opções finais, e não na primeira requisição.
 - **Sem estado por chamada**: os serviços são singletons e seguros para uso concorrente.
 
 ---
@@ -102,13 +102,45 @@ builder.Services.AddTooarkSanitizers(builder.Configuration);
 builder.Services.AddTooarkSanitizers(options => options.Url.AllowRelative = true);
 ```
 
-Com configuração e ajuste no código, o ajuste vale por cima da seção. Chamar o registro mais de uma vez não duplica
-os serviços.
+Com configuração e ajuste no código, o ajuste vale por cima da seção. Chamar o registro mais de uma vez não duplica os
+serviços: cada chamada soma a sua leitura às opções, na ordem do registro.
 
-A seção é lida com a
-[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita),
-ligada por padrão: uma chave desconhecida em `Sanitizers` (um erro de digitação como `AllowedTag`) impede a aplicação
-de subir, com `Options.Configuration.UnknownKey;Sanitizers;{chave}`.
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita), ligada por padrão:
+uma chave desconhecida em `Sanitizers` (um erro de digitação como `AllowedTag`) falha ali, com
+`Options.Configuration.UnknownKey;Sanitizers;{chave}`. As listas são conferidas no início da aplicação
+(`ValidateOnStart`), com as opções finais, que os sanitizadores recebem: uma que libera algo inseguro impede o host de
+subir. Sem host, a falha chega na primeira injeção do sanitizador de HTML ou de URL.
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+
+**1. A seção** (`appsettings.json` ou outra fonte de configuração):
+
+```csharp
+builder.Services.AddTooarkSanitizers(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkSanitizers(builder.Configuration, options => options.Url.AllowRelative = true);
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, como o de um módulo da aplicação que libera as classes do
+próprio tema:
+
+```csharp
+using Tooark.Sanitizers.Options;
+
+builder.Services.AddTooarkSanitizers(builder.Configuration);
+
+builder.Services.PostConfigure<SanitizerOptions>(options => options.Html.AllowedClasses = ["destaque", "aviso"]);
+```
+
+Um `services.Configure` registrado antes do `AddTooarkSanitizers` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Opções de HTML — `Sanitizers:Html`
 
@@ -441,8 +473,10 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros são de configuração: `InternalServerErrorException` lançada **no registro** (`AddTooarkSanitizers`) ou
-na criação do serviço sem injeção de dependência. A sanitização em si não lança: o que não é aceito é removido.
+Os erros são de configuração: `InternalServerErrorException` lançada **no início da aplicação**, com as opções finais,
+ou, sem host, na primeira injeção do sanitizador; **no registro** (`AddTooarkSanitizers`), a chave desconhecida da
+seção; e na criação do serviço sem injeção de dependência. A sanitização em si não lança: o que não é aceito é
+removido.
 
 | Mensagem                                                      | Descrição                                                              | Solução                                                                       |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |

@@ -11,9 +11,10 @@ namespace Tooark.Sanitizers.Options;
 /// cima da seção.
 /// </para>
 /// <para>
-/// As opções são validadas no registro: uma lista que libera algo inseguro impede a aplicação de subir, e não falha
-/// só na primeira sanitização. Com a configuração estrita do Tooark, ligada por padrão, uma chave desconhecida na
-/// seção também impede a aplicação de subir, com <c>Options.Configuration.UnknownKey;Sanitizers;{chave}</c>.
+/// As opções finais (a seção, a ação e um <c>services.Configure&lt;SanitizerOptions&gt;</c> ou <c>PostConfigure</c> da
+/// aplicação) são conferidas no início da aplicação: uma lista que libera algo inseguro impede a aplicação de subir, e
+/// não falha só na primeira sanitização. Com a configuração estrita do Tooark, ligada por padrão, uma chave
+/// desconhecida na seção falha já no registro, com <c>Options.Configuration.UnknownKey;Sanitizers;{chave}</c>.
 /// </para>
 /// </remarks>
 public class SanitizerOptions
