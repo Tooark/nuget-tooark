@@ -11,13 +11,14 @@ namespace Tooark.Media.Video.Options;
 /// <remarks>
 /// <para>
 /// Lidas da seção <c>Media:Video</c> (<see cref="Section"/>), com a configuração estrita: uma chave desconhecida falha no
-/// startup com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaVideoOptions&gt;</c> do registro é aplicada
+/// registro com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaVideoOptions&gt;</c> do registro é aplicada
 /// por cima da seção. Nenhuma opção é obrigatória.
 /// </para>
 /// <para>
-/// As opções são validadas no registro, sem executar o FFmpeg: um valor fora da faixa falha no startup com
-/// <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. Os binários, os codificadores e os filtros são
-/// conferidos quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
+/// As opções finais (a seção, a ação e um <c>services.Configure&lt;MediaVideoOptions&gt;</c> ou <c>PostConfigure</c>
+/// à parte) são conferidas no início da aplicação, sem executar o FFmpeg: um valor fora da faixa impede o host de subir
+/// com <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. Os binários, os codificadores e os filtros
+/// são conferidos quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
 /// </para>
 /// </remarks>
 public sealed class MediaVideoOptions

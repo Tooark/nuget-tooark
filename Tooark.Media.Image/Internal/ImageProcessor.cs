@@ -42,7 +42,7 @@ internal sealed class ImageProcessor : IImageProcessor
     _options.Validate();
     _formats = _options.ResolveFormats();
 
-    // O registro já preparou; aqui vale para opções alteradas depois dele, e não custa nada a mais
+    // O início da aplicação já aplicou os limites; aqui vale para o serviço criado sem host, e não custa nada a mais
     MagickEnvironment.Apply(_options);
   }
 

@@ -10,12 +10,13 @@ namespace Tooark.Media.Image.Options;
 /// <remarks>
 /// <para>
 /// Lidas da seção <c>Media:Image</c> (<see cref="Section"/>), com a configuração estrita: uma chave desconhecida falha no
-/// startup com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaImageOptions&gt;</c> do registro é aplicada
+/// registro com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaImageOptions&gt;</c> do registro é aplicada
 /// por cima da seção. Nenhuma opção é obrigatória.
 /// </para>
 /// <para>
-/// As opções são validadas no registro: um valor fora da faixa falha no startup com
-/// <c>Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}</c>, e não no primeiro processamento.
+/// As opções finais (a seção, a ação e um <c>services.Configure&lt;MediaImageOptions&gt;</c> ou <c>PostConfigure</c>
+/// à parte) são conferidas no início da aplicação: um valor fora da faixa impede o host de subir com
+/// <c>Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}</c>, e não espera o primeiro processamento.
 /// </para>
 /// </remarks>
 public sealed class MediaImageOptions

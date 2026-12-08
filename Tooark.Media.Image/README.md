@@ -126,10 +126,43 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
-and validated at registration: a value out of range stops the application at startup with
-`Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
-registration sets the options of the service.
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
+(`ValidateOnStart`), with the final options, which the service receives: a value out of range stops the application
+from starting with `Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on
+the first injection of the service. Only the first registration sets the options of the service: the second call only
+checks its own section. The ImageMagick security policy is applied at registration itself, and the resource limits
+when the application starts, with the final options.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration, options => options.DefaultQuality = 80);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module:
+
+```csharp
+using Tooark.Media.Image.Options;
+
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+
+builder.Services.PostConfigure<MediaImageOptions>(options => options.MaxPixels = 40_000_000);
+```
+
+A `services.Configure` registered before `AddTooarkMediaImage` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### Options — `Media:Image`
 

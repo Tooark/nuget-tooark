@@ -197,15 +197,47 @@ builder.Services.AddTooarkMediaVideo(builder.Configuration);
 builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600);
 ```
 
-The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
-and validated at registration, without running FFmpeg: a value out of range stops the application at startup with
-`Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
-registration sets the options of the service and decides the startup check.
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
+(`ValidateOnStart`), with the final options, without running FFmpeg: a value out of range stops the application from
+starting with `Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on the
+first injection of the service. Only the first registration sets the options of the service: the second call only
+checks its own section. `CheckOnStartup` also comes from the final options.
 
 The limits of the ranges are public constants of `MediaVideoOptions`, for an application that checks its own settings
 against them: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,
 `MaximumProbeTimeoutSeconds`, `MaximumThreads`, `MaximumSegmentDurationSeconds`, `MinimumCrf`, `MaximumCrf` and
 `MaximumFrameRate`.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration, options => options.MaxDurationSeconds = 600);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module:
+
+```csharp
+using Tooark.Media.Video.Options;
+
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+
+builder.Services.PostConfigure<MediaVideoOptions>(options => options.CheckOnStartup = false);
+```
+
+A `services.Configure` registered before `AddTooarkMediaVideo` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### Options — `Media:Video`
 
@@ -297,10 +329,11 @@ What each option changes in practice:
   out, and that player gets no video. Without `HdrOutput`, it has no effect.
 - **`HdrCrf`:** like `Crf`, lower is better and larger. HEVC reaches the same quality with fewer bits, and 28 in libx265
   is close to 23 in libx264. The HDR series uses the same `Preset` and the same bitrate cap per resolution.
-- **`CheckOnStartup`:** on, the registration adds a hosted service (`IHostedService`) that calls `EnsureAvailableAsync`
-  when the host starts: without the full FFmpeg (binaries, encoders, filters, and `libx265` with `HdrOutput`), the
-  application does not start. Every application that registers the package needs that FFmpeg, an API that only calls
-  `ProbeAsync` included. Turn it off in an application that registers the package but does not process videos; the
+- **`CheckOnStartup`:** the registration adds a hosted service (`IHostedService`) that, with the option on in the
+  final options, calls `EnsureAvailableAsync` when the host starts: without the full FFmpeg (binaries, encoders,
+  filters, and `libx265` with `HdrOutput`), the application does not start. Every application that registers the
+  package needs that FFmpeg, an API that only calls `ProbeAsync` included. Turn it off in an application that
+  registers the package but does not process videos, in the section, in the `Action` or in a separate `Configure`; the
   check then runs on first use.
 
 ---
