@@ -93,22 +93,59 @@ builder.Services.AddTooarkCache(builder.Configuration);
 builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 ```
 
-Call it **after** `AddTooarkCache`: without the cache, it fails at startup with `Cache.NotRegistered`. The options are
-read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration) and validated at registration: an
-unknown key, a value out of range or an unreadable connection string fails at startup. The connection is not opened at
-registration but when the cache first uses it, and the application starts with the server down. Only the first
-registration counts.
+Call it **after** `AddTooarkCache`: without the cache, it fails at registration with `Cache.NotRegistered`. The
+section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
+section, the `Action` and any `services.Configure<DistributedCacheOptions>` or `PostConfigure` of the application. A
+missing value, a value out of range or an unreadable connection string keeps the host from starting; without a host,
+as in a console application that builds the `ServiceProvider` itself, the failure comes on the first use of the cache.
+On 5.0.0 the values were checked at registration, from the section and the `Action` only, and a connection string
+given in a separate `Configure` failed the registration. The connection is not opened at registration but when the
+cache first uses it, and the application starts with the server down. Only the first registration counts.
 
-A separate `services.Configure<DistributedCacheOptions>`, before or after the registration, also reaches the connection
-and the engine, and is validated again when they are created. `Backplane` and `DistributedLock` are the exception: they
-decide at registration which services exist, so set them in the section or in the `Action`. Changing them in a separate
-`Configure` fails when the engine is created, with `Options.Cache.Distributed.RegistrationOnly`. Up to v5.0.0, the
-connection and the engine ignored a separate `Configure` without an error.
+`Backplane` and `DistributedLock` are the exception: they decide at registration which services exist, so set them in
+the section or in the `Action`. Changing them in a separate `Configure` keeps the host from starting, with
+`Options.Cache.Distributed.RegistrationOnly`. Up to v5.0.0, the connection and the engine ignored a separate
+`Configure` without an error.
 
 | Registration                                           | What it registers                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `AddTooarkCacheDistributed(configuration, configure?)` | The options of `Cache:Distributed`, the connection, the distributed level, the backplane and the lock |
 | `AddTooarkCacheDistributed(configure)`                 | The same, without reading the configuration; `configure` sets `ConnectionString` and `InstanceName`   |
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts.
+
+**1. The section** (`appsettings.json`, the environment variable `Cache__Distributed__ConnectionString`, or a secret
+store loaded into the configuration, as in
+[Connection string from a secret store](#connection-string-from-a-secret-store)):
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration,
+    options => options.ConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION"));
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+
+```csharp
+using Tooark.Caching.Distributed.Options;
+
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+
+// secretStore: the application's client for its secret store
+builder.Services.PostConfigure<DistributedCacheOptions>(options =>
+    options.ConnectionString = secretStore.Get("redis"));
+```
+
+`Backplane` and `DistributedLock` count only in the section or in the `Action`, as above.
 
 ### Options — `Cache:Distributed`
 
@@ -330,8 +367,9 @@ separation by instance name.
 
 ## ⚠️ Error Codes and Solutions
 
-The errors are `InternalServerErrorException` thrown at registration (`AddTooarkCacheDistributed`), and again when the
-engine and the connection are created, if a separate `services.Configure<DistributedCacheOptions>` changed the options:
+The errors are `InternalServerErrorException`. `Cache.NotRegistered` and `Options.Configuration.UnknownKey` are thrown
+at registration (`AddTooarkCacheDistributed`); the others when the application starts, with the final options, or,
+without a host, on the first use of the cache:
 
 | Message                                                       | Description                                                                   | Solution                                                               |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

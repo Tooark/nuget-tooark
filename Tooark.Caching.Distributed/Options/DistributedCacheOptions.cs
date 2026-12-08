@@ -15,14 +15,16 @@ namespace Tooark.Caching.Distributed.Options;
 /// registro é aplicada por cima da seção.
 /// </para>
 /// <para>
-/// <see cref="ConnectionString"/> e <see cref="InstanceName"/> são obrigatórias. As opções são validadas no registro,
-/// com <c>Options.Cache.Distributed.*</c>: um valor fora da faixa ou uma connection string ilegível falha no startup, e
-/// não na primeira leitura do cache.
+/// <see cref="ConnectionString"/> e <see cref="InstanceName"/> são obrigatórias. As opções são conferidas no início da
+/// aplicação, com as opções finais, e com <c>Options.Cache.Distributed.*</c>: um valor ausente, fora da faixa ou uma
+/// connection string ilegível impede o host de subir, e não espera a primeira leitura do cache. Sem host, a falha chega
+/// no primeiro uso do cache.
 /// </para>
 /// <para>
-/// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> à parte também chega à conexão e ao motor, revalidado
-/// quando eles são criados. <see cref="Backplane"/> e <see cref="DistributedLock"/> são a exceção: decididos no registro,
-/// mudá-los fora dele falha com <c>Options.Cache.Distributed.RegistrationOnly</c>.
+/// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> ou <c>PostConfigure</c> à parte também chega à conexão
+/// e ao motor, e é conferido com as demais: é o caminho para informar a <see cref="ConnectionString"/> lida de um
+/// cofre. <see cref="Backplane"/> e <see cref="DistributedLock"/> são a exceção: decididos no registro, mudá-los fora
+/// dele falha com <c>Options.Cache.Distributed.RegistrationOnly</c>.
 /// </para>
 /// </remarks>
 public sealed partial class DistributedCacheOptions
@@ -175,7 +177,7 @@ public sealed partial class DistributedCacheOptions
   #region Validate
 
   /// <summary>
-  /// Valida as opções, falhando no startup quando um valor está ausente, ilegível ou fora da faixa.
+  /// Valida as opções, falhando no início da aplicação quando um valor está ausente, ilegível ou fora da faixa.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()

@@ -47,14 +47,17 @@ public static partial class TooarkDependencyInjection
   /// aqui, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar.
   /// </para>
   /// <para>
-  /// As opções são lidas com a configuração estrita e validadas aqui, no registro, para que uma configuração inválida
-  /// falhe no startup. A <c>Action</c> é aplicada por cima da seção. Só o primeiro registro vale.
+  /// A seção é lida com a configuração estrita aqui, no registro, e a <c>Action</c> é aplicada por cima dela. Os
+  /// valores são conferidos no início da aplicação (<c>ValidateOnStart</c>), com as opções finais: a seção, a
+  /// <c>Action</c> e qualquer <c>services.Configure&lt;DistributedCacheOptions&gt;</c> ou <c>PostConfigure</c> da
+  /// aplicação, que pode informar a <see cref="DistributedCacheOptions.ConnectionString"/> lida de um cofre. Uma opção
+  /// ausente ou inválida impede o host de subir; sem host, a falha chega no primeiro uso do cache. Só o primeiro
+  /// registro vale.
   /// </para>
   /// <para>
-  /// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> à parte também vale: a conexão e o motor leem o
-  /// <c>IOptions</c> e o revalidam ao serem criados. <see cref="DistributedCacheOptions.Backplane"/> e
-  /// <see cref="DistributedCacheOptions.DistributedLock"/> são decididos no registro: mudá-los fora dele falha na criação
-  /// do motor com <c>Options.Cache.Distributed.RegistrationOnly</c>.
+  /// <see cref="DistributedCacheOptions.Backplane"/> e <see cref="DistributedCacheOptions.DistributedLock"/> são
+  /// decididos no registro, pela seção e pela <c>Action</c>: mudá-los num <c>Configure</c> à parte impede o host de
+  /// subir, com <c>Options.Cache.Distributed.RegistrationOnly</c>.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -62,7 +65,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o nível distribuído adicionado.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o cache não está registrado (<c>Cache.NotRegistered</c>) ou as opções são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o cache não está registrado (<c>Cache.NotRegistered</c>), ou quando a seção traz uma chave desconhecida, com a configuração estrita ligada. As opções são conferidas no início da aplicação.</exception>
   public static IServiceCollection AddTooarkCacheDistributed(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -79,14 +82,14 @@ public static partial class TooarkDependencyInjection
   /// Adiciona o nível distribuído ao cache, sem ler a configuração da aplicação.
   /// </summary>
   /// <remarks>
-  /// Faz o mesmo que a sobrecarga com a configuração; a <c>Action</c> precisa informar
-  /// <see cref="DistributedCacheOptions.ConnectionString"/> e <see cref="DistributedCacheOptions.InstanceName"/>.
+  /// Faz o mesmo que a sobrecarga com a configuração; a <c>Action</c>, ou um <c>Configure</c> à parte, precisa
+  /// informar <see cref="DistributedCacheOptions.ConnectionString"/> e <see cref="DistributedCacheOptions.InstanceName"/>.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação para configurar as opções.</param>
   /// <returns>A coleção de serviços com o nível distribuído adicionado.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a ação é nula.</exception>
-  /// <exception cref="InternalServerErrorException">Quando o cache não está registrado (<c>Cache.NotRegistered</c>) ou as opções são inválidas.</exception>
+  /// <exception cref="InternalServerErrorException">Quando o cache não está registrado (<c>Cache.NotRegistered</c>), ou quando a seção traz uma chave desconhecida, com a configuração estrita ligada. As opções são conferidas no início da aplicação.</exception>
   public static IServiceCollection AddTooarkCacheDistributed(this IServiceCollection services, Action<DistributedCacheOptions> configure)
   {
     ArgumentNullException.ThrowIfNull(services);
@@ -96,7 +99,7 @@ public static partial class TooarkDependencyInjection
   }
 
   /// <summary>
-  /// Valida as opções e registra o nível distribuído para o motor do cache.
+  /// Lê a seção e registra o nível distribuído para o motor do cache, com as opções conferidas no início da aplicação.
   /// </summary>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">A configuração da aplicação, quando houver.</param>
@@ -125,10 +128,10 @@ public static partial class TooarkDependencyInjection
       configure?.Invoke(options);
     }
 
-    // Valida no startup, e não na primeira leitura
+    // Lê a seção (configuração estrita) e a Action para decidir o backplane e a trava; os valores dependem das opções
+    // finais, que um Configure à parte ainda completa, e são conferidos no início da aplicação
     var options = new DistributedCacheOptions();
     Apply(options);
-    options.Validate();
 
     // Um segundo registro não abre outra conexão nem troca as opções: a conexão única marca o primeiro
     if (services.Any(descriptor => descriptor.ServiceType == typeof(RedisConnection)))
@@ -141,6 +144,11 @@ public static partial class TooarkDependencyInjection
     // O backplane e a trava são decididos aqui: registrados ou não, e o motor só usa o que está registrado
     var backplane = options.Backplane;
     var distributedLock = options.DistributedLock;
+
+    // Confere as opções no início da aplicação, com as opções finais, e não no primeiro uso do cache
+    services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<DistributedCacheOptions>>(
+      new DistributedCacheOptionsValidator(backplane, distributedLock)));
+    services.AddOptions<DistributedCacheOptions>().ValidateOnStart();
 
     // A conexão única, aberta no primeiro pedido e descartada com o contêiner, com as opções que chegaram ao IOptions
     services.TryAddSingleton(provider => new RedisConnection(
@@ -192,6 +200,23 @@ public static partial class TooarkDependencyInjection
   {
     var options = current.Value;
 
+    Check(options, backplane, distributedLock);
+
+    return options;
+  }
+
+  /// <summary>
+  /// Confere as opções finais e o backplane e a trava decididos no registro.
+  /// </summary>
+  /// <param name="options">As opções do sistema de options.</param>
+  /// <param name="backplane">Se o backplane foi registrado.</param>
+  /// <param name="distributedLock">Se a trava distribuída foi registrada.</param>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando alguma opção é inválida, ou quando o backplane ou a trava mudaram fora do registro
+  /// (<c>Options.Cache.Distributed.RegistrationOnly;{opção}</c>).
+  /// </exception>
+  internal static void Check(DistributedCacheOptions options, bool backplane, bool distributedLock)
+  {
     options.Validate();
 
     // Sem esta conferência, o backplane ligado por um Configure à parte ficaria sem registro, e o motor seguiria sem ele
@@ -204,8 +229,6 @@ public static partial class TooarkDependencyInjection
     {
       throw new InternalServerErrorException($"Options.Cache.Distributed.RegistrationOnly;{nameof(DistributedCacheOptions.DistributedLock)}");
     }
-
-    return options;
   }
 
   /// <summary>

@@ -94,22 +94,58 @@ builder.Services.AddTooarkCache(builder.Configuration);
 builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 ```
 
-Chame **depois** do `AddTooarkCache`: sem o cache, falha no startup com `Cache.NotRegistered`. As opções são lidas com
-a [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita) e validadas no registro: uma chave
-desconhecida, um valor fora da faixa ou uma connection string ilegível falha no startup. A conexão não é aberta no
-registro, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar. Só o primeiro
-registro vale.
+Chame **depois** do `AddTooarkCache`: sem o cache, falha no registro com `Cache.NotRegistered`. A seção é lida no
+registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
+seção, a `Action` e qualquer `services.Configure<DistributedCacheOptions>` ou `PostConfigure` da aplicação. Um valor
+ausente, fora da faixa ou uma connection string ilegível impede o host de subir; sem host, como numa aplicação de
+console que monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. Na 5.0.0 os valores
+eram conferidos no registro, só com a seção e a `Action`, e uma connection string informada num `Configure` à parte
+fazia o registro falhar. A conexão não é aberta no registro, e sim quando o cache a usa pela primeira vez, e a
+aplicação sobe com o servidor fora do ar. Só o primeiro registro vale.
 
-Um `services.Configure<DistributedCacheOptions>` à parte, antes ou depois do registro, também chega à conexão e ao
-motor, e é validado de novo quando eles são criados. `Backplane` e `DistributedLock` são a exceção: decidem no registro
-quais serviços existem, então informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte falha na criação do
-motor, com `Options.Cache.Distributed.RegistrationOnly`. Até a v5.0.0, a conexão e o motor ignoravam um `Configure` à
-parte, sem erro.
+`Backplane` e `DistributedLock` são a exceção: decidem no registro quais serviços existem, então informe-os na seção
+ou na `Action`. Mudá-los num `Configure` à parte impede o host de subir, com
+`Options.Cache.Distributed.RegistrationOnly`. Até a v5.0.0, a conexão e o motor ignoravam um `Configure` à parte, sem
+erro.
 
 | Registro                                               | O que registra                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `AddTooarkCacheDistributed(configuration, configure?)` | As opções de `Cache:Distributed`, a conexão, o nível distribuído, o backplane e a trava    |
 | `AddTooarkCacheDistributed(configure)`                 | O mesmo, sem ler a configuração; o `configure` informa `ConnectionString` e `InstanceName` |
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+
+**1. A seção** (`appsettings.json`, a variável de ambiente `Cache__Distributed__ConnectionString`, ou um cofre
+carregado na configuração, como em [Connection string de um cofre](#connection-string-de-um-cofre)):
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration,
+    options => options.ConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION"));
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+
+```csharp
+using Tooark.Caching.Distributed.Options;
+
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<DistributedCacheOptions>(options =>
+    options.ConnectionString = secretStore.Get("redis"));
+```
+
+`Backplane` e `DistributedLock` só valem na seção ou na `Action`, como acima.
 
 ### Opções — `Cache:Distributed`
 
@@ -331,8 +367,9 @@ instância.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCacheDistributed`) e de novo na criação do
-motor e da conexão, se um `services.Configure<DistributedCacheOptions>` à parte alterou as opções:
+Os erros são `InternalServerErrorException`. O `Cache.NotRegistered` e o `Options.Configuration.UnknownKey` são
+lançados no registro (`AddTooarkCacheDistributed`); os demais no início da aplicação, com as opções finais, ou, sem
+host, no primeiro uso do cache:
 
 | Mensagem                                                      | Descrição                                                                  | Solução                                                                 |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
