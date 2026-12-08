@@ -32,9 +32,11 @@ public sealed class MediatorOptions
   /// está em andamento no mesmo escopo é recusado com <c>UnitOfWork.CommandOverlap</c>.
   /// </para>
   /// <para>
-  /// Um valor fora de <see cref="ENotifyStrategy"/> falha com <c>Mediator.NotifyStrategyNotSupported;{valor}</c>: no
-  /// registro, quando vem da <c>Action</c> do <c>AddTooarkMediator</c>, ou na publicação, quando vem de um
-  /// <c>services.Configure&lt;MediatorOptions&gt;</c>.
+  /// Um valor fora de <see cref="ENotifyStrategy"/> falha com <c>Mediator.NotifyStrategyNotSupported;{valor}</c>. Com
+  /// o <c>AddTooarkMediator</c>, as opções finais (a <c>Action</c> e qualquer
+  /// <c>services.Configure&lt;MediatorOptions&gt;</c> ou <c>PostConfigure</c> da aplicação) são conferidas no início
+  /// da aplicação, e o host não sobe; sem host, a falha chega na primeira injeção do mediador. Com o mediador
+  /// registrado à mão, sem o <c>AddTooarkMediator</c>, a falha chega na publicação.
   /// </para>
   /// </remarks>
   public ENotifyStrategy NotifyPublishStrategy { get; set; } = ENotifyStrategy.ParallelWhenAll;

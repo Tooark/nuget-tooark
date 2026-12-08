@@ -168,20 +168,87 @@ public class MediatorAdvancedTests
     Assert.False(ParallelPublishProbe.SecondHandlerStarted);
   }
 
-  // Testa se uma estratégia fora do enum, vinda da Action do registro, falha no registro
+  // Testa se uma estratégia fora do enum, vinda da Action do registro, impede o início da aplicação
   [Fact]
-  public void AddTooarkMediator_ShouldRejectUnknownStrategy()
+  public void AddTooarkMediator_ShouldRejectUnknownStrategy_OnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediator(options => options.NotifyPublishStrategy = (ENotifyStrategy)(-1), typeof(MediatorAdvancedTests).Assembly);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Equal("Mediator.NotifyStrategyNotSupported;-1", exception.Message);
+  }
+
+  // Testa se uma estratégia fora do enum num services.Configure à parte impede o início da aplicação, e não espera a
+  // primeira publicação
+  [Fact]
+  public void AddTooarkMediator_WithUnknownStrategyFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediator(typeof(MediatorAdvancedTests).Assembly);
+    services.Configure<MediatorOptions>(options => options.NotifyPublishStrategy = (ENotifyStrategy)7);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Equal("Mediator.NotifyStrategyNotSupported;7", exception.Message);
+  }
+
+  // Testa se a estratégia da Action corrigida num PostConfigure à parte deixa a aplicação subir, com a estratégia final
+  [Fact]
+  public void AddTooarkMediator_WithStrategyFixedInAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediator(options => options.NotifyPublishStrategy = (ENotifyStrategy)(-1), typeof(MediatorAdvancedTests).Assembly);
+    services.PostConfigure<MediatorOptions>(options => options.NotifyPublishStrategy = ENotifyStrategy.Sequential);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal(ENotifyStrategy.Sequential, provider.GetRequiredService<IOptions<MediatorOptions>>().Value.NotifyPublishStrategy);
+  }
+
+  // Testa se, sem host, a estratégia fora do enum falha na primeira injeção do mediador
+  [Fact]
+  public void AddTooarkMediator_WithUnknownStrategyAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediator(options => options.NotifyPublishStrategy = (ENotifyStrategy)9, typeof(MediatorAdvancedTests).Assembly);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IMediator>());
+
+    // Assert
+    Assert.Equal("Mediator.NotifyStrategyNotSupported;9", exception.Message);
+  }
+
+  // Testa se as chamadas repetidas do registro deixam uma só conferência das opções
+  [Fact]
+  public void AddTooarkMediator_CalledTwice_ShouldRegisterASingleValidator()
   {
     // Arrange
     var services = new ServiceCollection();
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(
-      () => services.AddTooarkMediator(options => options.NotifyPublishStrategy = (ENotifyStrategy)(-1), typeof(MediatorAdvancedTests).Assembly));
+    services.AddTooarkMediator(typeof(MediatorAdvancedTests).Assembly);
+    services.AddTooarkMediator(options => options.NotifyPublishStrategy = ENotifyStrategy.Sequential, typeof(MediatorAdvancedTests).Assembly);
 
     // Assert
-    Assert.Equal("Mediator.NotifyStrategyNotSupported;-1", exception.Message);
-    Assert.Empty(services);
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<MediatorOptions>));
   }
 
   #endregion

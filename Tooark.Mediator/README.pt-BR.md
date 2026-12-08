@@ -111,8 +111,10 @@ recusar a segunda operação com `InvalidOperationException`: use `Sequential` q
 recurso que não aceita uso simultâneo ou quando a ordem dos efeitos importa.
 
 Um valor fora de `ENotifyStrategy`, como `(ENotifyStrategy)7`, falha com `Mediator.NotifyStrategyNotSupported;{valor}`
-(`InternalServerErrorException`): no registro, quando vem da `Action` do `AddTooarkMediator`, e no `PublishAsync`,
-quando vem de um `services.Configure<MediatorOptions>`. Ele nunca cai no `ParallelWhenAll`.
+(`InternalServerErrorException`) e nunca cai no `ParallelWhenAll`. As opções finais, da `Action` do
+`AddTooarkMediator` e de um `services.Configure<MediatorOptions>` ou `PostConfigure` à parte, são conferidas no início
+da aplicação (`ValidateOnStart`): o host não sobe. Sem host, a falha chega na primeira injeção do `IMediator`; com o
+mediador registrado à mão, sem o `AddTooarkMediator`, no `PublishAsync`.
 
 O mediador mantém o contexto de sincronização de quem chamou para o código da aplicação. Numa aplicação com um (Blazor
 Server, WPF, WinForms, MAUI), com `Sequential` cada handler começa no contexto em que o `PublishAsync` foi chamado,

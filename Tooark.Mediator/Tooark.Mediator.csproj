@@ -15,4 +15,10 @@
     <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
+  <!-- Conferência das opções no início da aplicação, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
 </Project>
