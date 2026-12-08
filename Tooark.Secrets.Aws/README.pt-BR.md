@@ -91,7 +91,7 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration,
     options => options.Region = "sa-east-1");
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
 
 ```csharp
 using Tooark.Secrets.Aws.Options;
@@ -101,6 +101,9 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration);
 // awsRegion: a região que a aplicação lê de outro lugar
 builder.Services.PostConfigure<AwsSecretsOptions>(options => options.Region = awsRegion);
 ```
+
+Um `services.Configure` registrado antes do `AddTooarkSecretsAws` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 A fonte de configuração (`builder.Configuration.AddTooarkSecretsAws()`) lê o cofre na montagem da configuração, antes
 de o contêiner existir: ela não enxerga um `services.Configure` e confere as próprias opções ao ser adicionada.

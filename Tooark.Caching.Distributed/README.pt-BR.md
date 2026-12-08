@@ -133,7 +133,7 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration,
     options => options.ConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION"));
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
 
 ```csharp
 using Tooark.Caching.Distributed.Options;
@@ -144,6 +144,10 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 builder.Services.PostConfigure<DistributedCacheOptions>(options =>
     options.ConnectionString = secretStore.Get("redis"));
 ```
+
+Um `services.Configure` registrado antes do `AddTooarkCacheDistributed` roda antes da leitura da seção: uma chave que
+também está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima
+dela.
 
 `Backplane` e `DistributedLock` só valem na seção ou na `Action`, como acima.
 

@@ -100,7 +100,7 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration,
     options => options.CredentialsPath = "/var/secrets/gcs/key.json");
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+**3. A separate `services.Configure` or `PostConfigure`**:
 
 ```csharp
 using Tooark.Storage.Gcp.Options;
@@ -110,6 +110,9 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration);
 // secretStore: the application's client for its secret store
 builder.Services.PostConfigure<GcpStorageOptions>(options => options.CredentialsJson = secretStore.Get("gcs-key"));
 ```
+
+A `services.Configure` registered before `AddTooarkStorageGcp` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### `GcpStorageOptions` properties
 

@@ -129,7 +129,7 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration,
     options => options.Address = "https://vault.company.com:8200");
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+**3. A separate `services.Configure` or `PostConfigure`**:
 
 ```csharp
 using Tooark.Secrets.Vault.Options;
@@ -139,6 +139,9 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 // tokenStore: where the application reads the store token from
 builder.Services.PostConfigure<VaultSecretsOptions>(options => options.Token = tokenStore.Read());
 ```
+
+A `services.Configure` registered before `AddTooarkSecretsVault` runs before the section is read: a key that is also
+in the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 The configuration source (`builder.Configuration.AddTooarkSecretsVault()`) reads the store while the configuration is
 built, before the container exists: it does not see a `services.Configure` and checks its own options when it is

@@ -128,7 +128,7 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration,
     options => options.Address = "https://cofre.empresa.com:8200");
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
 
 ```csharp
 using Tooark.Secrets.Vault.Options;
@@ -138,6 +138,10 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 // tokenStore: de onde a aplicação lê o token do cofre
 builder.Services.PostConfigure<VaultSecretsOptions>(options => options.Token = tokenStore.Read());
 ```
+
+Um `services.Configure` registrado antes do `AddTooarkSecretsVault` roda antes da leitura da seção: uma chave que
+também está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima
+dela.
 
 A fonte de configuração (`builder.Configuration.AddTooarkSecretsVault()`) lê o cofre na montagem da configuração,
 antes de o contêiner existir: ela não enxerga um `services.Configure` e confere as próprias opções ao ser adicionada.

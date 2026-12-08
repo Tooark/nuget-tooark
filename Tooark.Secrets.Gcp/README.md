@@ -95,7 +95,7 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration,
     options => options.ProjectId = "my-project");
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+**3. A separate `services.Configure` or `PostConfigure`**:
 
 ```csharp
 using Tooark.Secrets.Gcp.Options;
@@ -105,6 +105,9 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration);
 // projectId: the project the application reads from elsewhere
 builder.Services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = projectId);
 ```
+
+A `services.Configure` registered before `AddTooarkSecretsGcp` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 The configuration source (`builder.Configuration.AddTooarkSecretsGcp()`) reads the store while the configuration is
 built, before the container exists: it does not see a `services.Configure` and checks its own options when it is

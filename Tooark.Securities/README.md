@@ -475,8 +475,8 @@ builder.Services.AddTooarkCryptography(builder.Configuration,
     crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration. It is the way to set a
-key in code with `AddTooarkSecurities` or `AddTooarkService`, which take no action:
+**3. A separate `services.Configure` or `PostConfigure`**. It is the way to set a key in code with
+`AddTooarkSecurities` or `AddTooarkService`, which take no action:
 
 ```csharp
 using Tooark.Securities.Injections;
@@ -489,6 +489,9 @@ builder.Services.AddTooarkJwtBearer(builder.Configuration);
 builder.Services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
 builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
 ```
+
+A `services.Configure` registered before the registration runs before the section is read: a key that is also in the
+section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 **The exception: `Keys`.** The identified keys decide which cryptography service is registered (single key or
 `KeyedCryptographyService`), and that is decided at registration, from the section and the action. With `Keys` only in

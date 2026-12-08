@@ -161,6 +161,10 @@ builder.Services.PostConfigure<HttpClientOptions>(options => options.BaseAddress
 builder.Services.PostConfigure<HttpClientOptions>("models", options => options.BaseAddress = modelsBase);
 ```
 
+A `services.Configure` registered before `AddTooarkHttpClient` or `AddTooarkNamedHttpClient` runs before the section
+is read: a key that is also in the section keeps the section's value. A `Configure` registered after it and a
+`PostConfigure` apply on top of it.
+
 `Resilience` and `OutboundGuard.Enabled` are the exception: they decide at registration which handlers the client has,
 so set them in the section or in the `Action`. Changing them in a separate `Configure`, or in a configuration source
 added after the registration, keeps the host from starting, with `Options.HttpClient.RegistrationOnly;{option}`: the

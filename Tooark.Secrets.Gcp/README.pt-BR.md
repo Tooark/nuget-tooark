@@ -94,7 +94,7 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration,
     options => options.ProjectId = "meu-projeto");
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
 
 ```csharp
 using Tooark.Secrets.Gcp.Options;
@@ -104,6 +104,9 @@ builder.Services.AddTooarkSecretsGcp(builder.Configuration);
 // projectId: o projeto que a aplicação lê de outro lugar
 builder.Services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = projectId);
 ```
+
+Um `services.Configure` registrado antes do `AddTooarkSecretsGcp` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 A fonte de configuração (`builder.Configuration.AddTooarkSecretsGcp()`) lê o cofre na montagem da configuração, antes
 de o contêiner existir: ela não enxerga um `services.Configure` e confere as próprias opções ao ser adicionada.

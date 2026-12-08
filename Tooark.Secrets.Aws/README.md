@@ -92,7 +92,7 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration,
     options => options.Region = "sa-east-1");
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+**3. A separate `services.Configure` or `PostConfigure`**:
 
 ```csharp
 using Tooark.Secrets.Aws.Options;
@@ -102,6 +102,9 @@ builder.Services.AddTooarkSecretsAws(builder.Configuration);
 // awsRegion: the region the application reads from elsewhere
 builder.Services.PostConfigure<AwsSecretsOptions>(options => options.Region = awsRegion);
 ```
+
+A `services.Configure` registered before `AddTooarkSecretsAws` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 The configuration source (`builder.Configuration.AddTooarkSecretsAws()`) reads the store while the configuration is
 built, before the container exists: it does not see a `services.Configure` and checks its own options when it is

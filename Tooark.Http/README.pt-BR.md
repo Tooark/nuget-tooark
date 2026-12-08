@@ -159,6 +159,10 @@ builder.Services.PostConfigure<HttpClientOptions>(options => options.BaseAddress
 builder.Services.PostConfigure<HttpClientOptions>("modelos", options => options.BaseAddress = modelosBase);
 ```
 
+Um `services.Configure` registrado antes do `AddTooarkHttpClient` ou do `AddTooarkNamedHttpClient` roda antes da
+leitura da seção: uma chave que também está na seção fica com o valor da seção. Um `Configure` registrado depois e o
+`PostConfigure` valem por cima dela.
+
 `Resilience` e `OutboundGuard.Enabled` são a exceção: decidem no registro quais handlers o cliente tem, então
 informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte, ou numa fonte de configuração adicionada depois
 do registro, impede o host de subir, com `Options.HttpClient.RegistrationOnly;{opção}`: o registro já decidiu com o

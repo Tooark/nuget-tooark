@@ -98,7 +98,7 @@ builder.Services.AddTooarkStorageAws(builder.Configuration);
 builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.Region = "sa-east-1");
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro:
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
 
 ```csharp
 using Tooark.Storage.Aws.Options;
@@ -112,6 +112,9 @@ builder.Services.PostConfigure<AwsStorageOptions>(options =>
     options.SecretKey = secretStore.Get("s3-secret-key");
 });
 ```
+
+Um `services.Configure` registrado antes do `AddTooarkStorageAws` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Propriedades de `AwsStorageOptions`
 

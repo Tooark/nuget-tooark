@@ -134,7 +134,7 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration,
     options => options.ConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION"));
 ```
 
-**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration:
+**3. A separate `services.Configure` or `PostConfigure`**:
 
 ```csharp
 using Tooark.Caching.Distributed.Options;
@@ -145,6 +145,10 @@ builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 builder.Services.PostConfigure<DistributedCacheOptions>(options =>
     options.ConnectionString = secretStore.Get("redis"));
 ```
+
+A `services.Configure` registered before `AddTooarkCacheDistributed` runs before the section is read: a key that is
+also in the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of
+it.
 
 `Backplane` and `DistributedLock` count only in the section or in the `Action`, as above.
 

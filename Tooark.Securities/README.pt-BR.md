@@ -473,8 +473,8 @@ builder.Services.AddTooarkCryptography(builder.Configuration,
     crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
 ```
 
-**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro. É o caminho para informar uma
-chave por código com o `AddTooarkSecurities` ou o `AddTooarkService`, que não recebem ação:
+**3. Um `services.Configure` ou `PostConfigure` à parte**. É o caminho para informar uma chave por código com o
+`AddTooarkSecurities` ou o `AddTooarkService`, que não recebem ação:
 
 ```csharp
 using Tooark.Securities.Injections;
@@ -487,6 +487,9 @@ builder.Services.AddTooarkJwtBearer(builder.Configuration);
 builder.Services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
 builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
 ```
+
+Um `services.Configure` registrado antes do registro roda antes da leitura da seção: uma chave que também está na
+seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 **A exceção: `Keys`.** As chaves identificadas decidem qual serviço de criptografia é registrado (chave única ou
 `KeyedCryptographyService`), e isso é decidido no registro, pela seção e pela ação. Com `Keys` só num `Configure` à
