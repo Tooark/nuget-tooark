@@ -332,8 +332,11 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
 | `SaltSize`   | int  | `16`     | Tamanho, em bytes, do salt aleatório de cada senha; mínimo 16 |
 | `HashSize`   | int  | `32`     | Tamanho, em bytes, do hash guardado; mínimo 32                |
 
-- A seção é opcional. Os mínimos são conferidos no registro (`AddTooarkPasswordHash` ou `AddTooarkSecurities`):
-  abaixo de um deles, a aplicação não sobe, e uma configuração fraca nunca é substituída em silêncio.
+- A seção é opcional e é lida no registro (`AddTooarkPasswordHash` ou `AddTooarkSecurities`), onde uma chave
+  desconhecida falha. Os mínimos são conferidos no início da aplicação, com as opções finais: a seção, a ação e um
+  `services.Configure<PasswordHashOptions>` ou `PostConfigure` à parte. Abaixo de um deles, a aplicação não sobe, e
+  uma configuração fraca nunca é substituída em silêncio; sem host, a falha chega na primeira injeção do
+  `IPasswordHashService`.
 - **`Iterations`**: o custo de cada hash cresce na mesma proporção para o login e para cada tentativa de quem obteve
   os hashes. Meça o login no hardware de produção antes de aumentar (veja [Ajuste](#ajuste)).
 - **Mudar qualquer um dos três** não invalida senha nenhuma: cada hash guarda os parâmetros com que foi gerado, e o

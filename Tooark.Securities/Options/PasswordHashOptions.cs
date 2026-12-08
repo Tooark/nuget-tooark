@@ -10,8 +10,9 @@ namespace Tooark.Securities.Options;
 /// <para>
 /// A seção é opcional: sem ela valem os padrões abaixo. O <c>AddTooarkPasswordHash</c> (chamado também pelo
 /// <c>AddTooarkSecurities</c>) aplica a seção e, por cima dela, o parâmetro <c>configure</c>
-/// (<c>Action&lt;PasswordHashOptions&gt;</c>), e confere os mínimos no registro: abaixo de um deles, a aplicação
-/// não sobe.
+/// (<c>Action&lt;PasswordHashOptions&gt;</c>), e confere os mínimos no início da aplicação, com as opções finais,
+/// que incluem um <c>services.Configure&lt;PasswordHashOptions&gt;</c> ou <c>PostConfigure</c> à parte: abaixo de um
+/// deles, a aplicação não sobe.
 /// </para>
 /// <para>
 /// Cada hash guarda no próprio texto as iterações, o salt e o hash com que foi gerado
@@ -70,7 +71,7 @@ public class PasswordHashOptions
   /// <para>
   /// Os hashes já gravados continuam conferindo com as iterações com que foram gerados. Depois de qualquer mudança,
   /// para mais ou para menos, o <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para
-  /// eles. Abaixo do mínimo, o registro lança <c>Options.PasswordHash.IterationsTooLow;100000</c>.
+  /// eles. Abaixo do mínimo, o início da aplicação falha com <c>Options.PasswordHash.IterationsTooLow;100000</c>.
   /// </para>
   /// </remarks>
   public int Iterations { get; set; } = DefaultIterations;
@@ -82,7 +83,7 @@ public class PasswordHashOptions
   /// O salt faz duas senhas iguais terem hashes diferentes e impede tabelas pré-calculadas. Mudar o tamanho vale
   /// para os hashes novos; os gravados continuam conferindo, e o
   /// <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para eles. Abaixo do mínimo, o
-  /// registro lança <c>Options.PasswordHash.SaltSizeTooSmall;16</c>.
+  /// início da aplicação falha com <c>Options.PasswordHash.SaltSizeTooSmall;16</c>.
   /// </remarks>
   public int SaltSize { get; set; } = DefaultSaltSize;
 
@@ -93,7 +94,7 @@ public class PasswordHashOptions
   /// Um valor maior deixa o texto guardado mais longo; dimensione a coluna. Mudar o tamanho vale para os hashes
   /// novos; os gravados continuam conferindo com o tamanho que têm, e o
   /// <see cref="Interfaces.IPasswordHashService.NeedsRehash"/> devolve verdadeiro para eles. Abaixo do mínimo, o
-  /// registro lança <c>Options.PasswordHash.HashSizeTooSmall;32</c>.
+  /// início da aplicação falha com <c>Options.PasswordHash.HashSizeTooSmall;32</c>.
   /// </remarks>
   public int HashSize { get; set; } = DefaultHashSize;
 

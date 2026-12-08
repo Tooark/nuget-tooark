@@ -334,9 +334,11 @@ Example of a service that only validates, with multiple issuers and audiences:
 | `SaltSize`   | int  | `16`     | Size, in bytes, of each password's random salt; minimum 16 |
 | `HashSize`   | int  | `32`     | Size, in bytes, of the stored hash; minimum 32             |
 
-- The section is optional. The minimums are checked at registration (`AddTooarkPasswordHash` or
-  `AddTooarkSecurities`): below one of them, the application does not start, and a weak configuration is never
-  silently replaced.
+- The section is optional and is read at registration (`AddTooarkPasswordHash` or `AddTooarkSecurities`), where an
+  unknown key fails. The minimums are checked when the application starts, with the final options: the section, the
+  action and a separate `services.Configure<PasswordHashOptions>` or `PostConfigure`. Below one of them, the
+  application does not start, and a weak configuration is never silently replaced; without a host, the failure comes
+  on the first injection of `IPasswordHashService`.
 - **`Iterations`**: the cost of each hash grows in the same proportion for the login and for each attempt by whoever
   obtained the hashes. Measure the login on production hardware before raising it (see [Tuning](#tuning)).
 - **Changing any of the three** invalidates no password: each hash stores the parameters it was created with, and
