@@ -101,6 +101,13 @@ public class GoogleOptions : OpenIdOptions
 
   #endregion
 
+  #region Client Secret
+
+  /// <inheritdoc/>
+  internal override bool RequiresClientSecret => true;
+
+  #endregion
+
   #region Validate
 
   /// <summary>
@@ -113,7 +120,7 @@ public class GoogleOptions : OpenIdOptions
     base.Validate(interactive);
 
     // O Google não troca o código de uma aplicação web sem o segredo
-    if (interactive && string.IsNullOrWhiteSpace(ClientSecret))
+    if (interactive && !ClientSecretCheckedOnStart && string.IsNullOrWhiteSpace(ClientSecret))
     {
       throw new InternalServerErrorException("Options.OpenId.ClientSecretNotConfigured");
     }

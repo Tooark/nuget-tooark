@@ -77,16 +77,18 @@ public class TooarkDependencyInjectionGoogleTests
     Assert.Equal(["https://accounts.google.com", "accounts.google.com"], oidc.TokenValidationParameters.ValidIssuers);
   }
 
-  // Teste para verificar que o segredo é exigido no login interativo
+  // Teste para verificar que o segredo é exigido no login interativo, conferido no início da aplicação nas opções
+  // finais do handler, que um PostConfigure da aplicação ainda completa
   [Fact]
-  public void AddTooarkGoogleSso_WithoutClientSecret_ShouldThrow()
+  public void AddTooarkGoogleSso_WithoutClientSecret_ShouldThrowOnStart()
   {
     // Arrange
     var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkGoogleSso(GoogleConfiguration(includeSecret: false));
+    using var provider = services.BuildServiceProvider();
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkGoogleSso(GoogleConfiguration(includeSecret: false)));
+    var ex = Assert.Throws<InternalServerErrorException>(provider.GetRequiredService<IStartupValidator>().Validate);
 
     // Assert
     Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.ClientSecretNotConfigured");

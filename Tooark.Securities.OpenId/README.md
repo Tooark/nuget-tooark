@@ -129,6 +129,35 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 });
 ```
 
+### Where the options come from
+
+The provider options come from two places, both read at registration: the `OpenId:{name}` subsection and the `Action`
+of the registration. They build the handler there and do not go through the options system:
+
+- a separate `services.Configure<EntraOptions>` (or of `OpenIdOptions` and `GoogleOptions`, with or without a name) or
+  `PostConfigure` stops the host from starting with `Options.OpenId.ConfigureNotRead;{type}`, instead of being
+  ignored;
+- a configuration source added after the registration that changes the subsection stops it with
+  `Options.OpenId.RegistrationOnly;{key}`, such as `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
+
+To adjust the handler after the registration, use the native options with the provider name. The client secret of a
+preset is checked when the application starts, on the final handler options, so it can come from a vault this way:
+
+```csharp
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
+builder.Services.AddTooarkEntraSso(builder.Configuration);
+
+builder.Services.PostConfigure<OpenIdConnectOptions>("Entra", oidc =>
+  oidc.ClientSecret = secretStore.Get("entra-client-secret"));
+```
+
+Without a secret in the subsection, the `Action` or the native options, the host does not start
+(`Options.OpenId.ClientSecretNotConfigured`); without a host, the failure comes on the first login. A secret in the
+subsection or the `Action` wins over a `services.Configure<OpenIdConnectOptions>` registered before the registration,
+and a `PostConfigure` wins over both. The `Tooark.Secrets` configuration source, added before the registration
+(`builder.Configuration.AddTooarkSecretsAws()`, for example), also brings the secret to the subsection.
+
 ### `OpenIdOptions` properties
 
 Apply to the presets and to the generic provider. The **SSO** and **Bearer** columns show in which handler the
@@ -731,7 +760,9 @@ interactive handler (`*Sso`).
 | `Options.Configuration.UnknownKey;OpenId:{name};{key}`            | Unknown key in the provider subsection (strict configuration on)                    | Fix the key name, or remove it from the subsection                                      |
 | `Options.OpenId.NameNotConfigured`                                | Empty provider name                                                                 | Provide the name (subsection and scheme) on registration                                |
 | `Options.OpenId.ClientIdNotConfigured`                            | Missing `ClientId`                                                                  | Configure `ClientId` in the provider subsection                                         |
-| `Options.OpenId.ClientSecretNotConfigured`                        | Missing `ClientSecret` in a preset's SSO                                            | Configure `ClientSecret`; Entra and Google do not exchange the code without it          |
+| `Options.OpenId.ClientSecretNotConfigured`                        | Missing `ClientSecret` in a preset's SSO, checked at start on the handler options   | Set it in the subsection, the `Action` or a `PostConfigure<OpenIdConnectOptions>`       |
+| `Options.OpenId.ConfigureNotRead;{type}`                          | A separate `Configure` or `PostConfigure` of the provider options, not read         | Use the subsection or the `Action`, or `PostConfigure<OpenIdConnectOptions>` by name    |
+| `Options.OpenId.RegistrationOnly;{key}`                           | The subsection changed in a configuration source added after the registration       | Add the source before the registration, or set the value in the `Action`                |
 | `Options.OpenId.AuthorityNotConfigured`                           | Neither `Authority` nor `MetadataAddress`                                           | Configure the provider's `Authority`                                                    |
 | `Options.OpenId.Authority.Invalid;{value}`                        | `Authority` is not an absolute URL or uses HTTP                                     | Use `https://`; in development, `RequireHttpsMetadata = false`                          |
 | `Options.OpenId.MetadataAddress.Invalid;{value}`                  | `MetadataAddress` is not an absolute URL or uses HTTP                               | Same as above                                                                           |

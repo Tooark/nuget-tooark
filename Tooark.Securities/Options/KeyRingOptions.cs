@@ -27,6 +27,15 @@ namespace Tooark.Securities.Options;
 /// subir.
 /// </para>
 /// <para>
+/// Estas opções só montam o builder do Data Protection no registro e não passam pelo sistema de options. Um
+/// <c>services.Configure</c> ou <c>PostConfigure</c> de <see cref="KeyRingOptions"/> à parte não seria lido: impede o
+/// host de subir, com <c>Options.DataProtection.ConfigureNotRead</c>. Uma fonte de configuração adicionada depois do
+/// registro que muda a seção também, com <c>Options.DataProtection.RegistrationOnly;{chave}</c>. Para um valor de um
+/// cofre, como <see cref="CertificatePassword"/>, use a fonte de configuração do <c>Tooark.Secrets</c> adicionada antes
+/// do registro, ou a ação; para ajustar o Data Protection depois do registro, use <c>services.AddDataProtection()</c>
+/// ou <see cref="ConfigureDataProtection"/>.
+/// </para>
+/// <para>
 /// Para dados que ficam gravados por tempo indeterminado (colunas criptografadas no banco), use
 /// <c>ICryptographyService</c>: se o key ring se perder, tudo o que ele protegeu fica ilegível. O nome da classe
 /// evita colidir com <see cref="DataProtectionOptions"/>, do próprio ASP.NET Core.

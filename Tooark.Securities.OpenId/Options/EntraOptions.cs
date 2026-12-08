@@ -333,6 +333,13 @@ public class EntraOptions : OpenIdOptions
 
   #endregion
 
+  #region Client Secret
+
+  /// <inheritdoc/>
+  internal override bool RequiresClientSecret => true;
+
+  #endregion
+
   #region Validate
 
   /// <summary>
@@ -407,7 +414,7 @@ public class EntraOptions : OpenIdOptions
     base.Validate(interactive);
 
     // O Entra não troca o código de uma aplicação web sem o segredo (AADSTS7000218)
-    if (interactive && string.IsNullOrWhiteSpace(ClientSecret))
+    if (interactive && !ClientSecretCheckedOnStart && string.IsNullOrWhiteSpace(ClientSecret))
     {
       throw new InternalServerErrorException("Options.OpenId.ClientSecretNotConfigured");
     }

@@ -21,9 +21,14 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// A seção é opcional: sem ela, e sem <paramref name="configure"/>, o Data Protection é registrado sem que o
   /// Tooark mude onde nem como as chaves são guardadas. As opções apenas configuram o builder nativo — a aplicação
-  /// continua livre para chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. Com
-  /// <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de armazenamento de chaves lança
-  /// <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do Data Protection sem host.
+  /// continua livre para chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. As
+  /// opções são lidas só aqui, da seção e de <paramref name="configure"/>: um <c>services.Configure</c> ou
+  /// <c>PostConfigure</c> de <see cref="KeyRingOptions"/> à parte impede o host de subir
+  /// (<c>Options.DataProtection.ConfigureNotRead</c>), e uma fonte de configuração adicionada depois do registro que
+  /// muda a seção também (<c>Options.DataProtection.RegistrationOnly;{chave}</c>), em vez de serem ignorados. Sem host,
+  /// nada disso é conferido. Com <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de
+  /// armazenamento de chaves lança <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do
+  /// Data Protection sem host.
   /// Sem valor informado, a trava vem ligada quando a aplicação roda em contêiner
   /// (<c>DOTNET_RUNNING_IN_CONTAINER</c> ou <c>KUBERNETES_SERVICE_HOST</c>) e desligada fora dele.
   /// </remarks>
@@ -81,6 +86,15 @@ public static partial class TooarkDependencyInjection
     {
       AddKeyStorageGuard(services, required: null);
     }
+
+    // As opções montam o builder aqui e nada as lê depois: um Configure à parte, ou uma fonte de configuração
+    // adicionada depois que muda a seção, impede o host de subir em vez de ser ignorado
+    RegistrationOnlyOptions.Guard<KeyRingOptions>(
+      services,
+      configuration,
+      KeyRingOptions.Section,
+      "Options.DataProtection.RegistrationOnly",
+      "Options.DataProtection.ConfigureNotRead");
 
     return services;
   }

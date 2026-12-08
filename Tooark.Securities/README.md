@@ -867,6 +867,37 @@ builder.Services.AddTooarkDataProtection(builder.Configuration, options =>
 Nothing is locked: `services.AddDataProtection()` is still available before or after, and whatever is registered
 last wins.
 
+### Where the key ring options come from
+
+`KeyRingOptions` come from two places, both read at registration: the `DataProtection` section and the `Action` of
+`AddTooarkDataProtection` (or the section alone, through `AddTooarkSecurities`). They build the native builder there
+and do not go through the options system:
+
+- a separate `services.Configure<KeyRingOptions>` or `PostConfigure`, with or without a name, stops the host from
+  starting with `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, instead of being ignored;
+- a configuration source added after the registration that changes the section stops it with
+  `Options.DataProtection.RegistrationOnly;{key}`, such as
+  `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
+
+Without a host nothing is checked, and Data Protection keeps the options of the registration. For a value from a
+vault, such as `CertificatePassword`, add the `Tooark.Secrets` configuration source before the registration, or read
+the value in the `Action`:
+
+```csharp
+using Tooark.Secrets.Aws.Injections;
+using Tooark.Securities.Injections;
+
+// With SecretsPrefix "arkuest/prod", the secret arkuest/prod/DataProtection/CertificatePassword
+// becomes the key DataProtection:CertificatePassword
+builder.Configuration.AddTooarkSecretsAws();
+
+builder.Services.AddTooarkDataProtection(builder.Configuration);
+```
+
+The certificate is loaded at registration: a password set only in a separate `PostConfigure` does not reach it, and
+the registration fails with `Options.DataProtection.CertificateInvalid`. To adjust Data Protection after the
+registration, use `services.AddDataProtection()` or `ConfigureDataProtection`.
+
 ### Custom storage with `ReadKeys` and `WriteKey`
 
 To keep the keys in a database, a storage or a vault without installing a provider package, provide two
@@ -1879,12 +1910,14 @@ framework is declared and that reference is gone, with the same assemblies at ru
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` and `CertificateThumbprint` together                               | Provide only one of them                                         | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` without `CertificatePath`                                      | Provide `CertificatePath` or remove the password                 | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{value}`  | File or thumbprint not found                                                         | Check the path, or install the certificate in the `My` store     | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | Unreadable `.pfx` or wrong password                                                  | Check the file and `CertificatePassword`                         | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | Unreadable `.pfx` or wrong password, read from the section and the `Action`          | Check the file and `CertificatePassword` (section or `Action`)   | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateWithoutPrivateKey` | Certificate without a private key                                                    | Export the `.pfx` with the private key                           | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotRsa`            | Certificate without an RSA key                                                       | Use an RSA certificate                                           | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageNotConfigured`      | Lock on and no key storage configured                                                | Set a shared `KeysPath`, the callbacks or an external storage    | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyCallbacksIncomplete`       | Only one of the `ReadKeys` and `WriteKey` callbacks                                  | Provide both callbacks                                           | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` together with `ReadKeys` and `WriteKey`                                   | Provide a single key storage                                     | `InternalServerError` |
+| Host start                 | `Options.DataProtection.ConfigureNotRead;{type}`      | A separate `Configure` or `PostConfigure` of `KeyRingOptions`, not read              | Set it in the section (source added before) or in the `Action`   | `InternalServerError` |
+| Host start                 | `Options.DataProtection.RegistrationOnly;{key}`       | The section changed in a configuration source added later                            | Add the source before the registration, or use the `Action`      | `InternalServerError` |
 | `JwtTokenService`          | `Options.NotConfigured`                               | `Options` not configured                                                             | Configure `JwtOptions`                                           | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` not configured                                                              | Configure `Secret` in `JwtOptions` for a symmetric token         | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretTooShort;{minimum}`                | `Secret` below the algorithm minimum                                                 | Use at least 32/48/64 bytes for HS256/HS384/HS512                | `InternalServerError` |

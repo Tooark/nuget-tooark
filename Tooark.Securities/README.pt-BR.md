@@ -862,6 +862,37 @@ builder.Services.AddTooarkDataProtection(builder.Configuration, options =>
 Nada fica travado: `services.AddDataProtection()` continua disponível antes ou depois, e o que for registrado
 por último vence.
 
+### De onde vêm as opções do key ring
+
+As `KeyRingOptions` vêm de dois lugares, ambos lidos no registro: a seção `DataProtection` e a `Action` do
+`AddTooarkDataProtection` (ou só a seção, pelo `AddTooarkSecurities`). Elas montam ali o builder nativo e não passam
+pelo sistema de options:
+
+- um `services.Configure<KeyRingOptions>` ou `PostConfigure` à parte, com ou sem nome, impede o host de subir, com
+  `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, em vez de ser ignorado;
+- uma fonte de configuração adicionada depois do registro que muda a seção impede também, com
+  `Options.DataProtection.RegistrationOnly;{chave}`, como
+  `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
+
+Sem host, nada é conferido, e o Data Protection fica com as opções do registro. Para um valor de um cofre, como o
+`CertificatePassword`, adicione a fonte de configuração do `Tooark.Secrets` antes do registro, ou leia o valor na
+`Action`:
+
+```csharp
+using Tooark.Secrets.Aws.Injections;
+using Tooark.Securities.Injections;
+
+// Com o SecretsPrefix "arkuest/prod", o segredo arkuest/prod/DataProtection/CertificatePassword
+// vira a chave DataProtection:CertificatePassword
+builder.Configuration.AddTooarkSecretsAws();
+
+builder.Services.AddTooarkDataProtection(builder.Configuration);
+```
+
+O certificado é carregado no registro: uma senha informada só num `PostConfigure` à parte não chega a ele, e o
+registro falha com `Options.DataProtection.CertificateInvalid`. Para ajustar o Data Protection depois do registro, use
+`services.AddDataProtection()` ou o `ConfigureDataProtection`.
+
 ### Armazenamento próprio com `ReadKeys` e `WriteKey`
 
 Para guardar as chaves no banco, num storage ou num vault sem instalar pacote de provedor, informe duas funções:
@@ -1873,12 +1904,14 @@ sai, com os mesmos assemblies em execução.
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` e `CertificateThumbprint` juntos                               | Informe apenas um dos dois                                            | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` sem `CertificatePath`                                      | Informe `CertificatePath` ou remova a senha                           | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{valor}`  | Arquivo ou thumbprint não encontrado                                             | Confira o caminho, ou instale o certificado no repositório `My`       | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta                                               | Confira o arquivo e `CertificatePassword`                             | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta, lida da seção e da `Action`                  | Confira o arquivo e `CertificatePassword` (seção ou `Action`)         | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateWithoutPrivateKey` | Certificado sem chave privada                                                    | Exporte o `.pfx` com a chave privada                                  | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotRsa`            | Certificado sem chave RSA                                                        | Use um certificado RSA                                                | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageNotConfigured`      | Trava ligada e nenhum armazenamento de chaves                                    | Informe `KeysPath`, os callbacks ou um armazenamento externo          | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyCallbacksIncomplete`       | Só um dos callbacks `ReadKeys` e `WriteKey`                                      | Informe os dois callbacks                                             | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` junto com `ReadKeys` e `WriteKey`                                     | Informe apenas um armazenamento                                       | `InternalServerError` |
+| Início do host             | `Options.DataProtection.ConfigureNotRead;{tipo}`      | `Configure` ou `PostConfigure` à parte de `KeyRingOptions`, não lido             | Informe na seção (fonte adicionada antes) ou na `Action`              | `InternalServerError` |
+| Início do host             | `Options.DataProtection.RegistrationOnly;{chave}`     | A seção mudou numa fonte de configuração adicionada depois                       | Adicione a fonte antes do registro, ou use a `Action`                 | `InternalServerError` |
 | `JwtTokenService`          | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `JwtOptions`                                                | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` não configurado                                                         | Configure `Secret` dentro de `JwtOptions` para token simétrico        | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretTooShort;{mínimo}`                 | `Secret` abaixo do mínimo do algoritmo                                           | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |

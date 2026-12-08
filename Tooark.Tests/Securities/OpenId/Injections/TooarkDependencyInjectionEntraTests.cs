@@ -99,16 +99,18 @@ public class TooarkDependencyInjectionEntraTests
     Assert.Equal("client-id", oidc.ClientId);
   }
 
-  // Teste para verificar que o segredo é exigido no login interativo
+  // Teste para verificar que o segredo é exigido no login interativo, conferido no início da aplicação nas opções
+  // finais do handler, que um PostConfigure da aplicação ainda completa
   [Fact]
-  public void AddTooarkEntraSso_WithoutClientSecret_ShouldThrow()
+  public void AddTooarkEntraSso_WithoutClientSecret_ShouldThrowOnStart()
   {
     // Arrange
     var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkEntraSso(EntraConfiguration(includeSecret: false));
+    using var provider = services.BuildServiceProvider();
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkEntraSso(EntraConfiguration(includeSecret: false)));
+    var ex = Assert.Throws<InternalServerErrorException>(provider.GetRequiredService<IStartupValidator>().Validate);
 
     // Assert
     Assert.Contains(ex.GetErrorMessages(), message => message == "Options.OpenId.ClientSecretNotConfigured");

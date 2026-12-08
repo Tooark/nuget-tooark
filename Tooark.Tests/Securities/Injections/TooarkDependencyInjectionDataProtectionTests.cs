@@ -445,7 +445,9 @@ public class TooarkDependencyInjectionDataProtectionTests : IDisposable
     var keyManagement = provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
 
     // Assert
-    Assert.Null(provider.GetService<IStartupValidator>());
+    // Sem a trava do armazenamento: o início confere só as opções do Tooark, que passam
+    Assert.Empty(provider.GetServices<IValidateOptions<KeyManagementOptions>>());
+    Assert.Null(Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate));
     Assert.Null(keyManagement.XmlRepository);
   }
 
@@ -521,7 +523,9 @@ public class TooarkDependencyInjectionDataProtectionTests : IDisposable
 
     // Assert
     Assert.Null(ex);
-    Assert.Null(provider.GetService<IStartupValidator>());
+    // Sem a trava do armazenamento: o início confere só as opções do Tooark, que passam
+    Assert.Empty(provider.GetServices<IValidateOptions<KeyManagementOptions>>());
+    Assert.Null(Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate));
   }
 
   // Teste para verificar que o false informado vence o padrão de contêiner em qualquer ordem de chamada

@@ -128,6 +128,34 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 });
 ```
 
+### De onde vêm as opções
+
+As opções do provedor vêm de dois lugares, ambos lidos no registro: a subseção `OpenId:{nome}` e a `Action` do
+registro. Elas montam o handler ali e não passam pelo sistema de options:
+
+- um `services.Configure<EntraOptions>` à parte (ou de `OpenIdOptions` e `GoogleOptions`, com ou sem nome) ou um
+  `PostConfigure` impede o host de subir, com `Options.OpenId.ConfigureNotRead;{tipo}`, em vez de ser ignorado;
+- uma fonte de configuração adicionada depois do registro que muda a subseção impede também, com
+  `Options.OpenId.RegistrationOnly;{chave}`, como `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
+
+Para ajustar o handler depois do registro, use as opções nativas com o nome do provedor. O segredo de um preset é
+conferido no início da aplicação, nas opções finais do handler, então pode vir de um cofre por esse caminho:
+
+```csharp
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
+builder.Services.AddTooarkEntraSso(builder.Configuration);
+
+builder.Services.PostConfigure<OpenIdConnectOptions>("Entra", oidc =>
+  oidc.ClientSecret = secretStore.Get("entra-client-secret"));
+```
+
+Sem segredo na subseção, na `Action` ou nas opções nativas, o host não sobe
+(`Options.OpenId.ClientSecretNotConfigured`); sem host, a falha chega no primeiro login. O segredo da subseção ou da
+`Action` vence um `services.Configure<OpenIdConnectOptions>` registrado antes do registro, e um `PostConfigure` vence
+os dois. A fonte de configuração do `Tooark.Secrets`, adicionada antes do registro
+(`builder.Configuration.AddTooarkSecretsAws()`, por exemplo), também leva o segredo à subseção.
+
 ### Propriedades de `OpenIdOptions`
 
 Valem para os presets e para o provedor genérico. As colunas **SSO** e **Bearer** indicam em qual handler a
@@ -725,7 +753,9 @@ login no handler interativo (`*Sso`).
 | `Options.Configuration.UnknownKey;OpenId:{nome};{chave}`          | Chave desconhecida na subseção do provedor (configuração estrita ligada)  | Corrija o nome da chave, ou tire-a da subseção                                            |
 | `Options.OpenId.NameNotConfigured`                                | Nome do provedor vazio                                                    | Informe o nome (subseção e esquema) ao registrar                                          |
 | `Options.OpenId.ClientIdNotConfigured`                            | `ClientId` ausente                                                        | Configure `ClientId` na subseção do provedor                                              |
-| `Options.OpenId.ClientSecretNotConfigured`                        | `ClientSecret` ausente no SSO de um preset                                | Configure `ClientSecret`; Entra e Google não trocam o código sem ele                      |
+| `Options.OpenId.ClientSecretNotConfigured`                        | `ClientSecret` ausente no SSO de um preset, conferido no início           | Informe-o na subseção, na `Action` ou num `PostConfigure<OpenIdConnectOptions>`           |
+| `Options.OpenId.ConfigureNotRead;{tipo}`                          | `Configure` ou `PostConfigure` à parte das opções do provedor, não lido   | Use a subseção ou a `Action`, ou um `PostConfigure<OpenIdConnectOptions>` pelo nome       |
+| `Options.OpenId.RegistrationOnly;{chave}`                         | A subseção mudou numa fonte de configuração adicionada depois             | Adicione a fonte antes do registro, ou informe o valor na `Action`                        |
 | `Options.OpenId.AuthorityNotConfigured`                           | Sem `Authority` nem `MetadataAddress`                                     | Configure a `Authority` do provedor                                                       |
 | `Options.OpenId.Authority.Invalid;{valor}`                        | `Authority` não é URL absoluta ou usa HTTP                                | Use `https://`; em desenvolvimento, `RequireHttpsMetadata = false`                        |
 | `Options.OpenId.MetadataAddress.Invalid;{valor}`                  | `MetadataAddress` não é URL absoluta ou usa HTTP                          | Idem                                                                                      |

@@ -11,12 +11,21 @@ namespace Tooark.Securities.OpenId.Options;
 /// Classe que representa as opções de configuração de um provedor OpenID Connect.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Cada provedor é lido da subseção <c>OpenId:{nome}</c> da configuração, e o nome também identifica o
 /// esquema de autenticação registrado no ASP.NET Core. As mesmas opções alimentam o handler interativo
 /// (<c>OpenIdConnect</c>, login pelo navegador) e o handler de API (<c>JwtBearer</c>, validação de token).
 /// O pacote apenas configura os handlers nativos do ASP.NET Core: nenhum fluxo do protocolo é implementado aqui.
 /// Para um provedor com convenções próprias, herde desta classe e sobrescreva os membros virtuais, como fazem
 /// <see cref="EntraOptions"/> e <see cref="GoogleOptions"/>.
+/// </para>
+/// <para>
+/// Estas opções só montam o handler no registro e não passam pelo sistema de options. Um <c>services.Configure</c> ou
+/// <c>PostConfigure</c> delas, com ou sem nome, impede o host de subir com <c>Options.OpenId.ConfigureNotRead;{tipo}</c>,
+/// e uma fonte de configuração adicionada depois do registro que muda a subseção também, com
+/// <c>Options.OpenId.RegistrationOnly;{chave}</c>. Para ajustar o handler depois do registro, use
+/// <c>services.PostConfigure&lt;OpenIdConnectOptions&gt;</c> ou <c>&lt;JwtBearerOptions&gt;</c> com o nome do provedor.
+/// </para>
 /// </remarks>
 public class OpenIdOptions
 {
@@ -78,6 +87,23 @@ public class OpenIdOptions
   public string? Name { get; internal set; }
 
   /// <summary>
+  /// Indica se o handler interativo do provedor exige o <see cref="ClientSecret"/>. Falso no provedor genérico, que
+  /// aceita o PKCE sem segredo; verdadeiro nos presets de Entra e Google.
+  /// </summary>
+  internal virtual bool RequiresClientSecret => false;
+
+  /// <summary>
+  /// Indica que o registro confere o <see cref="ClientSecret"/> no início da aplicação, nas opções finais do handler,
+  /// e não em <see cref="Validate"/>.
+  /// </summary>
+  /// <remarks>
+  /// O segredo pode chegar ao handler por um <c>services.PostConfigure&lt;OpenIdConnectOptions&gt;</c> com o nome do
+  /// provedor, que o registro não enxerga. O <see cref="Validate"/> chamado fora do registro continua exigindo o
+  /// segredo nos presets.
+  /// </remarks>
+  internal bool ClientSecretCheckedOnStart { get; set; }
+
+  /// <summary>
   /// Nome de exibição do provedor, usado nas listas de provedores externos de login. Padrão: o nome do esquema.
   /// </summary>
   public string? DisplayName { get; set; }
@@ -116,9 +142,17 @@ public class OpenIdOptions
   /// Segredo da aplicação registrado no provedor. Padrão: nenhum.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// Usado apenas pelo handler interativo, na troca do código de autorização. No provedor genérico é opcional,
   /// para clientes públicos que dependem somente do PKCE; os presets de Entra e Google o exigem, porque esses
   /// provedores não trocam o código de uma aplicação web sem o segredo.
+  /// </para>
+  /// <para>
+  /// Nos registros dos presets, o segredo é conferido no início da aplicação, nas opções finais do handler: além da
+  /// seção e da ação, pode vir de um <c>services.PostConfigure&lt;OpenIdConnectOptions&gt;</c> com o nome do provedor,
+  /// como um valor lido de um cofre. Sem ele, o host não sobe (<c>Options.OpenId.ClientSecretNotConfigured</c>); sem
+  /// host, a falta aparece no primeiro login. Sem valor aqui, o handler fica com o segredo que já tiver.
+  /// </para>
   /// </remarks>
   public string? ClientSecret { get; set; }
 
@@ -521,8 +555,13 @@ public class OpenIdOptions
     target.Authority = Authority;
     target.MetadataAddress = MetadataAddress;
     target.ClientId = ClientId;
-    target.ClientSecret = ClientSecret;
     target.RequireHttpsMetadata = RequireHttpsMetadata;
+
+    // Sem segredo nas opções, o handler fica com o que já tiver, como o de um Configure da aplicação registrado antes
+    if (!string.IsNullOrWhiteSpace(ClientSecret))
+    {
+      target.ClientSecret = ClientSecret;
+    }
 
     // Fluxo: authorization code com PKCE — o handler nasce em id_token (implícito), que o OAuth 2.1 abandonou
     target.ResponseType = OpenIdConnectResponseType.Code;

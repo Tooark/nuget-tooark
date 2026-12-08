@@ -340,6 +340,18 @@ to run the security scanner locally.
   instance of the registration and treats what they use as decided at
   registration; traces and metrics read the final options when OpenTelemetry
   builds the providers.
+- **Exception: options that only parameterize a registration.** Options that
+  build a framework builder or handler at registration and are never read
+  afterwards (`KeyRingOptions` in `Tooark.Securities`, the provider options of
+  `Tooark.Securities.OpenId`) stay out of the options system.
+  `RegistrationOnlyOptions` (linked from `Shared/`) keeps the values of the
+  section the registration read and, at start, rejects a separate `Configure`
+  or `PostConfigure` of the type (`Options.<Package>.ConfigureNotRead;<type>`)
+  and a change made by a configuration source added after the registration
+  (`Options.<Package>.RegistrationOnly;<key>`). A value that the framework
+  reads from its own options, such as the client secret of the OpenID Connect
+  handler, is checked at start on those options, so a `PostConfigure` of them
+  reaches it.
 - Never `services.Configure<T>(section)`, `section.Bind` or a direct
   `GetSection(...).Exists()`: `StrictConfiguration` (linked from `Shared/`)
   is what makes `Tooark:StrictConfiguration` cover the package.
@@ -421,8 +433,9 @@ to run the security scanner locally.
 
 - `Shared/<File>.cs`, linked in the `.csproj` and compiled as an internal
   type: for an internal detail used by more than one package that must not
-  become public API (`StrictConfiguration`, `OptionsOnStart`, `AwsSdkSupport`,
-  `OptionsGuard`, `Transliteration`, `ContainerEnvironment`).
+  become public API (`StrictConfiguration`, `OptionsOnStart`,
+  `RegistrationOnlyOptions`, `AwsSdkSupport`, `OptionsGuard`, `Transliteration`,
+  `ContainerEnvironment`).
   The same internal type ends up in each package that links the file, so when
   two of them grant `InternalsVisibleTo` to the tests, the name is ambiguous
   there (CS0433): the tests reach the type by reflection over each assembly

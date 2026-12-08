@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,6 +117,15 @@ public static partial class TooarkDependencyInjection
     // Handler interativo com os padrões Tooark
     builder.AddOpenIdConnect(name, options.DisplayName ?? name, options.ConfigureHandler);
 
+    // O segredo dos presets é conferido no início, nas opções finais do handler
+    if (options.RequiresClientSecret)
+    {
+      services.AddSingleton<IValidateOptions<OpenIdConnectOptions>>(new OpenIdClientSecretValidator(name));
+      services.AddOptions<OpenIdConnectOptions>(name).ValidateOnStart();
+    }
+
+    GuardRegistrationOnly<TOptions>(services, configuration, name);
+
     return services;
   }
 
@@ -169,6 +179,8 @@ public static partial class TooarkDependencyInjection
     // Handler de API com os padrões Tooark
     builder.AddJwtBearer(name, options.ConfigureHandler);
 
+    GuardRegistrationOnly<TOptions>(services, configuration, name);
+
     return services;
   }
 
@@ -200,8 +212,9 @@ public static partial class TooarkDependencyInjection
     }
 
     // Carrega da configuração e aplica os overrides programáticos por cima; o nome vem antes, para que os
-    // caminhos derivados e a ação configure já o enxerguem
-    var options = new TOptions { Name = name };
+    // caminhos derivados e a ação configure já o enxerguem. O segredo exigido pelos presets é conferido no início,
+    // nas opções finais do handler, que um PostConfigure da aplicação ainda completa
+    var options = new TOptions { Name = name, ClientSecretCheckedOnStart = interactive };
     StrictConfiguration.Bind(configuration, SectionName(name), options);
     configure?.Invoke(options);
 
@@ -217,6 +230,37 @@ public static partial class TooarkDependencyInjection
   /// <param name="name">Nome do provedor.</param>
   /// <returns>Caminho no formato <c>OpenId:{nome}</c>.</returns>
   internal static string SectionName(string name) => $"{OpenIdOptions.Section}:{name}";
+
+  /// <summary>
+  /// Registra a conferência, no início da aplicação, das opções que só este registro lê.
+  /// </summary>
+  /// <remarks>
+  /// As opções do provedor montam o handler no registro e não passam pelo sistema de options. Um
+  /// <c>services.Configure</c> ou <c>PostConfigure</c> delas, com ou sem nome, do tipo do registro ou de
+  /// <see cref="OpenIdOptions"/>, impede o host de subir com <c>Options.OpenId.ConfigureNotRead;{tipo}</c>, e uma fonte
+  /// de configuração adicionada depois do registro que muda a subseção <c>OpenId:{nome}</c> também, com
+  /// <c>Options.OpenId.RegistrationOnly;{chave}</c>, em vez de serem ignorados.
+  /// </remarks>
+  /// <typeparam name="TOptions">Tipo das opções do provedor.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="configuration">Configuração lida pelo registro.</param>
+  /// <param name="name">Nome do provedor.</param>
+  private static void GuardRegistrationOnly<TOptions>(IServiceCollection services, IConfiguration configuration, string name)
+    where TOptions : OpenIdOptions, new()
+  {
+    RegistrationOnlyOptions.Guard<TOptions>(
+      services,
+      configuration,
+      SectionName(name),
+      "Options.OpenId.RegistrationOnly",
+      "Options.OpenId.ConfigureNotRead");
+
+    // Um preset tem o próprio tipo; um Configure do tipo base também não seria lido
+    if (typeof(TOptions) != typeof(OpenIdOptions))
+    {
+      RegistrationOnlyOptions.RejectConfigure<OpenIdOptions>(services, "Options.OpenId.ConfigureNotRead");
+    }
+  }
 
   /// <summary>
   /// Registra o esquema de cookie padrão uma única vez, para que vários provedores compartilhem a mesma sessão.

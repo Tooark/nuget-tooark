@@ -465,10 +465,11 @@ public class TooarkDependencyInjectionOpenIdKeyStorageTests : IDisposable
       ["OpenId:Entra:RequirePersistentKeyStorage"] = "true"
     }));
     using var provider = services.BuildServiceProvider();
-    var validator = provider.GetRequiredService<IStartupValidator>();
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(validator.Validate);
+    // O preset confere o segredo nas opções finais do handler, que montam o Data Protection: a trava falha já ao
+    // resolver a conferência do início, dentro do StartAsync do host, como a própria validação
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
 
     // Assert
     Assert.Contains(ex.GetErrorMessages(), message => message == $"{NotConfigured};Entra");
@@ -487,10 +488,11 @@ public class TooarkDependencyInjectionOpenIdKeyStorageTests : IDisposable
       ["OpenId:Google:RequirePersistentKeyStorage"] = "true"
     }));
     using var provider = services.BuildServiceProvider();
-    var validator = provider.GetRequiredService<IStartupValidator>();
 
     // Act
-    var ex = Assert.Throws<InternalServerErrorException>(validator.Validate);
+    // O preset confere o segredo nas opções finais do handler, que montam o Data Protection: a trava falha já ao
+    // resolver a conferência do início, dentro do StartAsync do host, como a própria validação
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
 
     // Assert
     Assert.Contains(ex.GetErrorMessages(), message => message == $"{NotConfigured};Google");
