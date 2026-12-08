@@ -19,9 +19,13 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   /// <remarks>
   /// <para>
-  /// A seção é obrigatória por causa de <c>Cache:DefaultDurationSeconds</c>, que não tem padrão. As opções são lidas
-  /// com a configuração estrita e validadas aqui, no registro, para que uma configuração inválida falhe no startup e
-  /// não na primeira leitura do cache. A <c>Action</c> é aplicada por cima da seção. Só o primeiro registro vale.
+  /// A seção é lida aqui, no registro, com a configuração estrita: uma chave desconhecida falha já na chamada. A
+  /// <c>Action</c> é aplicada por cima da seção. Os valores são conferidos no início da aplicação
+  /// (<c>ValidateOnStart</c>), com as opções finais: a seção, a ação e qualquer
+  /// <c>services.Configure&lt;CacheOptions&gt;</c> ou <c>PostConfigure</c> da aplicação. O
+  /// <see cref="CacheOptions.DefaultDurationSeconds"/> não tem padrão e precisa vir de um desses lugares. Um valor
+  /// ausente ou inválido impede o host de subir; sem host, a falha chega no primeiro uso do cache. Só o primeiro
+  /// registro vale: uma segunda chamada confere a própria seção e não troca as opções nem o motor.
   /// </para>
   /// <para>
   /// O <see cref="ICacheService"/> entra com escopo, porque lê o tenant corrente; o motor e o filtro de Bloom, como
@@ -35,7 +39,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o cache adicionado.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a configuração é nula.</exception>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.</exception>
   public static IServiceCollection AddTooarkCache(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -52,14 +56,14 @@ public static partial class TooarkDependencyInjection
   /// Adiciona o <see cref="ICacheService"/> e o <see cref="ICacheBloomFilter"/>, sem ler a configuração da aplicação.
   /// </summary>
   /// <remarks>
-  /// Faz o mesmo que a sobrecarga com a configuração; a <c>Action</c> precisa informar
-  /// <see cref="CacheOptions.DefaultDurationSeconds"/>.
+  /// Faz o mesmo que a sobrecarga com a configuração. A <c>Action</c>, ou um
+  /// <c>services.Configure&lt;CacheOptions&gt;</c> à parte, precisa informar
+  /// <see cref="CacheOptions.DefaultDurationSeconds"/>; as opções são conferidas no início da aplicação.
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação para configurar as opções.</param>
   /// <returns>A coleção de serviços com o cache adicionado.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços ou a ação é nula.</exception>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkCache(this IServiceCollection services, Action<CacheOptions> configure)
   {
     ArgumentNullException.ThrowIfNull(services);
@@ -69,7 +73,7 @@ public static partial class TooarkDependencyInjection
   }
 
   /// <summary>
-  /// Valida as opções e registra os serviços.
+  /// Confere a seção e registra as opções, a conferência delas no início da aplicação e os serviços.
   /// </summary>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">A configuração da aplicação, quando houver.</param>
@@ -88,10 +92,9 @@ public static partial class TooarkDependencyInjection
       configure?.Invoke(options);
     }
 
-    // Valida no startup, e não na primeira leitura
-    var options = new CacheOptions();
-    Apply(options);
-    options.Validate();
+    // Confere a seção no registro: uma chave desconhecida falha aqui. Os valores dependem das opções finais, que um
+    // Configure à parte ainda completa, e são conferidos no início da aplicação
+    Apply(new CacheOptions());
 
     // Um segundo registro não troca as opções nem cria outro motor
     if (services.Any(descriptor => descriptor.ServiceType == typeof(ICacheService)))
@@ -100,6 +103,9 @@ public static partial class TooarkDependencyInjection
     }
 
     services.AddOptions<CacheOptions>().Configure(Apply);
+
+    // Confere as opções finais no início da aplicação, e não na primeira leitura do cache
+    OptionsOnStart.Validate<CacheOptions>(services, options => options.Validate());
 
     services.TryAddSingleton<CacheEngine>();
 

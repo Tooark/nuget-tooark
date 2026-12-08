@@ -79,7 +79,8 @@ internal sealed class CacheEngine : IDisposable
   {
     Options = options.Value;
 
-    // Revalida o que chegou ao sistema de options: um Configure posterior ao registro também é conferido
+    // As opções do contêiner já chegam conferidas no início da aplicação; conferir de novo aqui cobre o motor criado
+    // com opções montadas fora do contêiner
     Options.Validate();
 
     _defaultDuration = TimeSpan.FromSeconds(Options.DefaultDurationSeconds);

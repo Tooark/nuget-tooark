@@ -7,8 +7,8 @@ namespace Tooark.Caching.Options;
 /// Opções do filtro de Bloom da instância.
 /// </summary>
 /// <remarks>
-/// Lidas de <c>Cache:Bloom</c>. Validadas no registro, com <c>Options.Cache.Bloom.*</c>, também com o filtro
-/// desligado. O filtro só é criado quando o contêiner o entrega pela primeira vez (ao resolver o
+/// Lidas de <c>Cache:Bloom</c>. Conferidas no início da aplicação, com <c>Options.Cache.Bloom.*</c>, também com o
+/// filtro desligado. O filtro só é criado quando o contêiner o entrega pela primeira vez (ao resolver o
 /// <c>ICacheService</c> ou o <c>ICacheBloomFilter</c>).
 /// </remarks>
 public sealed class CacheBloomOptions

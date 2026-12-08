@@ -6,7 +6,7 @@ namespace Tooark.Caching.Options;
 /// Opções do fail-safe: o valor vencido que o cache devolve quando a origem falha.
 /// </summary>
 /// <remarks>
-/// Lidas de <c>Cache:FailSafe</c>. Validadas no registro, com <c>Options.Cache.FailSafe.*</c>.
+/// Lidas de <c>Cache:FailSafe</c>. Conferidas no início da aplicação, com <c>Options.Cache.FailSafe.*</c>.
 /// </remarks>
 public sealed class CacheFailSafeOptions
 {
