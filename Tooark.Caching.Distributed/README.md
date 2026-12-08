@@ -105,9 +105,10 @@ given in a separate `Configure` failed the registration. The connection is not o
 cache first uses it, and the application starts with the server down. Only the first registration counts.
 
 `Backplane` and `DistributedLock` are the exception: they decide at registration which services exist, so set them in
-the section or in the `Action`. Changing them in a separate `Configure` keeps the host from starting, with
-`Options.Cache.Distributed.RegistrationOnly`. Up to v5.0.0, the connection and the engine ignored a separate
-`Configure` without an error.
+the section or in the `Action`. Changing them in a separate `Configure`, or in a configuration source added after the
+registration, keeps the host from starting, with `Options.Cache.Distributed.RegistrationOnly`: the registration
+already decided with the previous value. Up to v5.0.0, the connection and the engine ignored a separate `Configure`
+without an error.
 
 | Registration                                           | What it registers                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |

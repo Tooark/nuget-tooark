@@ -567,7 +567,7 @@ public class OtlpConfigurationTests
   // Um Configure<ObservabilityOptions> à parte que depende do log não trava a aplicação, e o valor dele chega às
   // opções que os traces leem
   [Fact]
-  public void Logging_ShouldNotDeadlock_WhenASeparateConfigureDependsOnLogging()
+  public async Task Logging_ShouldNotDeadlock_WhenASeparateConfigureDependsOnLogging()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -575,14 +575,86 @@ public class OtlpConfigurationTests
     services.AddOptions<ObservabilityOptions>()
       .Configure<ILogger<OtlpConfigurationTests>>((options, logger) => options.Otlp.Headers = "x-tenant=a");
 
-    // Act
     using var provider = services.BuildServiceProvider();
-    provider.GetRequiredService<ILoggerFactory>().CreateLogger("otlp-deadlock").LogWarning("otlp deadlock");
-    provider.GetRequiredService<TracerProvider>();
-    provider.GetRequiredService<IStartupValidator>().Validate();
+
+    // Act: com tempo limite, para que um travamento falhe o teste em vez de prender a execução
+    var headers = await Task.Run(() =>
+    {
+      provider.GetRequiredService<ILoggerFactory>().CreateLogger("otlp-deadlock").LogWarning("otlp deadlock");
+      provider.GetRequiredService<TracerProvider>();
+      provider.GetRequiredService<IStartupValidator>().Validate();
+
+      return provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value.Otlp.Headers;
+    }, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
     // Assert
-    Assert.Equal("x-tenant=a", provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value.Otlp.Headers);
+    Assert.Equal("x-tenant=a", headers);
+  }
+
+  // Um Configure<MetricReaderOptions> sem nome, da aplicação, chega às opções nomeadas do leitor de métricas, junto com
+  // o intervalo do Tooark
+  [Fact]
+  public void Export_ShouldKeepAnUnnamedMetricReaderConfigure()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(Configuration(FinalBase(("Observability:Metrics:ExportIntervalMilliseconds", "1500"))));
+    services.Configure<MetricReaderOptions>(reader => reader.TemporalityPreference = MetricReaderTemporalityPreference.Delta);
+
+    // Act
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<MeterProvider>();
+    var reader = provider.GetRequiredService<IOptionsMonitor<MetricReaderOptions>>().Get(TooarkDependencyInjection.OtlpMetricsExporterName);
+
+    // Assert
+    Assert.Equal(MetricReaderTemporalityPreference.Delta, reader.TemporalityPreference);
+    Assert.Equal(1500, reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds);
+  }
+
+  // O sampler do ConfigureTracing continua vencendo o do Tooark, que agora lê as opções finais
+  [Fact]
+  public void Tracing_ShouldKeepTheSamplerOfConfigureTracing()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(
+      Configuration(("Observability:ServiceName", $"sampler-{Guid.NewGuid():N}"), ("Observability:Tracing:SamplingRatio", "1")),
+      options => options.ConfigureTracing = builder => builder.SetSampler(new AlwaysOffSampler()));
+
+    // Act
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<TracerProvider>();
+    using var activity = provider.GetRequiredService<TooarkInstrumentation>().ActivitySource.StartActivity("sampled");
+
+    // Assert
+    Assert.False(activity?.Recorded ?? false);
+  }
+
+  // Uma fonte de configuração que muda os valores depois do registro, antes da primeira leitura: o que os traces leem
+  // das opções finais vale, e a chave decidida no registro impede a aplicação de subir, porque o registro já decidiu
+  [Fact]
+  public void StartCheck_ShouldUseTheFinalValue_AndRejectARegistrationOnlyKey_ChangedInTheConfigurationAfterTheRegistration()
+  {
+    // Arrange
+    var accepted = (IConfigurationRoot)Configuration(FinalBase());
+    var rejected = (IConfigurationRoot)Configuration(FinalBase());
+    var acceptedServices = new ServiceCollection();
+    var rejectedServices = new ServiceCollection();
+    acceptedServices.AddTooarkOpenTelemetry(accepted);
+    rejectedServices.AddTooarkOpenTelemetry(rejected);
+    accepted["Observability:Tracing:SamplingRatio"] = "0.2";
+    rejected["Observability:Tracing:AdditionalSources:0"] = "Module";
+
+    using var acceptedProvider = acceptedServices.BuildServiceProvider();
+    using var rejectedProvider = rejectedServices.BuildServiceProvider();
+
+    // Act
+    acceptedProvider.GetRequiredService<IStartupValidator>().Validate();
+    var exception = Assert.Throws<InternalServerErrorException>(() => rejectedProvider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Equal(0.2, acceptedProvider.GetRequiredService<IOptions<ObservabilityOptions>>().Value.Tracing.SamplingRatio);
+    Assert.Equal("Options.Observability.RegistrationOnly;Tracing.AdditionalSources", exception.Message);
   }
 
   // A razão de amostragem de um PostConfigure à parte vale: com zero, o trace novo não é gravado

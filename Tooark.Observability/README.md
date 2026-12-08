@@ -363,14 +363,18 @@ after it applies on top of the section, and a `PostConfigure` registered after i
 providers:
 
 - the OTLP exporter settings (`Endpoint`, `Protocol`, `Headers`, `ExportProcessorType`, `Batch` and
-  `ServerlessOptimized`), in the global `Otlp` and in the `Otlp` of `Tracing` and `Metrics`;
+  `ServerlessOptimized`), in the `Otlp` of `Tracing` and `Metrics` and, with the OTLP of the logs off
+  (`Logging.Otlp.Enabled: false`), in the global `Otlp`: the logs inherit the global `Otlp` and use the options of the
+  registration;
 - `Metrics.ExportIntervalMilliseconds`;
 - `Tracing.SamplingRatio`;
 - `Tracing.IgnorePathPrefix`, `Tracing.IgnorePaths`, `Tracing.DataSensitive` and `AllowSensitiveData`.
 
 **What is decided at registration.** These options come from the section and the `Action`. Changed in a separate
-`Configure`, they stop the application from starting with `Options.Observability.RegistrationOnly;{option}`, such as
-`Options.Observability.RegistrationOnly;Tracing.AdditionalSources`:
+`Configure`, or in a configuration source added after the registration, they stop the application from starting with
+`Options.Observability.RegistrationOnly;{option}`, such as
+`Options.Observability.RegistrationOnly;Tracing.AdditionalSources`: the registration already decided with the previous
+value.
 
 - the keys that decide what is registered: `Enabled`, `Otlp.Enabled`, the `Enabled` and `Otlp.Enabled` of each signal,
   `UseConsoleExporterInDevelopment`, `Metrics.RuntimeMetricsEnabled` and `Metrics.ProcessMetricsEnabled`;

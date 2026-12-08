@@ -492,9 +492,10 @@ builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase6
 
 **The exception: `Keys`.** The identified keys decide which cryptography service is registered (single key or
 `KeyedCryptographyService`), and that is decided at registration, from the section and the action. With `Keys` only in
-a separate `Configure`, the single-key service would stay without the rotation the application expects: the
-application does not start, with `Options.Cryptography.RegistrationOnly;Keys`. With `Keys` in the section or in the
-action, a separate `Configure` can still set `CurrentKeyId`:
+a separate `Configure`, or in a configuration source added after the registration, the single-key service would stay
+without the rotation the application expects: the application does not start, with
+`Options.Cryptography.RegistrationOnly;Keys`. With `Keys` in the section or in the action, a separate `Configure` can
+still set `CurrentKeyId`:
 
 ```csharp
 // ✅ Keys in the action (or in the section)

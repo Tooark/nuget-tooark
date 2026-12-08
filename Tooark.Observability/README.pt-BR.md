@@ -363,14 +363,16 @@ depois vale por cima da seção, e um `PostConfigure` registrado depois vale por
 os provedores:
 
 - as configurações do exportador OTLP (`Endpoint`, `Protocol`, `Headers`, `ExportProcessorType`, `Batch` e
-  `ServerlessOptimized`), no `Otlp` global e no `Otlp` de `Tracing` e de `Metrics`;
+  `ServerlessOptimized`), no `Otlp` de `Tracing` e de `Metrics` e, com o OTLP dos logs desligado
+  (`Logging.Otlp.Enabled: false`), no `Otlp` global: os logs herdam o `Otlp` global e usam as opções do registro;
 - `Metrics.ExportIntervalMilliseconds`;
 - `Tracing.SamplingRatio`;
 - `Tracing.IgnorePathPrefix`, `Tracing.IgnorePaths`, `Tracing.DataSensitive` e `AllowSensitiveData`.
 
-**O que é decidido no registro.** Estas opções valem da seção e da `Action`. Mudadas num `Configure` à parte, impedem
-a aplicação de subir, com `Options.Observability.RegistrationOnly;{opção}`, como
-`Options.Observability.RegistrationOnly;Tracing.AdditionalSources`:
+**O que é decidido no registro.** Estas opções valem da seção e da `Action`. Mudadas num `Configure` à parte, ou numa
+fonte de configuração adicionada depois do registro, impedem a aplicação de subir, com
+`Options.Observability.RegistrationOnly;{opção}`, como
+`Options.Observability.RegistrationOnly;Tracing.AdditionalSources`: o registro já decidiu com o valor anterior.
 
 - as chaves que decidem o que é registrado: `Enabled`, `Otlp.Enabled`, o `Enabled` e o `Otlp.Enabled` de cada sinal,
   `UseConsoleExporterInDevelopment`, `Metrics.RuntimeMetricsEnabled` e `Metrics.ProcessMetricsEnabled`;

@@ -490,9 +490,9 @@ builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase6
 
 **A exceção: `Keys`.** As chaves identificadas decidem qual serviço de criptografia é registrado (chave única ou
 `KeyedCryptographyService`), e isso é decidido no registro, pela seção e pela ação. Com `Keys` só num `Configure` à
-parte, o serviço de chave única ficaria sem a rotação que a aplicação espera: a aplicação não sobe, com
-`Options.Cryptography.RegistrationOnly;Keys`. Com `Keys` na seção ou na ação, um `Configure` à parte ainda pode
-informar o `CurrentKeyId`:
+parte, ou numa fonte de configuração adicionada depois do registro, o serviço de chave única ficaria sem a rotação que
+a aplicação espera: a aplicação não sobe, com `Options.Cryptography.RegistrationOnly;Keys`. Com `Keys` na seção ou na
+ação, um `Configure` à parte ainda pode informar o `CurrentKeyId`:
 
 ```csharp
 // ✅ Keys na ação (ou na seção)

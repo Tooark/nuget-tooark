@@ -106,9 +106,9 @@ fazia o registro falhar. A conexão não é aberta no registro, e sim quando o c
 aplicação sobe com o servidor fora do ar. Só o primeiro registro vale.
 
 `Backplane` e `DistributedLock` são a exceção: decidem no registro quais serviços existem, então informe-os na seção
-ou na `Action`. Mudá-los num `Configure` à parte impede o host de subir, com
-`Options.Cache.Distributed.RegistrationOnly`. Até a v5.0.0, a conexão e o motor ignoravam um `Configure` à parte, sem
-erro.
+ou na `Action`. Mudá-los num `Configure` à parte, ou numa fonte de configuração adicionada depois do registro, impede
+o host de subir, com `Options.Cache.Distributed.RegistrationOnly`: o registro já decidiu com o valor anterior. Até a
+v5.0.0, a conexão e o motor ignoravam um `Configure` à parte, sem erro.
 
 | Registro                                               | O que registra                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |

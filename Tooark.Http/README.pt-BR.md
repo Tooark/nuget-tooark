@@ -160,8 +160,9 @@ builder.Services.PostConfigure<HttpClientOptions>("modelos", options => options.
 ```
 
 `Resilience` e `OutboundGuard.Enabled` são a exceção: decidem no registro quais handlers o cliente tem, então
-informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte impede o host de subir, com
-`Options.HttpClient.RegistrationOnly;{opção}`.
+informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte, ou numa fonte de configuração adicionada depois
+do registro, impede o host de subir, com `Options.HttpClient.RegistrationOnly;{opção}`: o registro já decidiu com o
+valor anterior.
 
 O cliente padrão é o cliente nomeado `HttpClientService.ClientName` (`"Tooark"`) do `IHttpClientFactory`. O que
 mais ele precisar entra pela API padrão do `IHttpClientFactory`, depois do registro:

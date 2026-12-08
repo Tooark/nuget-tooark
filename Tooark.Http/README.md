@@ -162,8 +162,9 @@ builder.Services.PostConfigure<HttpClientOptions>("models", options => options.B
 ```
 
 `Resilience` and `OutboundGuard.Enabled` are the exception: they decide at registration which handlers the client has,
-so set them in the section or in the `Action`. Changing them in a separate `Configure` keeps the host from starting,
-with `Options.HttpClient.RegistrationOnly;{option}`.
+so set them in the section or in the `Action`. Changing them in a separate `Configure`, or in a configuration source
+added after the registration, keeps the host from starting, with `Options.HttpClient.RegistrationOnly;{option}`: the
+registration already decided with the previous value.
 
 The default client is the `IHttpClientFactory` client named `HttpClientService.ClientName` (`"Tooark"`). Anything
 else it needs goes through the standard `IHttpClientFactory` API, after the registration:
