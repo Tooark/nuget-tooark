@@ -114,7 +114,9 @@ host from starting. Without a host, the failure comes on the first injection of 
 
 ### Where the options come from
 
-The options add up from three places and are checked together when the application starts.
+The options add up from three places and are checked together when the application starts. Only the first check
+counts: a configuration reload after the start, which reaches the options through an application
+`services.Configure<T>(section)`, is not checked and does not bring down the running application.
 
 **1. The section** (`appsettings.json` or another configuration source):
 

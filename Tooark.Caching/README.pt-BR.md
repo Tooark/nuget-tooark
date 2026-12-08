@@ -137,7 +137,9 @@ escopo, como para o `DbContext`.
 
 ### De onde vêm as opções
 
-As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. Só a primeira conferência
+vale: uma recarga da configuração depois do início, que chega às opções por um `services.Configure<T>(seção)` da
+aplicação, não é conferida e não derruba a aplicação que está no ar.
 
 **1. A seção** (`appsettings.json`, a variável de ambiente `Cache__DefaultDurationSeconds` ou outra fonte de
 configuração):

@@ -113,7 +113,9 @@ builder.Services.AddTooarkSecretsVault(builder.Configuration);
 
 ### Where the `ISecretService` options come from
 
-The `ISecretService` options add up from three places and are checked together when the application starts.
+The `ISecretService` options add up from three places and are checked together when the application starts. Only the
+first check counts: a configuration reload after the start, which reaches the options through an application
+`services.Configure<T>(section)`, is not checked and does not bring down the running application.
 
 **1. The section** (`appsettings.json` or the environment variables `VAULT_ADDR` and `VAULT_TOKEN`, or `BAO_ADDR` and
 `BAO_TOKEN`):

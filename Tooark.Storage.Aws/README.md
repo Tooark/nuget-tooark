@@ -83,7 +83,9 @@ call checks its own section and does not replace the options or the client.
 
 ### Where the options come from
 
-The options add up from three places and are checked together when the application starts.
+The options add up from three places and are checked together when the application starts. Only the first check
+counts: a configuration reload after the start, which reaches the options through an application
+`services.Configure<T>(section)`, is not checked and does not bring down the running application.
 
 **1. The section** (`appsettings.json`, the environment variables `Storage__AccessKey` and `Storage__SecretKey`, or a
 secret store loaded into the configuration):

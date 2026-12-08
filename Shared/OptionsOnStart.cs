@@ -17,9 +17,17 @@ namespace Tooark.Shared;
 /// </para>
 /// <para>
 /// A conferência lança a exceção do pacote, com a chave de mensagem, em vez de devolver uma falha de validação. O
-/// validador é uma instância por nome de opções, e não passa por <c>TryAddEnumerable</c>, que descartaria o de um
-/// segundo cliente nomeado. Chamar de novo para o mesmo tipo e nome não acrescenta outro validador: vale a conferência
-/// da primeira chamada, o que serve aos registros sem marcador, que podem ser chamados mais de uma vez.
+/// validador é registrado por nome de opções, e não passa por <c>TryAddEnumerable</c>, que descartaria o de um segundo
+/// cliente nomeado. Chamar de novo para o mesmo tipo e nome não acrescenta outro validador: vale a conferência da
+/// primeira chamada, o que serve aos registros sem marcador, que podem ser chamados mais de uma vez.
+/// </para>
+/// <para>
+/// A conferência roda só até a primeira que passa, em cada container. Um <c>services.Configure&lt;T&gt;(seção)</c> da
+/// aplicação faz as opções acompanharem a recarga da configuração, e o <c>ValidateOnStart</c> mantém vivo o
+/// <c>IOptionsMonitor</c>, que monta as opções de novo a cada recarga: conferi-las ali lançaria a exceção dentro do
+/// aviso de mudança da configuração e em toda leitura seguinte, derrubando a aplicação que está no ar. A recarga depois
+/// do início não é conferida, como na 5.0.0, que não tinha a conferência. O validador é criado por fábrica, para que
+/// cada container tenha o seu.
 /// </para>
 /// <para>
 /// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
@@ -48,14 +56,17 @@ internal static class OptionsOnStart
 
     // Um validador por tipo e nome: a segunda chamada de um registro sem marcador não confere duas vezes
     if (services.Any(descriptor =>
-      descriptor.ServiceType == typeof(IValidateOptions<TOptions>)
-      && descriptor.ImplementationInstance is Validator<TOptions> registered
+      descriptor.ServiceType == typeof(Registration<TOptions>)
+      && descriptor.ImplementationInstance is Registration<TOptions> registered
       && string.Equals(registered.OptionsName, optionsName, StringComparison.Ordinal)))
     {
       return;
     }
 
-    services.AddSingleton<IValidateOptions<TOptions>>(new Validator<TOptions>(optionsName, validate));
+    services.AddSingleton(new Registration<TOptions>(optionsName));
+
+    // Por fábrica: cada container tem a própria conferência, que roda até a primeira que passa
+    services.AddSingleton<IValidateOptions<TOptions>>(_ => new Validator<TOptions>(optionsName, validate));
     services.AddOptions<TOptions>(optionsName).ValidateOnStart();
   }
 
@@ -64,7 +75,21 @@ internal static class OptionsOnStart
   #region Types
 
   /// <summary>
-  /// Validador das opções de um nome, que delega a conferência ao pacote.
+  /// Marca a conferência registrada para um tipo e nome de opções.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="optionsName">Nome das opções conferidas.</param>
+  private sealed class Registration<TOptions>(string optionsName)
+    where TOptions : class
+  {
+    /// <summary>
+    /// Nome das opções conferidas.
+    /// </summary>
+    internal string OptionsName => optionsName;
+  }
+
+  /// <summary>
+  /// Validador das opções de um nome, que delega a conferência ao pacote até a primeira que passa.
   /// </summary>
   /// <typeparam name="TOptions">Tipo das opções.</typeparam>
   /// <param name="optionsName">Nome das opções conferidas.</param>
@@ -73,16 +98,18 @@ internal static class OptionsOnStart
     where TOptions : class
   {
     /// <summary>
-    /// Nome das opções conferidas.
+    /// Um quando uma conferência já passou neste container.
     /// </summary>
-    internal string OptionsName => optionsName;
+    private int _passed;
 
     /// <summary>
-    /// Confere as opções do nome registrado.
+    /// Confere as opções do nome registrado, até a primeira conferência que passa.
     /// </summary>
     /// <param name="name">Nome das opções.</param>
     /// <param name="options">Opções já configuradas.</param>
-    /// <returns>Sucesso quando as opções são válidas; as de outros nomes ficam de fora.</returns>
+    /// <returns>
+    /// Sucesso quando as opções são válidas ou quando uma conferência já passou; as de outros nomes ficam de fora.
+    /// </returns>
     public ValidateOptionsResult Validate(string? name, TOptions options)
     {
       if (!string.Equals(name, optionsName, StringComparison.Ordinal))
@@ -90,7 +117,14 @@ internal static class OptionsOnStart
         return ValidateOptionsResult.Skip;
       }
 
+      if (Volatile.Read(ref _passed) == 1)
+      {
+        return ValidateOptionsResult.Success;
+      }
+
       validate(options);
+
+      Volatile.Write(ref _passed, 1);
 
       return ValidateOptionsResult.Success;
     }

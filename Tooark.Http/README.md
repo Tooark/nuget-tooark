@@ -133,7 +133,9 @@ retries or guard.
 
 ### Where the options come from
 
-The options of each client add up from three places and are checked together when the application starts.
+The options of each client add up from three places and are checked together when the application starts. Only the
+first check counts: a configuration reload after the start, which reaches the options through an application
+`services.Configure<T>(section)`, is not checked and does not bring down the running application.
 
 **1. The section** (`HttpClient`, or `HttpClients:{name}` for a named client, in `appsettings.json` or in environment
 variables such as `HttpClient__BaseAddress`):

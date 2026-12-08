@@ -79,7 +79,9 @@ Criar o `GcpSecretService` direto, sem o registro, também valida as opções: s
 
 ### De onde vêm as opções do `ISecretService`
 
-As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação. Só a
+primeira conferência vale: uma recarga da configuração depois do início, que chega às opções por um
+`services.Configure<T>(seção)` da aplicação, não é conferida e não derruba a aplicação que está no ar.
 
 **1. A seção** (`appsettings.json` ou a variável de ambiente `Secrets__ProjectId`):
 
