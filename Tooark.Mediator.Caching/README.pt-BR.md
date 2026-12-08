@@ -139,7 +139,12 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   [regra do tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#-isolamento-por-tenant).
 - **Atualização antecipada:** desligada nas consultas, a menos que `CacheOptions` informe `EagerRefresh = true`. A
   renovação em segundo plano roda o handler depois de a requisição terminar, quando o `DbContext` dela já foi
-  descartado: ligue só para um handler que não depende do escopo da requisição.
+  descartado: ligue só para um handler que não depende do escopo da requisição. O handler dessas consultas roda onde o
+  motor do cache o chama, fora do contexto de sincronização de quem chamou.
+- **Contexto de sincronização:** numa aplicação com um (Blazor Server, WPF, WinForms, MAUI), o handler começa no
+  contexto de quem chamou, também com o nível distribuído do `Tooark.Caching.Distributed`, que lê o Redis antes de
+  chamá-lo numa thread do pool; os valores de `AsyncLocal` chegam a ele. Veja o
+  [README do `Tooark.Mediator`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.pt-BR.md).
 - **Fail-safe:** vale como no `Tooark.Caching`. Uma `TooarkException` 4xx do handler (menos 408 e 429) é uma resposta:
   chega a quem chamou e descarta a resposta vencida.
 

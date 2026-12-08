@@ -138,8 +138,13 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   handler and caches nothing. Data of no tenant uses `Scope = ECacheScope.Shared`. See the
   [tenant rule](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#-tenant-isolation).
 - **Eager refresh:** off for the queries unless `CacheOptions` sets `EagerRefresh = true`. The background refresh runs
-  the handler after the request ended, when its `DbContext` is already disposed: turn it on only for a handler that does
-  not depend on the request's scope.
+  the handler after the request ended, when its `DbContext` is already disposed: turn it on only for a handler that
+  does not depend on the request's scope. The handler of these queries runs where the cache engine calls it, outside
+  the caller's synchronization context.
+- **Synchronization context:** in an application with one (Blazor Server, WPF, WinForms, MAUI), the handler starts on
+  the caller's context, also with the distributed level of `Tooark.Caching.Distributed`, which reads Redis before
+  calling it on a thread-pool thread; the `AsyncLocal` values reach it. See the
+  [`Tooark.Mediator` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.md).
 - **Fail-safe:** applies as in `Tooark.Caching`. A `TooarkException` 4xx from the handler (except 408 and 429) is an
   answer: it reaches the caller and drops the expired response.
 
