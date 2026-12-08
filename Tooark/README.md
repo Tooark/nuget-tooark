@@ -80,6 +80,20 @@ configuration:
   Data Protection;
 - with the `Observability` section, it registers `Tooark.Observability`.
 
+The JWT and cryptography keys are checked when the application starts, with the final options. `AddTooarkService`
+takes no action: to set a key in code, such as one read from a secret store, use a separate `PostConfigure`. The
+section still has to exist for the service to be registered (see
+[where the keys come from](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Securities/README.md#where-the-keys-come-from)):
+
+```csharp
+using Tooark.Securities.Options;
+
+// appsettings.json: "Jwt": { "Algorithm": "HS256", "Issuer": "my-api" }, "Cryptography": { "Algorithm": "GCM" }
+services.AddTooarkService(configuration);
+services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
+services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
+```
+
 A mistyped key in one of those sections stops the application from starting: that is
 [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration),
 on by default (`"Tooark": { "StrictConfiguration": false }` turns it off).

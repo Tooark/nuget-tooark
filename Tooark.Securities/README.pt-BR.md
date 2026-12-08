@@ -217,9 +217,9 @@ pedem mais explicação.
   ou `PostConfigure` da aplicação. Com a configuração estrita ligada ou desligada, o host não sobe com uma chave
   ausente ou inválida (desde a 5.1.0; na 5.0.0, só na criação do `JwtTokenService`, na primeira vez em que ele era
   injetado). Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega
-  na primeira injeção do serviço. O `AddTooarkJwtBearer` carrega a chave de validação no registro, só com a seção e a
-  própria ação. Criar o `JwtTokenService` direto confere de novo. As mensagens estão em
-  [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
+  na primeira injeção do serviço. O `AddTooarkJwtBearer` confere a chave de validação da mesma forma, no início da
+  aplicação, com as opções finais (na 5.0.0, no registro, só com a seção). Criar o `JwtTokenService` direto confere de
+  novo. As mensagens estão em [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
   Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
@@ -442,39 +442,76 @@ builder.Services.AddTooarkCryptography(builder.Configuration);
 var app = builder.Build();
 ```
 
-Desde a 5.1.0, o `AddTooarkJwtToken`, o `AddTooarkCryptography` e o `AddTooarkJwtBearer` também recebem uma ação que
-ajusta as opções por código, depois da leitura da seção:
+### De onde vêm as chaves
+
+As chaves do JWT e da criptografia podem vir de três lugares, que se somam: a seção, a ação do registro e um
+`services.Configure` ou `PostConfigure` à parte. As chaves são conferidas no início da aplicação (`ValidateOnStart`),
+com as opções finais, as que os serviços recebem, e o host não sobe com uma chave ausente ou inválida. Sem host, como
+numa aplicação de console que monta o `ServiceProvider` por conta própria, a conferência roda na primeira injeção do
+serviço.
+
+**1. A seção** (`appsettings.json`, variáveis de ambiente como `Jwt__Secret`, ou um cofre carregado na configuração
+pelo `Tooark.Secrets`):
+
+```csharp
+builder.Services.AddTooarkSecurities(builder.Configuration);
+```
+
+**2. A ação do registro** (desde a 5.1.0), que roda depois da leitura da seção:
 
 ```csharp
 using Tooark.Securities.Injections;
 using Tooark.Securities.Options;
 
-var builder = WebApplication.CreateBuilder(args);
-
-// As chaves vêm de variáveis de ambiente, e não das seções; as ações rodam depois da leitura das seções
-void ConfigureJwt(JwtOptions jwt) => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET");
-
-builder.Services.AddTooarkJwtToken(builder.Configuration, ConfigureJwt);
-builder.Services.AddTooarkJwtBearer(builder.Configuration, ConfigureJwt, configureBearer: null);
+builder.Services.AddTooarkJwtToken(builder.Configuration,
+    jwt => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET"));
+builder.Services.AddTooarkJwtBearer(builder.Configuration);   // valida com o mesmo segredo
 builder.Services.AddTooarkCryptography(builder.Configuration,
     crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
-
-var app = builder.Build();
 ```
 
-- **A seção é lida uma vez**: com `AddTooarkSecurities`, `AddTooarkJwtToken` e `AddTooarkJwtBearer` na mesma
+**3. Um `services.Configure` ou `PostConfigure` à parte**, antes ou depois do registro. É o caminho para informar uma
+chave por código com o `AddTooarkSecurities` ou o `AddTooarkService`, que não recebem ação:
+
+```csharp
+using Tooark.Securities.Injections;
+using Tooark.Securities.Options;
+
+builder.Services.AddTooarkSecurities(builder.Configuration);
+builder.Services.AddTooarkJwtBearer(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
+builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
+```
+
+**A exceção: `Keys`.** As chaves identificadas decidem qual serviço de criptografia é registrado (chave única ou
+`KeyedCryptographyService`), e isso é decidido no registro, pela seção e pela ação. Com `Keys` só num `Configure` à
+parte, o serviço de chave única ficaria sem a rotação que a aplicação espera: a aplicação não sobe, com
+`Options.Cryptography.RegistrationOnly;Keys`. Com `Keys` na seção ou na ação, um `Configure` à parte ainda pode
+informar o `CurrentKeyId`:
+
+```csharp
+// ✅ Keys na ação (ou na seção)
+builder.Services.AddTooarkCryptography(builder.Configuration, crypto =>
+{
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01");
+    crypto.CurrentKeyId = "2026-01";
+});
+
+// ❌ Keys só num Configure à parte: a aplicação não sobe
+builder.Services.AddTooarkCryptography(builder.Configuration);
+builder.Services.PostConfigure<CryptographyOptions>(crypto =>
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01"));
+```
+
+- **O serviço e o esquema leem as mesmas opções**: o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` usam as
+  `JwtOptions` finais, então a ação passada a um deles, ou um `Configure` à parte, chega aos dois, e o esquema aceita
+  os tokens que o serviço emite. Na 5.0.0 o esquema lia só a seção.
+- **A seção é lida uma vez**: com o `AddTooarkSecurities`, o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` na mesma
   aplicação, as opções registradas leem a seção `Jwt` uma única vez, e as ações de cada chamada rodam depois, na
   ordem das chamadas. Na 5.0.0 cada método lia a seção de novo, e `Issuers` e `Audiences` saíam repetidos (o binder
   acrescenta itens em arrays).
-- **Um `services.Configure` à parte também vale para o serviço**: o `AddTooarkJwtToken` e o `AddTooarkCryptography`
-  conferem as chaves no início da aplicação, com as opções finais, então uma chave informada num
-  `services.Configure<JwtOptions>` ou `PostConfigure` da aplicação chega ao serviço e passa na conferência. É o
-  caminho para informar uma chave por código com o `AddTooarkSecurities` ou o `AddTooarkService`, que não recebem
-  ação.
-- **Passe a mesma ação ao `AddTooarkJwtToken` e ao `AddTooarkJwtBearer`**: os parâmetros de validação do handler são
-  montados no registro com a seção e só a ação daquela chamada; as ações passadas a outras chamadas e um
-  `services.Configure<JwtOptions>` à parte não chegam a eles. Com ações diferentes, um token emitido pelo serviço pode
-  ser recusado pelo esquema.
 - **A ação deve atribuir, e não acrescentar**: ela roda uma vez por chamada nas mesmas opções registradas, então um
   código que acrescenta itens a `Issuers` ou `Audiences` a partir do valor atual os repete quando a ação é passada a
   dois métodos.
@@ -543,10 +580,9 @@ entre a chave única e `Keys` substitui só os serviços que o próprio pacote r
 | `HS384`   | HMAC-SHA384 | Secret (≥48 bytes) |
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
-> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar
-> as chaves (`Options.Jwt.SecretTooShort`): no início da aplicação, com o `AddTooarkJwtToken`, e no registro, com o
-> `AddTooarkJwtBearer`. O
-> tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII ocupam mais de um byte.
+> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar as
+> chaves (`Options.Jwt.SecretTooShort`): no início da aplicação, com o `AddTooarkJwtToken` e com o
+> `AddTooarkJwtBearer`. O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII ocupam mais de um byte.
 
 ### Algoritmos Assimétricos (RSA)
 
@@ -610,15 +646,15 @@ O que o registro define:
   que a aplicação já tenha definido um — o primeiro esquema registrado vence, como no `Tooark.Securities.OpenId`.
 - **`MapInboundClaims = false`**: as claims chegam ao `ClaimsPrincipal` com os nomes gravados no token (`id`,
   `sub`, `login`), e não com os URIs do `ClaimTypes`. Leia-as pelas constantes de `TooarkClaimNames`.
-- **Fail fast**: a chave é carregada e validada no registro. Sem chave de validação (algoritmo assimétrico só
-  com `PrivateKey`) o startup falha com `Options.Jwt.KeyNotConfigured;PublicKey`.
+- **Fail fast**: a chave é conferida no início da aplicação (`ValidateOnStart`), com as opções finais do JWT: a seção,
+  as ações e um `services.Configure<JwtOptions>` ou `PostConfigure` à parte da aplicação. Sem chave de validação
+  (algoritmo assimétrico só com `PrivateKey`) o startup falha com `Options.Jwt.KeyNotConfigured;PublicKey`.
 - O callback `configure` recebe as `JwtBearerOptions` nativas e roda por último, então qualquer coisa pode ser
   ajustada, inclusive os padrões Tooark.
 - A sobrecarga `AddTooarkJwtBearer(configuration, configureJwt, configureBearer)` (desde a 5.1.0) também ajusta as
-  `JwtOptions` depois da leitura da seção, antes de carregar a chave e montar os parâmetros de validação. Passe a
-  ela a mesma ação passada ao `AddTooarkJwtToken`, para o esquema aceitar os tokens que o serviço emite. As duas
-  ações são obrigatórias nessa sobrecarga (passe `null` na que não usar), para uma lambda nunca ficar ambígua entre
-  as duas sobrecargas.
+  `JwtOptions` depois da leitura da seção. A ação vai para as opções registradas, que o `JwtTokenService` também lê,
+  então não precisa ser repetida no `AddTooarkJwtToken`. As duas ações são obrigatórias nessa sobrecarga (passe `null`
+  na que não usar), para uma lambda nunca ficar ambígua entre as duas sobrecargas.
 
 A aplicação ainda precisa de `app.UseAuthentication()` e `app.UseAuthorization()`. Um servidor de recursos que só
 valida tokens (sem emitir) configura a seção `Jwt` só com a `PublicKey` e chama `AddTooarkJwtBearer` sozinho.

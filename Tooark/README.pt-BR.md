@@ -78,6 +78,20 @@ padrão seguro sem configuração (a seção `PasswordHash` é lida quando exist
   criptografia (cada um quando a própria seção existe) e, quando a seção `DataProtection` existe, o Data Protection;
 - com a seção `Observability`, registra o `Tooark.Observability`.
 
+As chaves do JWT e da criptografia são conferidas no início da aplicação, com as opções finais. O `AddTooarkService`
+não recebe ação: para informar uma chave por código, como uma lida de um cofre de segredos, use um `PostConfigure` à
+parte. A seção ainda precisa existir para o serviço ser registrado (veja
+[de onde vêm as chaves](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Securities/README.pt-BR.md#de-onde-vêm-as-chaves)):
+
+```csharp
+using Tooark.Securities.Options;
+
+// appsettings.json: "Jwt": { "Algorithm": "HS256", "Issuer": "minha-api" }, "Cryptography": { "Algorithm": "GCM" }
+services.AddTooarkService(configuration);
+services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
+services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
+```
+
 Uma chave digitada errada em uma dessas seções impede a aplicação de subir: é a
 [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita),
 ligada por padrão (`"Tooark": { "StrictConfiguration": false }` desliga).

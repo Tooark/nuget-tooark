@@ -217,9 +217,10 @@ need more explanation.
   `services.Configure<JwtOptions>` or `PostConfigure` of the application. With strict configuration on or off, the
   host does not start with a missing or invalid key (since 5.1.0; on 5.0.0, only when the `JwtTokenService` was
   created, the first time it was injected). Without a host, as in a console application that builds the
-  `ServiceProvider` itself, the failure comes on the first injection of the service. `AddTooarkJwtBearer` loads the
-  validation key at registration, from the section and its own action only. Creating the `JwtTokenService` directly
-  checks them again. The messages are in [Error Codes and Solutions](#️-error-codes-and-solutions).
+  `ServiceProvider` itself, the failure comes on the first injection of the service. `AddTooarkJwtBearer` checks the
+  validation key in the same way, when the application starts, with the final options (on 5.0.0, at registration, from
+  the section only). Creating the `JwtTokenService` directly checks them again. The messages are in [Error Codes and
+  Solutions](#️-error-codes-and-solutions).
 - **`Algorithm`**: case-insensitive, and the spaces at the ends are ignored (`" rs256 "` means `RS256`). Validation
   accepts only the configured algorithm and key: changing either invalidates the tokens already issued. Absent from the
   configuration, it is `ES256`; a value outside the list, or a blank one (empty or only spaces), throws
@@ -444,38 +445,76 @@ builder.Services.AddTooarkCryptography(builder.Configuration);
 var app = builder.Build();
 ```
 
-Since 5.1.0, `AddTooarkJwtToken`, `AddTooarkCryptography` and `AddTooarkJwtBearer` also take an action that adjusts
-the options in code, after the section is read:
+### Where the keys come from
+
+The JWT and cryptography keys can come from three places, and they add up: the section, the action of the
+registration, and a separate `services.Configure` or `PostConfigure`. The keys are checked when the application starts
+(`ValidateOnStart`), with the final options, the ones the services receive, and the host does not start with a
+missing or invalid key. Without a host, as in a console application that builds the `ServiceProvider` itself, the
+check runs on the first injection of the service.
+
+**1. The section** (`appsettings.json`, environment variables such as `Jwt__Secret`, or a secret store loaded into the
+configuration by `Tooark.Secrets`):
+
+```csharp
+builder.Services.AddTooarkSecurities(builder.Configuration);
+```
+
+**2. The action of the registration** (since 5.1.0), which runs after the section is read:
 
 ```csharp
 using Tooark.Securities.Injections;
 using Tooark.Securities.Options;
 
-var builder = WebApplication.CreateBuilder(args);
-
-// The keys come from environment variables instead of the sections; the actions run after the sections are read
-void ConfigureJwt(JwtOptions jwt) => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET");
-
-builder.Services.AddTooarkJwtToken(builder.Configuration, ConfigureJwt);
-builder.Services.AddTooarkJwtBearer(builder.Configuration, ConfigureJwt, configureBearer: null);
+builder.Services.AddTooarkJwtToken(builder.Configuration,
+    jwt => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET"));
+builder.Services.AddTooarkJwtBearer(builder.Configuration);   // validates with the same secret
 builder.Services.AddTooarkCryptography(builder.Configuration,
     crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
-
-var app = builder.Build();
 ```
 
+**3. A separate `services.Configure` or `PostConfigure`**, before or after the registration. It is the way to set a
+key in code with `AddTooarkSecurities` or `AddTooarkService`, which take no action:
+
+```csharp
+using Tooark.Securities.Injections;
+using Tooark.Securities.Options;
+
+builder.Services.AddTooarkSecurities(builder.Configuration);
+builder.Services.AddTooarkJwtBearer(builder.Configuration);
+
+// secretStore: the application's client for its secret store
+builder.Services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
+builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
+```
+
+**The exception: `Keys`.** The identified keys decide which cryptography service is registered (single key or
+`KeyedCryptographyService`), and that is decided at registration, from the section and the action. With `Keys` only in
+a separate `Configure`, the single-key service would stay without the rotation the application expects: the
+application does not start, with `Options.Cryptography.RegistrationOnly;Keys`. With `Keys` in the section or in the
+action, a separate `Configure` can still set `CurrentKeyId`:
+
+```csharp
+// ✅ Keys in the action (or in the section)
+builder.Services.AddTooarkCryptography(builder.Configuration, crypto =>
+{
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01");
+    crypto.CurrentKeyId = "2026-01";
+});
+
+// ❌ Keys only in a separate Configure: the application does not start
+builder.Services.AddTooarkCryptography(builder.Configuration);
+builder.Services.PostConfigure<CryptographyOptions>(crypto =>
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01"));
+```
+
+- **The service and the scheme read the same options**: `AddTooarkJwtToken` and `AddTooarkJwtBearer` use the final
+  `JwtOptions`, so an action given to one of them, or a separate `Configure`, reaches both, and the scheme accepts the
+  tokens the service issues. On 5.0.0 the scheme read only the section.
 - **The section is read once**: with `AddTooarkSecurities`, `AddTooarkJwtToken` and `AddTooarkJwtBearer` in the
   same application, the registered options read the `Jwt` section a single time, and the actions of each call run
   afterwards, in the order of the calls. On 5.0.0 each method read the section again, and `Issuers` and `Audiences`
   came out repeated (the binder appends to arrays).
-- **A separate `services.Configure` also works for the service**: `AddTooarkJwtToken` and `AddTooarkCryptography`
-  check the keys when the application starts, with the final options, so a key given in a
-  `services.Configure<JwtOptions>` or `PostConfigure` of the application reaches the service and passes the check.
-  It is the way to provide a key in code with `AddTooarkSecurities` or `AddTooarkService`, which take no action.
-- **Pass the same action to `AddTooarkJwtToken` and `AddTooarkJwtBearer`**: the handler's validation parameters are
-  built at registration from the section and the action of that call only; the actions given to other calls and a
-  separate `services.Configure<JwtOptions>` do not reach them. With different actions, a token issued by the service
-  can be rejected by the scheme.
 - **The action must assign, not append**: it runs once per call on the same registered options, so code that adds
   items to `Issuers` or `Audiences` based on the current value repeats them when the action is passed to two
   methods.
@@ -546,9 +585,8 @@ itself registered.
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
 > The minimums follow RFC 7518 (HMAC key at least as long as the hash output) and are validated when the keys are
-> loaded (`Options.Jwt.SecretTooShort`): when the application starts, with `AddTooarkJwtToken`, and at
-> registration, with `AddTooarkJwtBearer`. The
-> size is measured in **bytes** (UTF-8): non-ASCII characters take more than one byte.
+> loaded (`Options.Jwt.SecretTooShort`): when the application starts, with `AddTooarkJwtToken` and with
+> `AddTooarkJwtBearer`. The size is measured in **bytes** (UTF-8): non-ASCII characters take more than one byte.
 
 ### Asymmetric Algorithms (RSA)
 
@@ -612,15 +650,16 @@ What the registration sets:
   application already defined one — the first registered scheme wins, as in `Tooark.Securities.OpenId`.
 - **`MapInboundClaims = false`**: the claims reach the `ClaimsPrincipal` with the names written in the token
   (`id`, `sub`, `login`), not with the `ClaimTypes` URIs. Read them with the `TooarkClaimNames` constants.
-- **Fail fast**: the key is loaded and validated at registration. Without a validation key (asymmetric algorithm
-  with `PrivateKey` only) the startup fails with `Options.Jwt.KeyNotConfigured;PublicKey`.
+- **Fail fast**: the key is checked when the application starts (`ValidateOnStart`), with the final options of the
+  JWT: the section, the actions and a separate `services.Configure<JwtOptions>` or `PostConfigure` of the application.
+  Without a validation key (asymmetric algorithm with `PrivateKey` only) the startup fails with
+  `Options.Jwt.KeyNotConfigured;PublicKey`.
 - The `configure` callback receives the native `JwtBearerOptions` and runs last, so anything can be adjusted,
   including the Tooark defaults.
 - The overload `AddTooarkJwtBearer(configuration, configureJwt, configureBearer)` (since 5.1.0) also adjusts the
-  `JwtOptions` after the section is read, before the key is loaded and the validation parameters are built. Give it
-  the same action given to `AddTooarkJwtToken`, so that the scheme accepts the tokens the service issues. Both
-  actions are required in this overload (pass `null` for the one you do not use), so that a lambda is never
-  ambiguous between the two overloads.
+  `JwtOptions` after the section is read. The action goes to the registered options, which the `JwtTokenService` also
+  reads, so it does not need to be repeated in `AddTooarkJwtToken`. Both actions are required in this overload (pass
+  `null` for the one you do not use), so that a lambda is never ambiguous between the two overloads.
 
 The application still needs `app.UseAuthentication()` and `app.UseAuthorization()`. A resource server that only
 validates tokens (no issuing) configures the `Jwt` section with the `PublicKey` only and calls

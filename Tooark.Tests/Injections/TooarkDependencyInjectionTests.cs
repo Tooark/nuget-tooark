@@ -210,10 +210,11 @@ public class TooarkDependencyInjectionTests
     Assert.Null(cryptographyService);
   }
 
-  // Testa se o segredo do JWT informado pela aplicação num PostConfigure à parte chega ao serviço registrado pelo
-  // agregador, que não recebe ação: o registro não exige a chave da seção, e a conferência do início vê o segredo
+  // Testa se as chaves do JWT e da criptografia informadas pela aplicação num PostConfigure à parte chegam aos serviços
+  // registrados pelo agregador, que não recebe ação: o registro não exige as chaves das seções, e a conferência do
+  // início vê as chaves
   [Fact]
-  public void AddTooarkService_WithJwtSecretFromPostConfigure_ShouldStart()
+  public void AddTooarkService_WithKeysFromPostConfigure_ShouldStart()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -221,19 +222,24 @@ public class TooarkDependencyInjectionTests
       .AddInMemoryCollection(new Dictionary<string, string?>
       {
         { $"{JwtOptions.Section}:Algorithm", "HS256" },
-        { $"{JwtOptions.Section}:Issuer", "x" }
+        { $"{JwtOptions.Section}:Issuer", "x" },
+        { $"{CryptographyOptions.Section}:Algorithm", "GCM" }
       })
       .Build();
 
     // Act
     services.AddTooarkService(configuration);
     services.PostConfigure<JwtOptions>(options => options.Secret = "secret-test-with-minimum-length!");
+    services.PostConfigure<CryptographyOptions>(options =>
+      options.SecretBase64 = Tooark.Tests.Securities.CryptographyTestKeys.FromText("initialization-vector-test"));
     using var serviceProvider = services.BuildServiceProvider();
     serviceProvider.GetRequiredService<IStartupValidator>().Validate();
     var token = serviceProvider.GetRequiredService<IJwtTokenService>().Create(new Tooark.Securities.Dtos.JwtTokenDto("1", "ana", "7"));
+    var cryptography = serviceProvider.GetRequiredService<ICryptographyService>();
 
     // Assert
     Assert.False(string.IsNullOrEmpty(token));
+    Assert.Equal("texto", cryptography.Decrypt(cryptography.Encrypt("texto")));
   }
 
   // Testa se o método AddTooarkService registra Securities quando existe apenas seção Cryptography

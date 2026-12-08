@@ -54,9 +54,9 @@ public static partial class TooarkDependencyInjection
   /// <para>
   /// A seção é lida uma única vez nas opções registradas, mesmo com <c>AddTooarkSecurities</c> ou
   /// <c>AddTooarkJwtBearer</c> na mesma aplicação, e as ações de cada chamada rodam na ordem das chamadas. O
-  /// <c>AddTooarkJwtBearer</c> monta os parâmetros de validação com a seção e a própria ação: para o token emitido
-  /// ser aceito pelo esquema, passe a mesma ação aos dois métodos. Como ela roda uma vez por chamada nas mesmas
-  /// opções, a ação deve atribuir valores, e não acrescentar itens a um array.
+  /// <c>AddTooarkJwtBearer</c> monta os parâmetros de validação com as mesmas opções finais: a ação passada a um dos
+  /// dois vale para os dois. Como ela roda uma vez por chamada nas mesmas opções, a ação deve atribuir valores, e não
+  /// acrescentar itens a um array.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -84,22 +84,5 @@ public static partial class TooarkDependencyInjection
     services.TryAddSingleton<IJwtTokenService, JwtTokenService>();
 
     return services;
-  }
-
-  /// <summary>
-  /// Lê as opções do JWT da seção <c>Jwt</c> e aplica a ação do chamador por cima.
-  /// </summary>
-  /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
-  /// <param name="configure">Ação opcional de configuração programática.</param>
-  /// <returns>As opções lidas.</returns>
-  /// <exception cref="InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada, ou um algoritmo não suportado.</exception>
-  private static JwtOptions ReadJwtOptions(IConfiguration configuration, Action<JwtOptions>? configure)
-  {
-    // O algoritmo desconhecido chega com a chave de mensagem, com a configuração estrita ligada ou desligada
-    var options = new JwtOptions();
-    StrictConfiguration.Bind(configuration, JwtOptions.Section, options);
-    configure?.Invoke(options);
-
-    return options;
   }
 }

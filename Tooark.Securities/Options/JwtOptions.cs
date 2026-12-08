@@ -13,10 +13,10 @@ namespace Tooark.Securities.Options;
 /// pelo outro. A validação não dá tolerância de relógio: o token deixa de valer no instante do <c>exp</c>.
 /// </para>
 /// <para>
-/// As chaves são carregadas e conferidas em momentos diferentes conforme o registro: o <c>AddTooarkJwtBearer</c>
-/// confere no registro, com a seção e a própria ação; o <c>AddTooarkJwtToken</c> confere no início da aplicação, com
-/// as opções finais, ou, sem host, na primeira injeção do <see cref="JwtTokenService"/>. Nos dois, a aplicação não
-/// sobe com uma chave inválida.
+/// As chaves são conferidas no início da aplicação, com as opções finais (a seção, as ações e um <c>Configure</c> ou
+/// <c>PostConfigure</c> à parte), pelo <c>AddTooarkJwtToken</c> e pelo <c>AddTooarkJwtBearer</c>, e a aplicação não
+/// sobe com uma chave inválida. Sem host, a conferência do <c>AddTooarkJwtToken</c> roda na primeira injeção do
+/// <see cref="JwtTokenService"/>.
 /// </para>
 /// </remarks>
 public class JwtOptions
