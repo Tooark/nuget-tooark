@@ -196,6 +196,7 @@
   "Options.HttpClient.CircuitBreakerSamplingInvalid": "La ventana de muestreo del circuito del cliente HTTP debe estar entre {0} segundos, el doble del tiempo límite por intento, y {1} segundos.",
   "Options.HttpClient.OutboundGuard.AllowedHostInvalid": "El host permitido {0} de la guarda de salida no es un nombre de host válido.",
   "Options.HttpClient.OutboundGuard.AllowedNetworkInvalid": "La red permitida {0} de la guarda de salida no es un bloque CIDR válido.",
+  "Options.HttpClient.RegistrationOnly": "La opción {0} del cliente HTTP se decide en el registro: infórmela en la sección del cliente o en la Action de AddTooarkHttpClient o de AddTooarkNamedHttpClient, y no en un Configure aparte.",
   "Options.HttpClient.RetryCountInvalid": "La cantidad de reintentos del cliente HTTP debe estar entre {0} y {1}.",
   "Options.HttpClient.RetryDelayInvalid": "La espera entre intentos del cliente HTTP debe estar entre {0} y {1} milisegundos.",
   "Options.HttpClient.TotalTimeoutInvalid": "El tiempo límite total del cliente HTTP debe estar entre {0} y {1} segundos.",

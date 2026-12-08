@@ -12,9 +12,12 @@ namespace Tooark.Http.Options;
 /// <c>Action&lt;HttpClientOptions&gt;</c> do registro é aplicada por cima da seção.
 /// </para>
 /// <para>
-/// As opções são validadas no registro, com <c>Options.HttpClient.*</c>: um valor fora da faixa, ou uma combinação
-/// que o handler de resiliência recusaria, falha no startup, e não na primeira requisição. A validação vale também
-/// com <see cref="Resilience"/> desligado.
+/// As opções são conferidas no início da aplicação, com as opções finais, que incluem um <c>services.Configure</c>
+/// ou <c>PostConfigure</c> da aplicação, com <c>Options.HttpClient.*</c>: um valor fora da faixa, ou uma combinação
+/// que o handler de resiliência recusaria, impede a aplicação de subir, e não falha só na primeira requisição. A
+/// conferência vale também com <see cref="Resilience"/> desligado. <see cref="Resilience"/> e
+/// <see cref="OutboundGuardOptions.Enabled"/> são decididos no registro: num <c>Configure</c> à parte, impedem a
+/// aplicação de subir, com <c>Options.HttpClient.RegistrationOnly;{opção}</c>.
 /// </para>
 /// </remarks>
 public class HttpClientOptions
@@ -74,7 +77,7 @@ public class HttpClientOptions
   /// <remarks>
   /// <para>
   /// Precisa ser uma URL absoluta <c>http</c> ou <c>https</c>, sem usuário e senha, consulta ou fragmento; outro
-  /// valor falha no registro com <c>Options.HttpClient.BaseAddressInvalid</c>, sem o valor na mensagem.
+  /// valor impede a aplicação de subir, com <c>Options.HttpClient.BaseAddressInvalid</c>, sem o valor na mensagem.
   /// </para>
   /// <para>
   /// Um endereço com caminho ganha a barra final que faltar: com <c>https://api.exemplo.com/v1</c>, a chamada a
@@ -238,8 +241,9 @@ public class HttpClientOptions
   /// <para>
   /// Com false, nada é tentado de novo e o cliente fica sem circuito, sem tempo limite por tentativa e sem limite de
   /// requisições simultâneas: as opções de novas tentativas e de circuito deixam de ter efeito, mas continuam sendo
-  /// validadas no registro. O <see cref="TotalTimeoutSeconds"/> continua valendo, pelo <c>HttpClient.Timeout</c> e
-  /// pelo serviço.
+  /// conferidas. O <see cref="TotalTimeoutSeconds"/> continua valendo, pelo <c>HttpClient.Timeout</c> e pelo serviço.
+  /// Decidido no registro: informe-o na seção ou na <c>Action</c>, porque num <c>Configure</c> à parte ele impede a
+  /// aplicação de subir, com <c>Options.HttpClient.RegistrationOnly;Resilience</c>.
   /// </para>
   /// <para>
   /// Desligue quando outra camada já faz as novas tentativas (uma malha de serviços, um handler da própria
@@ -264,8 +268,8 @@ public class HttpClientOptions
   #region Validate
 
   /// <summary>
-  /// Valida as opções, falhando no startup quando um valor está fora da faixa ou quando a combinação seria recusada
-  /// pelo handler de resiliência.
+  /// Valida as opções, falhando quando um valor está fora da faixa ou quando a combinação seria recusada pelo handler
+  /// de resiliência.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()

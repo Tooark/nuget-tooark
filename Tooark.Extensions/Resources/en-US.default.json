@@ -196,6 +196,7 @@
   "Options.HttpClient.CircuitBreakerSamplingInvalid": "The HTTP client circuit breaker sampling duration must be between {0} seconds, twice the attempt timeout, and {1} seconds.",
   "Options.HttpClient.OutboundGuard.AllowedHostInvalid": "The outbound guard allowed host {0} is not a valid host name.",
   "Options.HttpClient.OutboundGuard.AllowedNetworkInvalid": "The outbound guard allowed network {0} is not a valid CIDR block.",
+  "Options.HttpClient.RegistrationOnly": "The HTTP client option {0} is decided at registration: set it in the client section or in the AddTooarkHttpClient or AddTooarkNamedHttpClient Action, not in a separate Configure.",
   "Options.HttpClient.RetryCountInvalid": "The HTTP client retry count must be between {0} and {1}.",
   "Options.HttpClient.RetryDelayInvalid": "The HTTP client retry delay must be between {0} and {1} milliseconds.",
   "Options.HttpClient.TotalTimeoutInvalid": "The HTTP client total timeout must be between {0} and {1} seconds.",

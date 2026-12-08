@@ -52,8 +52,8 @@ Tooark e a conversão de cada falha em uma exceção que carrega `NotificationIt
   `IHttpClientFactory` a cada chamada, então a rotação dos handlers e a atualização do DNS continuam funcionando.
 - **Falhas no padrão do Tooark**: um status de erro, um tempo limite, um circuito aberto, uma falha de conexão e um
   destino bloqueado viram, cada um, uma exceção do Tooark com uma chave de mensagem.
-- **Falha no startup**: opções inválidas são recusadas no registro, inclusive as combinações que o handler de
-  resiliência só recusaria na primeira requisição.
+- **Falha no startup**: opções inválidas impedem a aplicação de subir. Elas são conferidas no início, com as opções
+  finais, inclusive as combinações que o handler de resiliência só recusaria na primeira requisição.
 - **Sem estado por chamada**: o serviço é um singleton e seguro para uso concorrente.
 
 ---
@@ -115,10 +115,53 @@ builder.Services.AddTooarkHttpClient(options =>
 });
 ```
 
-Com configuração e código, o ajuste do código vale por cima da seção. As opções são validadas no registro. Só o
-primeiro registro do cliente padrão vale: os handlers de um cliente nomeado se acumulam, e um segundo registro
-empilharia outro handler de resiliência e multiplicaria as novas tentativas. Para outro destino, com outras
-opções, registre um [cliente com nome](#clientes-com-nome).
+Com configuração e código, o ajuste do código vale por cima da seção. Só o primeiro registro do cliente padrão vale:
+os handlers de um cliente nomeado se acumulam, e um segundo registro empilharia outro handler de resiliência e
+multiplicaria as novas tentativas. A segunda chamada só confere a própria seção, em que uma chave desconhecida falha
+no registro; a `Action` e os valores dela não chegam às opções. Para outro destino, com outras opções, registre um
+[cliente com nome](#clientes-com-nome).
+
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais, e
+o endereço base, os tempos limite, a resiliência e a guarda saem dessas opções. Um valor inválido impede o host de
+subir; sem host, a falha chega na primeira injeção do serviço. Na 5.0.0 os valores eram conferidos no registro, só com
+a seção e a `Action`, e o cliente saía dessas opções: um `services.Configure<HttpClientOptions>` à parte chegava ao
+`IHttpClientService`, mas não ao endereço base, aos tempos limite, às novas tentativas nem à guarda do cliente.
+
+### De onde vêm as opções
+
+As opções de cada cliente se somam a partir de três lugares e são conferidas juntas no início da aplicação.
+
+**1. A seção** (`HttpClient`, ou `HttpClients:{nome}` num cliente com nome, no `appsettings.json` ou em variáveis de
+ambiente como `HttpClient__BaseAddress`):
+
+```csharp
+builder.Services.AddTooarkHttpClient(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkHttpClient(builder.Configuration, options => options.RetryCount = 2);
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, com o nome do cliente quando ele tem nome:
+
+```csharp
+using Tooark.Http.Options;
+
+builder.Services.AddTooarkHttpClient(builder.Configuration);
+builder.Services.AddTooarkNamedHttpClient("modelos", builder.Configuration);
+
+// apiBase e modelosBase: endereços que a aplicação lê de outro lugar
+builder.Services.PostConfigure<HttpClientOptions>(options => options.BaseAddress = apiBase);
+builder.Services.PostConfigure<HttpClientOptions>("modelos", options => options.BaseAddress = modelosBase);
+```
+
+`Resilience` e `OutboundGuard.Enabled` são a exceção: decidem no registro quais handlers o cliente tem, então
+informe-os na seção ou na `Action`. Mudá-los num `Configure` à parte impede o host de subir, com
+`Options.HttpClient.RegistrationOnly;{opção}`.
 
 O cliente padrão é o cliente nomeado `HttpClientService.ClientName` (`"Tooark"`) do `IHttpClientFactory`. O que
 mais ele precisar entra pela API padrão do `IHttpClientFactory`, depois do registro:
@@ -137,9 +180,10 @@ que muda a cada chamada não entra aqui: use os [métodos com ajuste da requisi�
 
 ### Opções do cliente — `HttpClient`
 
-Cada tabela traz o padrão do Tooark e para que serve a opção; logo abaixo, o efeito na prática das opções que
-pedem mais explicação. As opções são validadas no registro, também com `Resilience` desligado: um valor fora da
-faixa falha no startup com `Options.HttpClient.*` (veja [Códigos de Erro](#️-códigos-de-erro-e-soluções)).
+Cada tabela traz o padrão do Tooark e para que serve a opção; logo abaixo, o efeito na prática das opções que pedem
+mais explicação. As opções são conferidas no início da aplicação, com as opções finais, também com `Resilience`
+desligado: um valor fora da faixa impede a aplicação de subir, com `Options.HttpClient.*` (veja [Códigos de
+Erro](#️-códigos-de-erro-e-soluções)).
 
 | Propriedade                       | Tipo                 | Padrão    | Para que serve                                                                              |
 | --------------------------------- | -------------------- | --------- | ------------------------------------------------------------------------------------------- |
@@ -156,7 +200,7 @@ faixa falha no startup com `Options.HttpClient.*` (veja [Códigos de Erro](#️-
 | `Resilience`                      | bool                 | `true`    | Liga novas tentativas, circuito, tempo limite por tentativa e limite de concorrência        |
 | `OutboundGuard`                   | OutboundGuardOptions | (padrões) | [Guarda de saída](#-guarda-de-saída) contra SSRF, desligada; opções abaixo                  |
 
-- **`BaseAddress`**: sem usuário e senha, consulta ou fragmento; outro valor falha no registro com
+- **`BaseAddress`**: sem usuário e senha, consulta ou fragmento; outro valor impede a aplicação de subir, com
   `Options.HttpClient.BaseAddressInvalid`. Um endereço com caminho ganha a barra final que faltar, e uma URI
   relativa que começa com barra substitui o caminho inteiro (veja
   [URI da requisição](#uri-da-requisição-e-endereço-base)). Sem endereço base, uma URI relativa falha na chamada com
@@ -203,22 +247,24 @@ Um [cliente com nome](#clientes-com-nome) tem as mesmas opções, na seção `Ht
 | `AllowedNetworks`                 | string[] | `[]`    | Blocos CIDR, IPv4 ou IPv6, liberados da lista de bloqueio (`10.20.0.0/16`, `fd00:1::/64`) |
 | `AllowUnresolvedHostsBehindProxy` | bool     | `false` | Com um proxy de saída, deixa passar o nome que a aplicação não consegue resolver          |
 
-- **`Enabled`**: ligada, uma URL que leva a um endereço interno falha com `Http.OutboundBlocked;{host}` (400) sem
-  que a conexão com o destino seja aberta, e a recusa não é tentada de novo nem conta no circuito. Vem desligada no
-  `AddTooarkHttpClient` e no `AddTooarkNamedHttpClient`; no `AddTooarkOutboundGuard`, já vem ligada.
+- **`Enabled`**: ligada, uma URL que leva a um endereço interno falha com `Http.OutboundBlocked;{host}` (400) sem que
+  a conexão com o destino seja aberta, e a recusa não é tentada de novo nem conta no circuito. Vem desligada no
+  `AddTooarkHttpClient` e no `AddTooarkNamedHttpClient`; no `AddTooarkOutboundGuard`, já vem ligada. Decide no
+  registro se o cliente tem a guarda: informe-a na seção ou na `Action`, porque num `Configure` à parte ela impede a
+  aplicação de subir, com `Options.HttpClient.RegistrationOnly;OutboundGuard.Enabled`.
 - **`AllowedHosts`**: o nome liberado é de confiança, resolva para onde resolver. `.interna.exemplo.com` libera os
-  subdomínios, e não o próprio domínio. Uma entrada com esquema, porta, caminho, `*` ou endereço IP falha no
-  registro. Uma URL com IP literal não é liberada por esta lista.
+  subdomínios, e não o próprio domínio. Uma entrada com esquema, porta, caminho, `*` ou endereço IP impede a
+  aplicação de subir. Uma URL com IP literal não é liberada por esta lista.
 - **`AllowedNetworks`**: um endereço da rede passa pela guarda, venha de um nome ou de um IP literal informado pelo
-  usuário. Um endereço único leva `/32` ou `/128`, e o endereço base precisa ser o da rede (`10.20.0.1/16` falha no
-  registro).
+  usuário. Um endereço único leva `/32` ou `/128`, e o endereço base precisa ser o da rede (`10.20.0.1/16` impede a
+  aplicação de subir).
 - **`AllowUnresolvedHostsBehindProxy`**: com `false`, um nome que a aplicação não resolve falha como falha de
   conexão (`Http.ConnectionFailed`), sem chegar ao proxy; com `true`, segue para o proxy sem conferência. Sem proxy,
   o nome é conferido na conexão e a opção não tem efeito, a menos que o handler primário não seja o da guarda. Veja
   [Com um proxy de saída](#com-um-proxy-de-saída).
 
-As listas são detalhadas em [Listas de liberação](#listas-de-liberação). Uma entrada inválida falha no registro
-mesmo com a guarda desligada. Em um cliente com nome, a seção da guarda é `HttpClients:{nome}:OutboundGuard`.
+As listas são detalhadas em [Listas de liberação](#listas-de-liberação). Uma entrada inválida impede a aplicação de
+subir mesmo com a guarda desligada. Em um cliente com nome, a seção da guarda é `HttpClients:{nome}:OutboundGuard`.
 
 ### Clientes com nome
 
@@ -293,8 +339,9 @@ var pagamentos = provider.GetRequiredKeyedService<IHttpClientService>("pagamento
 - **Nomes recusados**: o nome não pode ser vazio nem só espaços, ter `:` nem ser `Tooark`. O registro lança
   `ArgumentException`.
 - **Só o primeiro registro de cada nome vale**, como no cliente padrão.
-- **As opções são validadas no registro**, com as mesmas mensagens `Options.HttpClient.*` do cliente padrão, sem o
-  nome do cliente.
+- **As opções são conferidas no início da aplicação**, com as opções finais do nome, que incluem um
+  `services.PostConfigure<HttpClientOptions>("modelos", ...)`, e com as mesmas mensagens `Options.HttpClient.*` do
+  cliente padrão, sem o nome do cliente. Cada nome tem a própria conferência.
 - **Configuração estrita**: a seção `HttpClients:{nome}` de cada cliente registrado é conferida, como a seção
   `HttpClient`. Uma chave desconhecida falha no registro com uma mensagem como
   `Options.Configuration.UnknownKey;HttpClients:modelos;TotalTimeout`; `"Tooark": { "StrictConfiguration": false }`
@@ -529,10 +576,11 @@ O que é preciso saber para ajustar:
   só dele, separado do circuito das chamadas internas.
 - **Combinações válidas**: `AttemptTimeoutSeconds` não pode passar de `TotalTimeoutSeconds`, e
   `CircuitBreakerSamplingSeconds` precisa ser pelo menos o dobro de `AttemptTimeoutSeconds`. Subir o tempo limite
-  por tentativa acima de 15 s exige, portanto, subir também a janela de amostragem. As duas são conferidas no
-  registro.
-- **Desligar**: `Resilience: false` tira o handler. O `TotalTimeoutSeconds` continua valendo, pelo
-  `HttpClient.Timeout` e pelo serviço.
+  por tentativa acima de 15 s exige, portanto, subir também a janela de amostragem. As duas são conferidas no início
+  da aplicação.
+- **Desligar**: `Resilience: false` tira o handler. Informe-o na seção ou na `Action`: num `Configure` à parte, ele
+  impede a aplicação de subir, com `Options.HttpClient.RegistrationOnly;Resilience`. O `TotalTimeoutSeconds` continua
+  valendo, pelo `HttpClient.Timeout` e pelo serviço.
 
 ```csharp
 builder.Services.AddTooarkHttpClient(builder.Configuration, options =>
@@ -799,7 +847,8 @@ webhooks.AddTooarkOutboundGuard(options =>
   a forma mapeada em IPv6 (`::ffff:10.20.0.5`). Endereços NAT64, 6to4 e Teredo são bloqueados pelo IPv4 que
   carregam, mas **não** são liberados por ele: libere o bloco IPv6 deles se precisar.
 
-Uma entrada inválida falha no registro.
+Uma entrada inválida falha no registro, no `AddTooarkOutboundGuard`, e no início da aplicação, nas opções de um
+cliente do Tooark.
 
 ### Redirecionamentos
 
@@ -994,10 +1043,11 @@ O `Tooark.Observability` **não** é uma dependência: veja [Observabilidade](#-
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`AddTooarkHttpClient`,
-`AddTooarkNamedHttpClient`, `AddTooarkOutboundGuard`) ou ao criar o serviço sem injeção de dependência. Um cliente
-com nome usa as mesmas mensagens, sem o nome do cliente. Um nome de cliente inválido (vazio ou só espaços, com `:`
-ou `Tooark`) não entra na tabela: é uma `ArgumentException`.
+Os erros de configuração são `InternalServerErrorException`. Os das opções do `AddTooarkHttpClient` e do
+`AddTooarkNamedHttpClient` saem **no início da aplicação**, com as opções finais, ou, sem host, na primeira injeção do
+serviço; os do `AddTooarkOutboundGuard` e a chave desconhecida da seção, **no registro**; e os de criar o serviço sem
+injeção de dependência, na criação. Um cliente com nome usa as mesmas mensagens, sem o nome do cliente. Um nome de
+cliente inválido (vazio ou só espaços, com `:` ou `Tooark`) não entra na tabela: é uma `ArgumentException`.
 
 | Mensagem                                                          | Descrição                                                                                      | Solução                                                                |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -1010,6 +1060,7 @@ ou `Tooark`) não entra na tabela: é uma `ArgumentException`.
 | `Options.HttpClient.CircuitBreakerMinimumThroughputInvalid;{min}` | `CircuitBreakerMinimumThroughput` abaixo de 2                                                  | Use 2 ou mais                                                          |
 | `Options.HttpClient.CircuitBreakerSamplingInvalid;{min};{max}`    | `CircuitBreakerSamplingSeconds` abaixo do dobro de `AttemptTimeoutSeconds`, ou acima de 86400  | Aumente a janela ou reduza o tempo limite por tentativa                |
 | `Options.HttpClient.CircuitBreakerBreakInvalid;{min};{max}`       | `CircuitBreakerBreakSeconds` fora de 1 a 86400                                                 | Use um valor da faixa                                                  |
+| `Options.HttpClient.RegistrationOnly;{opção}`                     | `Resilience` ou `OutboundGuard.Enabled` mudou num `Configure` à parte                          | Informe a opção na seção ou na `Action` do registro                    |
 | `Options.HttpClient.OutboundGuard.AllowedHostInvalid;{value}`     | Entrada de `AllowedHosts` que não é um nome de host                                            | Tire esquema, porta, caminho e `*`; endereços vão em `AllowedNetworks` |
 | `Options.HttpClient.OutboundGuard.AllowedNetworkInvalid;{value}`  | Entrada de `AllowedNetworks` que não é um bloco CIDR com o endereço da rede                    | Use `10.20.0.0/16`; um endereço único leva `/32` ou `/128`             |
 | `Options.Configuration.UnknownKey;{section};{key}`                | Chave desconhecida em `HttpClient` ou `HttpClients:{nome}`, com a configuração estrita ligada  | Corrija o nome da chave, ou tire-a da seção                            |

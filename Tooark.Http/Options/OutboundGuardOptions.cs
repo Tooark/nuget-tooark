@@ -17,7 +17,8 @@ namespace Tooark.Http.Options;
 /// <para>
 /// Nos clientes do <c>AddTooarkHttpClient</c> e do <c>AddTooarkNamedHttpClient</c>, as opções vêm da subseção
 /// <c>OutboundGuard</c> do cliente e da <c>Action</c> do registro; no <c>AddTooarkOutboundGuard</c>, só da
-/// <c>Action&lt;OutboundGuardOptions&gt;</c>. Uma entrada inválida nas listas falha no registro.
+/// <c>Action&lt;OutboundGuardOptions&gt;</c>. Uma entrada inválida nas listas falha no registro do
+/// <c>AddTooarkOutboundGuard</c>, e no início da aplicação nos clientes do Tooark, com as opções finais.
 /// </para>
 /// </remarks>
 public class OutboundGuardOptions
@@ -39,6 +40,11 @@ public class OutboundGuardOptions
   /// Desligada, o cliente alcança qualquer endereço, inclusive os internos, como precisa o cliente que chama os
   /// serviços da própria rede. No <c>AddTooarkOutboundGuard</c>, false na <c>Action</c> não adiciona a guarda, o que
   /// serve para desligá-la num ambiente.
+  /// </para>
+  /// <para>
+  /// Nos clientes do Tooark, é decidida no registro: informe-a na seção ou na <c>Action</c>, porque num
+  /// <c>Configure</c> à parte ela impede a aplicação de subir, com
+  /// <c>Options.HttpClient.RegistrationOnly;OutboundGuard.Enabled</c>.
   /// </para>
   /// </remarks>
   public bool Enabled { get; set; }
@@ -76,7 +82,7 @@ public class OutboundGuardOptions
   /// </para>
   /// <para>
   /// Um endereço único é escrito com <c>/32</c> (IPv4) ou <c>/128</c> (IPv6). O endereço base precisa ser o da rede:
-  /// <c>10.20.0.1/16</c>, um endereço sem prefixo ou um texto que não é CIDR falha no registro com
+  /// <c>10.20.0.1/16</c>, um endereço sem prefixo ou um texto que não é CIDR falha com
   /// <c>Options.HttpClient.OutboundGuard.AllowedNetworkInvalid</c>.
   /// </para>
   /// </remarks>
