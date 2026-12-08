@@ -521,6 +521,12 @@ builder.Services.PostConfigure<CryptographyOptions>(crypto =>
 - **A ação deve atribuir, e não acrescentar**: ela roda uma vez por chamada nas mesmas opções registradas, então um
   código que acrescenta itens a `Issuers` ou `Audiences` a partir do valor atual os repete quando a ação é passada a
   dois métodos.
+- **A recarga da configuração não chega aos serviços**: uma recarga depois do início, como a de um `appsettings.json`
+  com `reloadOnChange` ou a de um cofre lido de tempos em tempos, chega ao `IOptionsMonitor<JwtOptions>` e ao
+  `IOptionsMonitor<CryptographyOptions>`, como no `services.Configure<T>(seção)`, mas o `JwtTokenService`, o esquema
+  `Bearer` e o serviço de criptografia leem as chaves uma vez, quando são criados: uma chave rotacionada só vale
+  depois do reinício. A recarga não é conferida, e uma chave inválida que chega por ela não derruba a aplicação que
+  está no ar; ela falha no próximo início.
 
 Ou, para adicionar apenas o Data Protection:
 
