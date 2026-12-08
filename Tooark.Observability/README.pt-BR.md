@@ -392,6 +392,26 @@ configuração do `Tooark.Secrets` (`builder.Configuration.AddTooarkSecretsAws()
 registro: o valor chega à seção e vale para os três sinais. Sem endpoint no registro, os logs falham com
 `Options.Observability.RegistrationOnly;Otlp.Endpoint` quando o `ILoggerFactory` é criado.
 
+```csharp
+using Tooark.Observability.Injections;
+using Tooark.Secrets.Aws.Injections;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ✅ A fonte do cofre antes do registro. Com "Secrets": { "SecretsPrefix": "arkuest/prod" }, o segredo
+// "arkuest/prod/Observability/Otlp/Headers" (por exemplo, "x-api-key=...") vira a chave Observability:Otlp:Headers
+builder.Configuration.AddTooarkSecretsAws();
+builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+
+// ❌ A fonte depois do registro: os logs já foram montados sem a credencial, e a aplicação não sobe, com
+// Options.Observability.RegistrationOnly;Otlp.Headers
+// builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+// builder.Configuration.AddTooarkSecretsAws();
+```
+
+A variável de ambiente `Observability__Otlp__Headers` também chega à seção antes do registro, porque o host lê as
+variáveis de ambiente ao montar a configuração.
+
 O endpoint e os cabeçalhos OTLP finais são conferidos no início da aplicação (`ValidateOnStart`). Sem host, como numa
 aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega quando o provedor do sinal é
 montado. O `IOptionsMonitor<ObservabilityOptions>` acompanha a recarga da seção, mas os provedores já montados não a

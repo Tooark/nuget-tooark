@@ -395,6 +395,26 @@ before the registration: the value reaches the section and applies to the three 
 registration, the logs fail with `Options.Observability.RegistrationOnly;Otlp.Endpoint` when the `ILoggerFactory` is
 created.
 
+```csharp
+using Tooark.Observability.Injections;
+using Tooark.Secrets.Aws.Injections;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ✅ The vault source before the registration. With "Secrets": { "SecretsPrefix": "arkuest/prod" }, the secret
+// "arkuest/prod/Observability/Otlp/Headers" (for example, "x-api-key=...") becomes the key Observability:Otlp:Headers
+builder.Configuration.AddTooarkSecretsAws();
+builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+
+// ❌ The source after the registration: the logs were already built without the credential, and the application does
+// not start, with Options.Observability.RegistrationOnly;Otlp.Headers
+// builder.Services.AddTooarkOpenTelemetry(builder.Configuration);
+// builder.Configuration.AddTooarkSecretsAws();
+```
+
+The `Observability__Otlp__Headers` environment variable also reaches the section before the registration, because the
+host reads the environment variables when it builds the configuration.
+
 The final OTLP endpoint and headers are checked when the application starts (`ValidateOnStart`). Without a host, as in
 a console application that builds the `ServiceProvider` itself, the failure comes when the provider of the signal is
 built. `IOptionsMonitor<ObservabilityOptions>` follows a reload of the section, but the providers already built do not

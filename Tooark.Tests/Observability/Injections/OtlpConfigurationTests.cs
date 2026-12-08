@@ -19,6 +19,8 @@ using Tooark.Observability;
 using Tooark.Observability.Enums;
 using Tooark.Observability.Injections;
 using Tooark.Observability.Options;
+using Tooark.Secrets.Configuration;
+using Tooark.Secrets.Options;
 
 namespace Tooark.Tests.Observability.Injections;
 
@@ -53,13 +55,15 @@ public class OtlpConfigurationTests
   }
 
   /// <summary>
-  /// Coletor de mentira: aceita conexões em uma porta local e guarda a primeira linha de cada requisição.
+  /// Coletor de mentira: aceita conexões em uma porta local e guarda a primeira linha e os cabeçalhos de cada
+  /// requisição.
   /// </summary>
   private sealed class FakeCollector : IDisposable
   {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
     private readonly List<string> _requestLines = [];
+    private readonly List<string> _requestHeads = [];
 
     public FakeCollector()
     {
@@ -77,6 +81,18 @@ public class OtlpConfigurationTests
         lock (_requestLines)
         {
           return [.. _requestLines];
+        }
+      }
+    }
+
+    // A linha de requisição e os cabeçalhos de cada requisição, sem o corpo
+    public string[] RequestHeads
+    {
+      get
+      {
+        lock (_requestLines)
+        {
+          return [.. _requestHeads];
         }
       }
     }
@@ -102,7 +118,9 @@ public class OtlpConfigurationTests
           var stream = client.GetStream();
           var buffer = new byte[4096];
           var read = await stream.ReadAsync(buffer, _stop.Token);
-          var line = Encoding.ASCII.GetString(buffer, 0, read).Split('\n')[0].Trim();
+          var received = Encoding.ASCII.GetString(buffer, 0, read);
+          var line = received.Split('\n')[0].Trim();
+          var end = received.IndexOf("\r\n\r\n", StringComparison.Ordinal);
 
           // Conexão aberta e fechada sem enviar nada não é uma requisição
           if (line.Length == 0)
@@ -113,6 +131,7 @@ public class OtlpConfigurationTests
           lock (_requestLines)
           {
             _requestLines.Add(line);
+            _requestHeads.Add(end < 0 ? received : received[..end]);
           }
 
           // Responde só ao HTTP/1.1; a conexão gRPC (HTTP/2) é apenas registrada e fechada
@@ -924,6 +943,80 @@ public class OtlpConfigurationTests
     Assert.Null(exception);
     Assert.Equal("not-a-uri", monitor.CurrentValue.Otlp.Endpoint);
     Assert.False(monitor.CurrentValue.Tracing.Enabled);
+  }
+
+  #endregion
+
+  #region Collector credential from a Tooark.Secrets source
+
+  /// <summary>
+  /// Cofre de mentira sobre a base das fontes do Tooark.Secrets, com as entradas já sem o prefixo, como os provedores
+  /// as entregam.
+  /// </summary>
+  /// <param name="entries">As entradas do cofre.</param>
+  private sealed class FakeVaultSource(params SecretEntry[] entries)
+    : SecretsConfigurationProvider(new SecretsOptions(), "Falso"), IConfigurationSource
+  {
+    public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
+
+    protected override Task<IReadOnlyList<SecretEntry>> LoadEntriesAsync(CancellationToken cancellationToken) =>
+      Task.FromResult<IReadOnlyList<SecretEntry>>(entries);
+  }
+
+  // A credencial do coletor numa fonte do Tooark.Secrets adicionada antes do registro chega à seção e sai no envio dos
+  // logs, que usam as opções do registro: o caminho indicado para os cabeçalhos com os logs exportando por OTLP
+  [Fact]
+  public async Task Export_ShouldSendTheHeadersOfATooarkSecretsSourceAddedBeforeTheRegistration_WithTheLogs()
+  {
+    // Arrange
+    using var collector = new FakeCollector();
+    var configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(FinalBase(
+        ("Observability:Otlp:Endpoint", $"http://127.0.0.1:{collector.Port}"),
+        ("Observability:Tracing:Enabled", "false"),
+        ("Observability:Metrics:Enabled", "false")
+      ).ToDictionary(pair => pair.Key, pair => pair.Value))
+      .Add(new FakeVaultSource(new SecretEntry("Observability/Otlp/Headers", "x-api-key=do-cofre")))
+      .Build();
+
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(configuration);
+
+    // Act
+    using (var provider = services.BuildServiceProvider())
+    {
+      provider.GetRequiredService<IStartupValidator>().Validate();
+      provider.GetRequiredService<ILoggerFactory>().CreateLogger("otlp-secrets").LogWarning("otlp secrets");
+    }
+
+    await collector.WaitForAsync(
+      received => received.Contains("POST /v1/logs HTTP/1.1"), TestContext.Current.CancellationToken);
+
+    // Assert
+    var logs = Assert.Single(collector.RequestHeads, head => head.StartsWith("POST /v1/logs HTTP/1.1", StringComparison.Ordinal));
+    Assert.Contains("x-api-key: do-cofre", logs, StringComparison.OrdinalIgnoreCase);
+  }
+
+  // A mesma fonte adicionada depois do registro não chega aos logs, já montados com a seção anterior: a aplicação não
+  // sobe, com a opção na mensagem, em vez de exportar sem a credencial
+  [Fact]
+  public void StartCheck_ShouldRejectTheHeadersOfATooarkSecretsSourceAddedAfterTheRegistration_WhenLogsExportByOtlp()
+  {
+    // Arrange
+    var configuration = new ConfigurationManager();
+    configuration.AddInMemoryCollection(FinalBase().ToDictionary(pair => pair.Key, pair => pair.Value));
+
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(configuration);
+    ((IConfigurationBuilder)configuration).Add(new FakeVaultSource(new SecretEntry("Observability/Otlp/Headers", "x-api-key=do-cofre")));
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+    // Assert
+    Assert.Equal("Options.Observability.RegistrationOnly;Otlp.Headers", exception.Message);
   }
 
   #endregion
