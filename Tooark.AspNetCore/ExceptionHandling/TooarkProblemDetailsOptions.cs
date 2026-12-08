@@ -129,8 +129,8 @@ public sealed class TooarkProblemDetailsOptions
   /// <remarks>
   /// O binder de configuração aceita um número no lugar do nome do nível, mesmo fora dos valores de
   /// <see cref="LogLevel"/> (<c>"ClientErrorLogLevel": 9</c>), e esse nível quebraria o log da exceção respondida. O
-  /// <c>AddTooarkProblemDetails</c> que recebe o <c>IConfiguration</c> chama este método no registro, para que o erro
-  /// apareça no startup; as opções configuradas só por código não passam por ele.
+  /// <c>AddTooarkProblemDetails</c> chama este método no início da aplicação, com as opções finais: a seção, a ação e
+  /// qualquer <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;</c> da aplicação.
   /// </remarks>
   /// <exception cref="InternalServerErrorException">
   /// Quando um nível não é um valor de <see cref="LogLevel"/>, com <c>Options.ProblemDetails.LogLevelInvalid</c>, a

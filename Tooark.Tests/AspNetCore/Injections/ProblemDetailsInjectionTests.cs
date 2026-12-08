@@ -191,12 +191,19 @@ public class ProblemDetailsInjectionTests
     Assert.False(options.ConvertValidationProblems);
   }
 
-  // Testa se um nível do log que não é um valor de LogLevel falha no registro, antes de registrar qualquer serviço
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se um nível do log que não é um valor de LogLevel impede o início da aplicação
   [Theory]
   [InlineData("ProblemDetails:ClientErrorLogLevel", "99", "ClientErrorLogLevel;99")]
   [InlineData("ProblemDetails:ServerErrorLogLevel", "7", "ServerErrorLogLevel;7")]
   [InlineData("ProblemDetails:StatusCodeLogLevels:404", "42", "StatusCodeLogLevels:404;42")]
-  public void AddTooarkProblemDetails_WithConfiguration_ShouldFailAtRegistration_WhenLogLevelIsNotDefined(
+  public void AddTooarkProblemDetails_WithConfiguration_ShouldThrowOnStart_WhenLogLevelIsNotDefined(
     string key,
     string value,
     string parameters
@@ -204,29 +211,78 @@ public class ProblemDetailsInjectionTests
   {
     // Arrange
     var services = new ServiceCollection();
+    services.AddTooarkProblemDetails(Configuration((key, value)));
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(
-      () => services.AddTooarkProblemDetails(Configuration((key, value))));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal($"Options.ProblemDetails.LogLevelInvalid;{parameters}", exception.Message);
-    Assert.Empty(services);
   }
 
-  // Testa se o nível inválido informado pela ação programática também falha no registro
+  // Testa se o nível inválido informado pela ação programática também impede o início da aplicação
   [Fact]
-  public void AddTooarkProblemDetails_WithConfiguration_ShouldFailAtRegistration_WhenConfigureSetsUndefinedLogLevel()
+  public void AddTooarkProblemDetails_WithConfiguration_ShouldThrowOnStart_WhenConfigureSetsUndefinedLogLevel()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkProblemDetails(Configuration(), options => options.ServerErrorLogLevel = (LogLevel)10);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;ServerErrorLogLevel;10", exception.Message);
+  }
+
+  // Testa se um nível inválido num services.Configure da aplicação, só por código e sem a seção, também impede o
+  // início da aplicação: ele quebraria o log da exceção respondida
+  [Fact]
+  public void AddTooarkProblemDetails_WithUndefinedLogLevelFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkProblemDetails();
+    services.Configure<TooarkProblemDetailsOptions>(options => options.StatusCodeLogLevels[409] = (LogLevel)42);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;StatusCodeLogLevels:409;42", exception.Message);
+  }
+
+  // Testa se um nível inválido da seção corrigido num PostConfigure à parte deixa a aplicação subir, com o nível final
+  [Fact]
+  public void AddTooarkProblemDetails_WithLogLevelFixedInAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkProblemDetails(Configuration(("ProblemDetails:ClientErrorLogLevel", "99")));
+    services.PostConfigure<TooarkProblemDetailsOptions>(options => options.ClientErrorLogLevel = LogLevel.Warning);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal(LogLevel.Warning, provider.GetRequiredService<IOptions<TooarkProblemDetailsOptions>>().Value.ClientErrorLogLevel);
+  }
+
+  // Testa se chamar o registro mais de uma vez deixa uma só conferência das opções
+  [Fact]
+  public void AddTooarkProblemDetails_CalledTwice_ShouldRegisterASingleValidator()
   {
     // Arrange
     var services = new ServiceCollection();
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(
-      () => services.AddTooarkProblemDetails(Configuration(), options => options.ServerErrorLogLevel = (LogLevel)10));
+    services.AddTooarkProblemDetails();
+    services.AddTooarkProblemDetails(Configuration());
 
     // Assert
-    Assert.Equal("Options.ProblemDetails.LogLevelInvalid;ServerErrorLogLevel;10", exception.Message);
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<TooarkProblemDetailsOptions>));
   }
 
   // Testa se a sobrecarga com IConfiguration recusa a coleção de serviços e a configuração nulas

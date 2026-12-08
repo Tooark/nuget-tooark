@@ -144,22 +144,64 @@ public class TenantResolutionTests
     Assert.Equal("org_id", options.ClaimType);
   }
 
-  // Testa se a claim vazia impede a aplicação de subir, já no registro
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se a claim vazia impede a aplicação de subir
   [Theory]
   [InlineData(null)]
   [InlineData("")]
   [InlineData("   ")]
-  public void AddTooarkTenant_ShouldThrow_WhenClaimTypeIsEmpty(string? claimType)
+  public void AddTooarkTenant_ShouldThrowOnStart_WhenClaimTypeIsEmpty(string? claimType)
   {
     // Arrange
     var services = new ServiceCollection();
+    services.AddTooarkTenant(options => options.ClaimType = claimType!);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkTenant(options => options.ClaimType = claimType!));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Tenant.ClaimTypeRequired", exception.Message);
-    Assert.Empty(services);
+  }
+
+  // Testa se a claim apagada num services.Configure à parte também impede a aplicação de subir: o middleware lê as
+  // opções finais
+  [Fact]
+  public void AddTooarkTenant_WithClaimTypeClearedInASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkTenant();
+    services.Configure<TooarkTenantOptions>(options => options.ClaimType = " ");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Tenant.ClaimTypeRequired", exception.Message);
+  }
+
+  // Testa se a claim informada só num PostConfigure à parte deixa a aplicação subir e chega às opções do middleware
+  [Fact]
+  public void AddTooarkTenant_WithClaimTypeFromAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkTenant(options => options.ClaimType = "");
+    services.PostConfigure<TooarkTenantOptions>(options => options.ClaimType = "org_id");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal("org_id", provider.GetRequiredService<IOptions<TooarkTenantOptions>>().Value.ClaimType);
   }
 
   // Testa se a versão genérica registra o resolvedor da aplicação com escopo

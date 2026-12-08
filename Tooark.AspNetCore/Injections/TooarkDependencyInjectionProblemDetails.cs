@@ -45,7 +45,9 @@ public static partial class TooarkDependencyInjection
   /// <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;(...)</c> ou lidas da configuração pela sobrecarga
   /// <see cref="AddTooarkProblemDetails(IServiceCollection, IConfiguration, Action{TooarkProblemDetailsOptions}?)"/>,
   /// definem o nível do log de cada exceção respondida (por padrão <c>Information</c> para 4xx e <c>Error</c> para 5xx)
-  /// e se os problemas de validação do ASP.NET Core saem na lista <c>errors</c> do Tooark (ligado por padrão).
+  /// e se os problemas de validação do ASP.NET Core saem na lista <c>errors</c> do Tooark (ligado por padrão). Os
+  /// níveis das opções finais são conferidos no início da aplicação, de onde quer que venham: um nível que não é um
+  /// valor de <c>LogLevel</c> impede o host de subir, com <c>Options.ProblemDetails.LogLevelInvalid</c>.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
@@ -76,6 +78,10 @@ public static partial class TooarkDependencyInjection
       ServiceDescriptor.Singleton<IPostConfigureOptions<ProblemDetailsOptions>, ValidationProblemPostConfigure>());
     services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<MvcOptions>, ValidationProblemMvcSetup>());
 
+    // Confere os níveis do log das opções finais no início da aplicação, de onde quer que venham: a seção, a ação da
+    // outra sobrecarga ou um services.Configure da aplicação. Um nível inválido quebraria o log da exceção respondida
+    OptionsOnStart.Validate<TooarkProblemDetailsOptions>(services, options => options.Validate());
+
     // Retorna os serviços
     return services;
   }
@@ -91,9 +97,10 @@ public static partial class TooarkDependencyInjection
   /// das opções do Tooark. Serve para variar os níveis do log por ambiente pelo <c>appsettings.{ambiente}.json</c>.
   /// </para>
   /// <para>
-  /// A seção é opcional: sem ela, valem os padrões das opções. Ela é lida com a configuração estrita e conferida no
-  /// registro, e não na primeira exceção respondida: uma chave desconhecida falha no startup com
-  /// <c>Options.Configuration.UnknownKey</c>, e um nível que não é um valor de <c>LogLevel</c>, com
+  /// A seção é opcional: sem ela, valem os padrões das opções. Ela é lida aqui, no registro, com a configuração
+  /// estrita: uma chave desconhecida falha já na chamada, com <c>Options.Configuration.UnknownKey</c>. Os níveis são
+  /// conferidos no início da aplicação (<c>ValidateOnStart</c>), com as opções finais, e não na primeira exceção
+  /// respondida: um nível que não é um valor de <c>LogLevel</c> impede o host de subir, com
   /// <c>Options.ProblemDetails.LogLevelInvalid</c>.
   /// </para>
   /// <para>
@@ -110,8 +117,7 @@ public static partial class TooarkDependencyInjection
   /// <returns>A coleção de serviços com o Problem Details configurado.</returns>
   /// <exception cref="ArgumentNullException">Se a coleção de serviços ou a configuração forem nulas.</exception>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a seção traz uma chave desconhecida com a configuração estrita ligada, ou um nível do log que não é um valor
-  /// de <c>LogLevel</c>.
+  /// Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.
   /// </exception>
   public static IServiceCollection AddTooarkProblemDetails(
     this IServiceCollection services,
@@ -129,12 +135,11 @@ public static partial class TooarkDependencyInjection
       configure?.Invoke(options);
     }
 
-    // Valida no startup: sem isso, as opções só seriam lidas pelo manipulador, ao responder a primeira exceção
-    var options = new TooarkProblemDetailsOptions();
-    Apply(options);
-    options.Validate();
+    // Confere a seção no registro: uma chave desconhecida falha aqui. Os níveis dependem das opções finais, que um
+    // Configure à parte ainda completa, e são conferidos no início da aplicação
+    Apply(new TooarkProblemDetailsOptions());
 
-    // Registra as opções pelo sistema de options, com a mesma leitura validada acima
+    // Registra as opções pelo sistema de options, com a mesma leitura da seção
     services.AddOptions<TooarkProblemDetailsOptions>().Configure(Apply);
 
     // O serviço de Problem Details, o manipulador e a conversão, como na outra sobrecarga

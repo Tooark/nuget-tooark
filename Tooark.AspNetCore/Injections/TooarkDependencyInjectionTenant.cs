@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tooark.AspNetCore.Tenancy;
 using Tooark.Entities.Interfaces;
-using Tooark.Exceptions;
 
 namespace Tooark.AspNetCore.Injections;
 
@@ -21,24 +20,21 @@ public static partial class TooarkDependencyInjection
   /// claim quando ela já é um GUID. O tenant só é resolvido com o <c>UseTooarkTenant()</c> no pipeline.
   /// </para>
   /// <para>
-  /// As opções são validadas aqui, no registro. Os serviços entram só quando a aplicação ainda não registrou os dela:
-  /// um <see cref="ITenantProvider"/> registrado antes prevalece, e o tenant resolvido fica só no
-  /// <see cref="TenantContext"/>. A configuração de cada tenant (plano, limites, chaves) continua na aplicação.
+  /// As opções são conferidas no início da aplicação (<c>ValidateOnStart</c>), com as opções finais: a ação e
+  /// qualquer <c>services.Configure&lt;TooarkTenantOptions&gt;</c> ou <c>PostConfigure</c> da aplicação. Um tipo de
+  /// claim em branco impede o host de subir. Cada chamada soma a sua ação às opções, na ordem do registro. Os
+  /// serviços entram só quando a aplicação ainda não registrou os dela: um <see cref="ITenantProvider"/> registrado
+  /// antes prevalece, e o tenant resolvido fica só no <see cref="TenantContext"/>. A configuração de cada tenant
+  /// (plano, limites, chaves) continua na aplicação.
   /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação opcional para configurar as opções.</param>
   /// <returns>A coleção de serviços com a resolução do tenant adicionada.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços é nula.</exception>
-  /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkTenant(this IServiceCollection services, Action<TooarkTenantOptions>? configure = null)
   {
     ArgumentNullException.ThrowIfNull(services);
-
-    // Valida no startup, e não na primeira requisição
-    var options = new TooarkTenantOptions();
-    configure?.Invoke(options);
-    options.Validate();
 
     var builder = services.AddOptions<TooarkTenantOptions>();
 
@@ -46,6 +42,10 @@ public static partial class TooarkDependencyInjection
     {
       builder.Configure(configure);
     }
+
+    // Confere as opções finais no início da aplicação, e não na primeira requisição: um Configure à parte também
+    // chega ao middleware e é conferido
+    OptionsOnStart.Validate<TooarkTenantOptions>(services, options => options.Validate());
 
     // Uma instância por escopo: o middleware grava nela, e o ITenantProvider, que o DbContext e o interceptor leem,
     // é a mesma instância, e não uma segunda registrada à parte
@@ -70,7 +70,6 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação opcional para configurar as opções.</param>
   /// <returns>A coleção de serviços com a resolução do tenant adicionada.</returns>
   /// <exception cref="ArgumentNullException">Quando a coleção de serviços é nula.</exception>
-  /// <exception cref="InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkTenant<TResolver>(this IServiceCollection services, Action<TooarkTenantOptions>? configure = null)
     where TResolver : class, ITenantResolver
   {

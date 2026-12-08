@@ -339,8 +339,9 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 **Opções.** As `TooarkProblemDetailsOptions` são definidas por código, com
 `services.Configure<TooarkProblemDetailsOptions>` antes ou depois do `AddTooarkProblemDetails`, ou, desde a v5.1.0, na
 seção `ProblemDetails` da configuração (`TooarkProblemDetailsOptions.Section`), com a sobrecarga que recebe o
-`IConfiguration` ([abaixo](#opções-pela-configuração)). São lidas do container da requisição a cada resposta. A tabela
-traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na prática.
+`IConfiguration` ([abaixo](#opções-pela-configuração)). São lidas do container da requisição a cada resposta, e os
+níveis são conferidos no início da aplicação, de onde quer que venham. A tabela traz o padrão do Tooark e para que
+serve cada opção; logo abaixo, o efeito na prática.
 
 | Propriedade                 | Tipo                       | Padrão        | Para que serve                                                     |
 | --------------------------- | -------------------------- | ------------- | ------------------------------------------------------------------ |
@@ -442,18 +443,21 @@ builder.Services.AddTooarkProblemDetails(builder.Configuration);
 ```
 
 - **Seção opcional**: sem ela, valem os padrões da tabela acima.
-- **Conferida no registro**: a seção é lida com a
-  [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita)
-  quando o método roda, e não quando a primeira exceção é respondida. Uma chave desconhecida, como `ClientErrorLevel`,
-  impede a aplicação de subir com `Options.Configuration.UnknownKey;ProblemDetails;ClientErrorLevel`, e um nível que
-  não é um valor de `LogLevel`, como `"ClientErrorLogLevel": 9`, com
-  `Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;9` (`InternalServerErrorException`). Um nome de nível que
-  o binder da configuração não reconhece, como `"Warnin"`, falha no registro com a `InvalidOperationException` do
-  próprio binder. `"Tooark": { "StrictConfiguration": false }` desliga só a conferência das chaves desconhecidas.
-- **`Validate()`**: a conferência dos níveis, pública para que um teste a rode em opções montadas por código. A
-  sobrecarga a chama; as opções definidas só pelo `services.Configure` não passam por ela.
+- **Conferida no início da aplicação**: a seção é lida no registro com a [configuração
+  estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita), e uma chave
+  desconhecida, como `ClientErrorLevel`, falha ali, com
+  `Options.Configuration.UnknownKey;ProblemDetails;ClientErrorLevel`. Um nome de nível que o binder da configuração
+  não reconhece, como `"Warnin"`, também falha no registro, com a `InvalidOperationException` do próprio binder. Os
+  níveis são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais, e não quando a primeira
+  exceção é respondida: um nível que não é um valor de `LogLevel`, como `"ClientErrorLogLevel": 9`, impede a aplicação
+  de subir com `Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;9` (`InternalServerErrorException`).
+  `"Tooark": { "StrictConfiguration": false }` desliga só a conferência das chaves desconhecidas.
+- **`Validate()`**: a conferência dos níveis, pública para que um teste a rode em opções montadas por código. O
+  registro a chama no início da aplicação com as opções finais, de onde quer que venham: a seção, a ação ou um
+  `services.Configure` da aplicação, também com a outra sobrecarga, sem a seção.
 - **Ordem**: a ação `configure` roda depois da seção, e um `services.Configure<TooarkProblemDetailsOptions>` da
-  aplicação continua valendo, na ordem em que foi registrado.
+  aplicação continua valendo, na ordem em que foi registrado: o registrado antes do `AddTooarkProblemDetails` perde
+  para a seção nas chaves que ela traz, e o registrado depois, como um `PostConfigure`, vale por cima dela.
 - **Opções do ASP.NET Core**: as `ProblemDetailsOptions`, como o `CustomizeProblemDetails`, ficam com a outra
   sobrecarga, que pode ser chamada junto com esta: o manipulador e a conversão são registrados uma vez só.
 - **Lida uma vez**: a seção é lida quando as opções são usadas pela primeira vez, e uma mudança no arquivo com a
@@ -697,10 +701,11 @@ aplicação.
 | ----------- | ------ | ------ | ------------------------------------------------------------------------------- |
 | `ClaimType` | string | `tid`  | Claim com o identificador externo do tenant (`tid` no Entra, `org_id` no Auth0) |
 
-As opções só são definidas por código, pela `Action<TooarkTenantOptions>` do `AddTooarkTenant`: a claim depende do
-provedor de identidade que a aplicação integra no código, e não do ambiente, por isso não há seção de configuração. Um
-`ClaimType` vazio ou só com espaços falha no registro, no próprio `AddTooarkTenant`, com uma
-`InternalServerErrorException` de chave `Options.Tenant.ClaimTypeRequired`.
+As opções só são definidas por código, pela `Action<TooarkTenantOptions>` do `AddTooarkTenant` ou por um
+`services.Configure<TooarkTenantOptions>` à parte: a claim depende do provedor de identidade que a aplicação integra
+no código, e não do ambiente, por isso não há seção de configuração. As opções finais são conferidas no início da
+aplicação (`ValidateOnStart`): um `ClaimType` vazio ou só com espaços, na ação ou num `Configure` à parte, impede a
+aplicação de subir com uma `InternalServerErrorException` de chave `Options.Tenant.ClaimTypeRequired`.
 
 > **Mapeamento das claims.** Com o `MapInboundClaims` ligado no `AddJwtBearer` ou no `AddOpenIdConnect` do ASP.NET
 > Core, o handler troca `tid` por `http://schemas.microsoft.com/identity/claims/tenantid`. Informe esse nome em

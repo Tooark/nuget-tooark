@@ -16,9 +16,10 @@ namespace Tooark.Shared;
 /// opções.
 /// </para>
 /// <para>
-/// A conferência lança a exceção do pacote, com a chave de mensagem, em vez de devolver uma falha de validação. Cada
-/// registro do pacote chama este método uma vez, guardado pelo marcador do registro: o validador é uma instância por
-/// nome de opções, e não passa por <c>TryAddEnumerable</c>, que descartaria o de um segundo cliente nomeado.
+/// A conferência lança a exceção do pacote, com a chave de mensagem, em vez de devolver uma falha de validação. O
+/// validador é uma instância por nome de opções, e não passa por <c>TryAddEnumerable</c>, que descartaria o de um
+/// segundo cliente nomeado. Chamar de novo para o mesmo tipo e nome não acrescenta outro validador: vale a conferência
+/// da primeira chamada, o que serve aos registros sem marcador, que podem ser chamados mais de uma vez.
 /// </para>
 /// <para>
 /// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
@@ -45,6 +46,15 @@ internal static class OptionsOnStart
   {
     var optionsName = name ?? Microsoft.Extensions.Options.Options.DefaultName;
 
+    // Um validador por tipo e nome: a segunda chamada de um registro sem marcador não confere duas vezes
+    if (services.Any(descriptor =>
+      descriptor.ServiceType == typeof(IValidateOptions<TOptions>)
+      && descriptor.ImplementationInstance is Validator<TOptions> registered
+      && string.Equals(registered.OptionsName, optionsName, StringComparison.Ordinal)))
+    {
+      return;
+    }
+
     services.AddSingleton<IValidateOptions<TOptions>>(new Validator<TOptions>(optionsName, validate));
     services.AddOptions<TOptions>(optionsName).ValidateOnStart();
   }
@@ -62,6 +72,11 @@ internal static class OptionsOnStart
   private sealed class Validator<TOptions>(string optionsName, Action<TOptions> validate) : IValidateOptions<TOptions>
     where TOptions : class
   {
+    /// <summary>
+    /// Nome das opções conferidas.
+    /// </summary>
+    internal string OptionsName => optionsName;
+
     /// <summary>
     /// Confere as opções do nome registrado.
     /// </summary>
