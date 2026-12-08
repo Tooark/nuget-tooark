@@ -133,8 +133,10 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 As opções do provedor vêm de dois lugares, ambos lidos no registro: a subseção `OpenId:{nome}` e a `Action` do
 registro. Elas montam o handler ali e não passam pelo sistema de options:
 
-- um `services.Configure<EntraOptions>` à parte (ou de `OpenIdOptions` e `GoogleOptions`, com ou sem nome) ou um
-  `PostConfigure` impede o host de subir, com `Options.OpenId.ConfigureNotRead;{tipo}`, em vez de ser ignorado;
+- um `services.Configure` ou `PostConfigure` à parte do tipo de um provedor registrado (`EntraOptions`,
+  `GoogleOptions` ou um preset próprio) ou de `OpenIdOptions`, com ou sem nome, impede o host de subir, com
+  `Options.OpenId.ConfigureNotRead;{tipo}`, em vez de ser ignorado. Isso inclui um `Configure` que a aplicação fez só
+  para ler o tipo pelo próprio `IOptions<T>`: leia a seção direto;
 - uma fonte de configuração adicionada depois do registro que muda a subseção impede também, com
   `Options.OpenId.RegistrationOnly;{chave}`, como `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
 

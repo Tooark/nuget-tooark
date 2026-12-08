@@ -874,7 +874,9 @@ last wins.
 and do not go through the options system:
 
 - a separate `services.Configure<KeyRingOptions>` or `PostConfigure`, with or without a name, stops the host from
-  starting with `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, instead of being ignored;
+  starting with `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, instead of being ignored. This includes a
+  `Configure` the application made only to read the type through its own `IOptions<KeyRingOptions>`: read the section
+  directly instead;
 - a configuration source added after the registration that changes the section stops it with
   `Options.DataProtection.RegistrationOnly;{key}`, such as
   `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.

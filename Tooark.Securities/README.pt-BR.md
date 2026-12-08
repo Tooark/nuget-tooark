@@ -869,7 +869,8 @@ As `KeyRingOptions` vêm de dois lugares, ambos lidos no registro: a seção `Da
 pelo sistema de options:
 
 - um `services.Configure<KeyRingOptions>` ou `PostConfigure` à parte, com ou sem nome, impede o host de subir, com
-  `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, em vez de ser ignorado;
+  `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, em vez de ser ignorado. Isso inclui um `Configure` que a
+  aplicação fez só para ler o tipo pelo próprio `IOptions<KeyRingOptions>`: leia a seção direto;
 - uma fonte de configuração adicionada depois do registro que muda a seção impede também, com
   `Options.DataProtection.RegistrationOnly;{chave}`, como
   `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
