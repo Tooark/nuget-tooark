@@ -127,9 +127,11 @@ context. A handler that uses `ConfigureAwait(false)` leaves the context only in 
 also starts on the caller's context: with the distributed level of `Tooark.Caching.Distributed`, the engine reads
 Redis first and calls the factory on a thread-pool thread, and the handler is sent back to the context, with the
 `AsyncLocal` values. The exception is a query with eager refresh on (`EagerRefresh = true`): its handler stays where
-the engine calls it, so the background refresh never takes the context. Code that blocks the context's thread waiting
-for `SendAsync` (`.Result`, `.Wait()`) deadlocks, with or without Redis. The caller's own code after `SendAsync` stays
-on its context. ASP.NET Core and workers have no synchronization context, and `AsyncLocal` values flow as usual.
+the engine calls it, so the background refresh never takes the context. With Redis, code that blocks the context's
+thread waiting for `SendAsync` (`.Result`, `.Wait()`) deadlocks, even with a synchronous handler: the handler waits
+for the blocked thread. With memory only, the call deadlocks when the handler awaits something that returns to the
+context. The caller's own code after `SendAsync` stays on its context. ASP.NET Core and workers have no
+synchronization context, and `AsyncLocal` values flow as usual.
 
 ### Behavior pipeline
 

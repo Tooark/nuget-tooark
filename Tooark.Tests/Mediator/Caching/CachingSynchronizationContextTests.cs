@@ -83,6 +83,32 @@ public class CachingSynchronizationContextTests
     return response;
   }
 
+  // Envia a consulta de dentro do contexto e bloqueia a thread dele esperando a resposta por um segundo, como um
+  // .Wait() ou .Result; devolve se a resposta chegou com a thread bloqueada e a resposta depois de liberá-la
+  private static async Task<(bool CompletedWhileBlocked, int Response)> SendBlockingFromContextAsync(
+    ServiceProvider provider,
+    SingleThreadSynchronizationContext context,
+    IRequest<int> query
+  )
+  {
+    using var scope = provider.CreateScope();
+    var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+    Task<int>? send = null;
+    var completed = false;
+
+    await context.RunAsync(() =>
+    {
+      send = mediator.SendAsync(query, TestContext.Current.CancellationToken);
+      completed = send.Wait(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+      return Task.CompletedTask;
+    });
+
+    var response = await send!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+    return (completed, response);
+  }
+
   // Espera a condição por até cinco segundos
   private static async Task<bool> WaitUntilAsync(Func<bool> condition)
   {
@@ -197,6 +223,65 @@ public class CachingSynchronizationContextTests
     // Assert
     Assert.Equal(1, response);
     Assert.Null(Assert.Single(recorder.Seen).Context);
+  }
+
+  #endregion
+
+  #region Blocked context thread
+
+  // Testa se, só com a memória e um handler síncrono, a thread do contexto bloqueada esperando a resposta não trava: o
+  // handler roda ali mesmo, dentro da chamada
+  [Fact]
+  public async Task SendAsync_WithMemoryOnlyASynchronousHandlerAndTheContextThreadBlocked_ShouldComplete()
+  {
+    // Arrange
+    var recorder = new ContextRecorder();
+    using var provider = BuildProvider(recorder);
+    using var context = new SingleThreadSynchronizationContext();
+
+    // Act
+    var (completed, response) = await SendBlockingFromContextAsync(provider, context, new GetProbe());
+
+    // Assert
+    Assert.True(completed);
+    Assert.Equal(1, response);
+  }
+
+  // Testa se, só com a memória, um handler que espera algo que volta ao contexto trava a thread do contexto bloqueada,
+  // como antes: a resposta só chega depois de a thread ser liberada
+  [Fact]
+  public async Task SendAsync_WithMemoryOnlyAnAwaitingHandlerAndTheContextThreadBlocked_ShouldWaitForTheContext()
+  {
+    // Arrange
+    var recorder = new ContextRecorder();
+    using var provider = BuildProvider(recorder);
+    using var context = new SingleThreadSynchronizationContext();
+
+    // Act
+    var (completed, response) = await SendBlockingFromContextAsync(provider, context, new GetProbe(Await: true));
+
+    // Assert
+    Assert.False(completed);
+    Assert.Equal(1, response);
+  }
+
+  // Testa se, com o nível distribuído, a thread do contexto bloqueada esperando a resposta trava mesmo com um handler
+  // síncrono: o handler é devolvido ao contexto e espera a thread, e a resposta só chega depois de liberá-la
+  [Fact]
+  public async Task SendAsync_WithDistributedLevelASynchronousHandlerAndTheContextThreadBlocked_ShouldWaitForTheContext()
+  {
+    // Arrange
+    var recorder = new ContextRecorder();
+    using var provider = BuildProvider(recorder, new RemoteDistributedCache());
+    using var context = new SingleThreadSynchronizationContext();
+
+    // Act
+    var (completed, response) = await SendBlockingFromContextAsync(provider, context, new GetProbe());
+
+    // Assert
+    Assert.False(completed);
+    Assert.Equal(1, response);
+    Assert.Same(context, Assert.Single(recorder.Seen).Context);
   }
 
   #endregion

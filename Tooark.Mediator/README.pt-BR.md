@@ -125,9 +125,11 @@ resposta não está no cache o handler roda dentro do factory do motor do cache 
 chamou: com o nível distribuído do `Tooark.Caching.Distributed`, o motor lê o Redis antes e chama o factory numa
 thread do pool, e o handler é devolvido ao contexto, com os valores de `AsyncLocal`. A exceção é a consulta com a
 atualização antecipada ligada (`EagerRefresh = true`): o handler dela fica onde o motor o chama, para que a renovação
-em segundo plano nunca ocupe o contexto. Quem bloqueia a thread do contexto esperando o `SendAsync` (`.Result`,
-`.Wait()`) trava, com ou sem o Redis. O código de quem chamou, depois do `SendAsync`, continua no contexto dele. O
-ASP.NET Core e os workers não têm contexto de sincronização, e os valores de `AsyncLocal` seguem como sempre.
+em segundo plano nunca ocupe o contexto. Com o Redis, quem bloqueia a thread do contexto esperando o `SendAsync`
+(`.Result`, `.Wait()`) trava, mesmo com um handler síncrono: o handler espera pela thread que está bloqueada. Só com a
+memória, a chamada trava quando o handler espera algo que volta ao contexto. O código de quem chamou, depois do
+`SendAsync`, continua no contexto dele. O ASP.NET Core e os workers não têm contexto de sincronização, e os valores de
+`AsyncLocal` seguem como sempre.
 
 ### Pipeline de behaviors
 
