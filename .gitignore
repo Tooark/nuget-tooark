@@ -516,3 +516,6 @@ scan-reports/
 
 ## Files Claude Code
 .claude/
+
+## Revisão de código local, que não vai para o repositório
+/REVIEW.md
