@@ -6,16 +6,16 @@
 
   <!-- Pacotes independentes da versão do runtime. Atualizados pelo Dependabot. -->
   <ItemGroup>
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.1" />
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.3" />
     <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.1.2.1" />
-    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.2" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.3.1" />
     <PackageVersion Include="AWSSDK.SSO" Version="4.1.0.4" />
     <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.0.4" />
     <PackageVersion Include="Google.Cloud.ParameterManager.V1" Version="1.1.0" />
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.1.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.1.0" />
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.75" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.88" />
     <!--
       Motor do Tooark.Media.Image. Leva o binário nativo do ImageMagick, que decodifica conteúdo enviado por usuários
       e recebe correções de segurança com frequência: suba as versões de correção logo que saírem (grupo próprio no
