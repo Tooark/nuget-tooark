@@ -919,10 +919,10 @@ public class OtlpConfigurationTests
     Assert.Equal("api", provider.GetRequiredService<TooarkInstrumentation>().ServiceName);
   }
 
-  // Depois da primeira conferência, a recarga da seção não é conferida: os provedores não a leem, e o monitor segue
-  // entregando as opções
+  // Depois da conferência do início, a recarga da seção não chega às opções: o monitor segue entregando o valor
+  // conferido, sem lançar a exceção de um endpoint inválido ou de uma chave desconhecida
   [Fact]
-  public void StartCheck_ShouldNotCheckAReload_AfterTheFirstCheck()
+  public void StartCheck_ShouldKeepTheCheckedValue_WhenTheSectionReloads()
   {
     // Arrange
     var configuration = (IConfigurationRoot)Configuration(FinalBase());
@@ -934,15 +934,19 @@ public class OtlpConfigurationTests
     var monitor = provider.GetRequiredService<IOptionsMonitor<ObservabilityOptions>>();
 
     // Act
+    var started = monitor.CurrentValue;
     configuration["Observability:Otlp:Endpoint"] = "not-a-uri";
     configuration["Observability:Tracing:Enabled"] = "false";
-    configuration.Reload();
+    configuration["Observability:Desconhecida"] = "valor";
+    var reload = Record.Exception(configuration.Reload);
     var exception = Record.Exception(() => monitor.CurrentValue);
 
     // Assert
+    Assert.Null(reload);
     Assert.Null(exception);
-    Assert.Equal("not-a-uri", monitor.CurrentValue.Otlp.Endpoint);
-    Assert.False(monitor.CurrentValue.Tracing.Enabled);
+    Assert.Same(started, monitor.CurrentValue);
+    Assert.NotEqual("not-a-uri", monitor.CurrentValue.Otlp.Endpoint);
+    Assert.True(monitor.CurrentValue.Tracing.Enabled);
   }
 
   #endregion

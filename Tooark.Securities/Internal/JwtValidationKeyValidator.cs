@@ -15,27 +15,19 @@ namespace Tooark.Securities.Internal;
 /// o host não sobe sem uma chave de validação válida.
 /// </para>
 /// <para>
-/// Roda só até a primeira conferência que passa, em cada container: uma recarga da configuração monta outra instância
-/// no <c>IOptionsMonitor</c>, que o <c>ValidateOnStart</c> mantém vivo, e o esquema lê o <c>IOptions</c>, montado uma
-/// vez. Conferir a recarga lançaria a exceção dentro do aviso de mudança da configuração, por um valor que não chega ao
-/// esquema.
+/// Roda uma vez por container: o valor conferido fica congelado (<c>OptionsOnStart.Freeze</c>), e a recarga da
+/// configuração não chega ao esquema nem monta as opções de novo.
 /// </para>
 /// </remarks>
 internal sealed class JwtValidationKeyValidator : IValidateOptions<JwtOptions>
 {
-  /// <summary>
-  /// Um quando uma conferência já passou neste container.
-  /// </summary>
-  private int _passed;
-
   /// <summary>
   /// Carrega as chaves e confere que há uma chave de validação.
   /// </summary>
   /// <param name="name">Nome das opções.</param>
   /// <param name="options">Opções do JWT já configuradas.</param>
   /// <returns>
-  /// Sucesso quando há uma chave de validação ou quando uma conferência já passou; as opções nomeadas, que o pacote não
-  /// usa, ficam de fora.
+  /// Sucesso quando há uma chave de validação; as opções nomeadas, que o pacote não usa, ficam de fora.
   /// </returns>
   /// <exception cref="InternalServerErrorException">
   /// Quando as chaves são inválidas, com as mensagens de <see cref="JwtSigningKeys.Load"/>, ou quando não há chave de
@@ -48,18 +40,11 @@ internal sealed class JwtValidationKeyValidator : IValidateOptions<JwtOptions>
       return ValidateOptionsResult.Skip;
     }
 
-    if (Volatile.Read(ref _passed) == 1)
-    {
-      return ValidateOptionsResult.Success;
-    }
-
     // Sem chave de validação não há como aceitar token nenhum
     if (!JwtSigningKeys.Load(options).CanValidate)
     {
       throw new InternalServerErrorException("Options.Jwt.KeyNotConfigured;PublicKey");
     }
-
-    Volatile.Write(ref _passed, 1);
 
     return ValidateOptionsResult.Success;
   }

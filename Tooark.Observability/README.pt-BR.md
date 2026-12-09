@@ -414,8 +414,9 @@ variáveis de ambiente ao montar a configuração.
 
 O endpoint e os cabeçalhos OTLP finais são conferidos no início da aplicação (`ValidateOnStart`). Sem host, como numa
 aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega quando o provedor do sinal é
-montado. O `IOptionsMonitor<ObservabilityOptions>` acompanha a recarga da seção, mas os provedores já montados não a
-leem, e a recarga não é conferida.
+montado. O valor conferido vale até a aplicação reiniciar: a recarga da seção não chega ao
+`IOptions<ObservabilityOptions>`, ao `IOptionsMonitor<ObservabilityOptions>` nem aos provedores, e não é conferida. Na
+5.0.0 o `IOptionsMonitor<ObservabilityOptions>` acompanhava a recarga, sem chegar aos provedores já montados.
 
 ---
 

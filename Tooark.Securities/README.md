@@ -524,12 +524,13 @@ builder.Services.PostConfigure<CryptographyOptions>(crypto =>
 - **The action must assign, not append**: it runs once per call on the same registered options, so code that adds
   items to `Issuers` or `Audiences` based on the current value repeats them when the action is passed to two
   methods.
-- **A configuration reload does not reach the services**: a reload after the start, such as an `appsettings.json` with
-  `reloadOnChange` or a vault read from time to time, reaches `IOptionsMonitor<JwtOptions>` and
-  `IOptionsMonitor<CryptographyOptions>`, as with `services.Configure<T>(section)`, but `JwtTokenService`, the
-  `Bearer` scheme and the cryptography service read the keys once, when they are created: a rotated key only applies
-  after a restart. The reload is not checked, and an invalid key that arrives through it does not bring down the
-  running application; it fails on the next start.
+- **A configuration reload reaches neither the options nor the services**: `JwtOptions` and `CryptographyOptions` keep
+  the value checked at start until the application restarts. A reload after the start, such as an `appsettings.json`
+  with `reloadOnChange` or a vault read from time to time, does not reach `IOptions<T>`, `IOptionsMonitor<T>`,
+  `JwtTokenService`, the `Bearer` scheme or the cryptography service: a rotated key only applies after a restart. The
+  reload is not checked, and an invalid key, or an unknown key in the section, that arrives through it does not bring
+  down the running application; it fails on the next start. On 5.0.0 `IOptionsMonitor<JwtOptions>` followed the
+  reload, without reaching the services.
 
 Or, to add only Data Protection:
 

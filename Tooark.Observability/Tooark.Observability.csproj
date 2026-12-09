@@ -37,9 +37,11 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
   </ItemGroup>
 
-  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <!-- Leitura das seções com a configuração estrita opcional e congelamento das opções conferidas, compartilhados como
+       código-fonte (tipos internos) -->
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 

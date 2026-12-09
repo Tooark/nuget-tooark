@@ -57,8 +57,9 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// A leitura da seção é registrada uma única vez por seção e configuração: o binder acrescenta itens em arrays,
   /// e ler a mesma seção duas vezes nas mesmas opções repetiria os valores. As ações de cada chamada rodam depois,
-  /// na ordem das chamadas. A troca da configuração em tempo de execução continua chegando ao
-  /// <see cref="IOptionsMonitor{TOptions}"/>, como no <c>services.Configure&lt;T&gt;(section)</c>.
+  /// na ordem das chamadas. O primeiro valor montado e conferido fica congelado (<c>OptionsOnStart.Freeze</c>): a
+  /// recarga da configuração não chega ao <see cref="IOptions{TOptions}"/> nem ao
+  /// <see cref="IOptionsMonitor{TOptions}"/>.
   /// </remarks>
   /// <typeparam name="TOptions">Tipo das opções.</typeparam>
   /// <param name="services">Coleção de serviços.</param>
@@ -84,9 +85,9 @@ public static partial class TooarkDependencyInjection
     {
       services.AddOptions();
       services.AddSingleton<IConfigureOptions<TOptions>>(new SectionConfigureOptions<TOptions>(configuration, section));
-      services.AddSingleton<IOptionsChangeTokenSource<TOptions>>(
-        new ConfigurationChangeTokenSource<TOptions>(Microsoft.Extensions.Options.Options.DefaultName, configuration.GetSection(section)));
     }
+
+    OptionsOnStart.Freeze<TOptions>(services);
 
     if (configure is not null)
     {

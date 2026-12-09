@@ -313,14 +313,15 @@ to run the security scanner locally.
   does not start; without a host, as in a console application that builds the
   `ServiceProvider` itself, the failure comes on the first read of the
   options. A second call for the same type and name adds nothing, and named
-  options (a named HTTP client) pass their name. The check runs until the
-  first one that passes, in each container: an application
-  `services.Configure<T>(section)` makes the options follow a configuration
-  reload, and the `IOptionsMonitor<T>` that `ValidateOnStart` keeps alive
-  rebuilds them on each reload. Checking there would throw inside the change
-  notification of the configuration and on every later read, bringing down the
-  running application. A validator of your own follows the same rule,
-  registered by factory so that each container has its own.
+  options (a named HTTP client) pass their name. It also freezes the options
+  (`OptionsOnStart.Freeze<T>`): the first value built and checked in each
+  container is the one that `IOptions<T>`, `IOptionsSnapshot<T>` and
+  `IOptionsMonitor<T>` return until the end. A configuration reload rebuilds
+  nothing, so the strict bind and the checks never run inside the change
+  notification of the configuration, where an exception would bring down the
+  running application, and no unchecked value reaches a service created later.
+  A validator of your own calls `OptionsOnStart.Freeze<T>` for the same
+  reason.
 - Do not call `Validate()` on the instance of the registration: a value
   required there fails an application that sets it in a separate `Configure`,
   and a value broken in a separate `Configure` passes unchecked.

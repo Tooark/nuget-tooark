@@ -122,6 +122,9 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
   registrados na mesma aplicação, um recusa as chaves do outro: desligue a opção nesse caso.
 - **Valor inválido:** qualquer coisa diferente de `true` ou `false` falha no startup
   (`Options.Configuration.StrictInvalid`), em vez de ser ignorada.
+- **Recarga depois do início:** as opções dos pacotes ficam com o valor conferido no início até a aplicação
+  reiniciar. Uma chave desconhecida que chega por uma recarga da configuração (um `appsettings.json` com
+  `reloadOnChange`) não derruba a aplicação que está no ar: ela falha no próximo início.
 
 > ⚠️ **Mudou na v5:** na linha 4.x a opção vinha desligada. Ela existe desde a v4.9.0: ligue-a na 4.x, em
 > homologação, para encontrar as chaves erradas antes da troca de versão.

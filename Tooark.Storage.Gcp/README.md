@@ -84,9 +84,10 @@ client.
 
 ### Where the options come from
 
-The options add up from three places and are checked together when the application starts. Only the first check
-counts: a configuration reload after the start, which reaches the options through an application
-`services.Configure<T>(section)`, is not checked and does not bring down the running application.
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
 
 **1. The section** (`appsettings.json`, the environment variable `Storage__CredentialsJson`, or a secret store loaded
 into the configuration):

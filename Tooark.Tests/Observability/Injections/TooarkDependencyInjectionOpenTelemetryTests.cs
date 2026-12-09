@@ -305,10 +305,10 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     Assert.Equal(new ObservabilityOptions().Tracing.SamplingRatio, registered.Tracing.SamplingRatio);
   }
 
-  // Testa se o IOptionsMonitor do container acompanha a recarga da seção, com o delegate de configuração e os nomes
-  // resolvidos no registro aplicados de novo sobre os valores recarregados
+  // Testa se o IOptionsMonitor do container fica com o primeiro valor montado, com o delegate de configuração e os nomes
+  // resolvidos no registro, e não acompanha a recarga da seção
   [Fact]
-  public void AddTooarkOpenTelemetry_ContainerOptions_ShouldFollowTheReloadOfTheSection()
+  public void AddTooarkOpenTelemetry_ContainerOptions_ShouldKeepTheFirstValue_WhenTheSectionReloads()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -331,13 +331,10 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     var after = monitor.CurrentValue;
 
     // Assert
-    Assert.Equal("orders-api", before.ServiceName);
-    Assert.Equal(0.5, before.Tracing.SamplingRatio);
-    Assert.Equal("billing-api", after.ServiceName);
-    Assert.Equal(0.25, after.Tracing.SamplingRatio);
+    Assert.Same(before, after);
+    Assert.Equal("orders-api", after.ServiceName);
+    Assert.Equal(0.5, after.Tracing.SamplingRatio);
     Assert.Equal("2.0.0", after.ServiceVersion);
-    Assert.Equal(before.Tracing.ActivitySourceName, after.Tracing.ActivitySourceName);
-    Assert.Equal(before.Metrics.MeterName, after.Metrics.MeterName);
   }
 
   #endregion

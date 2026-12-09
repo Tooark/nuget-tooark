@@ -145,8 +145,9 @@ public static partial class TooarkDependencyInjection
     var backplane = options.Backplane;
     var distributedLock = options.DistributedLock;
 
-    // Confere as opções no início da aplicação, com as opções finais, e não no primeiro uso do cache. Por fábrica, para
-    // que cada container tenha a sua conferência, que roda até a primeira que passa
+    // Confere as opções no início da aplicação, com as opções finais, e não no primeiro uso do cache, e congela o valor
+    // conferido: a recarga da configuração não chega à conexão nem ao motor
+    OptionsOnStart.Freeze<DistributedCacheOptions>(services);
     services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<DistributedCacheOptions>, DistributedCacheOptionsValidator>(
       _ => new DistributedCacheOptionsValidator(backplane, distributedLock)));
     services.AddOptions<DistributedCacheOptions>().ValidateOnStart();

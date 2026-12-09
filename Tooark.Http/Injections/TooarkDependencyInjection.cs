@@ -209,7 +209,8 @@ public static partial class TooarkDependencyInjection
     OptionsOnStart.Validate<HttpClientOptions>(services, options => Check(options, resilience, guard), optionsName);
 
     // O endereço base, os tempos limite, a resiliência e a guarda saem das opções finais, e não das conferidas no
-    // registro: um Configure à parte chega ao cliente
+    // registro: um Configure à parte chega ao cliente. O valor conferido no início fica congelado, e a recarga da
+    // configuração não chega a um cliente criado depois
     var builder = services.AddHttpClient(clientName, (provider, client) =>
     {
       var options = Current(provider, optionsName);
@@ -281,11 +282,11 @@ public static partial class TooarkDependencyInjection
   }
 
   /// <summary>
-  /// Lê as opções finais de um cliente.
+  /// Lê as opções finais de um cliente, com o valor conferido no início, congelado.
   /// </summary>
   /// <param name="provider">O provedor de serviços.</param>
   /// <param name="optionsName">O nome das opções do cliente.</param>
-  /// <returns>As opções finais, já conferidas.</returns>
+  /// <returns>As opções finais, já conferidas, que a recarga da configuração não troca.</returns>
   private static HttpClientOptions Current(IServiceProvider provider, string optionsName) =>
     provider.GetRequiredService<IOptionsMonitor<HttpClientOptions>>().Get(optionsName);
 

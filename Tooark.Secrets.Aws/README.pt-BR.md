@@ -76,9 +76,10 @@ vale: uma segunda chamada confere a própria seção e não troca as opções ne
 
 ### De onde vêm as opções do `ISecretService`
 
-As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação. Só a
-primeira conferência vale: uma recarga da configuração depois do início, que chega às opções por um
-`services.Configure<T>(seção)` da aplicação, não é conferida e não derruba a aplicação que está no ar.
+As opções do `ISecretService` se somam a partir de três lugares e são conferidas juntas no início da aplicação. O
+valor conferido no início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um
+`appsettings.json` editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos
+serviços, não é conferida e não derruba a aplicação.
 
 **1. A seção** (`appsettings.json` ou as variáveis de ambiente `Secrets__Region` e `Secrets__Profile`):
 

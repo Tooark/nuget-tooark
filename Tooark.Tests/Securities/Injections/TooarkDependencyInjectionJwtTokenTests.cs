@@ -398,9 +398,10 @@ public class TooarkDependencyInjectionJwtTokenTests
     Assert.Equal("other-issuer", provider.GetRequiredService<IOptions<JwtOptions>>().Value.Issuer);
   }
 
-  // Testa se a troca da configuração em tempo de execução chega ao IOptionsMonitor, como no Configure(section)
+  // Testa se a troca da configuração em tempo de execução não chega ao IOptionsMonitor nem ao IOptions: o primeiro
+  // valor montado e conferido fica congelado
   [Fact]
-  public void AddTooarkJwtToken_WhenTheConfigurationReloads_ShouldUpdateTheMonitor()
+  public void AddTooarkJwtToken_WhenTheConfigurationReloads_ShouldKeepTheFirstValue()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -416,7 +417,8 @@ public class TooarkDependencyInjectionJwtTokenTests
 
     // Assert
     Assert.Null(before);
-    Assert.Equal("reloaded", monitor.CurrentValue.Issuer);
+    Assert.Null(monitor.CurrentValue.Issuer);
+    Assert.Null(provider.GetRequiredService<IOptions<JwtOptions>>().Value.Issuer);
   }
 
   // Testa se a sobrecarga sem ação continua sendo escolhida pela chamada de dois argumentos, e a nova pela de três

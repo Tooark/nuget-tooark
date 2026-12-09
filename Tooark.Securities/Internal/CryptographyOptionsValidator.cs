@@ -17,30 +17,19 @@ namespace Tooark.Securities.Internal;
 /// sobe com uma chave ausente ou inválida; sem host, a falha chega na primeira injeção do serviço.
 /// </para>
 /// <para>
-/// Roda só até a primeira conferência que passa, em cada container: o <c>IOptions</c> e o <c>IOptionsMonitor</c> montam
-/// cada um a sua instância, e uma recarga da configuração monta outra no monitor, que o <c>ValidateOnStart</c> mantém
-/// vivo. Nenhum código do pacote lê o <c>IOptionsMonitor</c> destas opções: os serviços leem o <c>IOptions</c> uma vez,
-/// na criação, e conferem as chaves de novo ali. Conferir a recarga lançaria a exceção dentro do aviso de mudança da
-/// configuração, por um valor que não chega ao serviço.
+/// Roda uma vez por container: o valor conferido fica congelado (<c>OptionsOnStart.Freeze</c>), e a recarga da
+/// configuração não chega ao serviço nem monta as opções de novo.
 /// </para>
 /// </remarks>
 /// <param name="marker">O registro feito por <c>AddTooarkCryptography</c>, com o modo.</param>
 internal sealed class CryptographyOptionsValidator(CryptographyRegistrationMarker marker) : IValidateOptions<CryptographyOptions>
 {
   /// <summary>
-  /// Um quando uma conferência já passou neste container.
-  /// </summary>
-  private int _passed;
-
-  /// <summary>
   /// Confere as chaves do modo registrado.
   /// </summary>
   /// <param name="name">Nome das opções.</param>
   /// <param name="options">Opções da criptografia já configuradas.</param>
-  /// <returns>
-  /// Sucesso quando as chaves são válidas ou quando uma conferência já passou; as opções nomeadas, que o pacote não usa,
-  /// ficam de fora.
-  /// </returns>
+  /// <returns>Sucesso quando as chaves são válidas; as opções nomeadas, que o pacote não usa, ficam de fora.</returns>
   /// <exception cref="InternalServerErrorException">
   /// Quando as chaves são inválidas, ou quando <see cref="CryptographyOptions.Keys"/> chega só por um <c>Configure</c>
   /// à parte no modo de chave única (<c>Options.Cryptography.RegistrationOnly;Keys</c>).
@@ -50,11 +39,6 @@ internal sealed class CryptographyOptionsValidator(CryptographyRegistrationMarke
     if (name != Microsoft.Extensions.Options.Options.DefaultName)
     {
       return ValidateOptionsResult.Skip;
-    }
-
-    if (Volatile.Read(ref _passed) == 1)
-    {
-      return ValidateOptionsResult.Success;
     }
 
     // Lança a exceção das demais validações do pacote, com a mensagem em chave, em vez de devolver falha
@@ -79,8 +63,6 @@ internal sealed class CryptographyOptionsValidator(CryptographyRegistrationMarke
 
       CryptographyService.ReadKey(options);
     }
-
-    Volatile.Write(ref _passed, 1);
 
     return ValidateOptionsResult.Success;
   }

@@ -10,9 +10,10 @@ using Tooark.Securities.Options;
 namespace Tooark.Tests.Securities.Injections;
 
 /// <summary>
-/// Testes da recarga da configuração depois do início nas opções da criptografia e do JWT: o pacote acompanha a recarga
-/// no <c>IOptionsMonitor</c>, como o <c>services.Configure&lt;T&gt;(seção)</c>, mas a conferência das chaves roda só até
-/// a primeira que passa, e uma recarga nunca lança a exceção dentro do aviso de mudança.
+/// Testes da recarga da configuração depois do início nas opções da criptografia e do JWT: o valor conferido no início
+/// fica congelado em cada container, a recarga não chega ao <c>IOptions</c>, ao <c>IOptionsMonitor</c> nem a um serviço
+/// criado depois, e nunca lança a exceção dentro do aviso de mudança, nem por uma chave inválida nem por uma chave
+/// desconhecida na seção.
 /// </summary>
 public class TooarkDependencyInjectionSecuritiesReloadTests
 {
@@ -108,9 +109,10 @@ public class TooarkDependencyInjectionSecuritiesReloadTests
     Assert.IsType<global::Tooark.Securities.CryptographyService>(provider.GetRequiredService<ICryptographyService>());
   }
 
-  // Testa se a recarga continua chegando ao IOptionsMonitor, como no services.Configure<T>(seção)
+  // Testa se uma chave válida recarregada depois do início não chega às opções: o IOptions e o IOptionsMonitor seguem
+  // com a chave conferida no início, e a rotação pede reinício
   [Fact]
-  public void AddTooarkCryptography_WithAValidKeyReloadedAfterTheStart_ShouldReachTheMonitor()
+  public void AddTooarkCryptography_WithAValidKeyReloadedAfterTheStart_ShouldKeepTheStartKey()
   {
     // Arrange
     var (root, source) = Cryptography();
@@ -118,14 +120,36 @@ public class TooarkDependencyInjectionSecuritiesReloadTests
     services.AddTooarkCryptography(root);
     using var provider = services.BuildServiceProvider();
     ValidateOnStart(provider);
-    var rotated = CryptographyTestKeys.FromText("chave-rotacionada");
+    var started = CryptographyTestKeys.FromText("chave-do-inicio");
 
     // Act
-    source.Set($"{CryptographyOptions.Section}:SecretBase64", rotated);
+    source.Set($"{CryptographyOptions.Section}:SecretBase64", CryptographyTestKeys.FromText("chave-rotacionada"));
     root.Reload();
 
     // Assert
-    Assert.Equal(rotated, provider.GetRequiredService<IOptionsMonitor<CryptographyOptions>>().CurrentValue.SecretBase64);
+    Assert.Equal(started, provider.GetRequiredService<IOptionsMonitor<CryptographyOptions>>().CurrentValue.SecretBase64);
+    Assert.Equal(started, provider.GetRequiredService<IOptions<CryptographyOptions>>().Value.SecretBase64);
+  }
+
+  // Testa se uma chave inválida recarregada entre o início e a primeira injeção do serviço não chega a ele: o serviço
+  // criado depois usa a chave conferida no início, em vez de falhar na criação
+  [Fact]
+  public void AddTooarkCryptography_WithAnInvalidKeyReloadedBeforeTheFirstInjection_ShouldUseTheStartKey()
+  {
+    // Arrange
+    var (root, source) = Cryptography();
+    var services = new ServiceCollection();
+    services.AddTooarkCryptography(root);
+    using var provider = services.BuildServiceProvider();
+    ValidateOnStart(provider);
+
+    // Act
+    source.Set($"{CryptographyOptions.Section}:SecretBase64", "AAAA");
+    root.Reload();
+    var cryptography = provider.GetRequiredService<ICryptographyService>();
+
+    // Assert
+    Assert.Equal("payload", cryptography.Decrypt(cryptography.Encrypt("payload")));
   }
 
   // Testa se cada container tem a própria conferência: um container novo, montado depois de uma recarga com chave
@@ -174,7 +198,7 @@ public class TooarkDependencyInjectionSecuritiesReloadTests
   #region JWT
 
   // Testa se uma recarga com uma chave curta do JWT, depois do início, não lança a exceção dentro do aviso de mudança, e
-  // se o valor recarregado chega ao IOptionsMonitor
+  // se o IOptionsMonitor segue com a chave conferida no início
   [Fact]
   public void AddTooarkJwtToken_WithAnInvalidSecretReloadedAfterTheStart_ShouldNotThrowFromTheReload()
   {
@@ -192,7 +216,36 @@ public class TooarkDependencyInjectionSecuritiesReloadTests
 
     // Assert
     Assert.Null(exception);
-    Assert.Equal("curto", provider.GetRequiredService<IOptionsMonitor<JwtOptions>>().CurrentValue.Secret);
+    Assert.Equal("secret-test-1234567890-ABCDEFGHIJ", provider.GetRequiredService<IOptionsMonitor<JwtOptions>>().CurrentValue.Secret);
+  }
+
+  // Testa se uma recarga com uma chave desconhecida na seção do JWT não lança a exceção da leitura estrita dentro do aviso
+  // de mudança, com e sem o Configure da aplicação sobre a mesma seção
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void AddTooarkJwtToken_WithAnUnknownKeyReloadedAfterTheStart_ShouldNotThrowFromTheReload(bool appConfigure)
+  {
+    // Arrange
+    var (root, source) = Jwt();
+    var services = new ServiceCollection();
+    services.AddTooarkJwtToken(root);
+
+    if (appConfigure)
+    {
+      services.Configure<JwtOptions>(root.GetSection(JwtOptions.Section));
+    }
+
+    using var provider = services.BuildServiceProvider();
+    ValidateOnStart(provider);
+
+    // Act
+    source.Set($"{JwtOptions.Section}:Desconhecida", "valor");
+    var exception = Record.Exception(root.Reload);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal("TestIssuer", provider.GetRequiredService<IOptionsMonitor<JwtOptions>>().CurrentValue.Issuer);
   }
 
   // Testa se uma recarga sem chave de validação, depois do início, não lança a exceção do esquema Bearer dentro do

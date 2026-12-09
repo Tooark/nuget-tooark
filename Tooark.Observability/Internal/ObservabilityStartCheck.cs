@@ -15,12 +15,8 @@ namespace Tooark.Observability.Internal;
 /// exporta por OTLP.
 /// </para>
 /// <para>
-/// Roda só até a primeira conferência que passa, em cada container: o <c>IOptions</c> e o <c>IOptionsMonitor</c> montam
-/// cada um a sua instância, e uma recarga da seção monta outra. Os provedores do OpenTelemetry já foram montados e não
-/// leem a recarga; conferi-la lançaria a exceção dentro do aviso de mudança do monitor, por um valor que não vale.
-/// </para>
-/// <para>
-/// É registrada por fábrica, e não como instância, para que cada container tenha a sua.
+/// Roda uma vez por container: o valor conferido fica congelado (<c>OptionsOnStart.Freeze</c>), e a recarga da seção
+/// não chega aos provedores do OpenTelemetry nem monta as opções de novo.
 /// </para>
 /// </remarks>
 /// <param name="registered">As opções do registro, com a identidade e os nomes já resolvidos.</param>
@@ -29,12 +25,7 @@ internal sealed class ObservabilityStartCheck(ObservabilityOptions registered, S
   : IValidateOptions<ObservabilityOptions>
 {
   /// <summary>
-  /// Um quando uma conferência já passou neste container.
-  /// </summary>
-  private int _passed;
-
-  /// <summary>
-  /// Confere as opções finais sem nome, até a primeira conferência que passa.
+  /// Confere as opções finais sem nome.
   /// </summary>
   /// <param name="name">Nome das opções.</param>
   /// <param name="options">Opções já configuradas.</param>
@@ -50,15 +41,8 @@ internal sealed class ObservabilityStartCheck(ObservabilityOptions registered, S
       return ValidateOptionsResult.Skip;
     }
 
-    if (Volatile.Read(ref _passed) == 1)
-    {
-      return ValidateOptionsResult.Success;
-    }
-
     TooarkDependencyInjection.CheckRegistrationOnly(registered, identity, options);
     TooarkDependencyInjection.CheckExporters(registered, options);
-
-    Volatile.Write(ref _passed, 1);
 
     return ValidateOptionsResult.Success;
   }

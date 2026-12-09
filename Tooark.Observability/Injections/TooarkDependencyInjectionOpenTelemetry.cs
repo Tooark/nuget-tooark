@@ -87,8 +87,8 @@ public static partial class TooarkDependencyInjection
   /// As opções finais são conferidas no início da aplicação (<c>ValidateOnStart</c>): um endpoint OTLP ausente ou
   /// inválido (<c>Options.Otlp.Endpoint.Invalid</c>) ou cabeçalhos OTLP inválidos (<c>Options.Otlp.Headers.*</c>),
   /// num sinal com o OTLP ligado, impedem a aplicação de subir. Sem host, a falha chega quando o provedor do sinal é
-  /// montado. A conferência roda até a primeira que passa: uma recarga da seção, que os provedores não leem, não é
-  /// conferida.
+  /// montado. O valor conferido fica congelado até o fim: a recarga da seção não chega aos provedores nem ao
+  /// <c>IOptions&lt;ObservabilityOptions&gt;</c>.
   /// </para>
   /// <para>
   /// Só o primeiro registro vale: um segundo, inclusive pelo <c>AddTooarkObservability</c> ou pelo
@@ -132,12 +132,10 @@ public static partial class TooarkDependencyInjection
 
     services.AddSingleton<ObservabilityRegistration>();
 
-    // Registra as opções do Observability pelo sistema de options, com a mesma leitura da seção feita acima
+    // Registra as opções do Observability pelo sistema de options, com a mesma leitura da seção feita acima. O valor
+    // conferido no início fica congelado: a recarga da seção não chega aos provedores, já montados, nem ao IOptions
     services.AddOptions<ObservabilityOptions>().Configure(BindSection);
-
-    // O IOptionsMonitor continua acompanhando a recarga da seção, como no registro com o Configure<T>(seção)
-    services.AddSingleton<IOptionsChangeTokenSource<ObservabilityOptions>>(
-      new ConfigurationChangeTokenSource<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section)));
+    OptionsOnStart.Freeze<ObservabilityOptions>(services);
 
     // Aplica os overrides programáticos também ao IOptions do container. Ficam no PostConfigure, depois de toda
     // configuração do container, como sempre ficaram: vencem um Configure<ObservabilityOptions> da aplicação
@@ -176,8 +174,8 @@ public static partial class TooarkDependencyInjection
     });
 
     // Confere as opções finais no início da aplicação, mesmo com a observabilidade desligada: um Enabled ligado num
-    // Configure à parte seria ignorado. Por fábrica, para que cada container tenha a sua conferência
-    services.AddSingleton<IValidateOptions<ObservabilityOptions>>(_ => new ObservabilityStartCheck(options, identity));
+    // Configure à parte seria ignorado
+    services.AddSingleton<IValidateOptions<ObservabilityOptions>>(new ObservabilityStartCheck(options, identity));
     services.AddOptions<ObservabilityOptions>().ValidateOnStart();
 
     // Fonte e medidor prontos para a aplicação, descartados junto com o container

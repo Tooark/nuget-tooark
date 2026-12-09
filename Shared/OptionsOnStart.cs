@@ -1,10 +1,11 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Tooark.Shared;
 
 /// <summary>
-/// Conferência das opções finais de um pacote Tooark no início da aplicação.
+/// Conferência das opções finais de um pacote Tooark no início da aplicação, e o valor conferido congelado até o fim.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -13,7 +14,7 @@ namespace Tooark.Shared;
 /// duas primeiras: um valor obrigatório informado à parte faria o registro falhar, e um valor quebrado à parte passaria
 /// sem conferência. Com o <c>ValidateOnStart</c>, o host não sobe com uma opção ausente ou inválida; sem host, como numa
 /// aplicação de console que monta o <c>ServiceProvider</c> por conta própria, a falha chega na primeira leitura das
-/// opções.
+/// opções, ou antes, quando a aplicação chama <c>IStartupValidator.Validate()</c> logo depois de montar o container.
 /// </para>
 /// <para>
 /// A conferência lança a exceção do pacote, com a chave de mensagem, em vez de devolver uma falha de validação. O
@@ -22,12 +23,12 @@ namespace Tooark.Shared;
 /// primeira chamada, o que serve aos registros sem marcador, que podem ser chamados mais de uma vez.
 /// </para>
 /// <para>
-/// A conferência roda só até a primeira que passa, em cada container. Um <c>services.Configure&lt;T&gt;(seção)</c> da
-/// aplicação faz as opções acompanharem a recarga da configuração, e o <c>ValidateOnStart</c> mantém vivo o
-/// <c>IOptionsMonitor</c>, que monta as opções de novo a cada recarga: conferi-las ali lançaria a exceção dentro do
-/// aviso de mudança da configuração e em toda leitura seguinte, derrubando a aplicação que está no ar. A recarga depois
-/// do início não é conferida, como na 5.0.0, que não tinha a conferência. O validador é criado por fábrica, para que
-/// cada container tenha o seu.
+/// O primeiro valor montado e conferido de cada nome vale até o fim, em cada container (<see cref="Freeze{TOptions}"/>):
+/// a recarga da configuração não chega às opções, nem ao <c>IOptions</c>, nem ao <c>IOptionsSnapshot</c>, nem ao
+/// <c>IOptionsMonitor</c>. Um serviço lê as opções no primeiro uso, que pode vir horas depois do início; sem o
+/// congelamento, ele leria a configuração daquele momento, sem conferência, e a leitura estrita da seção, refeita pelo
+/// monitor a cada recarga, lançaria a exceção de uma chave desconhecida dentro do aviso de mudança da configuração,
+/// derrubando a aplicação que está no ar.
 /// </para>
 /// <para>
 /// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
@@ -39,7 +40,7 @@ internal static class OptionsOnStart
   #region Methods
 
   /// <summary>
-  /// Registra a conferência das opções finais no início da aplicação.
+  /// Registra a conferência das opções finais no início da aplicação e congela o valor conferido.
   /// </summary>
   /// <typeparam name="TOptions">Tipo das opções.</typeparam>
   /// <param name="services">Coleção de serviços.</param>
@@ -65,9 +66,38 @@ internal static class OptionsOnStart
 
     services.AddSingleton(new Registration<TOptions>(optionsName));
 
-    // Por fábrica: cada container tem a própria conferência, que roda até a primeira que passa
-    services.AddSingleton<IValidateOptions<TOptions>>(_ => new Validator<TOptions>(optionsName, validate));
+    Freeze<TOptions>(services);
+
+    services.AddSingleton<IValidateOptions<TOptions>>(new Validator<TOptions>(optionsName, validate));
     services.AddOptions<TOptions>(optionsName).ValidateOnStart();
+  }
+
+  /// <summary>
+  /// Congela as opções do tipo no primeiro valor montado e conferido de cada nome, em cada container.
+  /// </summary>
+  /// <remarks>
+  /// Troca a fábrica de opções do tipo por uma que monta cada nome uma vez, com as configurações e as conferências
+  /// registradas, e devolve sempre o mesmo valor depois. Uma montagem que falha não fica guardada: sem host, a próxima
+  /// leitura tenta de novo e falha de novo. Chamar de novo para o mesmo tipo não troca a fábrica outra vez.
+  /// </remarks>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  internal static void Freeze<TOptions>(IServiceCollection services)
+    where TOptions : class
+  {
+    if (services.Any(descriptor => descriptor.ServiceType == typeof(Frozen<TOptions>)))
+    {
+      return;
+    }
+
+    services.AddSingleton<Frozen<TOptions>>();
+    services.AddOptions();
+
+    // Por fábrica: cada container guarda os próprios valores
+    services.AddSingleton<IOptionsFactory<TOptions>>(provider => new FrozenFactory<TOptions>(new OptionsFactory<TOptions>(
+      provider.GetServices<IConfigureOptions<TOptions>>(),
+      provider.GetServices<IPostConfigureOptions<TOptions>>(),
+      provider.GetServices<IValidateOptions<TOptions>>())));
   }
 
   #endregion
@@ -89,7 +119,36 @@ internal static class OptionsOnStart
   }
 
   /// <summary>
-  /// Validador das opções de um nome, que delega a conferência ao pacote até a primeira que passa.
+  /// Marca o tipo de opções já congelado.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  private sealed class Frozen<TOptions>
+    where TOptions : class;
+
+  /// <summary>
+  /// Fábrica de opções que guarda o primeiro valor montado e conferido de cada nome.
+  /// </summary>
+  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
+  /// <param name="inner">A fábrica padrão, com as configurações e as conferências registradas.</param>
+  private sealed class FrozenFactory<TOptions>(IOptionsFactory<TOptions> inner) : IOptionsFactory<TOptions>
+    where TOptions : class
+  {
+    /// <summary>
+    /// Valores já montados e conferidos, por nome.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, TOptions> _values = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Devolve o valor guardado do nome, ou monta, confere e guarda o primeiro.
+    /// </summary>
+    /// <param name="name">Nome das opções.</param>
+    /// <returns>O primeiro valor montado e conferido do nome.</returns>
+    public TOptions Create(string name) =>
+      _values.TryGetValue(name, out var value) ? value : _values.GetOrAdd(name, inner.Create(name));
+  }
+
+  /// <summary>
+  /// Validador das opções de um nome, que delega a conferência ao pacote.
   /// </summary>
   /// <typeparam name="TOptions">Tipo das opções.</typeparam>
   /// <param name="optionsName">Nome das opções conferidas.</param>
@@ -98,18 +157,11 @@ internal static class OptionsOnStart
     where TOptions : class
   {
     /// <summary>
-    /// Um quando uma conferência já passou neste container.
-    /// </summary>
-    private int _passed;
-
-    /// <summary>
-    /// Confere as opções do nome registrado, até a primeira conferência que passa.
+    /// Confere as opções do nome registrado.
     /// </summary>
     /// <param name="name">Nome das opções.</param>
     /// <param name="options">Opções já configuradas.</param>
-    /// <returns>
-    /// Sucesso quando as opções são válidas ou quando uma conferência já passou; as de outros nomes ficam de fora.
-    /// </returns>
+    /// <returns>Sucesso quando as opções são válidas; as de outros nomes ficam de fora.</returns>
     public ValidateOptionsResult Validate(string? name, TOptions options)
     {
       if (!string.Equals(name, optionsName, StringComparison.Ordinal))
@@ -117,14 +169,7 @@ internal static class OptionsOnStart
         return ValidateOptionsResult.Skip;
       }
 
-      if (Volatile.Read(ref _passed) == 1)
-      {
-        return ValidateOptionsResult.Success;
-      }
-
       validate(options);
-
-      Volatile.Write(ref _passed, 1);
 
       return ValidateOptionsResult.Success;
     }
