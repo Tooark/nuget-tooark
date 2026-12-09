@@ -340,8 +340,9 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 `services.Configure<TooarkProblemDetailsOptions>` antes ou depois do `AddTooarkProblemDetails`, ou, desde a v5.1.0, na
 seção `ProblemDetails` da configuração (`TooarkProblemDetailsOptions.Section`), com a sobrecarga que recebe o
 `IConfiguration` ([abaixo](#opções-pela-configuração)). São lidas do container da requisição a cada resposta, e os
-níveis são conferidos no início da aplicação, de onde quer que venham. A tabela traz o padrão do Tooark e para que
-serve cada opção; logo abaixo, o efeito na prática.
+níveis são conferidos no início da aplicação, de onde quer que venham. Elas acompanham a recarga da configuração, com
+a mesma conferência: um valor novo inválido é descartado, com um aviso no log ([abaixo](#opções-pela-configuração)). A
+tabela traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na prática.
 
 | Propriedade                 | Tipo                       | Padrão        | Para que serve                                                     |
 | --------------------------- | -------------------------- | ------------- | ------------------------------------------------------------------ |
@@ -460,8 +461,16 @@ builder.Services.AddTooarkProblemDetails(builder.Configuration);
   para a seção nas chaves que ela traz, e o registrado depois, como um `PostConfigure`, vale por cima dela.
 - **Opções do ASP.NET Core**: as `ProblemDetailsOptions`, como o `CustomizeProblemDetails`, ficam com a outra
   sobrecarga, que pode ser chamada junto com esta: o manipulador e a conversão são registrados uma vez só.
-- **Lida uma vez**: a seção é lida quando as opções são usadas pela primeira vez, e uma mudança no arquivo com a
-  aplicação rodando não é aplicada.
+- **Acompanha a recarga**: uma mudança na configuração com a aplicação no ar, como a de um `appsettings.json` editado
+  (o host o lê com `reloadOnChange`), chega ao manipulador na resposta seguinte, pelo
+  `IOptionsMonitor<TooarkProblemDetailsOptions>`; um `services.Configure<TooarkProblemDetailsOptions>(seção)` da
+  aplicação também. O valor novo passa pela mesma leitura estrita e pela mesma conferência dos níveis. Com uma chave
+  desconhecida, um nível que não é um valor de `LogLevel` ou um valor que o binder não converte, ele é descartado, o
+  valor anterior continua valendo e um aviso (`Warning`) sai no log, na categoria
+  `Tooark.AspNetCore.ExceptionHandling.TooarkProblemDetailsOptions`, uma vez para cada falha diferente; a recarga
+  nunca derruba a aplicação que está no ar. É a exceção entre as opções do Tooark, que ficam com o valor conferido no
+  início até a aplicação reiniciar. O `IOptions<TooarkProblemDetailsOptions>` fica com o primeiro valor lido, como
+  qualquer `IOptions` do .NET.
 
 ```csharp
 builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>

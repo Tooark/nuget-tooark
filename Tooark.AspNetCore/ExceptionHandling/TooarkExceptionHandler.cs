@@ -158,7 +158,8 @@ public sealed class TooarkExceptionHandler : IExceptionHandler
   /// <param name="exception">Exceção respondida.</param>
   private void Log(HttpContext httpContext, int statusCode, Exception exception)
   {
-    // O monitor reflete a configuração atual; um manipulador criado fora do container usa os padrões
+    // O monitor reflete o último valor conferido da configuração; um manipulador criado fora do container usa os
+    // padrões
     var options = httpContext.RequestServices?.GetService<IOptionsMonitor<TooarkProblemDetailsOptions>>()?.CurrentValue;
     var logLevel = (options ?? DefaultOptions).GetLogLevel(statusCode);
 

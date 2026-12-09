@@ -321,7 +321,12 @@ to run the security scanner locally.
   notification of the configuration, where an exception would bring down the
   running application, and no unchecked value reaches a service created later.
   A validator of your own calls `OptionsOnStart.Freeze<T>` for the same
-  reason.
+  reason. Options the application tunes while it runs, such as the log levels
+  of `TooarkProblemDetailsOptions`, pass `reloadRejected` instead: each reload
+  is rebuilt and checked, a value that fails is discarded and reported, and
+  the last checked value stays in use. Register a
+  `ConfigurationChangeTokenSource<T>` for the section the registration reads,
+  so the reload reaches them.
 - Do not call `Validate()` on the instance of the registration: a value
   required there fails an application that sets it in a separate `Configure`,
   and a value broken in a separate `Configure` passes unchecked.

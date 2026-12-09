@@ -125,7 +125,9 @@ The check is on by default (on the 4.x line it was opt-in). To turn it off:
   (`Options.Configuration.StrictInvalid`), instead of being ignored.
 - **Reload after the start:** the options of the packages keep the value checked at start until the application
   restarts. An unknown key that arrives through a configuration reload (an `appsettings.json` with
-  `reloadOnChange`) does not bring down the running application: it fails on the next start.
+  `reloadOnChange`) does not bring down the running application: it fails on the next start. The exception is
+  `TooarkProblemDetailsOptions` in `Tooark.AspNetCore`, which follows the reload with the same check: an unknown
+  key discards the new value, with a warning in the log, and the previous one stays in use.
 
 > ⚠️ **Changed in v5:** on the 4.x line the option was off. It has existed since v4.9.0: turn it on in staging
 > on 4.x to find the wrong keys before the upgrade.

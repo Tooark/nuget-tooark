@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Tooark.AspNetCore.ExceptionHandling;
 using Tooark.AspNetCore.Internal;
@@ -49,6 +51,11 @@ public static partial class TooarkDependencyInjection
   /// níveis das opções finais são conferidos no início da aplicação, de onde quer que venham: um nível que não é um
   /// valor de <c>LogLevel</c> impede o host de subir, com <c>Options.ProblemDetails.LogLevelInvalid</c>.
   /// </para>
+  /// <para>
+  /// Diferente das opções dos demais pacotes, congeladas no valor conferido no início, estas acompanham a recarga da
+  /// configuração, com a mesma conferência: um valor novo que falha é descartado, com um aviso (<c>Warning</c>) no log
+  /// da categoria <see cref="TooarkProblemDetailsOptions"/>, e o último conferido continua valendo.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">
@@ -79,8 +86,13 @@ public static partial class TooarkDependencyInjection
     services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<MvcOptions>, ValidationProblemMvcSetup>());
 
     // Confere os níveis do log das opções finais no início da aplicação, de onde quer que venham: a seção, a ação da
-    // outra sobrecarga ou um services.Configure da aplicação. Um nível inválido quebraria o log da exceção respondida
-    OptionsOnStart.Validate<TooarkProblemDetailsOptions>(services, options => options.Validate());
+    // outra sobrecarga ou um services.Configure da aplicação. Um nível inválido quebraria o log da exceção respondida.
+    // As opções acompanham a recarga da configuração, com a mesma conferência: o valor novo que falha é descartado,
+    // com um aviso no log, e o último conferido continua valendo
+    OptionsOnStart.Validate<TooarkProblemDetailsOptions>(
+      services,
+      options => options.Validate(),
+      reloadRejected: ProblemDetailsReloadRejected);
 
     // Retorna os serviços
     return services;
@@ -102,6 +114,11 @@ public static partial class TooarkDependencyInjection
   /// conferidos no início da aplicação (<c>ValidateOnStart</c>), com as opções finais, e não na primeira exceção
   /// respondida: um nível que não é um valor de <c>LogLevel</c> impede o host de subir, com
   /// <c>Options.ProblemDetails.LogLevelInvalid</c>.
+  /// </para>
+  /// <para>
+  /// A recarga da configuração chega às opções, com a mesma leitura estrita e a mesma conferência: um valor novo com
+  /// chave desconhecida, nível inválido ou valor que o binder não converte é descartado, com um aviso no log, e o
+  /// anterior continua valendo. A recarga nunca derruba a aplicação que está no ar.
   /// </para>
   /// <para>
   /// O <paramref name="configure"/> roda depois da seção. Um <c>services.Configure&lt;TooarkProblemDetailsOptions&gt;</c>
@@ -142,7 +159,27 @@ public static partial class TooarkDependencyInjection
     // Registra as opções pelo sistema de options, com a mesma leitura da seção
     services.AddOptions<TooarkProblemDetailsOptions>().Configure(Apply);
 
+    // A recarga da configuração avisa o monitor, que lê a seção de novo e confere o valor novo. Uma segunda chamada não
+    // repete o aviso
+    services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<TooarkProblemDetailsOptions>>(
+      new ConfigurationChangeTokenSource<TooarkProblemDetailsOptions>(configuration)));
+
     // O serviço de Problem Details, o manipulador e a conversão, como na outra sobrecarga
     return services.AddTooarkProblemDetails();
+  }
+
+  /// <summary>
+  /// Registra no log o valor novo das <see cref="TooarkProblemDetailsOptions"/> descartado numa recarga.
+  /// </summary>
+  /// <param name="provider">O container, de onde vem o log; sem log registrado, nada é escrito.</param>
+  /// <param name="exception">A falha do valor novo.</param>
+  private static void ProblemDetailsReloadRejected(IServiceProvider provider, Exception exception)
+  {
+    var logger = provider.GetService<ILogger<TooarkProblemDetailsOptions>>() ?? NullLogger<TooarkProblemDetailsOptions>.Instance;
+
+    logger.LogWarning(
+      exception,
+      "Tooark Problem Details options reload rejected; the previous options stay in use: {Reason}",
+      exception.Message);
   }
 }

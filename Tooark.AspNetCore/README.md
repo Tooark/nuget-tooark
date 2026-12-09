@@ -339,9 +339,10 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 **Options.** `TooarkProblemDetailsOptions` is set in code, through `services.Configure<TooarkProblemDetailsOptions>`
 before or after `AddTooarkProblemDetails`, or, since v5.1.0, in the `ProblemDetails` section of the configuration
 (`TooarkProblemDetailsOptions.Section`), with the overload that receives `IConfiguration`
-([below](#options-from-the-configuration)). It is read from the request container on each response, and the levels
-are checked when the application starts, wherever they come from. The table gives the Tooark default and what each
-option is for; below it, the practical effect.
+([below](#options-from-the-configuration)). It is read from the request container on each response, and the levels are
+checked when the application starts, wherever they come from. They follow a configuration reload, with the same check:
+an invalid new value is discarded, with a warning in the log ([below](#options-from-the-configuration)). The table
+gives the Tooark default and what each option is for; below it, the practical effect.
 
 | Property                    | Type                       | Default       | What it is for                                                  |
 | --------------------------- | -------------------------- | ------------- | --------------------------------------------------------------- |
@@ -461,8 +462,16 @@ builder.Services.AddTooarkProblemDetails(builder.Configuration);
   it.
 - **ASP.NET Core options**: the `ProblemDetailsOptions`, such as `CustomizeProblemDetails`, stay with the other
   overload, which can be called next to this one: the handler and the conversion are registered once.
-- **Read once**: the section is read when the options are first used, and a change in the file while the application
-  runs is not applied.
+- **Follows a reload**: a change in the configuration while the application runs, such as an edited `appsettings.json`
+  (the host reads it with `reloadOnChange`), reaches the handler on the next response, through
+  `IOptionsMonitor<TooarkProblemDetailsOptions>`; so does an application
+  `services.Configure<TooarkProblemDetailsOptions>(section)`. The new value goes through the same strict read and the
+  same check of the levels. With an unknown key, a level that is not a `LogLevel` value or a value the binder cannot
+  convert, it is discarded, the previous value stays in use and a warning (`Warning`) goes to the log, in the
+  `Tooark.AspNetCore.ExceptionHandling.TooarkProblemDetailsOptions` category, once for each different failure; the
+  reload never brings down the running application. It is the exception among the Tooark options, which keep the value
+  checked at start until the application restarts. `IOptions<TooarkProblemDetailsOptions>` keeps the first value read,
+  like any .NET `IOptions`.
 
 ```csharp
 builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>

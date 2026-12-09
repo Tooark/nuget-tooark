@@ -15,6 +15,11 @@ namespace Tooark.AspNetCore.ExceptionHandling;
 /// da requisição a cada resposta.
 /// </para>
 /// <para>
+/// Com o <c>AddTooarkProblemDetails</c>, elas acompanham a recarga da configuração, conferida como no início: um valor
+/// novo que falha é descartado, com um aviso no log desta categoria, e o último conferido continua valendo. As opções dos
+/// demais pacotes do Tooark ficam com o valor conferido no início até a aplicação reiniciar.
+/// </para>
+/// <para>
 /// O nível do log de um status vem de <see cref="StatusCodeLogLevels"/> quando o status está lá; senão, de
 /// <see cref="ServerErrorLogLevel"/> de 500 em diante e de <see cref="ClientErrorLogLevel"/> abaixo de 500. Os
 /// níveis valem só para as exceções do Tooark respondidas pelo <see cref="TooarkExceptionHandler"/>, registradas
