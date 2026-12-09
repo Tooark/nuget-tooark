@@ -62,21 +62,21 @@
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
     <!--
-      Sem PackageReference: só fixam na linha 10.0.15 pacotes que chegam por dependência e ficariam para trás. O
+      Sem PackageReference: só fixam na linha 10.0.x pacotes que chegam por dependência e ficariam para trás. O
       Microsoft.Extensions.Http.Resilience 10.11.1 pede o ObjectPool e o Logging.Configuration em 10.0.13, e o
       OpenTelemetry 1.21, o EnvironmentVariables em 10.0.0. Com o CentralPackageTransitivePinningEnabled, a versão
       daqui vale para eles e entra como dependência de todo pacote que os recebe (Tooark.Http e o agregador).
@@ -84,8 +84,8 @@
       fixá-lo o acrescentaria como dependência de quinze pacotes, e qualquer aplicação com o host do .NET já o
       resolve na 10.0.x.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.16" />
   </ItemGroup>
 </Project>
