@@ -76,8 +76,9 @@ configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-st
 fails there. The values, with the `VAULT_*` and `BAO_*` variables, are checked when the application starts
 (`ValidateOnStart`), with the final options: the section, the `Action` and any
 `services.Configure<VaultSecretsOptions>` or `PostConfigure` of the application. An invalid value keeps the host from
-starting; without a host, the failure comes on the first injection of the service. Only the first registration counts:
-a second call checks its own section and does not replace the options or the service.
+starting; without a host, the failure comes on the first injection of the service. To get the failure right after
+building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. Only the first registration
+counts: a second call checks its own section and does not replace the options or the service.
 
 Creating `VaultSecretService` directly, without the registration, validates the options the same way and fails with
 the same message keys, such as `Options.Secrets.Vault.AddressNotConfigured`. The `VAULT_*` and `BAO_*` variables only

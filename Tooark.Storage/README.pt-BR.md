@@ -141,7 +141,8 @@ A seção é lida no registro do provedor com a configuração estrita do Tooark
 provedor em uso não conhece, como `CredentialsJson` com o provedor da AWS, falha ali. Os valores são conferidos no
 início da aplicação, com as opções finais: a seção, a `Action` do registro e qualquer `services.Configure<...>` ou
 `PostConfigure` da aplicação, que pode informar uma credencial lida de um cofre. Um valor fora do intervalo impede a
-aplicação de subir; sem host, a falha chega na primeira injeção do serviço. O cliente do provedor é montado com essas
+aplicação de subir; sem host, a falha chega na primeira injeção do serviço. Para receber a falha logo depois de montar
+o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. O cliente do provedor é montado com essas
 mesmas opções finais.
 
 ---

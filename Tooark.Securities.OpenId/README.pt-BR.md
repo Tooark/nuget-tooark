@@ -140,8 +140,11 @@ registro. Elas montam o handler ali e não passam pelo sistema de options:
 - uma fonte de configuração adicionada depois do registro que muda a subseção impede também, com
   `Options.OpenId.RegistrationOnly;{chave}`, como `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
 
-Para ajustar o handler depois do registro, use as opções nativas com o nome do provedor. O segredo de um preset é
-conferido no início da aplicação, nas opções finais do handler, então pode vir de um cofre por esse caminho:
+Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, isso é conferido quando as
+opções do handler são montadas, no primeiro login ou na primeira requisição autenticada; para receber a falha logo
+depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Para ajustar o handler
+depois do registro, use as opções nativas com o nome do provedor. O segredo de um preset é conferido no início da
+aplicação, nas opções finais do handler, então pode vir de um cofre por esse caminho:
 
 ```csharp
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;

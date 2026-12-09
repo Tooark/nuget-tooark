@@ -147,8 +147,9 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
 A fonte de configuração confere as opções ao ser adicionada, porque lê o cofre na montagem da configuração. O registro
 do `ISecretService` confere a seção ali e os valores no início da aplicação, com as opções finais: a seção, a `Action`
 e qualquer `services.Configure<...>` ou `PostConfigure` da aplicação; sem host, a falha chega na primeira injeção do
-serviço. Com a configuração estrita do Tooark, ligada por padrão, uma chave da seção `Secrets` que o provedor em uso
-não conhece falha nos dois registros.
+serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Com a configuração estrita do Tooark, ligada por padrão, uma
+chave da seção `Secrets` que o provedor em uso não conhece falha nos dois registros.
 
 ---
 

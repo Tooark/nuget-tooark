@@ -26,7 +26,9 @@ public static partial class TooarkDependencyInjection
   /// <c>PostConfigure</c> de <see cref="KeyRingOptions"/> à parte impede o host de subir
   /// (<c>Options.DataProtection.ConfigureNotRead</c>), e uma fonte de configuração adicionada depois do registro que
   /// muda a seção também (<c>Options.DataProtection.RegistrationOnly;{chave}</c>), em vez de serem ignorados. Sem host,
-  /// nada disso é conferido. Com <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de
+  /// como numa aplicação de console que monta o <c>ServiceProvider</c> por conta própria, isso é conferido no primeiro
+  /// uso do Data Protection, ou antes, quando a aplicação chama <c>IStartupValidator.Validate()</c> logo depois de
+  /// montar o container. Com <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de
   /// armazenamento de chaves lança <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do
   /// Data Protection sem host.
   /// Sem valor informado, a trava vem ligada quando a aplicação roda em contêiner
@@ -95,6 +97,11 @@ public static partial class TooarkDependencyInjection
       KeyRingOptions.Section,
       "Options.DataProtection.RegistrationOnly",
       "Options.DataProtection.ConfigureNotRead");
+
+    // Sem host, a conferência roda quando o gerenciador de chaves monta as opções dele, no primeiro uso
+    RegistrationOnlyOptions.CheckOnFirstUse<KeyRingOptions, KeyManagementOptions>(
+      services,
+      Microsoft.Extensions.Options.Options.DefaultName);
 
     return services;
   }

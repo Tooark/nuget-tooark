@@ -141,8 +141,11 @@ of the registration. They build the handler there and do not go through the opti
 - a configuration source added after the registration that changes the subsection stops it with
   `Options.OpenId.RegistrationOnly;{key}`, such as `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
 
-To adjust the handler after the registration, use the native options with the provider name. The client secret of a
-preset is checked when the application starts, on the final handler options, so it can come from a vault this way:
+Without a host, as in a console application that builds the `ServiceProvider` itself, this is checked when the handler
+options are built, on the first login or the first authenticated request; to get the failure right after building the
+container, call `provider.GetService<IStartupValidator>()?.Validate()`. To adjust the handler after the registration,
+use the native options with the provider name. The client secret of a preset is checked when the application starts,
+on the final handler options, so it can come from a vault this way:
 
 ```csharp
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;

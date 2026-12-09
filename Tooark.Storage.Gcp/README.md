@@ -72,8 +72,9 @@ configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-st
 fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
 section, the `Action` and any `services.Configure<GcpStorageOptions>` or `PostConfigure` of the application. An
 invalid value keeps the host from starting; without a host, as in a console application that builds the
-`ServiceProvider` itself, the failure comes on the first injection of the service. On 5.0.0 the values were checked at
-registration, from the section and the `Action` only, and the credential came from those options: a key given in a
+`ServiceProvider` itself, the failure comes on the first injection of the service. To get the failure right after
+building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. On 5.0.0 the values were checked
+at registration, from the section and the `Action` only, and the credential came from those options: a key given in a
 separate `Configure` was ignored without an error.
 
 The credential is loaded from the final options on first use, and the client is registered as `StorageClient`, with

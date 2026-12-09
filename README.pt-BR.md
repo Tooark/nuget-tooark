@@ -127,6 +127,11 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
   `reloadOnChange`) não derruba a aplicação que está no ar: ela falha no próximo início. A exceção são as
   `TooarkProblemDetailsOptions` do `Tooark.AspNetCore`, que acompanham a recarga com a mesma conferência: a chave
   desconhecida descarta o valor novo, com um aviso no log, e o anterior continua valendo.
+- **Sem host:** a chave desconhecida falha no registro, com ou sem host. As conferências do início da aplicação
+  (valores ausentes ou inválidos e opções decididas no registro que mudaram depois dele) rodam, numa aplicação de
+  console que monta o `ServiceProvider` por conta própria, no primeiro uso de cada serviço. Para receber a falha
+  logo depois de montar o container, como o host faz, chame
+  `provider.GetService<IStartupValidator>()?.Validate()`.
 
 > ⚠️ **Mudou na v5:** na linha 4.x a opção vinha desligada. Ela existe desde a v4.9.0: ligue-a na 4.x, em
 > homologação, para encontrar as chaves erradas antes da troca de versão.

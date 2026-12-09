@@ -125,7 +125,8 @@ A seção é lida no registro com a [configuração
 estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
 desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais, e
 o endereço base, os tempos limite, a resiliência e a guarda saem dessas opções. Um valor inválido impede o host de
-subir; sem host, a falha chega na primeira injeção do serviço. Na 5.0.0 os valores eram conferidos no registro, só com
+subir; sem host, a falha chega na primeira injeção do serviço. Para receber a falha logo depois de montar o container,
+chame `provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores eram conferidos no registro, só com
 a seção e a `Action`, e o cliente saía dessas opções: um `services.Configure<HttpClientOptions>` à parte chegava ao
 `IHttpClientService`, mas não ao endereço base, aos tempos limite, às novas tentativas nem à guarda do cliente.
 

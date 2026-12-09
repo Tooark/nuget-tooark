@@ -19,7 +19,9 @@ namespace Tooark.Shared;
 /// <para>
 /// O registro guarda os valores da seção que leu; no início, a seção é lida de novo e comparada. A recarga da seção
 /// depois do início não é conferida. Sem host, como numa aplicação de console que monta o <c>ServiceProvider</c> por
-/// conta própria, nada lê essas opções e a conferência não roda.
+/// conta própria, nada lê essas opções: a conferência roda no primeiro uso do que o registro montou
+/// (<see cref="CheckOnFirstUse{TOptions, TUsed}"/>), ou antes, quando a aplicação chama
+/// <c>IStartupValidator.Validate()</c> logo depois de montar o container.
 /// </para>
 /// <para>
 /// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
@@ -84,6 +86,27 @@ internal static class RegistrationOnlyOptions
     services.AddSingleton<IValidateOptions<TOptions>>(provider => provider.GetRequiredService<ConfigureCheck<TOptions>>());
     services.AddOptions<TOptions>().ValidateOnStart();
   }
+
+  /// <summary>
+  /// Faz a conferência das opções rodar também quando as opções do que o registro montou são montadas pela primeira
+  /// vez, sem host.
+  /// </summary>
+  /// <remarks>
+  /// Acrescenta às opções usadas, como as do gerenciador de chaves do Data Protection ou as do handler de autenticação,
+  /// uma configuração que lê as opções sem nome do tipo pelo <c>IOptionsMonitor</c>, o que roda a conferência delas.
+  /// Com host, ela já rodou no início (<c>ValidateOnStart</c>) e o monitor guarda o valor: a leitura não confere de novo,
+  /// e uma fonte de configuração que muda a seção depois do início não derruba o primeiro uso. Sem host, a falha chega
+  /// no primeiro uso, em vez de o valor da aplicação ser ignorado sem aviso.
+  /// </remarks>
+  /// <typeparam name="TOptions">Tipo das opções que só o registro lê.</typeparam>
+  /// <typeparam name="TUsed">Tipo das opções do que o registro montou.</typeparam>
+  /// <param name="services">Coleção de serviços.</param>
+  /// <param name="usedName">Nome das opções usadas, como o esquema de autenticação.</param>
+  internal static void CheckOnFirstUse<TOptions, TUsed>(IServiceCollection services, string usedName)
+    where TOptions : class
+    where TUsed : class =>
+    services.AddOptions<TUsed>(usedName).Configure<IOptionsMonitor<TOptions>>(
+      (_, monitor) => monitor.Get(Microsoft.Extensions.Options.Options.DefaultName));
 
   /// <summary>
   /// Lê os valores da seção, pelo caminho completo de cada chave.

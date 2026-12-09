@@ -110,7 +110,8 @@ configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-st
 unknown key in `Sanitizers` (a typo such as `AllowedTag`) fails there, with
 `Options.Configuration.UnknownKey;Sanitizers;{key}`. The lists are checked when the application starts
 (`ValidateOnStart`), with the final options, which the sanitizers receive: one that allows something unsafe keeps the
-host from starting. Without a host, the failure comes on the first injection of the HTML or URL sanitizer.
+host from starting. Without a host, the failure comes on the first injection of the HTML or URL sanitizer. To get the
+failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`.
 
 ### Where the options come from
 

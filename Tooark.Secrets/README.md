@@ -150,7 +150,8 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
 The configuration source checks its options when it is added, because it reads the store while the configuration is
 built. The `ISecretService` registration checks the section there and the values when the application starts, with the
 final options: the section, the `Action` and any `services.Configure<...>` or `PostConfigure` of the application;
-without a host, the failure comes on the first injection of the service. With Tooark's strict configuration, on by
+without a host, the failure comes on the first injection of the service. To get the failure right after building the
+container, call `provider.GetService<IStartupValidator>()?.Validate()`. With Tooark's strict configuration, on by
 default, a key in the `Secrets` section that the provider in use does not know fails both registrations.
 
 ---

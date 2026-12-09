@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
@@ -124,7 +125,7 @@ public static partial class TooarkDependencyInjection
       services.AddOptions<OpenIdConnectOptions>(name).ValidateOnStart();
     }
 
-    GuardRegistrationOnly<TOptions>(services, configuration, name);
+    GuardRegistrationOnly<TOptions, OpenIdConnectOptions>(services, configuration, name);
 
     return services;
   }
@@ -179,7 +180,7 @@ public static partial class TooarkDependencyInjection
     // Handler de API com os padrões Tooark
     builder.AddJwtBearer(name, options.ConfigureHandler);
 
-    GuardRegistrationOnly<TOptions>(services, configuration, name);
+    GuardRegistrationOnly<TOptions, JwtBearerOptions>(services, configuration, name);
 
     return services;
   }
@@ -239,14 +240,19 @@ public static partial class TooarkDependencyInjection
   /// <c>services.Configure</c> ou <c>PostConfigure</c> delas, com ou sem nome, do tipo do registro ou de
   /// <see cref="OpenIdOptions"/>, impede o host de subir com <c>Options.OpenId.ConfigureNotRead;{tipo}</c>, e uma fonte
   /// de configuração adicionada depois do registro que muda a subseção <c>OpenId:{nome}</c> também, com
-  /// <c>Options.OpenId.RegistrationOnly;{chave}</c>, em vez de serem ignorados.
+  /// <c>Options.OpenId.RegistrationOnly;{chave}</c>, em vez de serem ignorados. Sem host, como numa aplicação de console
+  /// que monta o <c>ServiceProvider</c> por conta própria, isso é conferido quando as opções do handler são montadas, no
+  /// primeiro login ou na primeira requisição autenticada, ou antes, quando a aplicação chama
+  /// <c>IStartupValidator.Validate()</c> logo depois de montar o container.
   /// </remarks>
   /// <typeparam name="TOptions">Tipo das opções do provedor.</typeparam>
+  /// <typeparam name="THandlerOptions">Tipo das opções do handler que o registro montou.</typeparam>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração lida pelo registro.</param>
   /// <param name="name">Nome do provedor.</param>
-  private static void GuardRegistrationOnly<TOptions>(IServiceCollection services, IConfiguration configuration, string name)
+  private static void GuardRegistrationOnly<TOptions, THandlerOptions>(IServiceCollection services, IConfiguration configuration, string name)
     where TOptions : OpenIdOptions, new()
+    where THandlerOptions : class
   {
     RegistrationOnlyOptions.Guard<TOptions>(
       services,
@@ -255,10 +261,14 @@ public static partial class TooarkDependencyInjection
       "Options.OpenId.RegistrationOnly",
       "Options.OpenId.ConfigureNotRead");
 
+    // Sem host, a conferência roda quando as opções do handler são montadas
+    RegistrationOnlyOptions.CheckOnFirstUse<TOptions, THandlerOptions>(services, name);
+
     // Um preset tem o próprio tipo; um Configure do tipo base também não seria lido
     if (typeof(TOptions) != typeof(OpenIdOptions))
     {
       RegistrationOnlyOptions.RejectConfigure<OpenIdOptions>(services, "Options.OpenId.ConfigureNotRead");
+      RegistrationOnlyOptions.CheckOnFirstUse<OpenIdOptions, THandlerOptions>(services, name);
     }
   }
 

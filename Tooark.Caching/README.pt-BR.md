@@ -123,7 +123,8 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais,
 que o motor e o filtro de Bloom recebem: um valor ausente ou fora da faixa impede o host de subir com
 `InternalServerErrorException`, e não espera a primeira leitura do cache. Sem host, como numa aplicação de console que
-monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. A subseção `Cache:Distributed` é
+monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. Para receber a falha logo depois
+de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. A subseção `Cache:Distributed` é
 do `Tooark.Caching.Distributed`, que a confere com as próprias opções. Só o primeiro registro vale: a segunda chamada
 só confere a própria seção, e a `Action` e os valores dela não chegam às opções.
 

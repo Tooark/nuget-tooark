@@ -110,7 +110,8 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 uma chave desconhecida em `Sanitizers` (um erro de digitação como `AllowedTag`) falha ali, com
 `Options.Configuration.UnknownKey;Sanitizers;{chave}`. As listas são conferidas no início da aplicação
 (`ValidateOnStart`), com as opções finais, que os sanitizadores recebem: uma que libera algo inseguro impede o host de
-subir. Sem host, a falha chega na primeira injeção do sanitizador de HTML ou de URL.
+subir. Sem host, a falha chega na primeira injeção do sanitizador de HTML ou de URL. Para receber a falha logo depois
+de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`.
 
 ### De onde vêm as opções
 

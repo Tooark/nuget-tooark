@@ -197,13 +197,14 @@ builder.Services.AddTooarkMediaVideo(builder.Configuration);
 builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600);
 ```
 
-A seção é lida no registro com a
-[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma
-chave desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da
-aplicação (`ValidateOnStart`), com as opções finais, sem executar o FFmpeg: um valor fora da faixa impede a aplicação
-de subir, com `Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira
-injeção do serviço. Só o primeiro registro define as opções do serviço: a segunda chamada só confere a própria seção.
-O `CheckOnStartup` também vem das opções finais.
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da aplicação
+(`ValidateOnStart`), com as opções finais, sem executar o FFmpeg: um valor fora da faixa impede a aplicação de subir,
+com `Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira injeção do
+serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro registro define as opções do serviço: a segunda
+chamada só confere a própria seção. O `CheckOnStartup` também vem das opções finais.
 
 Os limites das faixas são constantes públicas de `MediaVideoOptions`, para a aplicação que confere as próprias
 configurações com eles: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,

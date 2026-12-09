@@ -126,14 +126,15 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-The section is read at registration with the
-[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
-key fails there. The `Action` is applied over the section. The values are checked when the application starts
+The section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The `Action` is applied over the section. The values are checked when the application starts
 (`ValidateOnStart`), with the final options, which the service receives: a value out of range stops the application
 from starting with `Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on
-the first injection of the service. Only the first registration sets the options of the service: the second call only
-checks its own section. The ImageMagick security policy is applied at registration itself, and the resource limits
-when the application starts, with the final options.
+the first injection of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. Only the first registration sets the options of the service:
+the second call only checks its own section. The ImageMagick security policy is applied at registration itself, and
+the resource limits when the application starts, with the final options.
 
 ### Where the options come from
 

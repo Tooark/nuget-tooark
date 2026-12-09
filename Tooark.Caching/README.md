@@ -121,7 +121,8 @@ configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-st
 fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options, which the
 engine and the Bloom filter receive: a missing or out-of-range value keeps the host from starting with
 `InternalServerErrorException`, instead of waiting for the first read of the cache. Without a host, as in a console
-application that builds the `ServiceProvider` itself, the failure comes on the first use of the cache. The
+application that builds the `ServiceProvider` itself, the failure comes on the first use of the cache. To get the
+failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. The
 `Cache:Distributed` subsection belongs to `Tooark.Caching.Distributed`, which checks it against its own options. Only
 the first registration counts: the second call only checks its own section, and its `Action` and its values don't
 reach the options.

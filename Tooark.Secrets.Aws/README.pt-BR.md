@@ -71,8 +71,9 @@ O registro do `IServiceCollection` lê a seção com a [configuração
 estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
 desconhecida falha ali. Os valores e o perfil são conferidos no início da aplicação (`ValidateOnStart`), com as opções
 finais: a seção, a `Action` e qualquer `services.Configure<AwsSecretsOptions>` ou `PostConfigure` da aplicação. Um
-valor inválido impede o host de subir; sem host, a falha chega na primeira injeção do serviço. Só o primeiro registro
-vale: uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
+valor inválido impede o host de subir; sem host, a falha chega na primeira injeção do serviço. Para receber a falha
+logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro
+registro vale: uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
 
 ### De onde vêm as opções do `ISecretService`
 

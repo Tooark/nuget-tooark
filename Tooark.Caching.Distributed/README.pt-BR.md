@@ -100,7 +100,8 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
 seção, a `Action` e qualquer `services.Configure<DistributedCacheOptions>` ou `PostConfigure` da aplicação. Um valor
 ausente, fora da faixa ou uma connection string ilegível impede o host de subir; sem host, como numa aplicação de
-console que monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. Na 5.0.0 os valores
+console que monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. Para receber a falha
+logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores
 eram conferidos no registro, só com a seção e a `Action`, e uma connection string informada num `Configure` à parte
 fazia o registro falhar. A conexão não é aberta no registro, e sim quando o cache a usa pela primeira vez, e a
 aplicação sobe com o servidor fora do ar. Só o primeiro registro vale.

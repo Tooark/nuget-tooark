@@ -143,7 +143,8 @@ provider in use does not know, such as `CredentialsJson` with the AWS provider, 
 when the application starts, with the final options: the section, the registration's `Action` and any
 `services.Configure<...>` or `PostConfigure` of the application, which can provide a credential read from a secret
 store. A value outside its range stops the application from starting; without a host, the failure comes on the first
-injection of the service. The provider's client is built from those same final options.
+injection of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. The provider's client is built from those same final options.
 
 ---
 

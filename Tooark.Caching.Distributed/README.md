@@ -100,9 +100,10 @@ fails there. The values are checked when the application starts (`ValidateOnStar
 section, the `Action` and any `services.Configure<DistributedCacheOptions>` or `PostConfigure` of the application. A
 missing value, a value out of range or an unreadable connection string keeps the host from starting; without a host,
 as in a console application that builds the `ServiceProvider` itself, the failure comes on the first use of the cache.
-On 5.0.0 the values were checked at registration, from the section and the `Action` only, and a connection string
-given in a separate `Configure` failed the registration. The connection is not opened at registration but when the
-cache first uses it, and the application starts with the server down. Only the first registration counts.
+To get the failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. On
+5.0.0 the values were checked at registration, from the section and the `Action` only, and a connection string given
+in a separate `Configure` failed the registration. The connection is not opened at registration but when the cache
+first uses it, and the application starts with the server down. Only the first registration counts.
 
 `Backplane` and `DistributedLock` are the exception: they decide at registration which services exist, so set them in
 the section or in the `Action`. Changing them in a separate `Configure`, or in a configuration source added after the

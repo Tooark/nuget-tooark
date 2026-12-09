@@ -217,7 +217,8 @@ need more explanation.
   `services.Configure<JwtOptions>` or `PostConfigure` of the application. With strict configuration on or off, the
   host does not start with a missing or invalid key (since 5.1.0; on 5.0.0, only when the `JwtTokenService` was
   created, the first time it was injected). Without a host, as in a console application that builds the
-  `ServiceProvider` itself, the failure comes on the first injection of the service. `AddTooarkJwtBearer` checks the
+  `ServiceProvider` itself, the failure comes on the first injection of the service. To get the failure right after
+  building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. `AddTooarkJwtBearer` checks the
   validation key in the same way, when the application starts, with the final options (on 5.0.0, at registration, from
   the section only). Creating the `JwtTokenService` directly checks them again. The messages are in [Error Codes and
   Solutions](#️-error-codes-and-solutions).
@@ -888,9 +889,11 @@ and do not go through the options system:
   `Options.DataProtection.RegistrationOnly;{key}`, such as
   `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
 
-Without a host nothing is checked, and Data Protection keeps the options of the registration. For a value from a
-vault, such as `CertificatePassword`, add the `Tooark.Secrets` configuration source before the registration, or read
-the value in the `Action`:
+Without a host, as in a console application that builds the `ServiceProvider` itself, this is checked on the first use
+of Data Protection, which fails instead of going on with the options of the registration; to get the failure right
+after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. For a value from a vault,
+such as `CertificatePassword`, add the `Tooark.Secrets` configuration source before the registration, or read the
+value in the `Action`:
 
 ```csharp
 using Tooark.Secrets.Aws.Injections;

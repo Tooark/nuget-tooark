@@ -72,7 +72,8 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 desconhecida falha ali. Os valores e o perfil são conferidos no início da aplicação (`ValidateOnStart`), com as opções
 finais: a seção, a `Action` e qualquer `services.Configure<AwsStorageOptions>` ou `PostConfigure` da aplicação. Uma
 configuração incompleta ou um perfil que não existe impedem o host de subir; sem host, como numa aplicação de console
-que monta o `ServiceProvider` por conta própria, a falha chega na primeira injeção do serviço. Na 5.0.0 os valores
+que monta o `ServiceProvider` por conta própria, a falha chega na primeira injeção do serviço. Para receber a falha
+logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores
 eram conferidos no registro, só com a seção e a `Action`, e o cliente saía dessas opções: as chaves informadas num
 `Configure` à parte eram ignoradas sem erro, e a `SecretKey` informada à parte, com a `AccessKey` na seção, fazia o
 registro falhar.

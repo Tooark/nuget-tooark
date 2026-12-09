@@ -126,14 +126,15 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-A seção é lida no registro com a
-[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma
-chave desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da
-aplicação (`ValidateOnStart`), com as opções finais, que o serviço recebe: um valor fora da faixa impede a aplicação
-de subir, com `Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira
-injeção do serviço. Só o primeiro registro define as opções do serviço: a segunda chamada só confere a própria seção.
-A política de segurança do ImageMagick é aplicada no próprio registro, e os limites de recursos, no início da
-aplicação, com as opções finais.
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da aplicação
+(`ValidateOnStart`), com as opções finais, que o serviço recebe: um valor fora da faixa impede a aplicação de subir,
+com `Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira injeção do
+serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro registro define as opções do serviço: a segunda
+chamada só confere a própria seção. A política de segurança do ImageMagick é aplicada no próprio registro, e os
+limites de recursos, no início da aplicação, com as opções finais.
 
 ### De onde vêm as opções
 

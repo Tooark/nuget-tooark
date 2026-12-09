@@ -76,7 +76,9 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 desconhecida falha ali. Os valores, com as variáveis `VAULT_*` e `BAO_*`, são conferidos no início da aplicação
 (`ValidateOnStart`), com as opções finais: a seção, a `Action` e qualquer `services.Configure<VaultSecretsOptions>` ou
 `PostConfigure` da aplicação. Um valor inválido impede o host de subir; sem host, a falha chega na primeira injeção do
-serviço. Só o primeiro registro vale: uma segunda chamada confere a própria seção e não troca as opções nem o serviço.
+serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro registro vale: uma segunda chamada confere a
+própria seção e não troca as opções nem o serviço.
 
 Criar o `VaultSecretService` direto, sem o registro, valida as opções do mesmo jeito e falha com as mesmas chaves de
 mensagem, como `Options.Secrets.Vault.AddressNotConfigured`. As variáveis `VAULT_*` e `BAO_*` só entram pelo registro

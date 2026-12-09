@@ -217,9 +217,11 @@ pedem mais explicação.
   ou `PostConfigure` da aplicação. Com a configuração estrita ligada ou desligada, o host não sobe com uma chave
   ausente ou inválida (desde a 5.1.0; na 5.0.0, só na criação do `JwtTokenService`, na primeira vez em que ele era
   injetado). Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega
-  na primeira injeção do serviço. O `AddTooarkJwtBearer` confere a chave de validação da mesma forma, no início da
-  aplicação, com as opções finais (na 5.0.0, no registro, só com a seção). Criar o `JwtTokenService` direto confere de
-  novo. As mensagens estão em [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
+  na primeira injeção do serviço. Para receber a falha logo depois de montar o container, chame
+  `provider.GetService<IStartupValidator>()?.Validate()`. O `AddTooarkJwtBearer` confere a chave de validação da mesma
+  forma, no início da aplicação, com as opções finais (na 5.0.0, no registro, só com a seção). Criar o
+  `JwtTokenService` direto confere de novo. As mensagens estão em [Códigos de Erro e
+  Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
   Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
@@ -882,7 +884,9 @@ pelo sistema de options:
   `Options.DataProtection.RegistrationOnly;{chave}`, como
   `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
 
-Sem host, nada é conferido, e o Data Protection fica com as opções do registro. Para um valor de um cofre, como o
+Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, isso é conferido no primeiro
+uso do Data Protection, que falha em vez de seguir com as opções do registro; para receber a falha logo depois de
+montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Para um valor de um cofre, como o
 `CertificatePassword`, adicione a fonte de configuração do `Tooark.Secrets` antes do registro, ou leia o valor na
 `Action`:
 

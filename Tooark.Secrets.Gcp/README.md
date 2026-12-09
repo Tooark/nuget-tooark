@@ -72,6 +72,7 @@ configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-st
 fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
 section, the `Action` and any `services.Configure<GcpSecretsOptions>` or `PostConfigure` of the application. An
 invalid value keeps the host from starting; without a host, the failure comes on the first injection of the service.
+To get the failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`.
 Only the first registration counts: a second call checks its own section and does not replace the options or the
 service.
 

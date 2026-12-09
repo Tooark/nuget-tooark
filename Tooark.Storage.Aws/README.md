@@ -73,9 +73,10 @@ fails there. The values and the profile are checked when the application starts 
 options: the section, the `Action` and any `services.Configure<AwsStorageOptions>` or `PostConfigure` of the
 application. An incomplete configuration or a profile that does not exist keeps the host from starting; without a
 host, as in a console application that builds the `ServiceProvider` itself, the failure comes on the first injection
-of the service. On 5.0.0 the values were checked at registration, from the section and the `Action` only, and the
-client came from those options: keys given in a separate `Configure` were ignored without an error, and a `SecretKey`
-given apart, with the `AccessKey` in the section, failed the registration.
+of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. On 5.0.0 the values were checked at registration, from the
+section and the `Action` only, and the client came from those options: keys given in a separate `Configure` were
+ignored without an error, and a `SecretKey` given apart, with the `AccessKey` in the section, failed the registration.
 
 The S3 client is built from the final options and registered as `IAmazonS3`, with one instance for the whole
 application, and serves `IStorageService` and `IDirectUploadService`. Only the first registration counts: a second

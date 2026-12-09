@@ -312,19 +312,21 @@ to run the security scanner locally.
   that throws the exception of the package, and `ValidateOnStart`. The host
   does not start; without a host, as in a console application that builds the
   `ServiceProvider` itself, the failure comes on the first read of the
-  options. A second call for the same type and name adds nothing, and named
-  options (a named HTTP client) pass their name. It also freezes the options
-  (`OptionsOnStart.Freeze<T>`): the first value built and checked in each
-  container is the one that `IOptions<T>`, `IOptionsSnapshot<T>` and
-  `IOptionsMonitor<T>` return until the end. A configuration reload rebuilds
-  nothing, so the strict bind and the checks never run inside the change
-  notification of the configuration, where an exception would bring down the
-  running application, and no unchecked value reaches a service created later.
-  A validator of your own calls `OptionsOnStart.Freeze<T>` for the same
-  reason. Options the application tunes while it runs, such as the log levels
-  of `TooarkProblemDetailsOptions`, pass `reloadRejected` instead: each reload
-  is rebuilt and checked, a value that fails is discarded and reported, and
-  the last checked value stays in use. Register a
+  options, or earlier, when the application calls
+  `IStartupValidator.Validate()` right after building it. A second call for
+  the same type and name adds nothing, and named options (a named HTTP client)
+  pass their name. It also freezes the options (`OptionsOnStart.Freeze<T>`):
+  the first value built and checked in each container is the one that
+  `IOptions<T>`, `IOptionsSnapshot<T>` and `IOptionsMonitor<T>` return until
+  the end. A configuration reload rebuilds nothing, so the strict bind and the
+  checks never run inside the change notification of the configuration, where
+  an exception would bring down the running application, and no unchecked
+  value reaches a service created later. A validator of your own calls
+  `OptionsOnStart.Freeze<T>` for the same reason. Options the application
+  tunes while it runs, such as the log levels of
+  `TooarkProblemDetailsOptions`, pass `reloadRejected` instead: each reload is
+  rebuilt and checked, a value that fails is discarded and reported, and the
+  last checked value stays in use. Register a
   `ConfigurationChangeTokenSource<T>` for the section the registration reads,
   so the reload reaches them.
 - Do not call `Validate()` on the instance of the registration: a value
@@ -361,10 +363,13 @@ to run the security scanner locally.
   section the registration read and, at start, rejects a separate `Configure`
   or `PostConfigure` of the type (`Options.<Package>.ConfigureNotRead;<type>`)
   and a change made by a configuration source added after the registration
-  (`Options.<Package>.RegistrationOnly;<key>`). A value that the framework
-  reads from its own options, such as the client secret of the OpenID Connect
-  handler, is checked at start on those options, so a `PostConfigure` of them
-  reaches it.
+  (`Options.<Package>.RegistrationOnly;<key>`). Without a host,
+  `CheckOnFirstUse` runs the same check when the options of what the
+  registration built are first built (`KeyManagementOptions` of Data
+  Protection, the options of the authentication handler). A value that the
+  framework reads from its own options, such as the client secret of the
+  OpenID Connect handler, is checked at start on those options, so a
+  `PostConfigure` of them reaches it.
 - Never `services.Configure<T>(section)`, `section.Bind` or a direct
   `GetSection(...).Exists()`: `StrictConfiguration` (linked from `Shared/`)
   is what makes `Tooark:StrictConfiguration` cover the package.

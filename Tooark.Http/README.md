@@ -126,8 +126,9 @@ The section is read at registration with the [strict
 configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
 fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options, and the
 base address, the timeouts, the resilience and the guard come from those options. An invalid value keeps the host from
-starting; without a host, the failure comes on the first injection of the service. On 5.0.0 the values were checked at
-registration, from the section and the `Action` only, and the client came from those options: a separate
+starting; without a host, the failure comes on the first injection of the service. To get the failure right after
+building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. On 5.0.0 the values were checked
+at registration, from the section and the `Action` only, and the client came from those options: a separate
 `services.Configure<HttpClientOptions>` reached `IHttpClientService`, but not the client's base address, timeouts,
 retries or guard.
 

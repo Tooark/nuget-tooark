@@ -134,9 +134,10 @@ public class TooarkDependencyInjectionDataProtectionRegistrationOnlyTests : IDis
     Assert.Equal("Options.DataProtection.ConfigureNotRead;KeyRingOptions", exception.Message);
   }
 
-  // Testa se, sem host, nada confere o Configure à parte: o Data Protection segue com as opções do registro
+  // Testa se, sem host, o Configure à parte é recusado no primeiro uso do Data Protection, em vez de ignorado: nenhuma
+  // chave é gravada, nem no caminho do registro nem no do Configure
   [Fact]
-  public void AddTooarkDataProtection_WithASeparateConfigureAndWithoutHost_ShouldKeepTheRegistrationOptions()
+  public void AddTooarkDataProtection_WithASeparateConfigureAndWithoutHost_ShouldThrowOnTheFirstUse()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -145,11 +146,86 @@ public class TooarkDependencyInjectionDataProtectionRegistrationOnlyTests : IDis
     using var provider = services.BuildServiceProvider();
 
     // Act
-    provider.GetDataProtector("tests").Protect("payload");
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetDataProtector("tests").Protect("payload"));
 
     // Assert
-    Assert.NotEmpty(Directory.GetFiles(Path.Combine(_directory, "keys")));
+    Assert.Equal("Options.DataProtection.ConfigureNotRead;KeyRingOptions", exception.Message);
+    Assert.False(Directory.Exists(Path.Combine(_directory, "keys")));
     Assert.False(Directory.Exists(Path.Combine(_directory, "outra")));
+  }
+
+  // Testa se, sem host, a aplicação que chama o IStartupValidator logo depois de montar o container recebe a falha ali,
+  // antes do primeiro uso
+  [Fact]
+  public void AddTooarkDataProtection_WithASeparateConfigureAndTheStartupValidatorWithoutHost_ShouldThrowBeforeTheFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkDataProtection(Manager(new() { ["ApplicationName"] = "tooark-app" }));
+    services.PostConfigure<KeyRingOptions>(options => options.ApplicationName = "outra");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetService<IStartupValidator>()?.Validate());
+
+    // Assert
+    Assert.Equal("Options.DataProtection.ConfigureNotRead;KeyRingOptions", exception.Message);
+  }
+
+  // Testa se, sem host, uma fonte adicionada depois do registro que muda a seção é recusada no primeiro uso
+  [Fact]
+  public void AddTooarkDataProtection_WithTheSectionChangedAfterTheRegistrationAndWithoutHost_ShouldThrowOnTheFirstUse()
+  {
+    // Arrange
+    var configuration = Manager(new() { ["ApplicationName"] = "tooark-app" });
+    var services = new ServiceCollection();
+    services.AddTooarkDataProtection(configuration);
+    configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["DataProtection:ApplicationName"] = "outra" });
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetDataProtector("tests").Protect("payload"));
+
+    // Assert
+    Assert.Equal("Options.DataProtection.RegistrationOnly;DataProtection:ApplicationName", exception.Message);
+  }
+
+  // Testa se, sem host e sem Configure à parte, o primeiro uso segue normalmente, com as opções do registro
+  [Fact]
+  public void AddTooarkDataProtection_WithoutHostAndWithoutASeparateConfigure_ShouldProtectOnTheFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkDataProtection(Manager(new() { ["KeysPath"] = Path.Combine(_directory, "keys") }));
+    using var provider = services.BuildServiceProvider();
+    var protector = provider.GetDataProtector("tests");
+
+    // Act
+    var payload = protector.Unprotect(protector.Protect("payload"));
+
+    // Assert
+    Assert.Equal("payload", payload);
+    Assert.NotEmpty(Directory.GetFiles(Path.Combine(_directory, "keys")));
+  }
+
+  // Testa se, com host, a conferência do início vale para o primeiro uso: uma fonte que muda a seção depois do início
+  // não é conferida de novo e não derruba o primeiro uso do Data Protection
+  [Fact]
+  public void AddTooarkDataProtection_WithTheSectionChangedAfterTheStart_ShouldNotThrowOnTheFirstUse()
+  {
+    // Arrange
+    var configuration = Manager(new() { ["ApplicationName"] = "tooark-app" });
+    var services = new ServiceCollection();
+    services.AddTooarkDataProtection(configuration);
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["DataProtection:ApplicationName"] = "outra" });
+
+    // Act
+    var exception = Record.Exception(() => provider.GetDataProtector("tests").Protect("payload"));
+
+    // Assert
+    Assert.Null(exception);
   }
 
   // Testa se a senha do certificado informada só num PostConfigure não chega ao registro, que carrega o certificado:

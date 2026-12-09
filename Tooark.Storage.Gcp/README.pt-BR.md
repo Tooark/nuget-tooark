@@ -71,8 +71,10 @@ estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-co
 desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
 seção, a `Action` e qualquer `services.Configure<GcpStorageOptions>` ou `PostConfigure` da aplicação. Um valor
 inválido impede o host de subir; sem host, como numa aplicação de console que monta o `ServiceProvider` por conta
-própria, a falha chega na primeira injeção do serviço. Na 5.0.0 os valores eram conferidos no registro, só com a seção
-e a `Action`, e a credencial saía dessas opções: uma chave informada num `Configure` à parte era ignorada sem erro.
+própria, a falha chega na primeira injeção do serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores eram conferidos no registro, só com a
+seção e a `Action`, e a credencial saía dessas opções: uma chave informada num `Configure` à parte era ignorada sem
+erro.
 
 A credencial é carregada das opções finais no primeiro uso, e o cliente é registrado como `StorageClient`, com uma
 instância para toda a aplicação. A carga que falha não fica guardada: o uso seguinte tenta de novo, então um arquivo

@@ -417,9 +417,11 @@ host reads the environment variables when it builds the configuration.
 
 The final OTLP endpoint and headers are checked when the application starts (`ValidateOnStart`). Without a host, as in
 a console application that builds the `ServiceProvider` itself, the failure comes when the provider of the signal is
-built. The value checked holds until the application restarts: a reload of the section does not reach
-`IOptions<ObservabilityOptions>`, `IOptionsMonitor<ObservabilityOptions>` or the providers, and it is not checked. On
-5.0.0 `IOptionsMonitor<ObservabilityOptions>` followed the reload, without reaching the providers already built.
+built. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. The value checked holds until the application restarts: a
+reload of the section does not reach `IOptions<ObservabilityOptions>`, `IOptionsMonitor<ObservabilityOptions>` or the
+providers, and it is not checked. On 5.0.0 `IOptionsMonitor<ObservabilityOptions>` followed the reload, without
+reaching the providers already built.
 
 ---
 

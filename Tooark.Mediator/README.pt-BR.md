@@ -114,7 +114,8 @@ Um valor fora de `ENotifyStrategy`, como `(ENotifyStrategy)7`, falha com `Mediat
 (`InternalServerErrorException`) e nunca cai no `ParallelWhenAll`. As opções finais, da `Action` do
 `AddTooarkMediator` e de um `services.Configure<MediatorOptions>` ou `PostConfigure` à parte, são conferidas no início
 da aplicação (`ValidateOnStart`): o host não sobe. Sem host, a falha chega na primeira injeção do `IMediator`; com o
-mediador registrado à mão, sem o `AddTooarkMediator`, no `PublishAsync`.
+mediador registrado à mão, sem o `AddTooarkMediator`, no `PublishAsync`. Com o `AddTooarkMediator`, para receber a
+falha logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`.
 
 O mediador mantém o contexto de sincronização de quem chamou para o código da aplicação. Numa aplicação com um (Blazor
 Server, WPF, WinForms, MAUI), com `Sequential` cada handler começa no contexto em que o `PublishAsync` foi chamado,

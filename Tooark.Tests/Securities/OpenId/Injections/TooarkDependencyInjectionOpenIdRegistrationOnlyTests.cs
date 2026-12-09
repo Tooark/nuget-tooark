@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -158,14 +159,78 @@ public class TooarkDependencyInjectionOpenIdRegistrationOnlyTests
     Assert.Null(exception);
   }
 
-  // Testa se, sem host, nada confere o Configure à parte: o handler continua com as opções do registro
+  // Testa se, sem host, o Configure à parte é recusado quando as opções do handler interativo são montadas, no primeiro
+  // login, em vez de ignorado
   [Fact]
-  public void AddTooarkEntraSso_WithASeparateConfigureAndWithoutHost_ShouldKeepTheRegistrationOptions()
+  public void AddTooarkEntraSso_WithASeparateConfigureAndWithoutHost_ShouldThrowWhenTheHandlerOptionsAreBuilt()
   {
     // Arrange
     var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
     services.AddTooarkEntraSso(Manager("Entra", EntraValues()));
     services.Configure<EntraOptions>("Entra", options => options.ClientId = "outro");
+    using var provider = services.BuildServiceProvider();
+    var monitor = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => monitor.Get("Entra"));
+
+    // Assert
+    Assert.Equal("Options.OpenId.ConfigureNotRead;EntraOptions", exception.Message);
+  }
+
+  // Testa se, sem host, o handler de API de um preset recusa um Configure à parte do tipo base quando as opções dele são
+  // montadas, na primeira requisição autenticada
+  [Fact]
+  public void AddTooarkEntraBearer_WithASeparateConfigureOfTheBaseTypeAndWithoutHost_ShouldThrowWhenTheHandlerOptionsAreBuilt()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkEntraBearer(Manager("Entra", EntraValues(includeSecret: false)));
+    services.PostConfigure<OpenIdOptions>("Entra", options => options.ClientId = "outra-api");
+    using var provider = services.BuildServiceProvider();
+    var monitor = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => monitor.Get("Entra"));
+
+    // Assert
+    Assert.Equal("Options.OpenId.ConfigureNotRead;OpenIdOptions", exception.Message);
+  }
+
+  // Testa se, sem host, uma fonte adicionada depois do registro que muda a subseção do provedor genérico é recusada
+  // quando as opções do handler de API são montadas, e se o IStartupValidator a recusa antes disso
+  [Fact]
+  public void AddTooarkOpenIdBearer_WithTheSectionChangedAfterTheRegistrationAndWithoutHost_ShouldThrowBeforeUse()
+  {
+    // Arrange
+    var configuration = Manager("Keycloak", new()
+    {
+      ["Authority"] = "https://idp.example.com/realms/tooark",
+      ["ClientId"] = "api"
+    });
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkOpenIdBearer(configuration, "Keycloak");
+    configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["OpenId:Keycloak:ClientId"] = "outra-api" });
+    using var provider = services.BuildServiceProvider();
+    using var validated = services.BuildServiceProvider();
+
+    // Act
+    var handler = Assert.Throws<InternalServerErrorException>(() =>
+      provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("Keycloak"));
+    var startup = Assert.Throws<InternalServerErrorException>(() => validated.GetService<IStartupValidator>()?.Validate());
+
+    // Assert
+    Assert.Equal("Options.OpenId.RegistrationOnly;OpenId:Keycloak:ClientId", handler.Message);
+    Assert.Equal(handler.Message, startup.Message);
+  }
+
+  // Testa se, sem host e sem Configure à parte, as opções do handler são montadas com as do registro
+  [Fact]
+  public void AddTooarkEntraSso_WithoutHostAndWithoutASeparateConfigure_ShouldBuildTheHandlerOptions()
+  {
+    // Arrange
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkEntraSso(Manager("Entra", EntraValues()));
     using var provider = services.BuildServiceProvider();
 
     // Act
@@ -173,6 +238,26 @@ public class TooarkDependencyInjectionOpenIdRegistrationOnlyTests
 
     // Assert
     Assert.Equal("client-id", handler.ClientId);
+  }
+
+  // Testa se, com host, a conferência do início vale para o primeiro login: uma fonte que muda a subseção depois do
+  // início não é conferida de novo quando as opções do handler são montadas
+  [Fact]
+  public void AddTooarkEntraSso_WithTheSectionChangedAfterTheStart_ShouldBuildTheHandlerOptions()
+  {
+    // Arrange
+    var configuration = Manager("Entra", EntraValues());
+    var services = TooarkDependencyInjectionOpenIdTests.CreateServices();
+    services.AddTooarkEntraSso(configuration);
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["OpenId:Entra:ClientId"] = "outro" });
+
+    // Act
+    var exception = Record.Exception(() => provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("Entra"));
+
+    // Assert
+    Assert.Null(exception);
   }
 
   #endregion
