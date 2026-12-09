@@ -308,9 +308,10 @@ to run the security scanner locally.
   OptionsOnStart.Validate<XOptions>(services, options => options.Validate());
   ```
 
-- `OptionsOnStart` (linked from `Shared/`) registers an `IValidateOptions<T>`
-  that throws the exception of the package, and `ValidateOnStart`. The host
-  does not start; without a host, as in a console application that builds the
+- `OptionsOnStart` (linked from `Shared/`: `OptionsOnStart.cs` and
+  `OptionsOnStart.Freeze.cs`) registers an `IValidateOptions<T>` that throws
+  the exception of the package, and `ValidateOnStart`. The host does not
+  start; without a host, as in a console application that builds the
   `ServiceProvider` itself, the failure comes on the first read of the
   options, or earlier, when the application calls
   `IStartupValidator.Validate()` right after building it. A second call for
@@ -322,11 +323,13 @@ to run the security scanner locally.
   checks never run inside the change notification of the configuration, where
   an exception would bring down the running application, and no unchecked
   value reaches a service created later. A validator of your own calls
-  `OptionsOnStart.Freeze<T>` for the same reason. Options the application
-  tunes while it runs, such as the log levels of
-  `TooarkProblemDetailsOptions`, pass `reloadRejected` instead: each reload is
-  rebuilt and checked, a value that fails is discarded and reported, and the
-  last checked value stays in use. Register a
+  `OptionsOnStart.Freeze<T>` for the same reason, and its package links only
+  `OptionsOnStart.Freeze.cs`. Options the application tunes while it runs,
+  such as the log levels of `TooarkProblemDetailsOptions`, call
+  `OptionsOnStart.FollowReload<T>` before `Validate` instead, from
+  `OptionsOnStart.Reload.cs`, linked only by the package that uses it: each
+  reload is rebuilt and checked, a value that fails is discarded and reported,
+  and the last checked value stays in use. Register a
   `ConfigurationChangeTokenSource<T>` for the section the registration reads,
   so the reload reaches them.
 - Do not call `Validate()` on the instance of the registration: a value

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -31,24 +30,29 @@ namespace Tooark.Shared;
 /// derrubando a aplicação que está no ar.
 /// </para>
 /// <para>
-/// Com o aviso de recarga recusada (<c>reloadRejected</c>), as opções acompanham a recarga em vez de congelar: cada
-/// valor novo passa pela mesma montagem e pelas mesmas conferências, e o que falha é descartado, com o aviso, e o último
-/// valor conferido continua valendo. Serve às opções que a aplicação ajusta com ela no ar, como os níveis do log do
-/// Problem Details.
+/// As opções que a aplicação ajusta com ela no ar, como os níveis do log do Problem Details, acompanham a recarga em vez
+/// de congelar (<c>FollowReload</c>, chamado antes deste registro): cada valor novo passa pela mesma montagem e pelas
+/// mesmas conferências, e o que falha é descartado, com um aviso, e o último valor conferido continua valendo.
 /// </para>
 /// <para>
-/// Este arquivo é compilado dentro de cada pacote que o usa (item <c>Compile</c> com <c>Link</c> no .csproj), como tipo
-/// interno, como o <c>StrictConfiguration</c>: a regra fica em um lugar só, sem API pública nova.
+/// A classe é dividida em três arquivos, compilados dentro de cada pacote que os usa (item <c>Compile</c> com
+/// <c>Link</c> no .csproj), como tipo interno, como o <c>StrictConfiguration</c>: este, com a conferência;
+/// <c>OptionsOnStart.Freeze.cs</c>, com o congelamento, que todo pacote que confere as opções linka; e
+/// <c>OptionsOnStart.Reload.cs</c>, com a recarga conferida, só no pacote que a usa. A regra fica em um lugar só, sem
+/// API pública nova, e nenhum pacote carrega código que não roda.
 /// </para>
 /// </remarks>
-internal static class OptionsOnStart
+internal static partial class OptionsOnStart
 {
   #region Methods
 
   /// <summary>
-  /// Registra a conferência das opções finais no início da aplicação e congela o valor conferido, ou, com o aviso de
-  /// recarga recusada, confere também cada recarga.
+  /// Registra a conferência das opções finais no início da aplicação e congela o valor conferido.
   /// </summary>
+  /// <remarks>
+  /// Com a fábrica do tipo já trocada por <c>FollowReload</c>, as opções seguem acompanhando a recarga, com esta mesma
+  /// conferência.
+  /// </remarks>
   /// <typeparam name="TOptions">Tipo das opções.</typeparam>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="validate">
@@ -57,16 +61,7 @@ internal static class OptionsOnStart
   /// <param name="name">
   /// Nome das opções conferidas; nulo para as opções sem nome. As de outros nomes ficam de fora.
   /// </param>
-  /// <param name="reloadRejected">
-  /// Nulo para congelar o valor conferido (<see cref="Freeze{TOptions}"/>). Informado, as opções acompanham a recarga
-  /// (<see cref="FollowReload{TOptions}"/>), e ele recebe o container e a falha de cada valor novo descartado.
-  /// </param>
-  internal static void Validate<TOptions>(
-    IServiceCollection services,
-    Action<TOptions> validate,
-    string? name = null,
-    Action<IServiceProvider, Exception>? reloadRejected = null
-  )
+  internal static void Validate<TOptions>(IServiceCollection services, Action<TOptions> validate, string? name = null)
     where TOptions : class
   {
     var optionsName = name ?? Microsoft.Extensions.Options.Options.DefaultName;
@@ -82,112 +77,11 @@ internal static class OptionsOnStart
 
     services.AddSingleton(new Registration<TOptions>(optionsName));
 
-    if (reloadRejected is null)
-    {
-      Freeze<TOptions>(services);
-    }
-    else
-    {
-      FollowReload<TOptions>(services, reloadRejected);
-    }
+    Freeze<TOptions>(services);
 
     services.AddSingleton<IValidateOptions<TOptions>>(new Validator<TOptions>(optionsName, validate));
     services.AddOptions<TOptions>(optionsName).ValidateOnStart();
   }
-
-  /// <summary>
-  /// Congela as opções do tipo no primeiro valor montado e conferido de cada nome, em cada container.
-  /// </summary>
-  /// <remarks>
-  /// Troca a fábrica de opções do tipo por uma que monta cada nome uma vez, com as configurações e as conferências
-  /// registradas, e devolve sempre o mesmo valor depois. Uma montagem que falha não fica guardada: sem host, a próxima
-  /// leitura tenta de novo e falha de novo. Chamar de novo para o mesmo tipo não troca a fábrica outra vez, e a primeira
-  /// troca vale, também diante de <see cref="FollowReload{TOptions}"/>.
-  /// </remarks>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="services">Coleção de serviços.</param>
-  internal static void Freeze<TOptions>(IServiceCollection services)
-    where TOptions : class
-  {
-    if (!ReplaceFactory<TOptions>(services))
-    {
-      return;
-    }
-
-    // Por fábrica: cada container guarda os próprios valores
-    services.AddSingleton<IOptionsFactory<TOptions>>(provider => new FrozenFactory<TOptions>(Inner<TOptions>(provider)));
-  }
-
-  /// <summary>
-  /// Faz as opções do tipo acompanharem a recarga, conferindo cada valor novo e mantendo o último conferido quando o
-  /// novo falha.
-  /// </summary>
-  /// <remarks>
-  /// <para>
-  /// Troca a fábrica de opções do tipo por uma que monta o valor de novo a cada pedido, com as configurações e as
-  /// conferências registradas, e guarda o último que passou. Uma montagem que falha, por um valor inválido, uma chave
-  /// desconhecida na leitura estrita da seção ou um valor que o binder não converte, devolve o valor guardado e chama o
-  /// <paramref name="reloadRejected"/>; assim, a recarga nunca lança a exceção dentro do aviso de mudança da
-  /// configuração. Sem valor guardado, como no início da aplicação, a falha segue: o host não sobe.
-  /// </para>
-  /// <para>
-  /// O aviso sai uma vez por falha: o <c>IOptionsSnapshot</c> monta as opções de novo a cada escopo, e a mesma falha não
-  /// é avisada a cada requisição. Um valor que passa zera o aviso. Chamar de novo para o mesmo tipo não troca a fábrica
-  /// outra vez, e a primeira troca vale, também diante de <see cref="Freeze{TOptions}"/>.
-  /// </para>
-  /// </remarks>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="services">Coleção de serviços.</param>
-  /// <param name="reloadRejected">Recebe o container e a falha de cada valor novo descartado.</param>
-  internal static void FollowReload<TOptions>(IServiceCollection services, Action<IServiceProvider, Exception> reloadRejected)
-    where TOptions : class
-  {
-    if (!ReplaceFactory<TOptions>(services))
-    {
-      return;
-    }
-
-    // Por fábrica: cada container guarda o próprio último valor
-    services.AddSingleton<IOptionsFactory<TOptions>>(provider =>
-      new ReloadFactory<TOptions>(Inner<TOptions>(provider), exception => reloadRejected(provider, exception)));
-  }
-
-  #endregion
-
-  #region Private Methods
-
-  /// <summary>
-  /// Marca a troca da fábrica de opções do tipo, uma só vez.
-  /// </summary>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="services">Coleção de serviços.</param>
-  /// <returns>Verdadeiro quando a fábrica ainda não foi trocada e deve ser registrada agora.</returns>
-  private static bool ReplaceFactory<TOptions>(IServiceCollection services)
-    where TOptions : class
-  {
-    if (services.Any(descriptor => descriptor.ServiceType == typeof(Factory<TOptions>)))
-    {
-      return false;
-    }
-
-    services.AddSingleton<Factory<TOptions>>();
-    services.AddOptions();
-
-    return true;
-  }
-
-  /// <summary>
-  /// Monta a fábrica padrão, com as configurações e as conferências registradas no container.
-  /// </summary>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="provider">O container.</param>
-  /// <returns>A fábrica padrão do .NET.</returns>
-  private static OptionsFactory<TOptions> Inner<TOptions>(IServiceProvider provider)
-    where TOptions : class =>
-    new(
-      provider.GetServices<IConfigureOptions<TOptions>>(),
-      provider.GetServices<IPostConfigureOptions<TOptions>>(),
-      provider.GetServices<IValidateOptions<TOptions>>());
 
   #endregion
 
@@ -205,84 +99,6 @@ internal static class OptionsOnStart
     /// Nome das opções conferidas.
     /// </summary>
     internal string OptionsName => optionsName;
-  }
-
-  /// <summary>
-  /// Marca o tipo de opções com a fábrica já trocada.
-  /// </summary>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  private sealed class Factory<TOptions>
-    where TOptions : class;
-
-  /// <summary>
-  /// Fábrica de opções que guarda o primeiro valor montado e conferido de cada nome.
-  /// </summary>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="inner">A fábrica padrão, com as configurações e as conferências registradas.</param>
-  private sealed class FrozenFactory<TOptions>(IOptionsFactory<TOptions> inner) : IOptionsFactory<TOptions>
-    where TOptions : class
-  {
-    /// <summary>
-    /// Valores já montados e conferidos, por nome.
-    /// </summary>
-    private readonly ConcurrentDictionary<string, TOptions> _values = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Devolve o valor guardado do nome, ou monta, confere e guarda o primeiro.
-    /// </summary>
-    /// <param name="name">Nome das opções.</param>
-    /// <returns>O primeiro valor montado e conferido do nome.</returns>
-    public TOptions Create(string name) =>
-      _values.TryGetValue(name, out var value) ? value : _values.GetOrAdd(name, inner.Create(name));
-  }
-
-  /// <summary>
-  /// Fábrica de opções que monta e confere cada valor novo e mantém o último conferido quando o novo falha.
-  /// </summary>
-  /// <typeparam name="TOptions">Tipo das opções.</typeparam>
-  /// <param name="inner">A fábrica padrão, com as configurações e as conferências registradas.</param>
-  /// <param name="rejected">Recebe a falha de cada valor novo descartado, uma vez por falha.</param>
-  private sealed class ReloadFactory<TOptions>(IOptionsFactory<TOptions> inner, Action<Exception> rejected) : IOptionsFactory<TOptions>
-    where TOptions : class
-  {
-    /// <summary>
-    /// Último valor montado e conferido, por nome.
-    /// </summary>
-    private readonly ConcurrentDictionary<string, TOptions> _values = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Mensagem da última falha avisada, por nome.
-    /// </summary>
-    private readonly ConcurrentDictionary<string, string> _rejected = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Monta e confere o valor do nome, ou devolve o último conferido quando a montagem falha.
-    /// </summary>
-    /// <param name="name">Nome das opções.</param>
-    /// <returns>O valor novo, quando passa, ou o último conferido.</returns>
-    public TOptions Create(string name)
-    {
-      try
-      {
-        var value = inner.Create(name);
-
-        _values[name] = value;
-        _rejected.TryRemove(name, out _);
-
-        return value;
-      }
-      catch (Exception exception) when (_values.TryGetValue(name, out var current))
-      {
-        // A mesma falha só é avisada uma vez: o IOptionsSnapshot monta de novo a cada escopo
-        if (!_rejected.TryGetValue(name, out var last) || !string.Equals(last, exception.Message, StringComparison.Ordinal))
-        {
-          _rejected[name] = exception.Message;
-          rejected(exception);
-        }
-
-        return current;
-      }
-    }
   }
 
   /// <summary>

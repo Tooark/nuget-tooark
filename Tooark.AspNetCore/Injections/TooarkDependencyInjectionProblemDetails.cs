@@ -85,14 +85,14 @@ public static partial class TooarkDependencyInjection
       ServiceDescriptor.Singleton<IPostConfigureOptions<ProblemDetailsOptions>, ValidationProblemPostConfigure>());
     services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<MvcOptions>, ValidationProblemMvcSetup>());
 
+    // As opções acompanham a recarga da configuração, com a mesma conferência do início: o valor novo que falha é
+    // descartado, com um aviso no log, e o último conferido continua valendo. Vem antes da conferência, que assim não
+    // congela o valor
+    OptionsOnStart.FollowReload<TooarkProblemDetailsOptions>(services, ProblemDetailsReloadRejected);
+
     // Confere os níveis do log das opções finais no início da aplicação, de onde quer que venham: a seção, a ação da
-    // outra sobrecarga ou um services.Configure da aplicação. Um nível inválido quebraria o log da exceção respondida.
-    // As opções acompanham a recarga da configuração, com a mesma conferência: o valor novo que falha é descartado,
-    // com um aviso no log, e o último conferido continua valendo
-    OptionsOnStart.Validate<TooarkProblemDetailsOptions>(
-      services,
-      options => options.Validate(),
-      reloadRejected: ProblemDetailsReloadRejected);
+    // outra sobrecarga ou um services.Configure da aplicação. Um nível inválido quebraria o log da exceção respondida
+    OptionsOnStart.Validate<TooarkProblemDetailsOptions>(services, options => options.Validate());
 
     // Retorna os serviços
     return services;

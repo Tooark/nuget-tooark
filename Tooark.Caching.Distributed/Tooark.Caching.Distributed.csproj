@@ -29,7 +29,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
     <Compile Include="..\Shared\OptionsGuard.cs" Link="Shared\OptionsGuard.cs" />
-    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 

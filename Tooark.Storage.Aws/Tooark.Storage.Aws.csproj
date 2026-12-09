@@ -25,6 +25,7 @@
     <Compile Include="..\Shared\OptionsGuard.cs" Link="Shared\OptionsGuard.cs" />
     <Compile Include="..\Shared\AwsSdkSupport.cs" Link="Shared\AwsSdkSupport.cs" />
     <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 

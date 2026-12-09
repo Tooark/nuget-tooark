@@ -18,6 +18,7 @@
   <!-- Conferência das opções no início da aplicação, compartilhada como código-fonte (tipo interno) -->
   <ItemGroup>
     <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 
