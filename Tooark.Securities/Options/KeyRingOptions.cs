@@ -30,10 +30,12 @@ namespace Tooark.Securities.Options;
 /// Estas opções só montam o builder do Data Protection no registro e não passam pelo sistema de options. Um
 /// <c>services.Configure</c> ou <c>PostConfigure</c> de <see cref="KeyRingOptions"/> à parte não seria lido: impede o
 /// host de subir, com <c>Options.DataProtection.ConfigureNotRead</c>. Uma fonte de configuração adicionada depois do
-/// registro que muda a seção também, com <c>Options.DataProtection.RegistrationOnly;{chave}</c>. Para um valor de um
-/// cofre, como <see cref="CertificatePassword"/>, use a fonte de configuração do <c>Tooark.Secrets</c> adicionada antes
-/// do registro, ou a ação; para ajustar o Data Protection depois do registro, use <c>services.AddDataProtection()</c>
-/// ou <see cref="ConfigureDataProtection"/>.
+/// registro que muda a seção também, com <c>Options.DataProtection.RegistrationOnly;{chave}</c>. Sem host, como numa
+/// aplicação de console que monta o <c>ServiceProvider</c> por conta própria, as duas conferências rodam no primeiro
+/// uso do Data Protection, ou antes, com <c>IStartupValidator.Validate()</c>. Para um valor de um cofre, como
+/// <see cref="CertificatePassword"/>, use a fonte de configuração do <c>Tooark.Secrets</c> adicionada antes do
+/// registro, ou a ação; para ajustar o Data Protection depois do registro, use <c>services.AddDataProtection()</c> ou
+/// <see cref="ConfigureDataProtection"/>.
 /// </para>
 /// <para>
 /// Para dados que ficam gravados por tempo indeterminado (colunas criptografadas no banco), use

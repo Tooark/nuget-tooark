@@ -468,9 +468,10 @@ builder.Services.AddTooarkProblemDetails(builder.Configuration);
   desconhecida, um nível que não é um valor de `LogLevel` ou um valor que o binder não converte, ele é descartado, o
   valor anterior continua valendo e um aviso (`Warning`) sai no log, na categoria
   `Tooark.AspNetCore.ExceptionHandling.TooarkProblemDetailsOptions`, uma vez para cada falha diferente; a recarga
-  nunca derruba a aplicação que está no ar. É a exceção entre as opções do Tooark, que ficam com o valor conferido no
-  início até a aplicação reiniciar. O `IOptions<TooarkProblemDetailsOptions>` fica com o primeiro valor lido, como
-  qualquer `IOptions` do .NET.
+  nunca derruba a aplicação que está no ar, mas o valor inválido que ficar na configuração impede o próximo início,
+  como qualquer valor inválido. É a exceção entre as opções do Tooark, que ficam com o valor conferido no início até a
+  aplicação reiniciar. O `IOptions<TooarkProblemDetailsOptions>` fica com o primeiro valor lido, como qualquer
+  `IOptions` do .NET.
 
 ```csharp
 builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>

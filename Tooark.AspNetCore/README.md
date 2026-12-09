@@ -469,9 +469,10 @@ builder.Services.AddTooarkProblemDetails(builder.Configuration);
   same check of the levels. With an unknown key, a level that is not a `LogLevel` value or a value the binder cannot
   convert, it is discarded, the previous value stays in use and a warning (`Warning`) goes to the log, in the
   `Tooark.AspNetCore.ExceptionHandling.TooarkProblemDetailsOptions` category, once for each different failure; the
-  reload never brings down the running application. It is the exception among the Tooark options, which keep the value
-  checked at start until the application restarts. `IOptions<TooarkProblemDetailsOptions>` keeps the first value read,
-  like any .NET `IOptions`.
+  reload never brings down the running application, but an invalid value left in the configuration stops the next
+  start, like any invalid value. It is the exception among the Tooark options, which keep the value checked at start
+  until the application restarts. `IOptions<TooarkProblemDetailsOptions>` keeps the first value read, like any .NET
+  `IOptions`.
 
 ```csharp
 builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>

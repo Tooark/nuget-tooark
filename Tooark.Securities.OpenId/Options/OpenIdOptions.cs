@@ -21,9 +21,12 @@ namespace Tooark.Securities.OpenId.Options;
 /// </para>
 /// <para>
 /// Estas opções só montam o handler no registro e não passam pelo sistema de options. Um <c>services.Configure</c> ou
-/// <c>PostConfigure</c> delas, com ou sem nome, impede o host de subir com <c>Options.OpenId.ConfigureNotRead;{tipo}</c>,
-/// e uma fonte de configuração adicionada depois do registro que muda a subseção também, com
-/// <c>Options.OpenId.RegistrationOnly;{chave}</c>. Para ajustar o handler depois do registro, use
+/// <c>PostConfigure</c> delas, com ou sem nome, impede o host de subir com
+/// <c>Options.OpenId.ConfigureNotRead;{tipo}</c>, e uma fonte de configuração adicionada depois do registro que muda a
+/// subseção também, com <c>Options.OpenId.RegistrationOnly;{chave}</c>. Sem host, como numa aplicação de console que
+/// monta o <c>ServiceProvider</c> por conta própria, as duas conferências rodam quando as opções do handler são
+/// montadas, no primeiro login ou na primeira requisição autenticada, ou antes, com
+/// <c>IStartupValidator.Validate()</c>. Para ajustar o handler depois do registro, use
 /// <c>services.PostConfigure&lt;OpenIdConnectOptions&gt;</c> ou <c>&lt;JwtBearerOptions&gt;</c> com o nome do provedor.
 /// </para>
 /// </remarks>
