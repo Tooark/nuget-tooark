@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -306,7 +307,7 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
         "width" or "height" => SizeOf(value),
         "start" => value is JsonValue number && number.TryGetValue(out int start) ? start : null,
         "type" => StringOf(value) is { } listType && ListTypes.Contains(listType) ? listType : null,
-        "language" => StringOf(value) is { } language && LanguageRegex().IsMatch(language) ? language : null,
+        "language" => StringOf(value) is { } language && Allowed(LanguageRegex(), language) ? language : null,
         _ => null
       };
 
@@ -360,9 +361,9 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
       JsonNode? accepted = name switch
       {
         "target" => value is not null && LinkTargets.Contains(value) ? value : null,
-        "rel" => value is not null && RelRegex().IsMatch(value) ? value : null,
+        "rel" => value is not null && Allowed(RelRegex(), value) ? value : null,
         "title" => value,
-        "color" or "backgroundColor" => value is not null && ColorRegex().IsMatch(value.Trim()) ? value.Trim() : null,
+        "color" or "backgroundColor" => value is not null && Allowed(ColorRegex(), value.Trim()) ? value.Trim() : null,
         _ => null
       };
 
@@ -417,7 +418,7 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
       return double.IsFinite(number) && number > 0 && number <= 100_000 ? JsonValue.Create(number) : null;
     }
 
-    return json.TryGetValue(out string? text) && DimensionRegex().IsMatch(text) ? JsonValue.Create(text) : null;
+    return json.TryGetValue(out string? text) && Allowed(DimensionRegex(), text) ? JsonValue.Create(text) : null;
   }
 
   /// <summary>
@@ -435,6 +436,19 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
   private static string? StringOf(JsonNode? value) =>
     value is JsonValue json && json.TryGetValue(out string? text) ? text : null;
 
+  /// <summary>
+  /// Confere um valor com a regex de uma lista de permissão.
+  /// </summary>
+  /// <remarks>
+  /// As listas só aceitam ASCII: com <see cref="RegexOptions.IgnoreCase"/>, o <c>[a-z]</c> do .NET aceita também o
+  /// sinal de Kelvin (U+212A), que o componente recusa. As regexes terminam em <c>\z</c>, e não em <c>$</c>, que
+  /// aceitaria uma quebra de linha no fim do valor.
+  /// </remarks>
+  /// <param name="regex">A regex da lista de permissão.</param>
+  /// <param name="value">O valor de entrada.</param>
+  /// <returns>Verdadeiro quando o valor é ASCII e a regex aceita o valor inteiro.</returns>
+  private static bool Allowed(Regex regex, string value) => Ascii.IsValid(value) && regex.IsMatch(value);
+
   #endregion
 
   #region Regex Generated Methods
@@ -444,7 +458,7 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
   /// </summary>
   /// <returns>Regex gerada em tempo de compilação.</returns>
   [GeneratedRegex(
-    @"^(#[0-9a-f]{3,8}|[a-z]{3,24}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]{1,40}\))$",
+    @"^(#[0-9a-f]{3,8}|[a-z]{3,24}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]{1,40}\))\z",
     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
     RegexTimeoutMilliseconds
   )]
@@ -454,21 +468,21 @@ public sealed partial class WysiwygSanitizerService : IWysiwygSanitizerService
   /// Linguagem de bloco de código, que vira classe CSS na renderização.
   /// </summary>
   /// <returns>Regex gerada em tempo de compilação.</returns>
-  [GeneratedRegex(@"^[a-z0-9_+#.-]{1,32}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  [GeneratedRegex(@"^[a-z0-9_+#.-]{1,32}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
   private static partial Regex LanguageRegex();
 
   /// <summary>
   /// Valor de <c>rel</c> do link: palavras separadas por um espaço.
   /// </summary>
   /// <returns>Regex gerada em tempo de compilação.</returns>
-  [GeneratedRegex(@"^[a-z]{1,20}( [a-z]{1,20}){0,4}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  [GeneratedRegex(@"^[a-z]{1,20}( [a-z]{1,20}){0,4}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
   private static partial Regex RelRegex();
 
   /// <summary>
   /// Largura ou altura de imagem em texto: número, em pixels ou em porcentagem.
   /// </summary>
   /// <returns>Regex gerada em tempo de compilação.</returns>
-  [GeneratedRegex(@"^\d{1,5}(\.\d{1,2})?(px|%)?$", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
+  [GeneratedRegex(@"^[0-9]{1,5}(\.[0-9]{1,2})?(px|%)?\z", RegexOptions.CultureInvariant, RegexTimeoutMilliseconds)]
   private static partial Regex DimensionRegex();
 
   #endregion

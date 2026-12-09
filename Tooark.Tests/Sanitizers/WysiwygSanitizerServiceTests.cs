@@ -264,6 +264,8 @@ public class WysiwygSanitizerServiceTests
   [InlineData("url(javascript:alert(1))", false)]
   [InlineData("var(--cor)", false)]
   [InlineData("oklch(70% 0.1 200)", false)]
+  [InlineData(" red\n", true)]
+  [InlineData("blacK", false)]
   public void Sanitize_ShouldValidateColors(string cor, bool aceita)
   {
     // Arrange
@@ -274,6 +276,77 @@ public class WysiwygSanitizerServiceTests
 
     // Assert
     Assert.Equal(aceita, marca["attrs"]?["color"] is not null);
+  }
+
+  // Testa se a linguagem do bloco de código só passa com o valor inteiro em ASCII: uma quebra de linha no fim e o sinal
+  // de Kelvin (U+212A), que o IgnoreCase do .NET casaria com o k, tiram o atributo
+  [Theory]
+  [InlineData("csharp", true)]
+  [InlineData("C++", true)]
+  [InlineData("objective-c", true)]
+  [InlineData("js\n", false)]
+  [InlineData("Kotlin", false)]
+  [InlineData("js css", false)]
+  public void Sanitize_ShouldValidateCodeBlockLanguage(string linguagem, bool aceita)
+  {
+    // Arrange
+    var bloco = new JsonObject
+    {
+      ["type"] = "codeBlock",
+      ["attrs"] = new JsonObject { ["language"] = linguagem },
+      ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "var x = 1;" })
+    };
+
+    // Act
+    var resultado = PrimeiroBloco(Documento(bloco));
+
+    // Assert
+    Assert.Equal(aceita ? linguagem : null, resultado!["attrs"]?["language"]?.GetValue<string>());
+  }
+
+  // Testa se o rel do link só passa com o valor inteiro em ASCII
+  [Theory]
+  [InlineData("noopener noreferrer nofollow", true)]
+  [InlineData("nofollow\n", false)]
+  [InlineData("nofollow K", false)]
+  public void Sanitize_ShouldValidateLinkRel(string rel, bool aceito)
+  {
+    // Arrange
+    var link = new JsonObject
+    {
+      ["type"] = "link",
+      ["attrs"] = new JsonObject { ["href"] = "https://tooark.com", ["rel"] = rel }
+    };
+
+    // Act
+    var atributos = Marcas(link)![0]!["attrs"]!;
+
+    // Assert
+    Assert.Equal(aceito ? rel : null, atributos["rel"]?.GetValue<string>());
+  }
+
+  // Testa se a largura em texto só passa com o valor inteiro e com dígitos ASCII
+  [Theory]
+  [InlineData("100px", true)]
+  [InlineData("50%", true)]
+  [InlineData("12.5", true)]
+  [InlineData("100px\n", false)]
+  [InlineData("١٠٠px", false)]
+  [InlineData("１００", false)]
+  public void Sanitize_ShouldValidateImageWidthText(string largura, bool aceita)
+  {
+    // Arrange
+    var imagem = new JsonObject
+    {
+      ["type"] = "image",
+      ["attrs"] = new JsonObject { ["src"] = "https://cdn.tooark.com/foto.png", ["width"] = largura }
+    };
+
+    // Act
+    var resultado = PrimeiroBloco(Documento(imagem));
+
+    // Assert
+    Assert.Equal(aceita ? largura : null, resultado!["attrs"]?["width"]?.GetValue<string>());
   }
 
   // Testa se o alinhamento fora dos quatro previstos cai

@@ -347,14 +347,14 @@ The rules:
   `AllowCredentials` set to `false` (the option does not apply here): `https://bank.com@scam.com` goes to `scam.com`.
   A rejected link leaves the mark and the text stays; a rejected image or video leaves the document; a rejected
   `poster` leaves alone;
-- **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`. Others (`oklch()`, `var()`) are dropped, as in
-  the component;
+- **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`, in ASCII. Others (`oklch()`, `var()`) are
+  dropped, as in the component;
 - **`textAlign`** only in `left`, `center`, `right` and `justify`; the heading **`level`** becomes an integer between
   1 and 4, and 1 when it is not an integer;
-- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of
-  letters; **`language`** only with up to 32 letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and **`height`**
-  only as a positive number up to 100000, or as text with a number optionally followed by `px` or `%`. Another value
-  drops the attribute, and the node or mark stays;
+- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of ASCII
+  letters; **`language`** only with up to 32 ASCII letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and
+  **`height`** only as a positive number up to 100000, or as text with a number in ASCII digits optionally followed by
+  `px` or `%`. Another value, also one with a line break at the end, drops the attribute, and the node or mark stays;
 - **an empty text node** is dropped, because ProseMirror rejects it and the whole document would no longer open;
 - **a document that loses all its blocks** becomes the component's empty document (one paragraph);
 - **nesting** beyond 64 levels is cut.

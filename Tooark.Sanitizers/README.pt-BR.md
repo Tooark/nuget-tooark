@@ -343,13 +343,14 @@ As regras:
   com prefixo, como no componente. Usuário e senha na URL são sempre recusados, como com `AllowCredentials` em
   `false` (a opção não vale aqui): `https://banco.com@golpe.com` leva a `golpe.com`. O link recusado sai da marca e o
   texto fica; a imagem ou o vídeo recusado sai do documento; o `poster` recusado sai sozinho;
-- **cores** só em hex, nome CSS ou `rgb()`/`hsl()` sem `;`. As demais (`oklch()`, `var()`) caem, como no componente;
+- **cores** só em hex, nome CSS ou `rgb()`/`hsl()` sem `;`, em ASCII. As demais (`oklch()`, `var()`) caem, como no
+  componente;
 - **`textAlign`** só em `left`, `center`, `right` e `justify`; o **`level`** do título vira inteiro entre 1 e 4, e 1
   quando não é inteiro;
-- **`target`** só em `_blank`, `_self`, `_parent` e `_top`; **`rel`** só com até cinco palavras feitas de letras;
-  **`language`** só com até 32 letras, dígitos, `_`, `+`, `#`, `.` ou `-`; **`width`** e **`height`** só como número
-  positivo até 100000, ou como texto com um número seguido ou não de `px` ou `%`. Outro valor tira o atributo, e o nó
-  ou a marca fica;
+- **`target`** só em `_blank`, `_self`, `_parent` e `_top`; **`rel`** só com até cinco palavras feitas de letras
+  ASCII; **`language`** só com até 32 letras ASCII, dígitos, `_`, `+`, `#`, `.` ou `-`; **`width`** e **`height`** só
+  como número positivo até 100000, ou como texto com um número em dígitos ASCII seguido ou não de `px` ou `%`. Outro
+  valor, também um com quebra de linha no fim, tira o atributo, e o nó ou a marca fica;
 - **nó de texto vazio** cai, porque o ProseMirror o recusa e o documento inteiro deixaria de abrir;
 - **documento que perde todos os blocos** vira o documento vazio do componente (um parágrafo);
 - **aninhamento** além de 64 níveis é cortado.
