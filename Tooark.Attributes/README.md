@@ -151,7 +151,7 @@ If you configure `ErrorMessage` or `ErrorMessageResourceName` on the attribute, 
 
 **Non-text values.** The value is converted with `ToString()` before validation, so a `Uri` or a custom type with a suitable `ToString()` works.
 
-**Regular expression timeout.** Every regular expression runs with a 300 ms limit. Input that causes excessive backtracking is **rejected**, and the exception does not escape the attribute.
+**Regular expression timeout.** Every regular expression runs with a 300 ms limit (`Validation.DefaultTimeout`, from `Tooark.Validations`). Input that causes excessive backtracking is **rejected**, and the exception does not escape the attribute. The expressions go through `Validation.IsMatch`, so each compiled pattern stays in the `Tooark.Validations` cache, shared by every attribute.
 
 **Configuration error.** An impossible configuration — unknown document type, video link with no provider — throws `InternalServerErrorException` on the first validation of a filled value (a missing value is reported as `Field.Required` before the configuration is checked). It is not a failure of the data but of the attribute applied in code; the keys are in `Tooark.Attributes.Messages.AttributeErrorMessages`.
 

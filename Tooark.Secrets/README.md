@@ -50,6 +50,10 @@ The package has **no cloud SDK**: each store lives in its own package.
   Kubernetes/AppRole auth in Vault. A store access key kept in `appsettings.json` would only move the secret around.
 - **Fails at startup** — an unreachable store, a missing permission or a timeout keeps the application from starting,
   unless `Optional`.
+- **One provider per application** — AWS, Google Cloud and Vault read the same `Secrets` section, so two of them do
+  not live together. With Tooark's strict configuration, on by default, the keys that belong to one (such as Google
+  Cloud's `ProjectId`) stop the other from starting; without it, the first registered `ISecretService` wins, and the
+  second registration is ignored without warning.
 
 ---
 
@@ -132,17 +136,23 @@ top: `AddTooarkSecretsAws(options => options.SecretsPrefix = "arkuest/prod")`.
   `ISecretService` reads.
 - **`TimeoutSeconds`**: covers the whole load, with every listing and read from the store and the login, when there is
   one. Startup waits until the load finishes or the time runs out; after that, the load is cancelled and counts as a
-  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken`. It
+  failure (see `Optional`). It does not apply to `ISecretService`, which follows the caller's `CancellationToken` and
+  the time limit of each provider call (in Vault, `RequestTimeoutSeconds`; in AWS and Google, the client default). It
   accepts 1 to 300 seconds; outside that, the application does not start, with `Options.Secrets.TimeoutInvalid;1;300`,
   even with `Optional`.
 - **`CacheMinutes`**: during that time, reading the same name again returns the stored value without calling the
   store; a rotated secret only shows up after the stored value expires. The cache lives in the process memory, per
-  name, with the exact casing, and also serves `GetFieldAsync`. A negative value stops the application from starting,
-  with `Options.Secrets.CacheMinutesInvalid`.
+  name, with the exact casing, and also serves `GetFieldAsync`. An expired value leaves memory on the next read of the
+  same name, before the store is called, even when that call fails or does not find the secret; a name that is not
+  read again stays stored. A negative value stops the application from starting, with
+  `Options.Secrets.CacheMinutesInvalid`.
 
-The options are validated at registration, both of the source and of `ISecretService`. With Tooark's strict
-configuration, on by default, a key in the `Secrets` section that the provider in use does not know also stops the
-application from starting.
+The configuration source checks its options when it is added, because it reads the store while the configuration is
+built. The `ISecretService` registration checks the section there and the values when the application starts, with the
+final options: the section, the `Action` and any `services.Configure<...>` or `PostConfigure` of the application;
+without a host, the failure comes on the first injection of the service. To get the failure right after building the
+container, call `provider.GetService<IStartupValidator>()?.Validate()`. With Tooark's strict configuration, on by
+default, a key in the `Secrets` section that the provider in use does not know fails both registrations.
 
 ---
 
@@ -221,6 +231,14 @@ public sealed class TenantService(ISecretService secrets)
     secrets.GetFieldAsync($"arkuest/tenants/{tenant}", "ApiKey", cancellationToken);
 }
 ```
+
+### For a new store
+
+A new store derives from `SecretServiceBase`, implementing only `ReadAsync` (the cache and `GetFieldAsync` come from
+the base), and from `SecretsConfigurationProvider`, implementing only `LoadEntriesAsync`, which returns the entries
+with names relative to the prefix (`RelativeName` applies the one-level boundary). `ToConfigurationValue` turns a JSON
+value from the store into a configuration value with the same rule as `ExpandJson` and `GetFieldAsync`: text as is,
+`null` as null, and numbers, booleans, objects and lists in JSON format.
 
 ---
 

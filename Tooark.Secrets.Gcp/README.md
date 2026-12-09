@@ -67,6 +67,56 @@ The `IConfigurationBuilder` `AddTooarkSecretsGcp` requires `SecretsPrefix`, `Par
 `IServiceCollection` one registers `ISecretService`; the Secret Manager client is created on first use, and a
 `SecretManagerServiceClient` already registered by the application is used instead.
 
+The `IServiceCollection` registration reads the section with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options: the
+section, the `Action` and any `services.Configure<GcpSecretsOptions>` or `PostConfigure` of the application. An
+invalid value keeps the host from starting; without a host, the failure comes on the first injection of the service.
+To get the failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`.
+Only the first registration counts: a second call checks its own section and does not replace the options or the
+service.
+
+Creating `GcpSecretService` directly, without the registration, also validates the options: without `ProjectId`, it
+fails with `Options.Secrets.Gcp.ProjectIdNotConfigured`.
+
+### Where the `ISecretService` options come from
+
+The `ISecretService` options add up from three places and are checked together when the application starts. The value
+checked at start holds until the application restarts: a configuration reload after the start, such as an
+`appsettings.json` edited while the application runs, reaches neither the options, not even through
+`IOptionsMonitor<T>`, nor the services, is not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json` or the environment variable `Secrets__ProjectId`):
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkSecretsGcp(builder.Configuration,
+    options => options.ProjectId = "my-project");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**:
+
+```csharp
+using Tooark.Secrets.Gcp.Options;
+
+builder.Services.AddTooarkSecretsGcp(builder.Configuration);
+
+// projectId: the project the application reads from elsewhere
+builder.Services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = projectId);
+```
+
+A `services.Configure` registered before `AddTooarkSecretsGcp` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
+
+The configuration source (`builder.Configuration.AddTooarkSecretsGcp()`) reads the store while the configuration is
+built, before the container exists: it does not see a `services.Configure` and checks its own options when it is
+added. Provide its options in the section or in its own `Action`.
+
 ### `GcpSecretsOptions` properties
 
 Besides the [common options](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Secrets/README.md#secretsoptions-properties):
@@ -132,6 +182,9 @@ those secrets.
 - **Same name** — with the same name in a secret and a parameter, the secret wins.
 - **`ISecretService`** — the name is the secret's identifier in the options' project; a missing secret, or one whose
   `latest` version is disabled, returns null.
+- **Cancellation** — when the caller cancels the `CancellationToken`, the read throws `OperationCanceledException`,
+  with the gRPC error in `InnerException`, as in the AWS and Vault providers. A `Cancelled` from Google with the token
+  still active is a failure, `Secrets.OperationFailed`.
 
 ---
 

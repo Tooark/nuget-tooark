@@ -138,9 +138,13 @@ The common options live in the `Storage` section, together with the provider's
   invalid value stops the application from starting, with `Options.Storage.CacheControlInvalid`. `UploadAsync` has no
   `Cache-Control` per call, to keep its contract unchanged: use this option, or the direct upload.
 
-The options are validated when the provider is registered: a value outside its range stops the application from
-starting. With Tooark's strict configuration, on by default, a key in the section that the provider in use does not
-know, such as `CredentialsJson` with the AWS provider, also stops it.
+The section is read when the provider is registered, with Tooark's strict configuration, on by default: a key that the
+provider in use does not know, such as `CredentialsJson` with the AWS provider, fails there. The values are checked
+when the application starts, with the final options: the section, the registration's `Action` and any
+`services.Configure<...>` or `PostConfigure` of the application, which can provide a credential read from a secret
+store. A value outside its range stops the application from starting; without a host, the failure comes on the first
+injection of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. The provider's client is built from those same final options.
 
 ---
 
@@ -158,6 +162,9 @@ Every operation accepts `bucket` (optional: without it, the options' bucket appl
 | `ExistsAsync(key)`                                   | `bool`              | Tells whether the object exists                                                                                |
 | `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Object data without downloading the content; null when it does not exist                                       |
 | `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | Temporary URL to read (GET) or write (PUT) without credentials. Without `expiration`, the options' one applies |
+
+`UploadAsync` sends a seekable stream whole: it goes back to the start before sending, whatever the position, and the
+stream's position changes. A non-seekable stream is sent from where it is.
 
 The signed URL is computed **locally**, without querying the storage: generating it does not check whether the object
 exists.
@@ -244,6 +251,17 @@ provider implements the protected `...CoreAsync` methods, which receive everythi
 `StorageServiceBase`, they are `UploadCoreAsync`, `DownloadCoreAsync`, `DeleteCoreAsync`, `GetInfoCoreAsync` and
 `GetSignedUrlCoreAsync` (`ExistsAsync` comes from `GetInfoCoreAsync`); in `DirectUploadServiceBase`,
 `StartUploadCoreAsync`, `CompleteUploadCoreAsync`, `AbortUploadCoreAsync` and `CreateUploadFormCoreAsync`.
+
+`UploadAsync` rewinds a seekable stream before calling `UploadCoreAsync`, so the provider always sends the whole
+content; a non-seekable stream goes as is.
+
+The bases also give the provider what every provider needs from the options, as protected members:
+
+- **`UploadPartSizeBytes`** (both bases): `UploadPartSizeMegabytes` in bytes, for the upload's parts and blocks.
+- **`DefaultCacheControl`** (`StorageServiceBase`): the options' `CacheControl` without whitespace at the ends, or
+  `null` when not configured, for the object sent by `UploadCoreAsync`.
+- **`NormalizeETag`** (both bases): the provider's ETag without whitespace at the ends and without quotes, with the
+  same rule in both.
 
 | Validation                                                                      | Exception                      | Message                                    |
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |

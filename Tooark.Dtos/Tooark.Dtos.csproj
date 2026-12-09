@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Dtos</PackageId>
-    <Title>Tooark.Dtos</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, dto, api, pagination, search, response, aspnetcore, .NET</PackageTags>
-    <Summary>Management of base DTOs in .NET projects.</Summary>
-    <PackageDescription>Package for managing base DTOs in .NET applications.</PackageDescription>
-    <Description>Library to management and maintenance of base DTOs in .NET projects.</Description>
+    <Description>Library with base DTOs for .NET APIs: search and pagination requests with a page size limit, and a standard response with data, errors, pagination and metadata that translates the error keys of the Tooark validations.</Description>
+    <PackageTags>tooark;toolkit;dto;api;pagination;search;response;aspnetcore;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

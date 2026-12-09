@@ -197,10 +197,51 @@ builder.Services.AddTooarkMediaVideo(builder.Configuration);
 builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600);
 ```
 
-The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
-and validated at registration, without running FFmpeg: a value out of range stops the application at startup with
-`Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
-registration sets the options of the service and decides the startup check.
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
+(`ValidateOnStart`), with the final options, without running FFmpeg: a value out of range stops the application from
+starting with `Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on the
+first injection of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. Only the first registration sets the options of the service:
+the second call only checks its own section. `CheckOnStartup` also comes from the final options.
+
+The limits of the ranges are public constants of `MediaVideoOptions`, for an application that checks its own settings
+against them: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,
+`MaximumProbeTimeoutSeconds`, `MaximumThreads`, `MaximumSegmentDurationSeconds`, `MinimumCrf`, `MaximumCrf` and
+`MaximumFrameRate`.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration, options => options.MaxDurationSeconds = 600);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module:
+
+```csharp
+using Tooark.Media.Video.Options;
+
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+
+builder.Services.PostConfigure<MediaVideoOptions>(options => options.CheckOnStartup = false);
+```
+
+A `services.Configure` registered before `AddTooarkMediaVideo` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### Options — `Media:Video`
 
@@ -276,8 +317,9 @@ What each option changes in practice:
   segment boundary. 6 seconds is Apple's recommendation: shorter segments start and switch faster, with more files and
   more requests.
 - **`Preset`:** trades CPU time for file size: at the same quality, a slower preset makes a smaller file. `veryfast` is
-  much faster than `medium`, with slightly larger files, which suits a worker processing user uploads. A name outside the
-  list, or not in lowercase, fails at startup with `Options.Media.Video.PresetNotSupported`.
+  much faster than `medium`, with slightly larger files, which suits a worker processing user uploads. The name is
+  case-insensitive (`VeryFast` means `veryfast`), and a name outside the list fails at startup with
+  `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** lower is better and larger; about every 6 points double or halve the size. At 23 the loss does not show on a
   phone. The bitrate also has a cap per resolution, so the HLS never goes above the bandwidth its playlist declares.
 - **`MaxFrameRate`:** a video with more frames, like the 240 fps slow motion of a phone, comes out at 60: above that the
@@ -291,10 +333,11 @@ What each option changes in practice:
   out, and that player gets no video. Without `HdrOutput`, it has no effect.
 - **`HdrCrf`:** like `Crf`, lower is better and larger. HEVC reaches the same quality with fewer bits, and 28 in libx265
   is close to 23 in libx264. The HDR series uses the same `Preset` and the same bitrate cap per resolution.
-- **`CheckOnStartup`:** on, the registration adds a hosted service (`IHostedService`) that calls `EnsureAvailableAsync`
-  when the host starts: without the full FFmpeg (binaries, encoders, filters, and `libx265` with `HdrOutput`), the
-  application does not start. Every application that registers the package needs that FFmpeg, an API that only calls
-  `ProbeAsync` included. Turn it off in an application that registers the package but does not process videos; the
+- **`CheckOnStartup`:** the registration adds a hosted service (`IHostedService`) that, with the option on in the
+  final options, calls `EnsureAvailableAsync` when the host starts: without the full FFmpeg (binaries, encoders,
+  filters, and `libx265` with `HdrOutput`), the application does not start. Every application that registers the
+  package needs that FFmpeg, an API that only calls `ProbeAsync` included. Turn it off in an application that
+  registers the package but does not process videos, in the section, in the `Action` or in a separate `Configure`; the
   check then runs on first use.
 
 ---
@@ -326,8 +369,10 @@ public interface IVideoProcessor
   stream, the dimensions and the duration, and reports the dynamic range (`Sdr`, `Pq` or `Hlg`). It takes less than a
   second.
 - **`ProcessAsync`** takes local file paths (download the upload to a temporary file first) and writes into an
-  **empty or new** output folder. On failure, timeout or cancellation, ffmpeg is stopped with its children and everything
-  written to the folder is deleted: no half-done rendition is ever left looking complete.
+  **empty or new** output folder. Both paths are checked before the video is opened and before ffmpeg runs, so a wrong
+  output folder fails right away; the folder is only created after the probe, and a refused video leaves none behind. On
+  failure, timeout or cancellation, ffmpeg is stopped with its children and everything written to the folder is deleted:
+  no half-done rendition is ever left looking complete.
 
 ### Request — `VideoProcessRequest`
 
@@ -394,7 +439,8 @@ renditions `1080p-hdr.mp4` and `hls/1080p-hdr/` and so on come next to the SDR o
 (`Sdr`, `Pq` or `Hlg`) and `VideoCodec` (`h264` or `hevc`).
 
 `VideoProcessResult.Files` lists every file with its path relative to the folder (with `/`), its content type and its
-length, ready to upload the whole folder under a prefix:
+length, ready to upload the whole folder under a prefix. `MimeType` carries the same value as `ContentType`, with the
+name the variants of `Tooark.Media.Image` use:
 
 | Extension | Content type                    |
 | --------- | ------------------------------- |

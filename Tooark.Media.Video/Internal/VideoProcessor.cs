@@ -7,6 +7,7 @@ using Tooark.Media.Video.Interfaces;
 using Tooark.Media.Video.Options;
 using Tooark.Utils;
 using Tooark.Utils.Enums;
+using Tooark.Utils.Messages;
 
 namespace Tooark.Media.Video.Internal;
 
@@ -120,10 +121,16 @@ internal sealed class VideoProcessor : IVideoProcessor
     CancellationToken cancellationToken = default
   )
   {
+    ArgumentNullException.ThrowIfNull(inputPath);
+    ArgumentNullException.ThrowIfNull(outputDirectory);
+
     request ??= new VideoProcessRequest();
     ValidateRequest(request);
 
+    // Os dois caminhos são conferidos antes de abrir o arquivo e de executar o FFmpeg; a pasta de saída só é criada
+    // depois da análise
     var input = ValidateInput(inputPath);
+    var output = ValidateOutput(outputDirectory);
     var container = DetectContainer(input);
     var tools = await _tools.GetAsync(cancellationToken).ConfigureAwait(false);
 
@@ -149,8 +156,8 @@ internal sealed class VideoProcessor : IVideoProcessor
       series.Add([.. plans.Select(plan => plan with { Name = $"{plan.Name}-hdr", DynamicRange = color.DynamicRange })]);
     }
 
-    // A pasta só é preparada depois das conferências: um vídeo recusado não deixa pasta nenhuma
-    var (output, created) = PrepareOutput(outputDirectory);
+    // A pasta só é criada depois das conferências: um vídeo recusado não deixa pasta nenhuma
+    var created = CreateOutput(output);
 
     try
     {
@@ -404,7 +411,7 @@ internal sealed class VideoProcessor : IVideoProcessor
       );
     }
 
-    var color = probe.Color ?? VideoColor.Sdr;
+    var color = probe.Color;
 
     var info = new VideoInfo
     {
@@ -548,7 +555,7 @@ internal sealed class VideoProcessor : IVideoProcessor
 
     if (length > _options.MaxInputBytes)
     {
-      throw new PayloadTooLargeException($"File.SizeExceeded;{_options.MaxInputBytes}");
+      throw new PayloadTooLargeException($"{UtilErrorMessages.FileSizeExceeded};{_options.MaxInputBytes}");
     }
 
     return input;
@@ -603,36 +610,58 @@ internal sealed class VideoProcessor : IVideoProcessor
   }
 
   /// <summary>
-  /// Prepara a pasta de saída: cria a que não existe e recusa a que já tem conteúdo.
+  /// Confere a pasta de saída, sem criá-la: um caminho completo que não é um arquivo e, se a pasta já existe, vazia.
   /// </summary>
   /// <param name="outputDirectory">O caminho informado.</param>
-  /// <returns>O caminho completo e se a pasta foi criada agora.</returns>
+  /// <returns>O caminho completo.</returns>
   /// <exception cref="InternalServerErrorException">Quando o caminho é inválido ou a pasta não está vazia.</exception>
-  private static (string Path, bool Created) PrepareOutput(string outputDirectory)
+  private static string ValidateOutput(string outputDirectory)
   {
-    ArgumentNullException.ThrowIfNull(outputDirectory);
-
     var output = ValidatePath(outputDirectory);
 
+    CheckOutput(output);
+
+    return output;
+  }
+
+  /// <summary>
+  /// Cria a pasta de saída que não existe, conferindo de novo a que já existe: a análise rodou entre a conferência e
+  /// este ponto, e outro processo pode ter gravado na pasta.
+  /// </summary>
+  /// <param name="output">O caminho completo, já conferido.</param>
+  /// <returns>Se a pasta foi criada agora.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o caminho virou um arquivo ou a pasta não está mais vazia.</exception>
+  internal static bool CreateOutput(string output)
+  {
+    CheckOutput(output);
+
+    if (Directory.Exists(output))
+    {
+      return false;
+    }
+
+    Directory.CreateDirectory(output);
+
+    return true;
+  }
+
+  /// <summary>
+  /// Recusa a saída que é um arquivo ou uma pasta com conteúdo.
+  /// </summary>
+  /// <param name="output">O caminho completo.</param>
+  /// <exception cref="InternalServerErrorException">Quando o caminho é um arquivo ou a pasta não está vazia.</exception>
+  private static void CheckOutput(string output)
+  {
     if (File.Exists(output))
     {
       throw new InternalServerErrorException("Media.Video.PathInvalid");
     }
 
-    if (Directory.Exists(output))
+    // Uma pasta com conteúdo misturaria as versões com o que já estava lá, e a limpeza de uma falha apagaria tudo
+    if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
     {
-      // Uma pasta com conteúdo misturaria as versões com o que já estava lá, e a limpeza de uma falha apagaria tudo
-      if (Directory.EnumerateFileSystemEntries(output).Any())
-      {
-        throw new InternalServerErrorException("Media.Video.OutputDirectoryNotEmpty");
-      }
-
-      return (output, false);
+      throw new InternalServerErrorException("Media.Video.OutputDirectoryNotEmpty");
     }
-
-    Directory.CreateDirectory(output);
-
-    return (output, true);
   }
 
   /// <summary>
@@ -767,30 +796,17 @@ internal sealed class VideoProcessor : IVideoProcessor
   }
 
   /// <summary>
-  /// Lê uma linha do progresso do ffmpeg e informa o percentual.
-  /// </summary>
-  /// <remarks>
-  /// Com a série HDR, a codificação roda em duas execuções, e cada uma ocupa a sua parte do percentual: a primeira vai
-  /// de 0 a 50, e a segunda, de 50 a 100.
-  /// </remarks>
-  /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
-  /// <param name="duration">A duração, quando conhecida.</param>
-  /// <param name="progress">Quem recebe o progresso.</param>
-  /// <param name="pass">A execução atual, a partir de zero.</param>
-  /// <param name="passes">O número de execuções.</param>
-  internal static void ReportEncoding(string line, TimeSpan? duration, IProgress<VideoProgress>? progress, int pass = 0, int passes = 1)
-  {
-    var furthest = TimeSpan.Zero;
-
-    ReportEncoding(line, duration, progress, pass, passes, ref furthest);
-  }
-
-  /// <summary>
   /// Lê uma linha do progresso do ffmpeg e informa o percentual, sem deixar o progresso voltar.
   /// </summary>
   /// <remarks>
+  /// <para>
+  /// Com a série HDR, a codificação roda em duas execuções, e cada uma ocupa a sua parte do percentual: a primeira vai
+  /// de 0 a 50, e a segunda, de 50 a 100.
+  /// </para>
+  /// <para>
   /// Com várias versões no mesmo processo, o ffmpeg informa a posição ora de uma saída, ora de outra, e ela pode vir
   /// menor que a anterior: uma posição atrás da mais adiantada já informada na execução é descartada.
+  /// </para>
   /// </remarks>
   /// <param name="line">A linha, como <c>out_time_us=1500000</c>.</param>
   /// <param name="duration">A duração, quando conhecida.</param>

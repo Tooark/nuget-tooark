@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Primitives;
 using Tooark.Exceptions;
+using Tooark.Secrets.Internal;
 using Tooark.Secrets.Options;
 
 namespace Tooark.Secrets.Configuration;
@@ -166,6 +167,18 @@ public abstract class SecretsConfigurationProvider(SecretsOptions options, strin
     return null;
   }
 
+  /// <summary>
+  /// Lê um valor JSON do cofre como valor de configuração.
+  /// </summary>
+  /// <remarks>
+  /// Texto fica como está, <c>null</c> vira nulo, e número, booleano, objeto e lista ficam no formato JSON
+  /// (<c>9000</c>, <c>true</c>, <c>{"A":1}</c>). É a mesma regra da expansão de <see cref="SecretsOptions.ExpandJson"/>
+  /// e do <c>GetFieldAsync</c> do <c>ISecretService</c>.
+  /// </remarks>
+  /// <param name="element">O elemento JSON.</param>
+  /// <returns>O valor de configuração.</returns>
+  protected static string? ToConfigurationValue(JsonElement element) => SecretJson.ToText(element);
+
   #endregion
 
   #region Private Methods
@@ -272,12 +285,7 @@ public abstract class SecretsConfigurationProvider(SecretsOptions options, strin
       default:
         if (key.Length > 0)
         {
-          data[key] = element.ValueKind switch
-          {
-            JsonValueKind.String => element.GetString(),
-            JsonValueKind.Null => null,
-            _ => element.GetRawText()
-          };
+          data[key] = SecretJson.ToText(element);
         }
         break;
     }

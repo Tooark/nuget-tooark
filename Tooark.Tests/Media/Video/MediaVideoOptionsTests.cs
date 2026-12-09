@@ -116,17 +116,42 @@ public class MediaVideoOptionsTests
     Assert.Equal(mensagem, excecao.Message);
   }
 
-  // A conferência no startup entra como serviço hospedado, salvo com a opção desligada
+  // A conferência no startup entra como serviço hospedado uma vez só, e confere o FFmpeg conforme o CheckOnStartup das
+  // opções finais: a Action, ou um Configure ou PostConfigure à parte, liga e desliga
   [Theory]
-  [InlineData(true, 1)]
-  [InlineData(false, 0)]
-  public void AddTooarkMediaVideo_ShouldRegisterTheStartupCheck(bool conferir, int servicos)
+  [InlineData("acao", true, 1)]
+  [InlineData("acao", false, 0)]
+  [InlineData("post", true, 1)]
+  [InlineData("post", false, 0)]
+  public async Task AddTooarkMediaVideo_ShouldRunTheStartupCheck_ByTheFinalOption(string origem, bool conferir, int chamadas)
   {
+    // Arrange
+    var processador = new Mock<IVideoProcessor>();
+    var colecao = new ServiceCollection();
+
+    if (origem == "acao")
+    {
+      colecao.AddTooarkMediaVideo(options => options.CheckOnStartup = conferir);
+    }
+    else
+    {
+      colecao.AddTooarkMediaVideo(options => options.CheckOnStartup = !conferir);
+      colecao.PostConfigure<MediaVideoOptions>(options => options.CheckOnStartup = conferir);
+    }
+
+    // O segundo registro não acrescenta outra conferência; o serviço falso, registrado depois, é o que o contêiner
+    // entrega
+    colecao.AddTooarkMediaVideo();
+    colecao.AddSingleton(processador.Object);
+    using var provedor = colecao.BuildServiceProvider();
+    var conferencia = Assert.Single(provedor.GetServices<IHostedService>());
+
     // Act
-    var colecao = new ServiceCollection().AddTooarkMediaVideo(options => options.CheckOnStartup = conferir);
+    await conferencia.StartAsync(TestContext.Current.CancellationToken);
 
     // Assert
-    Assert.Equal(servicos, colecao.Count(descritor => descritor.ServiceType == typeof(IHostedService) && descritor.ImplementationType == typeof(VideoStartupCheck)));
+    Assert.IsType<VideoStartupCheck>(conferencia);
+    processador.Verify(p => p.EnsureAvailableAsync(It.IsAny<CancellationToken>()), Times.Exactly(chamadas));
   }
 
   // A conferência no startup chama o EnsureAvailableAsync, e a falha dele impede o host de subir
@@ -138,7 +163,8 @@ public class MediaVideoOptionsTests
     processador
       .Setup(p => p.EnsureAvailableAsync(It.IsAny<CancellationToken>()))
       .ThrowsAsync(new InternalServerErrorException("Media.Video.FilterNotAvailable;zscale"));
-    var conferencia = new VideoStartupCheck(processador.Object);
+    using var provedor = new ServiceCollection().AddSingleton(processador.Object).BuildServiceProvider();
+    var conferencia = new VideoStartupCheck(Microsoft.Extensions.Options.Options.Create(new MediaVideoOptions()), provedor);
 
     // Act
     var excecao = await Assert.ThrowsAsync<InternalServerErrorException>(() => conferencia.StartAsync(TestContext.Current.CancellationToken));
@@ -222,6 +248,48 @@ public class MediaVideoOptionsTests
     Assert.Equal("Options.Media.Video.PresetNotSupported;rapidissimo", Assert.Throws<InternalServerErrorException>(preset.Validate).Message);
   }
 
+  // Testa se o preset não diferencia maiúsculas nem os espaços das pontas, e sai na forma do libx264
+  [Theory]
+  [InlineData("VeryFast", "veryfast")]
+  [InlineData(" MEDIUM ", "medium")]
+  [InlineData("slow", "slow")]
+  public void ResolvePreset_ShouldIgnoreCase(string informado, string esperado)
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions { Preset = informado };
+
+    // Act
+    opcoes.Validate();
+    var preset = opcoes.ResolvePreset();
+
+    // Assert
+    Assert.Equal(esperado, preset);
+    Assert.Equal(informado, opcoes.Preset);
+  }
+
+  // Testa se os limites públicos são os que a validação usa, e cada valor na borda passa
+  [Fact]
+  public void Limits_ShouldMatchTheValidation()
+  {
+    // Arrange
+    var opcoes = new MediaVideoOptions
+    {
+      ProbeTimeoutSeconds = MediaVideoOptions.MaximumProbeTimeoutSeconds,
+      Threads = MediaVideoOptions.MaximumThreads,
+      SegmentDurationSeconds = MediaVideoOptions.MaximumSegmentDurationSeconds,
+      Crf = MediaVideoOptions.MinimumCrf,
+      HdrCrf = MediaVideoOptions.MaximumCrf,
+      MaxFrameRate = MediaVideoOptions.MaximumFrameRate,
+    };
+
+    // Act
+    opcoes.Validate();
+
+    // Assert
+    Assert.Equal((3_600, 64, 30), (MediaVideoOptions.MaximumProbeTimeoutSeconds, MediaVideoOptions.MaximumThreads, MediaVideoOptions.MaximumSegmentDurationSeconds));
+    Assert.Equal((16, 35, 240), (MediaVideoOptions.MinimumCrf, MediaVideoOptions.MaximumCrf, MediaVideoOptions.MaximumFrameRate));
+  }
+
   // A lista do appsettings substitui a padrão inteira, e a Action vem por cima da seção
   [Fact]
   public void AddTooarkMediaVideo_ShouldReadTheSection()
@@ -255,16 +323,83 @@ public class MediaVideoOptionsTests
     Assert.False(opcoes.CheckOnStartup);
   }
 
-  // Uma configuração inválida falha no registro, sem executar o FFmpeg
-  [Fact]
-  public void AddTooarkMediaVideo_ShouldValidateAtRegistration()
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
   {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Uma configuração inválida impede o início da aplicação, sem executar o FFmpeg
+  [Fact]
+  public void AddTooarkMediaVideo_ShouldThrowOnStart_WhenTheSectionIsInvalid()
+  {
+    // Arrange
+    var servicos = new ServiceCollection().AddTooarkMediaVideo(Configuracao(new() { ["Media:Video:FFmpegPath"] = "ffmpeg" }));
+
     // Act
-    var excecao = Assert.Throws<InternalServerErrorException>(
-      () => new ServiceCollection().AddTooarkMediaVideo(Configuracao(new() { ["Media:Video:FFmpegPath"] = "ffmpeg" })));
+    var excecao = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(servicos));
 
     // Assert
     Assert.Equal("Options.Media.Video.PathInvalid;FFmpegPath", excecao.Message);
+  }
+
+  // Um valor inválido num services.Configure à parte também impede o início da aplicação
+  [Fact]
+  public void AddTooarkMediaVideo_WithInvalidValueFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var servicos = new ServiceCollection().AddTooarkMediaVideo();
+    servicos.Configure<MediaVideoOptions>(options => options.Threads = 65);
+
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(servicos));
+
+    // Assert
+    Assert.Equal("Options.Media.Video.ValueInvalid;Threads;0;64", excecao.Message);
+  }
+
+  // Um valor inválido da seção corrigido num PostConfigure à parte deixa a aplicação subir, com o valor final
+  [Fact]
+  public void AddTooarkMediaVideo_WithValueFixedInAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var servicos = new ServiceCollection().AddTooarkMediaVideo(Configuracao(new() { ["Media:Video:Threads"] = "65" }));
+    servicos.PostConfigure<MediaVideoOptions>(options => options.Threads = 4);
+    using var provedor = servicos.BuildServiceProvider();
+
+    // Act
+    var excecao = Record.Exception(provedor.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(excecao);
+    Assert.Equal(4, provedor.GetRequiredService<IOptions<MediaVideoOptions>>().Value.Threads);
+  }
+
+  // Sem host, um valor inválido falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkMediaVideo_WithInvalidValueAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    using var provedor = new ServiceCollection().AddTooarkMediaVideo(options => options.Threads = 65).BuildServiceProvider();
+
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(() => provedor.GetRequiredService<IVideoProcessor>());
+
+    // Assert
+    Assert.Equal("Options.Media.Video.ValueInvalid;Threads;0;64", excecao.Message);
+  }
+
+  // Uma chave desconhecida na seção continua falhando no registro
+  [Fact]
+  public void AddTooarkMediaVideo_WithUnknownKey_ShouldThrowAtRegistration()
+  {
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(
+      () => new ServiceCollection().AddTooarkMediaVideo(Configuracao(new() { ["Media:Video:Threds"] = "4" })));
+
+    // Assert
+    Assert.Equal("Options.Configuration.UnknownKey;Media:Video;Threds", excecao.Message);
   }
 
   // O serviço entra como singleton, e um segundo registro não troca as opções

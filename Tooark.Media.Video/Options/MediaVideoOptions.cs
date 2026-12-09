@@ -11,13 +11,14 @@ namespace Tooark.Media.Video.Options;
 /// <remarks>
 /// <para>
 /// Lidas da seção <c>Media:Video</c> (<see cref="Section"/>), com a configuração estrita: uma chave desconhecida falha no
-/// startup com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaVideoOptions&gt;</c> do registro é aplicada
+/// registro com <c>Options.Configuration.UnknownKey</c>. A <c>Action&lt;MediaVideoOptions&gt;</c> do registro é aplicada
 /// por cima da seção. Nenhuma opção é obrigatória.
 /// </para>
 /// <para>
-/// As opções são validadas no registro, sem executar o FFmpeg: um valor fora da faixa falha no startup com
-/// <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. Os binários, os codificadores e os filtros são
-/// conferidos quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
+/// As opções finais (a seção, a ação e um <c>services.Configure&lt;MediaVideoOptions&gt;</c> ou <c>PostConfigure</c>
+/// à parte) são conferidas no início da aplicação, sem executar o FFmpeg: um valor fora da faixa impede o host de subir
+/// com <c>Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}</c>. Os binários, os codificadores e os filtros
+/// são conferidos quando o host sobe (<see cref="CheckOnStartup"/>), ou no primeiro uso.
 /// </para>
 /// </remarks>
 public sealed class MediaVideoOptions
@@ -52,6 +53,41 @@ public sealed class MediaVideoOptions
   /// Maior <see cref="TimeoutSeconds"/> aceito: 172800 segundos (48 horas).
   /// </summary>
   public const int MaximumTimeoutSeconds = 172_800;
+
+  /// <summary>
+  /// Maior <see cref="ProbeTimeoutSeconds"/> aceito: 3600 segundos (uma hora).
+  /// </summary>
+  public const int MaximumProbeTimeoutSeconds = 3_600;
+
+  /// <summary>
+  /// Maior <see cref="Threads"/> aceito: 64.
+  /// </summary>
+  public const int MaximumThreads = 64;
+
+  /// <summary>
+  /// Maior <see cref="SegmentDurationSeconds"/> aceito: 30 segundos.
+  /// </summary>
+  public const int MaximumSegmentDurationSeconds = 30;
+
+  /// <summary>
+  /// Menor <see cref="Crf"/> e <see cref="HdrCrf"/> aceitos: 16.
+  /// </summary>
+  public const int MinimumCrf = 16;
+
+  /// <summary>
+  /// Maior <see cref="Crf"/> e <see cref="HdrCrf"/> aceitos: 35.
+  /// </summary>
+  public const int MaximumCrf = 35;
+
+  /// <summary>
+  /// Maior <see cref="MaxFrameRate"/> aceito: 240 quadros por segundo.
+  /// </summary>
+  public const int MaximumFrameRate = 240;
+
+  /// <summary>
+  /// Prefixo das chaves de mensagem das opções.
+  /// </summary>
+  private const string MessagePrefix = "Options.Media.Video";
 
   #endregion
 
@@ -89,6 +125,21 @@ public sealed class MediaVideoOptions
   /// <remarks>É o teto de <see cref="AllowedAudioCodecs"/>, como <see cref="SupportedVideoCodecs"/>.</remarks>
   public static IReadOnlyList<string> SupportedAudioCodecs { get; } =
     ["aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "pcm"];
+
+  #endregion
+
+  #region Private Fields
+
+  /// <summary>
+  /// O contêiner de cada nome de <see cref="SupportedContainers"/>.
+  /// </summary>
+  private static readonly Dictionary<string, EVideoContainer> Containers = new(StringComparer.Ordinal)
+  {
+    ["mp4"] = EVideoContainer.Mp4,
+    ["mov"] = EVideoContainer.QuickTime,
+    ["webm"] = EVideoContainer.WebM,
+    ["mkv"] = EVideoContainer.Matroska,
+  };
 
   #endregion
 
@@ -241,8 +292,8 @@ public sealed class MediaVideoOptions
   /// <remarks>
   /// Troca tempo de CPU por tamanho de arquivo: com a mesma qualidade (<see cref="Crf"/>), um preset mais lento gera um
   /// arquivo menor. O <c>veryfast</c> codifica bem mais rápido que o <c>medium</c>, com arquivos um pouco maiores, o que
-  /// cabe num worker que processa os envios dos usuários. Um nome fora da lista, ou que não esteja em minúsculas, falha
-  /// no startup com <c>Options.Media.Video.PresetNotSupported</c>.
+  /// cabe num worker que processa os envios dos usuários. O nome não diferencia maiúsculas (<c>VeryFast</c> vale
+  /// <c>veryfast</c>), e um nome fora da lista falha no startup com <c>Options.Media.Video.PresetNotSupported</c>.
   /// </remarks>
   public string Preset { get; set; } = "veryfast";
 
@@ -338,25 +389,31 @@ public sealed class MediaVideoOptions
   {
     Path(nameof(FFmpegPath), FFmpegPath);
     Path(nameof(FFprobePath), FFprobePath);
-    Range(nameof(MaxInputBytes), MaxInputBytes, 1, MaximumInputBytes);
-    Range(nameof(MaxDurationSeconds), MaxDurationSeconds, 1, MaximumDurationSeconds);
-    Range(nameof(MaxWidth), MaxWidth, 1, MaximumDimension);
-    Range(nameof(MaxHeight), MaxHeight, 1, MaximumDimension);
-    Range(nameof(TimeoutSeconds), TimeoutSeconds, 1, MaximumTimeoutSeconds);
-    Range(nameof(ProbeTimeoutSeconds), ProbeTimeoutSeconds, 1, 3_600);
-    Range(nameof(Threads), Threads, 0, 64);
-    Range(nameof(SegmentDurationSeconds), SegmentDurationSeconds, 1, 30);
-    Range(nameof(Crf), Crf, 16, 35);
-    Range(nameof(MaxFrameRate), MaxFrameRate, 1, 240);
-    Range(nameof(HdrCrf), HdrCrf, 16, 35);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxInputBytes), MaxInputBytes, 1, MaximumInputBytes);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxDurationSeconds), MaxDurationSeconds, 1, MaximumDurationSeconds);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxWidth), MaxWidth, 1, MaximumDimension);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxHeight), MaxHeight, 1, MaximumDimension);
+    OptionsGuard.Range(MessagePrefix, nameof(TimeoutSeconds), TimeoutSeconds, 1, MaximumTimeoutSeconds);
+    OptionsGuard.Range(MessagePrefix, nameof(ProbeTimeoutSeconds), ProbeTimeoutSeconds, 1, MaximumProbeTimeoutSeconds);
+    OptionsGuard.Range(MessagePrefix, nameof(Threads), Threads, 0, MaximumThreads);
+    OptionsGuard.Range(MessagePrefix, nameof(SegmentDurationSeconds), SegmentDurationSeconds, 1, MaximumSegmentDurationSeconds);
+    OptionsGuard.Range(MessagePrefix, nameof(Crf), Crf, MinimumCrf, MaximumCrf);
+    OptionsGuard.Range(MessagePrefix, nameof(MaxFrameRate), MaxFrameRate, 1, MaximumFrameRate);
+    OptionsGuard.Range(MessagePrefix, nameof(HdrCrf), HdrCrf, MinimumCrf, MaximumCrf);
 
-    if (!SupportedPresets.Contains(Preset?.Trim() ?? string.Empty, StringComparer.Ordinal))
-    {
-      throw new InternalServerErrorException($"Options.Media.Video.PresetNotSupported;{Preset?.Trim()}");
-    }
-
+    _ = ResolvePreset();
     _ = ResolveContainers();
     _ = ResolveCodecs();
+  }
+
+  /// <summary>
+  /// Resolve o preset: o informado, sem diferenciar maiúsculas, na forma que o libx264 e o libx265 aceitam.
+  /// </summary>
+  /// <returns>O preset, em minúsculas.</returns>
+  /// <exception cref="InternalServerErrorException">Quando o nome não é um dos presets suportados.</exception>
+  internal string ResolvePreset()
+  {
+    return OptionsGuard.Resolve(Preset, SupportedPresets, $"{MessagePrefix}.PresetNotSupported");
   }
 
   /// <summary>
@@ -384,29 +441,17 @@ public sealed class MediaVideoOptions
   {
     if (names is null)
     {
-      return [.. supported];
+      return new HashSet<string>(supported, StringComparer.Ordinal);
     }
 
-    if (names.Length == 0)
-    {
-      throw new InternalServerErrorException($"Options.Media.Video.CodecsRequired;{key}");
-    }
+    var codecs = OptionsGuard.Resolve(
+      names,
+      supported,
+      $"{MessagePrefix}.CodecsRequired;{key}",
+      $"{MessagePrefix}.CodecNotSupported"
+    );
 
-    var codecs = new HashSet<string>(StringComparer.Ordinal);
-
-    foreach (var name in names)
-    {
-      var trimmed = name?.Trim().ToLowerInvariant() ?? string.Empty;
-
-      if (!supported.Contains(trimmed, StringComparer.Ordinal))
-      {
-        throw new InternalServerErrorException($"Options.Media.Video.CodecNotSupported;{name?.Trim()}");
-      }
-
-      codecs.Add(trimmed);
-    }
-
-    return codecs;
+    return new HashSet<string>(codecs, StringComparer.Ordinal);
   }
 
   /// <summary>
@@ -416,30 +461,14 @@ public sealed class MediaVideoOptions
   /// <exception cref="InternalServerErrorException">Quando um nome não é suportado ou a lista está vazia.</exception>
   internal IReadOnlySet<EVideoContainer> ResolveContainers()
   {
-    var names = AllowedContainers ?? [.. SupportedContainers];
+    var names = OptionsGuard.Resolve(
+      AllowedContainers ?? [.. SupportedContainers],
+      SupportedContainers,
+      $"{MessagePrefix}.ContainersRequired",
+      $"{MessagePrefix}.ContainerNotSupported"
+    );
 
-    if (names.Length == 0)
-    {
-      throw new InternalServerErrorException("Options.Media.Video.ContainersRequired");
-    }
-
-    var containers = new HashSet<EVideoContainer>();
-
-    foreach (var name in names)
-    {
-      var trimmed = name?.Trim().ToLowerInvariant() ?? string.Empty;
-
-      containers.Add(trimmed switch
-      {
-        "mp4" => EVideoContainer.Mp4,
-        "mov" => EVideoContainer.QuickTime,
-        "webm" => EVideoContainer.WebM,
-        "mkv" => EVideoContainer.Matroska,
-        _ => throw new InternalServerErrorException($"Options.Media.Video.ContainerNotSupported;{name?.Trim()}"),
-      });
-    }
-
-    return containers;
+    return names.Select(name => Containers[name]).ToHashSet();
   }
 
   /// <summary>
@@ -457,23 +486,7 @@ public sealed class MediaVideoOptions
 
     if (!System.IO.Path.IsPathFullyQualified(value) || value.Any(char.IsControl))
     {
-      throw new InternalServerErrorException($"Options.Media.Video.PathInvalid;{key}");
-    }
-  }
-
-  /// <summary>
-  /// Confere a faixa de uma opção numérica.
-  /// </summary>
-  /// <param name="key">Nome da opção, que vai na mensagem.</param>
-  /// <param name="value">Valor informado.</param>
-  /// <param name="minimum">Menor valor aceito.</param>
-  /// <param name="maximum">Maior valor aceito.</param>
-  /// <exception cref="InternalServerErrorException">Quando o valor está fora da faixa.</exception>
-  private static void Range(string key, long value, long minimum, long maximum)
-  {
-    if (value < minimum || value > maximum)
-    {
-      throw new InternalServerErrorException($"Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}");
+      throw new InternalServerErrorException($"{MessagePrefix}.PathInvalid;{key}");
     }
   }
 

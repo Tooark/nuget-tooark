@@ -8,6 +8,18 @@ namespace Tooark.Observability.Options;
 /// <summary>
 /// Opções principais de configuração para observabilidade.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Num <c>services.Configure</c> ou <c>PostConfigure</c> à parte valem as configurações do exportador OTLP dos traces e
+/// das métricas, o intervalo de exportação das métricas, a razão de amostragem, os filtros de caminho e o tratamento
+/// de dados sensíveis.
+/// </para>
+/// <para>
+/// As chaves <c>Enabled</c>, a identidade e os atributos do serviço, as fontes, os medidores, as métricas de runtime e
+/// de processo, o console, os callbacks e tudo o que os logs usam (inclusive o OTLP dos logs) são decididos no
+/// registro: mudados à parte, impedem a aplicação de subir, com <c>Options.Observability.RegistrationOnly;{opção}</c>.
+/// </para>
+/// </remarks>
 public class ObservabilityOptions
 {
   #region Section

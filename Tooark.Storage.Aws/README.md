@@ -67,9 +67,58 @@ builder.Services.AddTooarkStorageAws(builder.Configuration);
 builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.Bucket = "another-bucket");
 ```
 
-The registration validates the options and fails at startup when they are incomplete. The S3 client is registered as
-`IAmazonS3`, with one instance for the whole application, and serves both `IStorageService` and
-`IDirectUploadService`.
+The section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values and the profile are checked when the application starts (`ValidateOnStart`), with the final
+options: the section, the `Action` and any `services.Configure<AwsStorageOptions>` or `PostConfigure` of the
+application. An incomplete configuration or a profile that does not exist keeps the host from starting; without a
+host, as in a console application that builds the `ServiceProvider` itself, the failure comes on the first injection
+of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. On 5.0.0 the values were checked at registration, from the
+section and the `Action` only, and the client came from those options: keys given in a separate `Configure` were
+ignored without an error, and a `SecretKey` given apart, with the `AccessKey` in the section, failed the registration.
+
+The S3 client is built from the final options and registered as `IAmazonS3`, with one instance for the whole
+application, and serves `IStorageService` and `IDirectUploadService`. Only the first registration counts: a second
+call checks its own section and does not replace the options or the client.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json`, the environment variables `Storage__AccessKey` and `Storage__SecretKey`, or a
+secret store loaded into the configuration):
+
+```csharp
+builder.Services.AddTooarkStorageAws(builder.Configuration);
+```
+
+**2. The registration's `Action`**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.Region = "sa-east-1");
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**:
+
+```csharp
+using Tooark.Storage.Aws.Options;
+
+builder.Services.AddTooarkStorageAws(builder.Configuration);
+
+// secretStore: the application's client for its secret store
+builder.Services.PostConfigure<AwsStorageOptions>(options =>
+{
+    options.AccessKey = secretStore.Get("s3-access-key");
+    options.SecretKey = secretStore.Get("s3-secret-key");
+});
+```
+
+A `services.Configure` registered before `AddTooarkStorageAws` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### `AwsStorageOptions` properties
 
@@ -141,8 +190,8 @@ new login.
 }
 ```
 
-With the keys in the options, they take precedence. One key without the other fails at registration: silently falling
-back to the default chain would make the application use another identity.
+With the keys in the options, they take precedence. One key without the other in the final options keeps the
+application from starting: silently falling back to the default chain would make the application use another identity.
 
 The identity needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on the bucket objects, and `s3:ListBucket` on
 the bucket. Large uploads and the direct upload also need `s3:AbortMultipartUpload` and `s3:ListMultipartUploadParts` on
@@ -311,8 +360,9 @@ shows the value signed. On success, S3 answers `204 No Content`.
 
 ## ⚠️ Error Codes and Solutions
 
-The configuration errors are `InternalServerErrorException` thrown **at registration** (`AddTooarkStorageAws`). The
-operation errors are in the
+The configuration errors are `InternalServerErrorException` thrown **when the application starts**, with the final
+options, or, without a host, on the first injection of the service; an unknown key in the section fails at
+registration (`AddTooarkStorageAws`). The operation errors are in the
 [`Tooark.Storage` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.md#️-error-codes-and-solutions).
 
 | Message                                         | Description                                                                                | Solution                                                                         |

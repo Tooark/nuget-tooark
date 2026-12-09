@@ -2,7 +2,7 @@ using Google.Cloud.SecretManager.V1;
 using Google.Protobuf;
 using Moq;
 using Tooark.Exceptions;
-using Tooark.Secrets.Gcp.Clients;
+using Tooark.Secrets.Gcp.Internal;
 
 namespace Tooark.Tests.Secrets.Gcp;
 

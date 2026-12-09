@@ -438,6 +438,47 @@ public class ImageProcessorTests
     Assert.Equal(mensagem, excecao.Message);
   }
 
+  // Testa se o Source do resultado reúne as quatro propriedades da original, na mesma forma que o ProbeAsync devolve
+  [Fact]
+  public async Task ProcessAsync_ShouldReturnTheSourceLikeTheProbe()
+  {
+    // Arrange
+    var servico = Servico();
+    var entrada = JpegDeCelular(80, 40);
+
+    // Act
+    var sondagem = await servico.ProbeAsync(Fluxo(entrada), Token);
+    var resultado = await servico.ProcessAsync(Fluxo(entrada), [Variante("a", largura: 20)], Token);
+    var origem = resultado.Source;
+
+    // Assert
+    Assert.Equal((sondagem.Format, sondagem.Width, sondagem.Height, sondagem.Animated), (origem.Format, origem.Width, origem.Height, origem.Animated));
+    Assert.Equal((resultado.SourceFormat, resultado.SourceWidth, resultado.SourceHeight, resultado.SourceAnimated), (origem.Format, origem.Width, origem.Height, origem.Animated));
+  }
+
+  // Testa se os limites públicos da variante são os do processamento: 16 variantes com nomes de 64 caracteres passam, e
+  // um nome de 65 é recusado
+  [Fact]
+  public async Task ProcessAsync_ShouldAcceptVariantsAtThePublicLimits()
+  {
+    // Arrange
+    var servico = Servico();
+    var entrada = Gerar(40, 30, MagickFormat.Png);
+    var variantes = Enumerable.Range(0, ImageVariant.MaximumCount)
+      .Select(i => Variante($"{i:D2}".PadRight(ImageVariant.MaximumNameLength, 'x'), EImageFormat.Png, 8))
+      .ToArray();
+    var longo = Variante(new string('x', ImageVariant.MaximumNameLength + 1));
+
+    // Act
+    var resultado = await servico.ProcessAsync(Fluxo(entrada), variantes, Token);
+    var excecao = await Assert.ThrowsAsync<BadRequestException>(() => servico.ProcessAsync(Fluxo(entrada), [longo], Token));
+
+    // Assert
+    Assert.Equal((16, 64), (ImageVariant.MaximumCount, ImageVariant.MaximumNameLength));
+    Assert.Equal(ImageVariant.MaximumCount, resultado.Variants.Count);
+    Assert.Equal("Media.Image.VariantNameInvalid", excecao.Message);
+  }
+
   // A conferência pelo cabeçalho devolve o formato, as dimensões de exibição e a animação, sem gerar nada
   [Fact]
   public async Task ProbeAsync_ShouldReturnTheHeaderInformation()

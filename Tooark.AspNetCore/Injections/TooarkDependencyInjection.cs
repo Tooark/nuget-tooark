@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Tooark.AspNetCore.Extensions;
-using Tooark.AspNetCore.ModelBinding;
+using Tooark.AspNetCore.Internal;
 using Tooark.Dtos;
 
 namespace Tooark.AspNetCore.Injections;

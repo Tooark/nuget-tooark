@@ -3,6 +3,7 @@ using Google.Cloud.Storage.V1;
 using Microsoft.Extensions.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
+using Tooark.Storage.Gcp.Internal;
 using Tooark.Storage.Gcp.Options;
 using StorageObject = Google.Apis.Storage.v1.Data.Object;
 
@@ -20,11 +21,6 @@ namespace Tooark.Storage.Gcp;
 public sealed class GcpStorageService : StorageServiceBase
 {
   #region Constants
-
-  /// <summary>
-  /// Bytes em um MiB.
-  /// </summary>
-  private const long BytesPerMegabyte = 1024 * 1024;
 
   /// <summary>
   /// Tamanho dos blocos em que o download é lido do Google e repassado a quem lê: 256 KiB.
@@ -48,11 +44,6 @@ public sealed class GcpStorageService : StorageServiceBase
   /// O assinador de URLs, criado no primeiro uso.
   /// </summary>
   private readonly Lazy<UrlSigner> _signer;
-
-  /// <summary>
-  /// As opções do storage no Google Cloud.
-  /// </summary>
-  private readonly GcpStorageOptions _options;
 
   #endregion
 
@@ -80,7 +71,6 @@ public sealed class GcpStorageService : StorageServiceBase
   {
     _client = client;
     _signer = signer;
-    _options = options.Value;
   }
 
   #endregion
@@ -105,19 +95,14 @@ public sealed class GcpStorageService : StorageServiceBase
       Bucket = bucket,
       Name = key,
       ContentType = contentType,
-      CacheControl = string.IsNullOrWhiteSpace(_options.CacheControl) ? null : _options.CacheControl.Trim()
+      CacheControl = DefaultCacheControl
     };
 
-    // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: o envio é sempre do stream
-    // inteiro, como na AWS
-    if (content.CanSeek && content.Position != 0)
-    {
-      content.Seek(0, SeekOrigin.Begin);
-    }
-
     // Um número inteiro de MiB é sempre múltiplo de 256 KiB, como o Google exige dos blocos
-    var options = new UploadObjectOptions { ChunkSize = (int)(_options.UploadPartSizeMegabytes * BytesPerMegabyte) };
-    var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken);
+    var options = new UploadObjectOptions { ChunkSize = (int)UploadPartSizeBytes };
+
+    // O cliente do Google declara o tamanho inteiro do stream e lê da posição atual: a base já o entrega do início
+    var uploaded = await _client.UploadObjectAsync(destination, content, options, cancellationToken).ConfigureAwait(false);
 
     return ToDto(bucket, key, uploaded);
   });
@@ -145,7 +130,7 @@ public sealed class GcpStorageService : StorageServiceBase
     {
       try
       {
-        await _client.DeleteObjectAsync(bucket, key, cancellationToken: cancellationToken);
+        await _client.DeleteObjectAsync(bucket, key, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return true;
       }
@@ -161,7 +146,7 @@ public sealed class GcpStorageService : StorageServiceBase
     {
       try
       {
-        return ToDto(bucket, key, await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken));
+        return ToDto(bucket, key, await _client.GetObjectAsync(bucket, key, cancellationToken: cancellationToken).ConfigureAwait(false));
       }
       catch (GoogleApiException e) when (GcsErrors.IsObjectNotFound(e))
       {
@@ -181,7 +166,7 @@ public sealed class GcpStorageService : StorageServiceBase
     var signer = GcsErrors.ResolveSigner(_signer);
 
     var method = access == ESignedUrlAccess.Write ? HttpMethod.Put : HttpMethod.Get;
-    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken));
+    var url = await GcsErrors.Sign(() => signer.SignAsync(bucket, key, expiration, method, SigningVersion.V4, cancellationToken)).ConfigureAwait(false);
 
     return new Uri(url);
   });

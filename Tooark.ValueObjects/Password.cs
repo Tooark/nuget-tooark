@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using Tooark.Validations;
 using Tooark.Validations.Messages;
 using Tooark.Validations.Patterns;
-using Tooark.ValueObjects.Serialization;
+using Tooark.ValueObjects.Internal;
 
 namespace Tooark.ValueObjects;
 

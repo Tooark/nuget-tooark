@@ -292,6 +292,302 @@ public class DistributedCacheInjectionTests
     Assert.Equal("pedidos-tests", provider.GetRequiredService<IOptions<DistributedCacheOptions>>().Value.InstanceName);
   }
 
+  // Testa se um Configure posterior ao registro chega à conexão e ao motor, e não só ao IOptions
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldApplyLaterConfigure()
+  {
+    // Arrange
+    var services = Registrar();
+
+    services.Configure<DistributedCacheOptions>(options =>
+    {
+      options.ConnectionString = "127.0.0.1:2,connectTimeout=300,connectRetry=0";
+      options.InstanceName = "pedidos-v2";
+      options.TimeoutMilliseconds = 600;
+    });
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name);
+    var conexao = provider.GetRequiredService<RedisConnection>();
+
+    // Assert
+    Assert.Equal("pedidos-v2:", motor.CacheKeyPrefix);
+    Assert.Equal("pedidos-v2", motor.BackplaneChannelPrefix);
+    Assert.Equal(TimeSpan.FromMilliseconds(600), motor.DefaultEntryOptions.DistributedCacheHardTimeout);
+    Assert.Equal("127.0.0.1:2", Assert.Single(conexao.Configuration.EndPoints).ToString());
+    Assert.False(conexao.Configuration.AbortOnConnectFail);
+  }
+
+  // Testa se um Configure posterior inválido é recusado na criação do motor e da conexão, em vez de ignorado
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldRevalidateLaterConfigure()
+  {
+    // Arrange
+    var services = Registrar();
+
+    services.Configure<DistributedCacheOptions>(options => options.TimeoutMilliseconds = 10);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name));
+    var conexao = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<RedisConnection>());
+
+    // Assert
+    Assert.Equal("Options.Cache.Distributed.TimeoutInvalid;100;60000", motor.Message);
+    Assert.Equal("Options.Cache.Distributed.TimeoutInvalid;100;60000", conexao.Message);
+  }
+
+  // Roda a validação do início da aplicação, como o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Seção Cache:Distributed sem a connection string, que a aplicação informa à parte, como um valor lido de um cofre
+  private static IConfiguration SectionWithoutConnectionString() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Cache:DefaultDurationSeconds"] = "60",
+      ["Cache:Distributed:InstanceName"] = "pedidos-tests"
+    })
+    .Build();
+
+  // Testa se a connection string informada por um Configure ou PostConfigure à parte, antes ou depois do registro,
+  // passa na conferência do início e chega à conexão: o registro não a exige da seção
+  [Theory]
+  [InlineData("PostConfigure", true)]
+  [InlineData("PostConfigure", false)]
+  [InlineData("Configure", true)]
+  [InlineData("Configure", false)]
+  public void AddTooarkCacheDistributed_WithConnectionStringFromASeparateConfigure_ShouldStart(string kind, bool before)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = SectionWithoutConnectionString();
+    void ConnectionString()
+    {
+      if (kind == "PostConfigure")
+      {
+        services.PostConfigure<DistributedCacheOptions>(options => options.ConnectionString = ServidorForaDoAr);
+      }
+      else
+      {
+        services.Configure<DistributedCacheOptions>(options => options.ConnectionString = ServidorForaDoAr);
+      }
+    }
+
+    if (before)
+    {
+      ConnectionString();
+    }
+
+    services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration);
+
+    if (!before)
+    {
+      ConnectionString();
+    }
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+
+    // Act
+    var conexao = provider.GetRequiredService<RedisConnection>();
+
+    // Assert
+    Assert.Equal("127.0.0.1:1", Assert.Single(conexao.Configuration.EndPoints).ToString());
+  }
+
+  // Testa se a falta da connection string não falha no registro, e sim no início da aplicação
+  [Fact]
+  public void AddTooarkCacheDistributed_WithoutConnectionString_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = SectionWithoutConnectionString();
+    var registration = Record.Exception(() => services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration));
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Null(registration);
+    Assert.Equal("Options.Cache.Distributed.ConnectionStringRequired", exception.Message);
+  }
+
+  // Testa se, sem host para rodar a conferência do início, a falta da connection string falha no primeiro uso do cache
+  [Fact]
+  public void AddTooarkCacheDistributed_WithoutConnectionStringAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = SectionWithoutConnectionString();
+    services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<CacheEngine>());
+
+    // Assert
+    Assert.Equal("Options.Cache.Distributed.ConnectionStringRequired", exception.Message);
+  }
+
+  // Testa se um valor inválido na seção não falha no registro, e sim no início da aplicação, com a mesma mensagem
+  [Fact]
+  public void AddTooarkCacheDistributed_WithInvalidValueInTheSection_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Cache:DefaultDurationSeconds"] = "60",
+      ["Cache:Distributed:ConnectionString"] = ServidorForaDoAr,
+      ["Cache:Distributed:InstanceName"] = "pedidos-tests",
+      ["Cache:Distributed:TimeoutMilliseconds"] = "10"
+    }).Build();
+    var registration = Record.Exception(() => services.AddTooarkCache(configuration).AddTooarkCacheDistributed(configuration));
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Null(registration);
+    Assert.Equal("Options.Cache.Distributed.TimeoutInvalid;100;60000", exception.Message);
+  }
+
+  // Testa se o Configure à parte que estraga um valor válido do registro também é conferido no início
+  [Fact]
+  public void AddTooarkCacheDistributed_WithConfigureThatBreaksAValue_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = Registrar();
+    services.PostConfigure<DistributedCacheOptions>(options => options.InstanceName = "nome com espaço");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Cache.Distributed.InstanceNameInvalid;nome com espaço", exception.Message);
+  }
+
+  // Testa se a conferência vale só para as opções sem nome, as que a conexão e o motor recebem
+  [Fact]
+  public void AddTooarkCacheDistributed_WithNamedOptions_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = Registrar();
+    services.Configure<DistributedCacheOptions>("outro", options => options.TimeoutMilliseconds = 10);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var named = provider.GetRequiredService<IOptionsMonitor<DistributedCacheOptions>>().Get("outro");
+
+    // Assert
+    Assert.Equal(10, named.TimeoutMilliseconds);
+  }
+
+  // Testa se o backplane e a trava mudados num Configure à parte impedem o início da aplicação
+  [Theory]
+  [InlineData(nameof(DistributedCacheOptions.Backplane))]
+  [InlineData(nameof(DistributedCacheOptions.DistributedLock))]
+  public void AddTooarkCacheDistributed_WithRegistrationOnlyOptionChangedApart_ShouldThrowOnStart(string opcao)
+  {
+    // Arrange
+    var services = Registrar();
+    services.PostConfigure<DistributedCacheOptions>(options =>
+    {
+      if (opcao == nameof(DistributedCacheOptions.Backplane))
+      {
+        options.Backplane = false;
+      }
+      else
+      {
+        options.DistributedLock = false;
+      }
+    });
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal($"Options.Cache.Distributed.RegistrationOnly;{opcao}", exception.Message);
+  }
+
+  // Testa se o backplane e a trava, decididos no registro, recusam a mudança por um Configure à parte, antes ou depois
+  // do registro: o serviço registrado, ou a falta dele, não acompanharia a opção
+  [Theory]
+  [InlineData(nameof(DistributedCacheOptions.Backplane), false)]
+  [InlineData(nameof(DistributedCacheOptions.Backplane), true)]
+  [InlineData(nameof(DistributedCacheOptions.DistributedLock), false)]
+  [InlineData(nameof(DistributedCacheOptions.DistributedLock), true)]
+  public void AddTooarkCacheDistributed_ShouldRejectRegistrationOnlyOptionsChangedApart(string opcao, bool antes)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    void Mudar(DistributedCacheOptions options)
+    {
+      if (opcao == nameof(DistributedCacheOptions.Backplane))
+      {
+        options.Backplane = false;
+      }
+      else
+      {
+        options.DistributedLock = false;
+      }
+    }
+
+    if (antes)
+    {
+      services.Configure<DistributedCacheOptions>(Mudar);
+    }
+
+    services.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    services.AddTooarkCacheDistributed(options =>
+    {
+      options.ConnectionString = ServidorForaDoAr;
+      options.InstanceName = "pedidos-tests";
+    });
+
+    if (!antes)
+    {
+      services.Configure<DistributedCacheOptions>(Mudar);
+    }
+
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<CacheEngine>());
+
+    // Assert
+    Assert.Equal($"Options.Cache.Distributed.RegistrationOnly;{opcao}", exception.Message);
+  }
+
+  // Testa se o backplane e a trava repetidos com o mesmo valor por um Configure à parte são aceitos
+  [Fact]
+  public void AddTooarkCacheDistributed_ShouldAcceptRegistrationOnlyOptionsWithSameValue()
+  {
+    // Arrange
+    var services = Registrar(options => options.Backplane = false);
+
+    services.Configure<DistributedCacheOptions>(options =>
+    {
+      options.Backplane = false;
+      options.DistributedLock = true;
+    });
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var motor = provider.GetRequiredService<IOptionsMonitor<FusionCacheOptions>>().Get(CacheEngine.Name);
+
+    // Assert
+    Assert.Equal(TimeSpan.FromSeconds(5), motor.TagsDefaultEntryOptions.MemoryCacheDuration);
+    Assert.Null(provider.GetKeyedService<IFusionCacheBackplane>(CacheEngine.Name));
+    Assert.NotNull(provider.GetKeyedService<IFusionCacheDistributedLocker>(CacheEngine.Name));
+  }
+
   // Testa se a seção Cache:Distributed é lida, com a Action por cima, junto com a seção Cache do núcleo
   [Fact]
   public void AddTooarkCacheDistributed_ShouldBindSectionAndApplyActionOnTop()

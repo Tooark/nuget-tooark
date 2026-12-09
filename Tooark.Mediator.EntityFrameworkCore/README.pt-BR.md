@@ -87,6 +87,12 @@ Na estratégia `Transaction`, a transação é aberta dentro da estratégia de r
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
 
+A unidade de trabalho atende um `DbContext` com uma estratégia. Chamar de novo com os mesmos argumentos não muda nada.
+Outro contexto falha no registro com `UnitOfWork.ContextConflict;{registrado};{novo}`, e a outra estratégia, com
+`UnitOfWork.StrategyConflict;{registrada};{nova}` (`InternalServerErrorException`, 500). Até a v5.0.0, o segundo
+contexto era ignorado sem erro, e a outra estratégia empilhava os dois behaviors. Um `IUnitOfWork` próprio, registrado
+antes, continua prevalecendo.
+
 ### Abstração
 
 - `IUnitOfWork` (`Tooark.Mediator.EntityFrameworkCore.Interfaces`): expõe `SaveChangesAsync` e `ExecuteInTransactionAsync`, sem tipos do Entity Framework, permitindo substituir a implementação em testes.
@@ -94,6 +100,15 @@ Na estratégia `Transaction`, a transação é aberta dentro da estratégia de r
 ### Comportamento com comandos aninhados
 
 Um comando despachado de dentro de outro comando participa da unidade de trabalho já iniciada: apenas o comando mais externo persiste. Sem esse controle, o comando interno gravaria no meio da operação do externo, e uma falha posterior deixaria o banco em estado parcial.
+
+### Um comando por vez em cada escopo
+
+O `DbContext` não aceita uso simultâneo e tem um único conjunto de alterações, então a unidade de trabalho aceita um comando por vez em cada escopo. O aninhamento é o da cadeia de chamadas: o comando despachado de dentro de outro, e aguardado por ele, é aninhado. O comando despachado enquanto outro, que não é quem o despachou, ainda está em andamento no mesmo escopo é recusado antes de o handler rodar, com `UnitOfWork.CommandOverlap;{comando}` (`InternalServerErrorException`, 500).
+
+O caso mais comum são os handlers de uma notificação com `ParallelWhenAll` (o padrão), cada um despachando um comando. Até a v5.0.0, o segundo comando era tratado como aninhado: o primeiro a terminar gravava as alterações pela metade do outro, e o que o outro alterasse depois não era gravado, sem erro. Para despachar os comandos, use uma destas saídas:
+
+- `NotifyPublishStrategy = ENotifyStrategy.Sequential`, e os handlers rodam um depois do outro;
+- um escopo por comando (`IServiceScopeFactory.CreateScope()`), e cada um tem o próprio `DbContext` e a própria unidade de trabalho.
 
 ### Comportamento com notificações
 

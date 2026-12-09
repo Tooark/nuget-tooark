@@ -197,10 +197,51 @@ builder.Services.AddTooarkMediaVideo(builder.Configuration);
 builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600);
 ```
 
-As opções são lidas com a [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita)
-e validadas no registro, sem executar o FFmpeg: um valor fora da faixa impede a aplicação de subir, com
-`Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}`. A `Action` é aplicada por cima da seção. Só o primeiro
-registro define as opções do serviço e decide a conferência no startup.
+A seção é lida no registro com a
+[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma
+chave desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da
+aplicação (`ValidateOnStart`), com as opções finais, sem executar o FFmpeg: um valor fora da faixa impede a aplicação
+de subir, com `Options.Media.Video.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira
+injeção do serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro registro define as opções do serviço: a segunda
+chamada só confere a própria seção. O `CheckOnStartup` também vem das opções finais.
+
+Os limites das faixas são constantes públicas de `MediaVideoOptions`, para a aplicação que confere as próprias
+configurações com eles: `MaximumInputBytes`, `MaximumDurationSeconds`, `MaximumDimension`, `MaximumTimeoutSeconds`,
+`MaximumProbeTimeoutSeconds`, `MaximumThreads`, `MaximumSegmentDurationSeconds`, `MinimumCrf`, `MaximumCrf` e
+`MaximumFrameRate`.
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. O valor conferido no
+início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um `appsettings.json`
+editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos serviços, não é conferida e
+não derruba a aplicação.
+
+**1. A seção** (`appsettings.json` ou outra fonte de configuração):
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkMediaVideo(builder.Configuration, options => options.MaxDurationSeconds = 600);
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, como o de um módulo da aplicação:
+
+```csharp
+using Tooark.Media.Video.Options;
+
+builder.Services.AddTooarkMediaVideo(builder.Configuration);
+
+builder.Services.PostConfigure<MediaVideoOptions>(options => options.CheckOnStartup = false);
+```
+
+Um `services.Configure` registrado antes do `AddTooarkMediaVideo` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Opções — `Media:Video`
 
@@ -277,8 +318,8 @@ O que cada opção muda na prática:
   rápido, com mais arquivos e mais requisições.
 - **`Preset`:** troca tempo de CPU por tamanho de arquivo: com a mesma qualidade, um preset mais lento gera um arquivo
   menor. O `veryfast` é bem mais rápido que o `medium`, com arquivos um pouco maiores, o que cabe num worker que processa
-  os envios dos usuários. Um nome fora da lista, ou que não esteja em minúsculas, falha no startup com
-  `Options.Media.Video.PresetNotSupported`.
+  os envios dos usuários. O nome não diferencia maiúsculas (`VeryFast` vale `veryfast`), e um nome fora da lista falha
+  no startup com `Options.Media.Video.PresetNotSupported`.
 - **`Crf`:** menor é melhor e maior; cada 6 pontos dobram ou dividem o tamanho, aproximadamente. Com 23, a perda não
   aparece no celular. A taxa de bits também tem um teto por resolução, para o HLS nunca passar da banda que a playlist
   declara.
@@ -293,11 +334,11 @@ O que cada opção muda na prática:
   esse player fica sem vídeo. Sem o `HdrOutput`, não tem efeito.
 - **`HdrCrf`:** como no `Crf`, menor é melhor e maior. O HEVC chega à mesma qualidade com menos bits, e 28 no libx265
   fica perto de 23 no libx264. A série HDR usa o mesmo `Preset` e o mesmo teto de taxa de bits por resolução.
-- **`CheckOnStartup`:** ligado, o registro adiciona um serviço hospedado (`IHostedService`) que chama o
-  `EnsureAvailableAsync` quando o host sobe: sem o FFmpeg completo (binários, codificadores, filtros e, com o
-  `HdrOutput`, o `libx265`), a aplicação não sobe. Toda aplicação que registra o pacote precisa desse FFmpeg, inclusive
-  uma API que só chama o `ProbeAsync`. Desligue numa aplicação que registra o pacote mas não processa vídeo; a
-  conferência passa a rodar no primeiro uso.
+- **`CheckOnStartup`:** o registro adiciona um serviço hospedado (`IHostedService`) que, com a opção ligada nas opções
+  finais, chama o `EnsureAvailableAsync` quando o host sobe: sem o FFmpeg completo (binários, codificadores, filtros
+  e, com o `HdrOutput`, o `libx265`), a aplicação não sobe. Toda aplicação que registra o pacote precisa desse FFmpeg,
+  inclusive uma API que só chama o `ProbeAsync`. Desligue numa aplicação que registra o pacote mas não processa vídeo,
+  na seção, na `Action` ou num `Configure` à parte; a conferência passa a rodar no primeiro uso.
 
 ---
 
@@ -327,8 +368,10 @@ public interface IVideoProcessor
 - **`ProbeAsync`** confere o caminho, o tamanho, o contêiner pelos bytes e, depois do ffprobe, os codecs, o fluxo de
   vídeo, as dimensões e a duração, e informa a faixa dinâmica (`Sdr`, `Pq` ou `Hlg`). Leva menos de um segundo.
 - **`ProcessAsync`** recebe caminhos de arquivos locais (baixe o envio para um arquivo temporário antes) e grava numa
-  pasta de saída **vazia ou nova**. Numa falha, num tempo esgotado ou no cancelamento, o ffmpeg é encerrado com os filhos
-  e tudo o que foi gravado na pasta é apagado: nunca sobra uma versão pela metade que pareça completa.
+  pasta de saída **vazia ou nova**. Os dois caminhos são conferidos antes de o vídeo ser aberto e de o ffmpeg rodar, e
+  uma pasta de saída errada falha na hora; a pasta só é criada depois da análise, e um vídeo recusado não deixa pasta
+  nenhuma. Numa falha, num tempo esgotado ou no cancelamento, o ffmpeg é encerrado com os filhos e tudo o que foi gravado
+  na pasta é apagado: nunca sobra uma versão pela metade que pareça completa.
 
 ### Pedido — `VideoProcessRequest`
 
@@ -394,7 +437,8 @@ O `VideoProcessResult.Renditions` lista a série SDR primeiro e depois a HDR; ca
 ou `Hlg`) e `VideoCodec` (`h264` ou `hevc`).
 
 O `VideoProcessResult.Files` lista cada arquivo com o caminho relativo à pasta (com `/`), o tipo do conteúdo e o tamanho,
-pronto para enviar a pasta inteira com um prefixo:
+pronto para enviar a pasta inteira com um prefixo. O `MimeType` traz o mesmo valor do `ContentType`, com o nome usado
+pelas variantes do `Tooark.Media.Image`:
 
 | Extensão | Tipo do conteúdo                |
 | -------- | ------------------------------- |

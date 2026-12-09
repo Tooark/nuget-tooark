@@ -9,7 +9,8 @@ namespace Tooark.Http.Internal;
 /// Regra da guarda de saída montada a partir das opções: a lista de bloqueio com as exceções de host e de rede.
 /// </summary>
 /// <remarks>
-/// As listas são interpretadas uma vez, no registro, e a regra não guarda estado por chamada.
+/// As listas são interpretadas uma vez, no registro do <c>AddTooarkOutboundGuard</c> ou no primeiro uso de um cliente
+/// do Tooark, com as opções finais, e a regra não guarda estado por chamada.
 /// </remarks>
 internal sealed class OutboundGuardPolicy
 {

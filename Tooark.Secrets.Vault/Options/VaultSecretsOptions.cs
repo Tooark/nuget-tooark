@@ -94,7 +94,7 @@ public class VaultSecretsOptions : SecretsOptions
   /// </list>
   /// <para>
   /// O nome é comparado sem diferenciar maiúsculas de minúsculas. Outro valor impede a aplicação de subir, com
-  /// <c>Options.Secrets.Vault.AuthMethodInvalid;{valor}</c>, e cada método exige as próprias credenciais no registro.
+  /// <c>Options.Secrets.Vault.AuthMethodInvalid;{valor}</c>, e cada método exige as próprias credenciais nas opções finais.
   /// A fonte de configuração e o <c>ISecretService</c> fazem cada um o próprio login.
   /// </para>
   /// </remarks>
@@ -169,13 +169,35 @@ public class VaultSecretsOptions : SecretsOptions
   /// quando o token é projetado em outro caminho, como um token com audiência própria para o cofre.
   /// </para>
   /// <para>
-  /// A existência do arquivo não é conferida no registro: sem ele, o login falha com
+  /// A existência do arquivo não é conferida com as opções: sem ele, o login falha com
   /// <c>Secrets.Vault.KubernetesTokenNotFound;{caminho}</c>, na carga da configuração (veja
   /// <see cref="SecretsOptions.Optional"/>) ou na primeira leitura do <c>ISecretService</c>. Ignorado nos outros
   /// métodos.
   /// </para>
   /// </remarks>
   public string KubernetesTokenPath { get; set; } = "/var/run/secrets/kubernetes.io/serviceaccount/token";
+
+  /// <summary>
+  /// Tempo máximo, em segundos, de cada chamada HTTP ao cofre. Padrão: 100, o mesmo do <c>HttpClient</c> do .NET.
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// Vale para cada login, leitura e listagem, na fonte de configuração e no <c>ISecretService</c>, com o handler
+  /// padrão ou com um handler da aplicação. Passado o prazo sem resposta, a chamada falha com
+  /// <c>Secrets.OperationFailed</c>, com o <see cref="TaskCanceledException"/> na <c>InnerException</c>. Uma chamada
+  /// recusada por token expirado é repetida depois de um novo login, e cada chamada tem o próprio prazo.
+  /// </para>
+  /// <para>
+  /// No <c>ISecretService</c>, é o prazo de cada chamada além do <c>CancellationToken</c> de quem chama: diminua para
+  /// uma leitura desistir antes quando o cofre não responde. Na fonte de configuração, a carga inteira também para em
+  /// <see cref="SecretsOptions.TimeoutSeconds"/> (30 por padrão), e vale o prazo que acabar primeiro.
+  /// </para>
+  /// <para>
+  /// Aceita de 1 a <see cref="SecretsOptions.MaximumTimeoutSeconds"/> segundos (300); fora disso a aplicação não sobe,
+  /// com <c>Options.Secrets.Vault.RequestTimeoutInvalid;1;300</c>.
+  /// </para>
+  /// </remarks>
+  public int RequestTimeoutSeconds { get; set; } = 100;
 
   #endregion
 
@@ -186,7 +208,7 @@ public class VaultSecretsOptions : SecretsOptions
   /// </summary>
   /// <exception cref="InternalServerErrorException">
   /// Quando o endereço está ausente ou é inválido, o caminho de montagem é inválido, o método de autenticação não
-  /// existe ou faltam as credenciais dele.
+  /// existe, faltam as credenciais dele ou o tempo de cada chamada está fora da faixa.
   /// </exception>
   public override void Validate()
   {
@@ -197,10 +219,7 @@ public class VaultSecretsOptions : SecretsOptions
       throw new InternalServerErrorException("Options.Secrets.Vault.AddressNotConfigured");
     }
 
-    if (!(Uri.TryCreate(Address, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))
-    {
-      throw new InternalServerErrorException($"Options.Secrets.Vault.AddressInvalid;{Address}");
-    }
+    OptionsGuard.HttpUrl(Address, "Options.Secrets.Vault.AddressInvalid");
 
     // Um caminho vazio montaria /v1//data/...; ".." levaria a chamada para outro caminho do Vault
     if (!IsValidMount(Mount))
@@ -232,6 +251,8 @@ public class VaultSecretsOptions : SecretsOptions
     {
       throw new InternalServerErrorException("Options.Secrets.Vault.KubernetesRoleNotConfigured");
     }
+
+    OptionsGuard.Range("Options.Secrets.Vault.RequestTimeoutInvalid", RequestTimeoutSeconds, 1, MaximumTimeoutSeconds);
   }
 
   #endregion

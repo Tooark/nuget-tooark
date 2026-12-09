@@ -67,8 +67,58 @@ builder.Services.AddTooarkStorageAws(builder.Configuration);
 builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.Bucket = "outro-bucket");
 ```
 
-O registro valida as opções e falha no startup quando elas estão incompletas. O cliente do S3 é registrado como
-`IAmazonS3`, com uma instância para toda a aplicação, e atende o `IStorageService` e o `IDirectUploadService`.
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores e o perfil são conferidos no início da aplicação (`ValidateOnStart`), com as opções
+finais: a seção, a `Action` e qualquer `services.Configure<AwsStorageOptions>` ou `PostConfigure` da aplicação. Uma
+configuração incompleta ou um perfil que não existe impedem o host de subir; sem host, como numa aplicação de console
+que monta o `ServiceProvider` por conta própria, a falha chega na primeira injeção do serviço. Para receber a falha
+logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores
+eram conferidos no registro, só com a seção e a `Action`, e o cliente saía dessas opções: as chaves informadas num
+`Configure` à parte eram ignoradas sem erro, e a `SecretKey` informada à parte, com a `AccessKey` na seção, fazia o
+registro falhar.
+
+O cliente do S3 é montado com as opções finais e registrado como `IAmazonS3`, com uma instância para toda a aplicação,
+e atende o `IStorageService` e o `IDirectUploadService`. Só o primeiro registro vale: uma segunda chamada confere a
+própria seção e não troca as opções nem o cliente.
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. O valor conferido no
+início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um `appsettings.json`
+editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos serviços, não é conferida e
+não derruba a aplicação.
+
+**1. A seção** (`appsettings.json`, as variáveis de ambiente `Storage__AccessKey` e `Storage__SecretKey`, ou um cofre
+carregado na configuração):
+
+```csharp
+builder.Services.AddTooarkStorageAws(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkStorageAws(builder.Configuration, options => options.Region = "sa-east-1");
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
+
+```csharp
+using Tooark.Storage.Aws.Options;
+
+builder.Services.AddTooarkStorageAws(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<AwsStorageOptions>(options =>
+{
+    options.AccessKey = secretStore.Get("s3-access-key");
+    options.SecretKey = secretStore.Get("s3-secret-key");
+});
+```
+
+Um `services.Configure` registrado antes do `AddTooarkStorageAws` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Propriedades de `AwsStorageOptions`
 
@@ -138,8 +188,8 @@ em cache. Com o token vencido, a primeira chamada falha com `No valid SSO Token 
 }
 ```
 
-Com as chaves nas opções, elas têm prioridade. Uma chave sem a outra falha no registro: cair na cadeia padrão em
-silêncio faria a aplicação usar outra identidade.
+Com as chaves nas opções, elas têm prioridade. Uma chave sem a outra nas opções finais impede a aplicação de subir:
+cair na cadeia padrão em silêncio faria a aplicação usar outra identidade.
 
 A identidade precisa de `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject` nos objetos do bucket, e de `s3:ListBucket`
 no bucket. O upload grande e o upload direto precisam também de `s3:AbortMultipartUpload` e
@@ -306,8 +356,9 @@ mostra o valor assinado. No sucesso, o S3 responde `204 No Content`.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`AddTooarkStorageAws`). Os
-erros das operações estão no
+Os erros de configuração são `InternalServerErrorException` lançadas **no início da aplicação**, com as opções finais,
+ou, sem host, na primeira injeção do serviço; uma chave desconhecida na seção falha no registro
+(`AddTooarkStorageAws`). Os erros das operações estão no
 [README do `Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#️-códigos-de-erro-e-soluções).
 
 | Mensagem                                        | Descrição                                                                          | Solução                                                                   |

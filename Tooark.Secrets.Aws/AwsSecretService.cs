@@ -3,6 +3,7 @@ using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
+using Tooark.Secrets.Aws.Internal;
 using Tooark.Secrets.Aws.Options;
 
 namespace Tooark.Secrets.Aws;
@@ -27,7 +28,7 @@ public sealed class AwsSecretService(IAmazonSecretsManager client, IOptions<AwsS
   {
     try
     {
-      var response = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = name }, cancellationToken);
+      var response = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = name }, cancellationToken).ConfigureAwait(false);
 
       return AwsClients.ValueOf(response);
     }

@@ -1,20 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Mediator.Caching</PackageId>
-    <Title>Tooark.Mediator.Caching</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, mediator, cqrs, cqs, cache, caching, query caching, cache invalidation, pipeline, behaviors, .NET</PackageTags>
-    <Summary>Query caching and cache invalidation after the commit for the Tooark.Mediator pipeline.</Summary>
-    <PackageDescription>Library that caches Tooark.Mediator queries with Tooark.Caching and removes the keys and tags declared by the commands once, after the outermost command completes and its unit of work is committed.</PackageDescription>
     <Description>Library that caches Tooark.Mediator queries with Tooark.Caching and removes the keys and tags declared by the commands once, after the outermost command completes and its unit of work is committed.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    <PackageTags>tooark;toolkit;mediator;cqrs;cqs;cache;caching;query-caching;cache-invalidation;pipeline;behaviors;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes conferem o controle dos comandos em andamento e das remoções pendentes -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Caching\Tooark.Caching.csproj" />

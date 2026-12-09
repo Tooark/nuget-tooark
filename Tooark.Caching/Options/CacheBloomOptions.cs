@@ -7,8 +7,8 @@ namespace Tooark.Caching.Options;
 /// Opções do filtro de Bloom da instância.
 /// </summary>
 /// <remarks>
-/// Lidas de <c>Cache:Bloom</c>. Validadas no registro, com <c>Options.Cache.Bloom.*</c>, também com o filtro
-/// desligado. O filtro só é criado quando o contêiner o entrega pela primeira vez (ao resolver o
+/// Lidas de <c>Cache:Bloom</c>. Conferidas no início da aplicação, com <c>Options.Cache.Bloom.*</c>, também com o
+/// filtro desligado. O filtro só é criado quando o contêiner o entrega pela primeira vez (ao resolver o
 /// <c>ICacheService</c> ou o <c>ICacheBloomFilter</c>).
 /// </remarks>
 public sealed class CacheBloomOptions
@@ -75,10 +75,7 @@ public sealed class CacheBloomOptions
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
   {
-    if (ExpectedItems is < 1 or > MaximumExpectedItems)
-    {
-      throw new InternalServerErrorException($"Options.Cache.Bloom.ExpectedItemsInvalid;1;{MaximumExpectedItems}");
-    }
+    OptionsGuard.Range("Options.Cache.Bloom.ExpectedItemsInvalid", ExpectedItems, 1, MaximumExpectedItems);
 
     // O double.NaN falha nas duas comparações, por isso a faixa é conferida pela forma positiva
     if (!(FalsePositiveRate >= MinimumFalsePositiveRate && FalsePositiveRate <= MaximumFalsePositiveRate))

@@ -1,12 +1,13 @@
+using Google.Cloud.SecretManager.V1;
+using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Tooark.Exceptions;
 using Tooark.Secrets.Gcp;
-using Tooark.Secrets.Gcp.Clients;
-using Tooark.Secrets.Gcp.Configuration;
 using Tooark.Secrets.Gcp.Injections;
+using Tooark.Secrets.Gcp.Internal;
 using Tooark.Secrets.Gcp.Options;
 using Tooark.Secrets.Interfaces;
 
@@ -187,6 +188,7 @@ public class GcpSecretsTests
   [InlineData(StatusCode.PermissionDenied, "Secrets.AccessDenied")]
   [InlineData(StatusCode.Unauthenticated, "Secrets.AccessDenied")]
   [InlineData(StatusCode.Unavailable, "Secrets.OperationFailed")]
+  [InlineData(StatusCode.Cancelled, "Secrets.OperationFailed")]
   public async Task Service_ShouldMapGoogleErrors(StatusCode status, string chave)
   {
     // Arrange
@@ -199,6 +201,25 @@ public class GcpSecretsTests
 
     // Assert
     Assert.Contains(chave, ex.GetErrorMessages());
+    Assert.Same(erro, ex.InnerException);
+  }
+
+  // Testa se o cancelamento de quem chama, que o gRPC entrega como erro Cancelled, sai como cancelamento
+  [Fact]
+  public async Task Service_ShouldThrowOperationCanceled_WhenTheCallerCancels()
+  {
+    // Arrange
+    using var cancelamento = new CancellationTokenSource();
+    await cancelamento.CancelAsync();
+    var erro = new RpcException(new Status(StatusCode.Cancelled, "cancelado"));
+    var cliente = new Mock<IGcpSecretsClient>();
+    cliente.Setup(c => c.AccessLatestSecretAsync(Projeto, "app", It.IsAny<CancellationToken>())).ThrowsAsync(erro);
+
+    // Act
+    var ex = await Assert.ThrowsAsync<OperationCanceledException>(() => Servico(cliente.Object).GetAsync("app", cancelamento.Token));
+
+    // Assert
+    Assert.Equal(cancelamento.Token, ex.CancellationToken);
     Assert.Same(erro, ex.InnerException);
   }
 
@@ -220,14 +241,90 @@ public class GcpSecretsTests
     Assert.IsType<GcpSecretService>(provider.GetRequiredService<ISecretService>());
   }
 
-  // Testa se o registro recusa a falta do projeto
+  // Testa se a falta do projeto impede o início da aplicação, e não falha mais no registro
   [Fact]
-  public void AddTooarkSecretsGcp_ShouldThrow_WhenProjectIsMissing()
+  public void AddTooarkSecretsGcp_ShouldThrowOnStart_WhenProjectIsMissing()
   {
-    // Arrange & Act
-    var ex = Assert.Throws<InternalServerErrorException>(() => new ServiceCollection().AddTooarkSecretsGcp(new ConfigurationBuilder().Build()));
+    // Arrange
+    var services = new ServiceCollection().AddTooarkSecretsGcp(new ConfigurationBuilder().Build());
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Secrets.Gcp.ProjectIdNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Testa se o projeto informado num Configure ou PostConfigure à parte, antes ou depois do registro, chega ao serviço
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public async Task AddTooarkSecretsGcp_WithProjectFromASeparateConfigure_ShouldStartAndReadFromIt(bool postConfigure, bool before)
+  {
+    // Arrange
+    var cliente = new Mock<SecretManagerServiceClient>();
+    cliente
+      .Setup(c => c.AccessSecretVersionAsync(It.IsAny<SecretVersionName>(), It.IsAny<CancellationToken>()))
+      .ReturnsAsync(new AccessSecretVersionResponse { Payload = new SecretPayload { Data = ByteString.CopyFromUtf8("valor") } });
+
+    void Informar(IServiceCollection services)
+    {
+      if (postConfigure)
+      {
+        services.PostConfigure<GcpSecretsOptions>(options => options.ProjectId = "projeto-do-cofre");
+      }
+      else
+      {
+        services.Configure<GcpSecretsOptions>(options => options.ProjectId = "projeto-do-cofre");
+      }
+    }
+
+    var services = new ServiceCollection();
+    services.AddSingleton(cliente.Object);
+
+    if (before)
+    {
+      Informar(services);
+    }
+
+    services.AddTooarkSecretsGcp(new ConfigurationBuilder().Build());
+
+    if (!before)
+    {
+      Informar(services);
+    }
+
+    // Act
+    ValidateOnStart(services);
+    using var provider = services.BuildServiceProvider();
+    var valor = await provider.GetRequiredService<ISecretService>().GetAsync("app", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("valor", valor);
+    cliente.Verify(c => c.AccessSecretVersionAsync(
+      It.Is<SecretVersionName>(nome => nome.ProjectId == "projeto-do-cofre"), It.IsAny<CancellationToken>()), Times.Once);
+  }
+
+  // Testa se, sem host, a falta do projeto falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkSecretsGcp_WithoutProjectAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    using var provider = new ServiceCollection().AddTooarkSecretsGcp(new ConfigurationBuilder().Build()).BuildServiceProvider();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ISecretService>());
+
+    // Assert
+    Assert.Contains("Options.Secrets.Gcp.ProjectIdNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Roda a conferência das opções que o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
   }
 }

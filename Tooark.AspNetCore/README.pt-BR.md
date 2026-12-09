@@ -228,6 +228,9 @@ cliente.
   exceções do [`Tooark.Exceptions`](https://github.com/Tooark/nuget-tooark/tree/main/Tooark.Exceptions)
   responderem com Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), no status que cada
   exceção define, em controllers e minimal APIs.
+- `TooarkDependencyInjection.AddTooarkProblemDetails(IServiceCollection, IConfiguration, Action<TooarkProblemDetailsOptions>?)`:
+  o mesmo registro, com as `TooarkProblemDetailsOptions` lidas da seção `ProblemDetails` da configuração (desde a
+  v5.1.0; veja [opções pela configuração](#opções-pela-configuração)).
 - `TooarkExceptionHandler`: o `IExceptionHandler` que o registro acrescenta. Pode ser registrado sozinho com
   `AddExceptionHandler<TooarkExceptionHandler>()`, ao lado do `AddProblemDetails()`.
 - `ProblemDetailsError`: um item da lista `errors` do corpo, com `code`, `key` e `message`.
@@ -333,10 +336,13 @@ builder.Services.Configure<TooarkProblemDetailsOptions>(options =>
 });
 ```
 
-**Opções.** As `TooarkProblemDetailsOptions` são só por código, com `services.Configure<TooarkProblemDetailsOptions>`
-antes ou depois do `AddTooarkProblemDetails`: não há seção de configuração para elas. São lidas do container da
-requisição a cada resposta. A tabela traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na
-prática.
+**Opções.** As `TooarkProblemDetailsOptions` são definidas por código, com
+`services.Configure<TooarkProblemDetailsOptions>` antes ou depois do `AddTooarkProblemDetails`, ou, desde a v5.1.0, na
+seção `ProblemDetails` da configuração (`TooarkProblemDetailsOptions.Section`), com a sobrecarga que recebe o
+`IConfiguration` ([abaixo](#opções-pela-configuração)). São lidas do container da requisição a cada resposta, e os
+níveis são conferidos no início da aplicação, de onde quer que venham. Elas acompanham a recarga da configuração, com
+a mesma conferência: um valor novo inválido é descartado, com um aviso no log ([abaixo](#opções-pela-configuração)). A
+tabela traz o padrão do Tooark e para que serve cada opção; logo abaixo, o efeito na prática.
 
 | Propriedade                 | Tipo                       | Padrão        | Para que serve                                                     |
 | --------------------------- | -------------------------- | ------------- | ------------------------------------------------------------------ |
@@ -415,6 +421,66 @@ conversão das falhas de validação, que vem ligada, documente a falha de valid
 (`.ProducesProblem(StatusCodes.Status400BadRequest)`, ou
 `[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]` nos controllers), e não com
 `.ProducesValidationProblem()`: o esquema do `HttpValidationProblemDetails` descreve `errors` como um objeto por campo.
+
+#### Opções pela configuração
+
+Desde a v5.1.0, o `AddTooarkProblemDetails(IConfiguration, Action<TooarkProblemDetailsOptions>?)` faz o mesmo registro
+e lê as `TooarkProblemDetailsOptions` da seção `ProblemDetails`, para que os níveis de log mudem por ambiente pelo
+`appsettings.{Environment}.json`:
+
+```json
+{
+  "ProblemDetails": {
+    "ClientErrorLogLevel": "Warning",
+    "ServerErrorLogLevel": "Error",
+    "StatusCodeLogLevels": { "401": "Warning", "404": "Debug" },
+    "ConvertValidationProblems": true
+  }
+}
+```
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration);
+```
+
+- **Seção opcional**: sem ela, valem os padrões da tabela acima.
+- **Conferida no início da aplicação**: a seção é lida no registro com a [configuração
+  estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita), e uma chave
+  desconhecida, como `ClientErrorLevel`, falha ali, com
+  `Options.Configuration.UnknownKey;ProblemDetails;ClientErrorLevel`. Um nome de nível que o binder da configuração
+  não reconhece, como `"Warnin"`, também falha no registro, com a `InvalidOperationException` do próprio binder. Os
+  níveis são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais, e não quando a primeira
+  exceção é respondida: um nível que não é um valor de `LogLevel`, como `"ClientErrorLogLevel": 9`, impede a aplicação
+  de subir com `Options.ProblemDetails.LogLevelInvalid;ClientErrorLogLevel;9` (`InternalServerErrorException`).
+  `"Tooark": { "StrictConfiguration": false }` desliga só a conferência das chaves desconhecidas.
+- **`Validate()`**: a conferência dos níveis, pública para que um teste a rode em opções montadas por código. O
+  registro a chama no início da aplicação com as opções finais, de onde quer que venham: a seção, a ação ou um
+  `services.Configure` da aplicação, também com a outra sobrecarga, sem a seção.
+- **Ordem**: a ação `configure` roda depois da seção, e um `services.Configure<TooarkProblemDetailsOptions>` da
+  aplicação continua valendo, na ordem em que foi registrado: o registrado antes do `AddTooarkProblemDetails` perde
+  para a seção nas chaves que ela traz, e o registrado depois, como um `PostConfigure`, vale por cima dela.
+- **Opções do ASP.NET Core**: as `ProblemDetailsOptions`, como o `CustomizeProblemDetails`, ficam com a outra
+  sobrecarga, que pode ser chamada junto com esta: o manipulador e a conversão são registrados uma vez só.
+- **Acompanha a recarga**: uma mudança na configuração com a aplicação no ar, como a de um `appsettings.json` editado
+  (o host o lê com `reloadOnChange`), chega ao manipulador na resposta seguinte, pelo
+  `IOptionsMonitor<TooarkProblemDetailsOptions>`; um `services.Configure<TooarkProblemDetailsOptions>(seção)` da
+  aplicação também. O valor novo passa pela mesma leitura estrita e pela mesma conferência dos níveis. Com uma chave
+  desconhecida, um nível que não é um valor de `LogLevel` ou um valor que o binder não converte, ele é descartado, o
+  valor anterior continua valendo e um aviso (`Warning`) sai no log, na categoria
+  `Tooark.AspNetCore.ExceptionHandling.TooarkProblemDetailsOptions`, uma vez para cada falha diferente; a recarga
+  nunca derruba a aplicação que está no ar, mas o valor inválido que ficar na configuração impede o próximo início,
+  como qualquer valor inválido. É a exceção entre as opções do Tooark, que ficam com o valor conferido no início até a
+  aplicação reiniciar. O `IOptions<TooarkProblemDetailsOptions>` fica com o primeiro valor lido, como qualquer
+  `IOptions` do .NET.
+
+```csharp
+builder.Services.AddTooarkProblemDetails(builder.Configuration, options =>
+  options.StatusCodeLogLevels[StatusCodes.Status409Conflict] = LogLevel.Debug);
+
+builder.Services.AddTooarkProblemDetails(options =>
+  options.CustomizeProblemDetails = context =>
+    context.ProblemDetails.Extensions["application"] = "orders-api");
+```
 
 ### Resultados para minimal APIs
 
@@ -645,10 +711,11 @@ aplicação.
 | ----------- | ------ | ------ | ------------------------------------------------------------------------------- |
 | `ClaimType` | string | `tid`  | Claim com o identificador externo do tenant (`tid` no Entra, `org_id` no Auth0) |
 
-As opções só são definidas por código, pela `Action<TooarkTenantOptions>` do `AddTooarkTenant`: a claim depende do
-provedor de identidade que a aplicação integra no código, e não do ambiente, por isso não há seção de configuração. Um
-`ClaimType` vazio ou só com espaços falha no registro, no próprio `AddTooarkTenant`, com uma
-`InternalServerErrorException` de chave `Options.Tenant.ClaimTypeRequired`.
+As opções só são definidas por código, pela `Action<TooarkTenantOptions>` do `AddTooarkTenant` ou por um
+`services.Configure<TooarkTenantOptions>` à parte: a claim depende do provedor de identidade que a aplicação integra
+no código, e não do ambiente, por isso não há seção de configuração. As opções finais são conferidas no início da
+aplicação (`ValidateOnStart`): um `ClaimType` vazio ou só com espaços, na ação ou num `Configure` à parte, impede a
+aplicação de subir com uma `InternalServerErrorException` de chave `Options.Tenant.ClaimTypeRequired`.
 
 > **Mapeamento das claims.** Com o `MapInboundClaims` ligado no `AddJwtBearer` ou no `AddOpenIdConnect` do ASP.NET
 > Core, o handler troca `tid` por `http://schemas.microsoft.com/identity/claims/tenantid`. Informe esse nome em

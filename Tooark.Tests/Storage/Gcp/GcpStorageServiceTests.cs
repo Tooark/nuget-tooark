@@ -25,7 +25,7 @@ public class GcpStorageServiceTests
   private const string Bucket = "tooark-testes";
 
   // Chave de conta de serviço falsa, com chave RSA gerada na hora: a assinatura de URL é local e não usa rede
-  internal static string ContaDeServicoFalsa()
+  internal static string ContaDeServicoFalsa(string email = "testes@tooark-testes.iam.gserviceaccount.com")
   {
     using var rsa = RSA.Create(2048);
 
@@ -35,7 +35,7 @@ public class GcpStorageServiceTests
       ["project_id"] = "tooark-testes",
       ["private_key_id"] = "chave-teste",
       ["private_key"] = rsa.ExportPkcs8PrivateKeyPem(),
-      ["client_email"] = "testes@tooark-testes.iam.gserviceaccount.com",
+      ["client_email"] = email,
       ["client_id"] = "123456789",
       ["token_uri"] = "https://oauth2.googleapis.com/token"
     });
@@ -242,6 +242,64 @@ public class GcpStorageServiceTests
     // Assert
     Assert.Contains("Storage.DownloadFailed", ex.GetErrorMessages());
     Assert.Same(erro, ex.InnerException);
+  }
+
+  // Testa se o stream devolvido é só de leitura e sem busca, e se o de destino do download é só de escrita
+  [Fact]
+  public async Task DownloadAsync_ShouldExposeForwardOnlyStreams()
+  {
+    // Arrange
+    (bool Le, bool Busca, bool Escreve)? destinoVisto = null;
+    Exception? falhaDoDestino = null;
+    var cliente = new Mock<StorageClient>();
+    Baixar(cliente, async (destino, _, token) =>
+    {
+      destinoVisto = (destino.CanRead, destino.CanSeek, destino.CanWrite);
+      falhaDoDestino = Record.Exception(() =>
+      {
+        Assert.Throws<NotSupportedException>(() => destino.Length);
+        Assert.Throws<NotSupportedException>(() => destino.Position);
+        Assert.Throws<NotSupportedException>(() => destino.Position = 0);
+        Assert.Throws<NotSupportedException>(() => destino.Read(new byte[1], 0, 1));
+        Assert.Throws<NotSupportedException>(() => destino.Seek(0, SeekOrigin.Begin));
+        Assert.Throws<NotSupportedException>(() => destino.SetLength(0));
+      });
+
+      await destino.WriteAsync(new byte[] { 1, 2 }, 0, 2, token);
+      destino.Write(new byte[] { 3 }, 0, 1);
+      destino.Write([4]);
+      destino.Flush();
+    });
+    var bloco = new byte[1];
+    var lidos = new List<byte>();
+
+    // Act
+    var resultado = await Criar(cliente.Object).DownloadAsync("a.bin", cancellationToken: TestContext.Current.CancellationToken);
+    lidos.Add(resultado.Read(bloco, 0, 1) == 1 ? bloco[0] : (byte)0);
+    lidos.Add(resultado.Read(bloco.AsSpan()) == 1 ? bloco[0] : (byte)0);
+    lidos.Add(await resultado.ReadAsync(bloco, 0, 1, TestContext.Current.CancellationToken) == 1 ? bloco[0] : (byte)0);
+    lidos.Add(await resultado.ReadAsync(bloco.AsMemory(), TestContext.Current.CancellationToken) == 1 ? bloco[0] : (byte)0);
+    var fim = await resultado.ReadAsync(bloco.AsMemory(), TestContext.Current.CancellationToken);
+    resultado.Flush();
+
+    // Assert
+    Assert.Equal([1, 2, 3, 4], lidos);
+    Assert.Equal(0, fim);
+    Assert.Equal((false, false, true), destinoVisto);
+    Assert.Null(falhaDoDestino);
+    Assert.True(resultado.CanRead);
+    Assert.False(resultado.CanSeek);
+    Assert.False(resultado.CanWrite);
+    Assert.Throws<NotSupportedException>(() => resultado.Length);
+    Assert.Throws<NotSupportedException>(() => resultado.Position);
+    Assert.Throws<NotSupportedException>(() => resultado.Position = 0);
+    Assert.Throws<NotSupportedException>(() => resultado.Seek(0, SeekOrigin.Begin));
+    Assert.Throws<NotSupportedException>(() => resultado.SetLength(0));
+    Assert.Throws<NotSupportedException>(() => resultado.Write([1], 0, 1));
+
+    // Fechar sem await também encerra a leitura
+    resultado.Dispose();
+    Assert.False(resultado.CanRead);
   }
 
   // Testa se fechar o stream sem ler cancela o download em andamento

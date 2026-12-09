@@ -1,4 +1,4 @@
-using Tooark.Securities;
+using Tooark.Securities.Internal;
 
 namespace Tooark.Tests.Securities;
 

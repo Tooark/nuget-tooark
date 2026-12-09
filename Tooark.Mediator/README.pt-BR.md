@@ -110,6 +110,28 @@ instâncias scoped. Com `ParallelWhenAll`, dois handlers que usam o mesmo `DbCon
 recusar a segunda operação com `InvalidOperationException`: use `Sequential` quando os handlers compartilham um
 recurso que não aceita uso simultâneo ou quando a ordem dos efeitos importa.
 
+Um valor fora de `ENotifyStrategy`, como `(ENotifyStrategy)7`, falha com `Mediator.NotifyStrategyNotSupported;{valor}`
+(`InternalServerErrorException`) e nunca cai no `ParallelWhenAll`. As opções finais, da `Action` do
+`AddTooarkMediator` e de um `services.Configure<MediatorOptions>` ou `PostConfigure` à parte, são conferidas no início
+da aplicação (`ValidateOnStart`): o host não sobe. Sem host, a falha chega na primeira injeção do `IMediator`; com o
+mediador registrado à mão, sem o `AddTooarkMediator`, no `PublishAsync`. Com o `AddTooarkMediator`, para receber a
+falha logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`.
+
+O mediador mantém o contexto de sincronização de quem chamou para o código da aplicação. Numa aplicação com um (Blazor
+Server, WPF, WinForms, MAUI), com `Sequential` cada handler começa no contexto em que o `PublishAsync` foi chamado,
+mesmo quando o anterior termina numa thread do pool. A unidade de trabalho do `Tooark.Mediator.EntityFrameworkCore`
+também roda nele o handler, dentro da transação, e o `SaveChangesAsync` do `DbContext` da aplicação. Um handler que
+usa `ConfigureAwait(false)` sai do contexto só no próprio código. Com o cache do `Tooark.Mediator.Caching`, quando a
+resposta não está no cache o handler roda dentro do factory do motor do cache e também começa no contexto de quem
+chamou: com o nível distribuído do `Tooark.Caching.Distributed`, o motor lê o Redis antes e chama o factory numa
+thread do pool, e o handler é devolvido ao contexto, com os valores de `AsyncLocal`. A exceção é a consulta com a
+atualização antecipada ligada (`EagerRefresh = true`): o handler dela fica onde o motor o chama, para que a renovação
+em segundo plano nunca ocupe o contexto. Com o Redis, quem bloqueia a thread do contexto esperando o `SendAsync`
+(`.Result`, `.Wait()`) trava, mesmo com um handler síncrono: o handler espera pela thread que está bloqueada. Só com a
+memória, a chamada trava quando o handler espera algo que volta ao contexto. O código de quem chamou, depois do
+`SendAsync`, continua no contexto dele. O ASP.NET Core e os workers não têm contexto de sincronização, e os valores de
+`AsyncLocal` seguem como sempre.
+
 ### Pipeline de behaviors
 
 `IPipelineBehavior<TRequest, TResponse>` envolve a execução do handler, permitindo tratar preocupações

@@ -84,6 +84,10 @@ Adds the dependency injection of the string localization service based on JSON f
 - `AddJsonStringLocalizer`: Adds the dependency injection of the string localization service based on JSON files.
   It calls `AddLocalization` and registers `JsonStringLocalizerFactory` as `IStringLocalizerFactory` (singleton)
   and `JsonStringLocalizerExtension` as `IStringLocalizer` (transient). `AddTooarkExtensions` calls it.
+  Calling it more than once, directly or through another Tooark registration, does not duplicate the descriptors:
+  the Tooark ones are removed and added again at the end of the collection. As with a single call, the last
+  registration in the collection wins: an application factory or localizer registered after Tooark is the one
+  resolved, and a Tooark registration made after it takes over again.
 
 [**Usage Example**](#jsonstringlocalizer-configuration)
 

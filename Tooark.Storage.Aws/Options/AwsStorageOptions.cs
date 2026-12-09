@@ -8,9 +8,11 @@ namespace Tooark.Storage.Aws.Options;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e validadas no registro: uma combinação inválida impede
-/// a aplicação de subir. Região, credenciais, endereço e <see cref="ForcePathStyle"/> montam o cliente do S3; se a
-/// aplicação já registrou o próprio <c>IAmazonS3</c>, ele é usado e essas opções não se aplicam.
+/// Lidas da seção <c>Storage</c>, junto com as opções comuns, e conferidas no início da aplicação, com as opções
+/// finais, que incluem um <c>services.Configure</c> ou <c>PostConfigure</c> da aplicação: uma combinação inválida
+/// impede a aplicação de subir. Região, credenciais, endereço e <see cref="ForcePathStyle"/> das opções finais montam
+/// o cliente do S3; se a aplicação já registrou o próprio <c>IAmazonS3</c>, ele é usado e essas opções não se
+/// aplicam.
 /// </para>
 /// <para>
 /// Sem <see cref="AccessKey"/> e <see cref="SecretKey"/>, as credenciais vêm da cadeia da AWS, nesta ordem: as
@@ -173,12 +175,7 @@ public class AwsStorageOptions : StorageOptions
 
     // A região errada só apareceria na primeira chamada, assinada para outra região
     AwsSdkSupport.ValidateRegion(Region, !string.IsNullOrWhiteSpace(ServiceUrl), "Options.Storage.Aws.RegionInvalid");
-
-    if (!string.IsNullOrWhiteSpace(ServiceUrl) &&
-        !(Uri.TryCreate(ServiceUrl, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)))
-    {
-      throw new InternalServerErrorException($"Options.Storage.Aws.ServiceUrlInvalid;{ServiceUrl}");
-    }
+    OptionsGuard.HttpUrl(ServiceUrl, "Options.Storage.Aws.ServiceUrlInvalid");
   }
 
   #endregion

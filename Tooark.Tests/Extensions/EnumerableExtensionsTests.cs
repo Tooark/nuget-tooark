@@ -298,6 +298,77 @@ public class EnumerableExtensionsTests
     Assert.Equal(["a", "b"], grupos.OrderByProperty("Key").Select(grupo => grupo.Key));
   }
 
+  // Tipos com folhas de struct sob um pai que pode ser nulo
+  private enum EStatus
+  {
+    Ativo = 1,
+    Inativo = 2,
+  }
+
+  private sealed class Produto
+  {
+    public string Nome { get; set; } = string.Empty;
+    public Detalhe? Detalhe { get; set; }
+    public List<Detalhe>? Detalhes { get; set; }
+  }
+
+  private sealed class Detalhe
+  {
+    public Guid Id { get; set; }
+    public DateTimeOffset CriadoEm { get; set; }
+    public TimeSpan Duracao { get; set; }
+    public DateOnly Dia { get; set; }
+    public short Numero { get; set; }
+    public long Total { get; set; }
+    public EStatus Status { get; set; }
+    public int? Ordem { get; set; }
+  }
+
+  // Testa que o pai nulo ordena como o valor padrão da folha, inclusive quando ela é uma struct como Guid,
+  // DateTimeOffset, TimeSpan ou DateOnly, sem lançar exceção
+  [Theory]
+  [InlineData("Detalhe.Id")]
+  [InlineData("Detalhe.CriadoEm")]
+  [InlineData("Detalhe.Duracao")]
+  [InlineData("Detalhe.Dia")]
+  [InlineData("Detalhe.Numero")]
+  [InlineData("Detalhe.Total")]
+  [InlineData("Detalhe.Status")]
+  [InlineData("Detalhe.Ordem")]
+  [InlineData("Detalhes.Id")]
+  [InlineData("Detalhes.CriadoEm")]
+  [InlineData("Detalhes.Numero")]
+  public void OrderByProperty_SortsNullParentAsDefaultValue(string caminho)
+  {
+    // Arrange
+    static Detalhe NovoDetalhe(int numero) => new()
+    {
+      Id = Guid.Parse($"00000000-0000-0000-0000-00000000000{numero}"),
+      CriadoEm = new DateTimeOffset(2026, 1, numero, 0, 0, 0, TimeSpan.Zero),
+      Duracao = TimeSpan.FromHours(numero),
+      Dia = new DateOnly(2026, 1, numero),
+      Numero = (short)numero,
+      Total = numero,
+      Status = numero == 1 ? EStatus.Ativo : EStatus.Inativo,
+      Ordem = numero,
+    };
+    static Produto NovoProduto(string nome, int numero) => new()
+    {
+      Nome = nome,
+      Detalhe = NovoDetalhe(numero),
+      Detalhes = [NovoDetalhe(numero)],
+    };
+    var produtos = new[] { NovoProduto("b", 2), new Produto { Nome = "nulo" }, NovoProduto("a", 1) };
+
+    // Act
+    var crescente = produtos.OrderByProperty(caminho).Select(produto => produto.Nome).ToList();
+    var decrescente = produtos.OrderByPropertyDescending(caminho).Select(produto => produto.Nome).ToList();
+
+    // Assert
+    Assert.Equal(["nulo", "a", "b"], crescente);
+    Assert.Equal(["b", "a", "nulo"], decrescente);
+  }
+
   // Teste para ordenar por uma propriedade de uma classe dentro de uma lista
   [Fact]
   public void OrderByProperty_SortsByListDeepProperty()

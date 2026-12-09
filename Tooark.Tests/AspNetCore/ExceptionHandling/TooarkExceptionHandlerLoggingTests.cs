@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tooark.AspNetCore.ExceptionHandling;
@@ -141,6 +142,37 @@ public class TooarkExceptionHandlerLoggingTests
     // Assert
     Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
     Assert.DoesNotContain(capture.Entries, e => e.Category == HandlerCategory);
+  }
+
+  // Testa se os níveis lidos da seção ProblemDetails pela sobrecarga com IConfiguration chegam ao log do manipulador
+  [Theory]
+  [InlineData(StatusCodes.Status404NotFound, LogLevel.Warning)]
+  [InlineData(StatusCodes.Status409Conflict, LogLevel.Debug)]
+  [InlineData(StatusCodes.Status503ServiceUnavailable, LogLevel.Critical)]
+  public async Task ConfigurationSection_ShouldSetTheLogLevel(int statusCode, LogLevel expected)
+  {
+    // Arrange
+    TooarkException exception = statusCode switch
+    {
+      StatusCodes.Status404NotFound => new NotFoundException("User.NotFound"),
+      StatusCodes.Status409Conflict => new ConflictException("Record.Exists"),
+      _ => new ServiceUnavailableException("ServiceUnavailable")
+    };
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["ProblemDetails:ClientErrorLogLevel"] = "Debug",
+      ["ProblemDetails:ServerErrorLogLevel"] = "Critical",
+      ["ProblemDetails:StatusCodeLogLevels:404"] = "Warning"
+    }).Build();
+
+    // Act
+    var (capture, context) = await RunAsync(exception, services => services.AddTooarkProblemDetails(configuration));
+
+    // Assert
+    Assert.Equal(statusCode, context.Response.StatusCode);
+
+    var entry = Assert.Single(capture.Entries, e => e.Category == HandlerCategory);
+    Assert.Equal(expected, entry.Level);
   }
 
   // Testa os padrões da v5: Information para 4xx, Error para 5xx e a conversão ligada

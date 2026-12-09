@@ -90,22 +90,40 @@ public static class Language
   /// </summary>
   internal class LanguageImplementation : ILanguage
   {
+    #region Private Static Fields
+
+    /// <summary>
+    /// Tempo máximo de execução da expressão regular que valida o nome da cultura.
+    /// </summary>
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// A cultura padrão usada na aplicação, aplicada quando a cultura solicitada é inválida.
+    /// </summary>
+    private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
+
+    #endregion
+
     #region Properties
 
     /// <summary>
     /// O código de idioma padrão usado na aplicação. Padrão "en-US".
     /// </summary>
-    public string DefaultLanguage => InternalLanguage.Default;
+    public string DefaultLanguage => DefaultCulture.Name;
 
     /// <summary>
     /// O código de idioma atual do ambiente de execução.
     /// </summary>
-    public string CurrentLanguage => InternalLanguage.Current;
+    public string CurrentLanguage => CurrentCultureInfo.Name;
 
     /// <summary>
     /// A cultura atual do ambiente de execução.
     /// </summary>
-    public CultureInfo CurrentCultureInfo => InternalLanguage.CurrentCulture;
+    /// <remarks>
+    /// Lê diretamente a cultura do fluxo de execução, que o .NET propaga por requisição e por contexto assíncrono.
+    /// Guardar esse valor em um campo estático faria o idioma de uma requisição vazar para as demais.
+    /// </remarks>
+    public CultureInfo CurrentCultureInfo => CultureInfo.CurrentCulture;
 
     #endregion
 
@@ -117,7 +135,8 @@ public static class Language
     /// <param name="culture">O nome da cultura a ser definida. Exemplo: "en-US" ou "pt-BR".</param>
     public void SetCultureInfo(string? culture)
     {
-      InternalLanguage.SetCulture(culture);
+      // Define a cultura atual a partir do nome informado
+      SetCultureInfo(CreateCulture(culture));
     }
 
     /// <summary>
@@ -126,127 +145,57 @@ public static class Language
     /// <param name="culture">A cultura a ser definida. Exemplo: "en-US" ou "pt-BR".</param>
     public void SetCultureInfo(CultureInfo? culture)
     {
-      InternalLanguage.SetCulture(culture);
+      // Se a cultura for nula, aplica a cultura padrão
+      culture ??= DefaultCulture;
+
+      // Define a cultura atual e a cultura de interface do usuário do fluxo de execução
+      CultureInfo.CurrentCulture = culture;
+      CultureInfo.CurrentUICulture = culture;
     }
 
     #endregion
-  }
 
-  #endregion
-}
+    #region Private Methods
 
-/// <summary>
-/// Classe estática interna Language que contém constantes e propriedades para gerenciamento de idiomas.
-/// </summary>
-internal static class InternalLanguage
-{
-  #region Private Static Fields
-
-  /// <summary>
-  /// Tempo máximo de execução da expressão regular que valida o nome da cultura.
-  /// </summary>
-  private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
-
-  /// <summary>
-  /// A cultura padrão usada na aplicação, aplicada quando a cultura solicitada é inválida.
-  /// </summary>
-  private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
-
-  #endregion
-
-  #region Internal Static Fields
-
-  /// <summary>
-  /// O código de idioma padrão usado na aplicação. Padrão "en-US".
-  /// </summary>
-  internal static readonly string Default = DefaultCulture.Name;
-
-  #endregion
-
-  #region Properties
-
-  /// <summary>
-  /// O código de idioma atual do ambiente de execução.
-  /// </summary>
-  internal static string Current { get => CurrentCulture.Name; }
-
-  /// <summary>
-  /// A cultura atual do ambiente de execução.
-  /// </summary>
-  /// <remarks>
-  /// Lê diretamente a cultura do fluxo de execução, que o .NET propaga por requisição e por contexto assíncrono.
-  /// Guardar esse valor em um campo estático faria o idioma de uma requisição vazar para as demais.
-  /// </remarks>
-  internal static CultureInfo CurrentCulture { get => CultureInfo.CurrentCulture; }
-
-  #endregion
-
-  #region Methods
-
-  /// <summary>
-  /// Função para definir a cultura atual para a aplicação.
-  /// </summary>
-  /// <param name="culture">O nome da cultura a ser definida. Exemplo: "en-US" ou "pt-BR".</param>
-  internal static void SetCulture(string? culture)
-  {
-    // Define a cultura atual a partir do nome informado
-    SetCulture(CreateCulture(culture));
-  }
-
-  /// <summary>
-  /// Função para definir a cultura atual para a aplicação.
-  /// </summary>
-  /// <param name="culture">A cultura a ser definida. Exemplo: "en-US" ou "pt-BR".</param>
-  internal static void SetCulture(CultureInfo? culture)
-  {
-    // Se a cultura for nula, aplica a cultura padrão
-    culture ??= DefaultCulture;
-
-    // Define a cultura atual e a cultura de interface do usuário do fluxo de execução
-    CultureInfo.CurrentCulture = culture;
-    CultureInfo.CurrentUICulture = culture;
-  }
-
-  #endregion
-
-  #region Private Methods
-
-  /// <summary>
-  /// Cria a cultura a partir do nome informado, retornando a cultura padrão quando o nome é inválido.
-  /// </summary>
-  /// <param name="culture">O nome da cultura. Exemplo: "en-US" ou "pt-BR".</param>
-  /// <returns>A cultura correspondente ao nome informado, ou a cultura padrão.</returns>
-  private static CultureInfo CreateCulture(string? culture)
-  {
-    // Verifica se o nome da cultura foi informado
-    if (string.IsNullOrWhiteSpace(culture))
+    /// <summary>
+    /// Cria a cultura a partir do nome informado, retornando a cultura padrão quando o nome é inválido.
+    /// </summary>
+    /// <param name="culture">O nome da cultura. Exemplo: "en-US" ou "pt-BR".</param>
+    /// <returns>A cultura correspondente ao nome informado, ou a cultura padrão.</returns>
+    private static CultureInfo CreateCulture(string? culture)
     {
-      // Retorna a cultura padrão caso o nome não tenha sido informado
-      return DefaultCulture;
-    }
-
-    try
-    {
-      // Verifica se o nome da cultura segue o formato esperado, sem diferenciar maiúsculas de minúsculas
-      if (!Regex.IsMatch(culture, RegexPattern.CultureIgnoreCase, RegexOptions.None, RegexTimeout))
+      // Verifica se o nome da cultura foi informado
+      if (string.IsNullOrWhiteSpace(culture))
       {
-        // Retorna a cultura padrão caso o nome não siga o formato esperado
+        // Retorna a cultura padrão caso o nome não tenha sido informado
         return DefaultCulture;
       }
 
-      // Cria a cultura com o nome informado, que o .NET normaliza para o formato "xx-XX"
-      return CultureInfo.GetCultureInfo(culture);
+      try
+      {
+        // Verifica se o nome da cultura segue o formato esperado, sem diferenciar maiúsculas de minúsculas
+        if (!Regex.IsMatch(culture, RegexPattern.CultureIgnoreCase, RegexOptions.None, RegexTimeout))
+        {
+          // Retorna a cultura padrão caso o nome não siga o formato esperado
+          return DefaultCulture;
+        }
+
+        // Cria a cultura com o nome informado, que o .NET normaliza para o formato "xx-XX"
+        return CultureInfo.GetCultureInfo(culture);
+      }
+      catch (CultureNotFoundException)
+      {
+        // Retorna a cultura padrão caso a cultura não exista
+        return DefaultCulture;
+      }
+      catch (RegexMatchTimeoutException)
+      {
+        // Retorna a cultura padrão caso a validação do nome exceda o tempo limite
+        return DefaultCulture;
+      }
     }
-    catch (CultureNotFoundException)
-    {
-      // Retorna a cultura padrão caso a cultura não exista
-      return DefaultCulture;
-    }
-    catch (RegexMatchTimeoutException)
-    {
-      // Retorna a cultura padrão caso a validação do nome exceda o tempo limite
-      return DefaultCulture;
-    }
+
+    #endregion
   }
 
   #endregion

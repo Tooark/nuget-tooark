@@ -117,24 +117,90 @@ public class MediaImageOptionsTests
     Assert.True(opcoes.RejectAnimated);
   }
 
-  // A Action vem por cima da seção, e uma configuração inválida falha no registro
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // A Action vem por cima da seção, e uma configuração inválida impede o início da aplicação
   [Fact]
-  public void AddTooarkMediaImage_ShouldValidateAtRegistration()
+  public void AddTooarkMediaImage_ShouldThrowOnStart_WhenTheSectionIsInvalid()
   {
     // Arrange
     var configuracao = Configuracao(new() { ["Media:Image:DefaultQuality"] = "90" });
+    var invalida = new ServiceCollection().AddTooarkMediaImage(Configuracao(new() { ["Media:Image:TimeoutSeconds"] = "0" }));
 
     // Act
     var opcoes = new ServiceCollection()
       .AddTooarkMediaImage(configuracao, options => options.DefaultQuality = 70)
       .BuildServiceProvider()
       .GetRequiredService<IOptions<MediaImageOptions>>().Value;
-    var excecao = Assert.Throws<InternalServerErrorException>(
-      () => new ServiceCollection().AddTooarkMediaImage(Configuracao(new() { ["Media:Image:TimeoutSeconds"] = "0" })));
+    var excecao = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(invalida));
 
     // Assert
     Assert.Equal(70, opcoes.DefaultQuality);
     Assert.Equal("Options.Media.Image.ValueInvalid;TimeoutSeconds;1;3600", excecao.Message);
+  }
+
+  // Um valor inválido num services.Configure à parte também impede o início da aplicação, e não espera o primeiro
+  // processamento
+  [Fact]
+  public void AddTooarkMediaImage_WithInvalidValueFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var servicos = new ServiceCollection().AddTooarkMediaImage();
+    servicos.Configure<MediaImageOptions>(options => options.MemoryLimitMegabytes = 0);
+
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(servicos));
+
+    // Assert
+    Assert.StartsWith("Options.Media.Image.ValueInvalid;MemoryLimitMegabytes;", excecao.Message);
+  }
+
+  // Um valor inválido da seção corrigido num PostConfigure à parte deixa a aplicação subir, com o valor final
+  [Fact]
+  public void AddTooarkMediaImage_WithValueFixedInAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var servicos = new ServiceCollection().AddTooarkMediaImage(Configuracao(new() { ["Media:Image:TimeoutSeconds"] = "0" }));
+    servicos.PostConfigure<MediaImageOptions>(options => options.TimeoutSeconds = 30);
+    using var provedor = servicos.BuildServiceProvider();
+
+    // Act
+    var excecao = Record.Exception(provedor.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(excecao);
+    Assert.Equal(30, provedor.GetRequiredService<IOptions<MediaImageOptions>>().Value.TimeoutSeconds);
+  }
+
+  // Sem host, um valor inválido falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkMediaImage_WithInvalidValueAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    using var provedor = new ServiceCollection().AddTooarkMediaImage(options => options.TimeoutSeconds = 0).BuildServiceProvider();
+
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(() => provedor.GetRequiredService<IImageProcessor>());
+
+    // Assert
+    Assert.Equal("Options.Media.Image.ValueInvalid;TimeoutSeconds;1;3600", excecao.Message);
+  }
+
+  // Uma chave desconhecida na seção continua falhando no registro
+  [Fact]
+  public void AddTooarkMediaImage_WithUnknownKey_ShouldThrowAtRegistration()
+  {
+    // Act
+    var excecao = Assert.Throws<InternalServerErrorException>(
+      () => new ServiceCollection().AddTooarkMediaImage(Configuracao(new() { ["Media:Image:Timeout"] = "30" })));
+
+    // Assert
+    Assert.Equal("Options.Configuration.UnknownKey;Media:Image;Timeout", excecao.Message);
   }
 
   // O serviço entra como singleton, e um segundo registro não troca as opções

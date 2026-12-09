@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Tooark.AspNetCore.Injections;
 using Tooark.Caching.Distributed.Injections;
 using Tooark.Caching.Injections;
 using Tooark.Exceptions;
@@ -72,6 +73,18 @@ public class StrictConfigurationTests
       new() { ["Sanitizers:Url:AllowedSchemes:0"] = "https" },
       "Sanitizers:Urls", "Urls",
       (services, configuration) => services.AddTooarkSanitizers(configuration)),
+
+    new Site(
+      "ProblemDetails", "ProblemDetails",
+      new()
+      {
+        ["ProblemDetails:ClientErrorLogLevel"] = "Warning",
+        ["ProblemDetails:ServerErrorLogLevel"] = "Critical",
+        ["ProblemDetails:StatusCodeLogLevels:404"] = "Debug",
+        ["ProblemDetails:ConvertValidationProblems"] = "false"
+      },
+      "ProblemDetails:ClientErrorLevel", "ClientErrorLevel",
+      (services, configuration) => services.AddTooarkProblemDetails(configuration)),
 
     new Site(
       "HttpClient", "HttpClient",

@@ -87,6 +87,12 @@ In the `Transaction` strategy, the transaction is opened inside the provider's r
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
 
+The unit of work serves one `DbContext` with one strategy. Calling it again with the same arguments changes nothing.
+Another context fails at registration with `UnitOfWork.ContextConflict;{registered};{new}`, and the other strategy with
+`UnitOfWork.StrategyConflict;{registered};{new}` (`InternalServerErrorException`, 500). Up to v5.0.0, the second
+context was ignored without an error, and the other strategy stacked both behaviors. An `IUnitOfWork` of your own,
+registered before, still takes precedence.
+
 ### Abstraction
 
 - `IUnitOfWork` (`Tooark.Mediator.EntityFrameworkCore.Interfaces`): exposes `SaveChangesAsync` and `ExecuteInTransactionAsync`, with no Entity Framework types, allowing the implementation to be replaced in tests.
@@ -94,6 +100,15 @@ In the `Transaction` strategy, the transaction is opened inside the provider's r
 ### Behavior with nested commands
 
 A command dispatched from within another command takes part in the unit of work already started: only the outermost command persists. Without that control, the inner command would write in the middle of the outer one's operation, and a later failure would leave the database in a partial state.
+
+### One command at a time per scope
+
+The `DbContext` does not accept simultaneous use and has a single set of changes, so the unit of work takes one command at a time per scope. Nesting follows the call chain: a command dispatched from within another one, and awaited by it, is nested. A command dispatched while another one, which is not the one that dispatched it, is still in progress in the same scope is refused before its handler runs, with `UnitOfWork.CommandOverlap;{command}` (`InternalServerErrorException`, 500).
+
+The most common case is the handlers of a notification with `ParallelWhenAll` (the default), each one dispatching a command. Up to v5.0.0, the second command was treated as nested: the first to finish saved the half-done changes of the other, and whatever the other changed afterwards was not saved, with no error. To dispatch the commands, use one of these:
+
+- `NotifyPublishStrategy = ENotifyStrategy.Sequential`, and the handlers run one after the other;
+- one scope per command (`IServiceScopeFactory.CreateScope()`), and each one has its own `DbContext` and its own unit of work.
 
 ### Behavior with notifications
 

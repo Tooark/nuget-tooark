@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Tooark.Exceptions;
+using Tooark.Securities.Internal;
 using Tooark.Securities.Options;
 
 namespace Tooark.Securities.Injections;
@@ -20,9 +21,16 @@ public static partial class TooarkDependencyInjection
   /// <remarks>
   /// A seção é opcional: sem ela, e sem <paramref name="configure"/>, o Data Protection é registrado sem que o
   /// Tooark mude onde nem como as chaves são guardadas. As opções apenas configuram o builder nativo — a aplicação
-  /// continua livre para chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. Com
-  /// <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de armazenamento de chaves lança
-  /// <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do Data Protection sem host.
+  /// continua livre para chamar <c>services.AddDataProtection()</c> e encadear o que precisar, antes ou depois. As
+  /// opções são lidas só aqui, da seção e de <paramref name="configure"/>: um <c>services.Configure</c> ou
+  /// <c>PostConfigure</c> de <see cref="KeyRingOptions"/> à parte impede o host de subir
+  /// (<c>Options.DataProtection.ConfigureNotRead</c>), e uma fonte de configuração adicionada depois do registro que
+  /// muda a seção também (<c>Options.DataProtection.RegistrationOnly;{chave}</c>), em vez de serem ignorados. Sem host,
+  /// como numa aplicação de console que monta o <c>ServiceProvider</c> por conta própria, isso é conferido no primeiro
+  /// uso do Data Protection, ou antes, quando a aplicação chama <c>IStartupValidator.Validate()</c> logo depois de
+  /// montar o container. Com <see cref="KeyRingOptions.RequirePersistentKeyStorage"/> ligado, a falta de
+  /// armazenamento de chaves lança <see cref="InternalServerErrorException"/> no startup do host, ou no primeiro uso do
+  /// Data Protection sem host.
   /// Sem valor informado, a trava vem ligada quando a aplicação roda em contêiner
   /// (<c>DOTNET_RUNNING_IN_CONTAINER</c> ou <c>KUBERNETES_SERVICE_HOST</c>) e desligada fora dele.
   /// </remarks>
@@ -81,6 +89,20 @@ public static partial class TooarkDependencyInjection
       AddKeyStorageGuard(services, required: null);
     }
 
+    // As opções montam o builder aqui e nada as lê depois: um Configure à parte, ou uma fonte de configuração
+    // adicionada depois que muda a seção, impede o host de subir em vez de ser ignorado
+    RegistrationOnlyOptions.Guard<KeyRingOptions>(
+      services,
+      configuration,
+      KeyRingOptions.Section,
+      "Options.DataProtection.RegistrationOnly",
+      "Options.DataProtection.ConfigureNotRead");
+
+    // Sem host, a conferência roda quando o gerenciador de chaves monta as opções dele, no primeiro uso
+    RegistrationOnlyOptions.CheckOnFirstUse<KeyRingOptions, KeyManagementOptions>(
+      services,
+      Microsoft.Extensions.Options.Options.DefaultName);
+
     return services;
   }
 
@@ -120,59 +142,4 @@ public static partial class TooarkDependencyInjection
   /// <returns>Verdadeiro quando o registro já foi feito por este pacote.</returns>
   private static bool IsDataProtectionRegistered(IServiceCollection services) =>
     services.Any(descriptor => descriptor.ServiceType == typeof(DataProtectionMarker));
-}
-
-/// <summary>
-/// Marcador que indica que o Data Protection já foi registrado por este pacote.
-/// </summary>
-internal sealed class DataProtectionMarker
-{
-}
-
-/// <summary>
-/// Opções internas da trava do armazenamento de chaves.
-/// </summary>
-internal sealed class KeyStorageGuardOptions
-{
-  /// <summary>
-  /// Valor informado pela aplicação em <see cref="KeyRingOptions.RequirePersistentKeyStorage"/>; nulo quando
-  /// nenhuma chamada informou.
-  /// </summary>
-  public bool? Required { get; set; }
-
-  /// <summary>
-  /// Indica se a trava vale pelo padrão de contêiner, na falta de um valor informado.
-  /// </summary>
-  public bool RequiredByDefault { get; set; }
-
-  /// <summary>
-  /// Indica se o armazenamento de chaves é obrigatório: o valor informado vence o padrão.
-  /// </summary>
-  public bool IsRequired => Required ?? RequiredByDefault;
-}
-
-/// <summary>
-/// Validação que barra o Data Protection sem armazenamento de chaves quando a trava está ligada.
-/// </summary>
-/// <param name="guard">Opções da trava.</param>
-internal sealed class KeyStorageValidator(IOptions<KeyStorageGuardOptions> guard) : IValidateOptions<KeyManagementOptions>
-{
-  /// <summary>
-  /// Confere se há um repositório de chaves configurado.
-  /// </summary>
-  /// <param name="name">Nome das opções.</param>
-  /// <param name="options">Opções de gerenciamento de chaves já configuradas.</param>
-  /// <returns>Sucesso quando a trava está desligada ou há repositório.</returns>
-  /// <exception cref="InternalServerErrorException">Quando a trava está ligada e não há repositório.</exception>
-  public ValidateOptionsResult Validate(string? name, KeyManagementOptions options)
-  {
-    // Sem repositório, o ASP.NET Core cai no perfil do usuário ou na memória, e em contêiner as chaves morrem com a
-    // instância. Lança a exceção das demais validações do key ring, com a mensagem em chave, em vez de devolver falha.
-    if (guard.Value.IsRequired && options.XmlRepository is null)
-    {
-      throw new InternalServerErrorException("Options.DataProtection.KeyStorageNotConfigured");
-    }
-
-    return ValidateOptionsResult.Success;
-  }
 }

@@ -60,7 +60,8 @@ public interface IVideoProcessor
   /// </summary>
   /// <remarks>
   /// <para>
-  /// A pasta de saída precisa estar vazia, ou não existir, e é criada. A codificação roda num processo do ffmpeg, que
+  /// A pasta de saída precisa estar vazia, ou não existir. Os dois caminhos são conferidos antes de o vídeo ser aberto e
+  /// de o FFmpeg rodar; a pasta é criada só depois da análise. A codificação roda num processo do ffmpeg, que
   /// decodifica o original uma vez e codifica cada versão em H.264 e AAC, sem ampliar, já de pé (a rotação é aplicada)
   /// e sem os metadados (o GPS que os celulares gravam). De um original em HDR, os tons são convertidos para SDR. O HLS
   /// é montado em seguida por cópia, sem codificar de novo.
@@ -87,6 +88,7 @@ public interface IVideoProcessor
   /// <exception cref="GatewayTimeoutException">Quando a análise ou uma execução do ffmpeg passa do tempo das opções (<c>Media.Video.Timeout</c>).</exception>
   /// <exception cref="InternalServerErrorException">Quando um caminho é inválido, a pasta de saída não está vazia, o FFmpeg não está disponível ou a codificação falha.</exception>
   /// <exception cref="OperationCanceledException">Quando o processamento é cancelado.</exception>
+  /// <exception cref="ArgumentNullException">Quando um dos caminhos é nulo.</exception>
   Task<VideoProcessResult> ProcessAsync(
     string inputPath,
     string outputDirectory,

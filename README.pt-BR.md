@@ -110,7 +110,8 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
 
 - **Seções conferidas:** `Cache`, `Cache:Distributed`, `Cryptography`, `DataProtection`, `HttpClient`,
   `HttpClients:{nome}`, `Jwt`, `Media:Image`, `Media:Video`, `Observability`, `OpenId:{provedor}`, `PasswordHash`,
-  `Sanitizers`, `Secrets` e `Storage`.
+  `ProblemDetails` (quando lida pela sobrecarga do `AddTooarkProblemDetails` com `IConfiguration`), `Sanitizers`,
+  `Secrets` e `Storage`.
 - **Só o que os pacotes registrados leem.** A conferência acontece no registro (`AddTooark...`): um pacote que a
   aplicação não registra não confere nada, e as outras seções da aplicação (`Logging`, as suas) não são tocadas.
 - **Chaves ausentes continuam opcionais.** A opção só recusa o que sobra, nunca o que falta.
@@ -121,6 +122,16 @@ A conferência vem ligada por padrão (na linha 4.x era opcional). Para desligá
   registrados na mesma aplicação, um recusa as chaves do outro: desligue a opção nesse caso.
 - **Valor inválido:** qualquer coisa diferente de `true` ou `false` falha no startup
   (`Options.Configuration.StrictInvalid`), em vez de ser ignorada.
+- **Recarga depois do início:** as opções dos pacotes ficam com o valor conferido no início até a aplicação
+  reiniciar. Uma chave desconhecida que chega por uma recarga da configuração (um `appsettings.json` com
+  `reloadOnChange`) não derruba a aplicação que está no ar: ela falha no próximo início. A exceção são as
+  `TooarkProblemDetailsOptions` do `Tooark.AspNetCore`, que acompanham a recarga com a mesma conferência: a chave
+  desconhecida descarta o valor novo, com um aviso no log, e o anterior continua valendo.
+- **Sem host:** a chave desconhecida falha no registro, com ou sem host. As conferências do início da aplicação
+  (valores ausentes ou inválidos e opções decididas no registro que mudaram depois dele) rodam, numa aplicação de
+  console que monta o `ServiceProvider` por conta própria, no primeiro uso de cada serviço. Para receber a falha
+  logo depois de montar o container, como o host faz, chame
+  `provider.GetService<IStartupValidator>()?.Validate()`.
 
 > ⚠️ **Mudou na v5:** na linha 4.x a opção vinha desligada. Ela existe desde a v4.9.0: ligue-a na 4.x, em
 > homologação, para encontrar as chaves erradas antes da troca de versão.

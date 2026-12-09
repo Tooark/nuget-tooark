@@ -1,21 +1,18 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
 using Tooark.Exceptions;
+using Tooark.Observability.Internal;
 using Tooark.Observability.Options;
-
-// Permite acesso interno para testes unitários
-// (necessário para testar métodos internos como NormalizeAttributeKey, ValidateAndNormalizeOtlpHeaders, etc.)
-[assembly: InternalsVisibleTo("Tooark.Tests")]
 
 namespace Tooark.Observability.Injections;
 
@@ -46,6 +43,17 @@ public static partial class TooarkDependencyInjection
   /// </summary>
   private static readonly string[] OtlpSignalPaths = [OtlpTracesPath, OtlpMetricsPath, OtlpLogsPath];
 
+  /// <summary>
+  /// Nome das opções do exportador OTLP de traces, que leem as opções finais quando o provedor é montado.
+  /// </summary>
+  internal const string OtlpTracesExporterName = "Tooark.Observability.Traces";
+
+  /// <summary>
+  /// Nome das opções do exportador OTLP e do leitor de métricas, que leem as opções finais quando o provedor é
+  /// montado.
+  /// </summary>
+  internal const string OtlpMetricsExporterName = "Tooark.Observability.Metrics";
+
   #endregion
 
   /// <summary>
@@ -62,9 +70,25 @@ public static partial class TooarkDependencyInjection
   /// OpenTelemetry, mesmo quando a observabilidade está desabilitada, para a injeção nunca falhar.
   /// </para>
   /// <para>
-  /// Um endpoint OTLP ausente ou inválido (<c>Options.Otlp.Endpoint.Invalid</c>) e cabeçalhos OTLP inválidos
-  /// (<c>Options.Otlp.Headers.*</c>), num sinal com o OTLP ligado, também impedem a aplicação de subir: no registro ou
-  /// quando o OpenTelemetry monta os provedores.
+  /// As opções finais somam a seção, o <paramref name="configure"/> e qualquer <c>services.Configure</c> ou
+  /// <c>PostConfigure</c> da aplicação. Os traces e as métricas leem delas, quando o OpenTelemetry monta os provedores,
+  /// as configurações do exportador OTLP (endpoint, protocolo, cabeçalhos, processador, lote e
+  /// <c>ServerlessOptimized</c>), o intervalo de exportação das métricas, a razão de amostragem e os filtros e o
+  /// tratamento de dados sensíveis da instrumentação.
+  /// </para>
+  /// <para>
+  /// O que decide o que é registrado (as chaves <c>Enabled</c>, as fontes, os medidores, o resource, os callbacks e o
+  /// console) e o que os logs usam ficam com a seção e o <paramref name="configure"/>: os logs são montados junto com
+  /// o <c>ILoggerFactory</c>, e ler ali as opções finais travaria a aplicação quando um <c>Configure</c> à parte
+  /// depende do log. Um desses valores mudado à parte impede a aplicação de subir, com
+  /// <c>Options.Observability.RegistrationOnly;{opção}</c>.
+  /// </para>
+  /// <para>
+  /// As opções finais são conferidas no início da aplicação (<c>ValidateOnStart</c>): um endpoint OTLP ausente ou
+  /// inválido (<c>Options.Otlp.Endpoint.Invalid</c>) ou cabeçalhos OTLP inválidos (<c>Options.Otlp.Headers.*</c>),
+  /// num sinal com o OTLP ligado, impedem a aplicação de subir. Sem host, a falha chega quando o provedor do sinal é
+  /// montado. O valor conferido fica congelado até o fim: a recarga da seção não chega aos provedores nem ao
+  /// <c>IOptions&lt;ObservabilityOptions&gt;</c>.
   /// </para>
   /// <para>
   /// Só o primeiro registro vale: um segundo, inclusive pelo <c>AddTooarkObservability</c> ou pelo
@@ -88,9 +112,13 @@ public static partial class TooarkDependencyInjection
     Action<ObservabilityOptions>? configure = null
   )
   {
+    // Carrega a seção com a configuração estrita: a mesma leitura serve às opções locais e ao IOptions do container
+    void BindSection(ObservabilityOptions target) =>
+      StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, target);
+
     // Carrega as opções da configuração
     var options = new ObservabilityOptions();
-    StrictConfiguration.Bind(configuration, ObservabilityOptions.Section, options);
+    BindSection(options);
 
     // Aplica configurações programáticas
     configure?.Invoke(options);
@@ -104,10 +132,13 @@ public static partial class TooarkDependencyInjection
 
     services.AddSingleton<ObservabilityRegistration>();
 
-    // Registra as opções do Observability a partir da configuração
-    services.Configure<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section));
+    // Registra as opções do Observability pelo sistema de options, com a mesma leitura da seção feita acima. O valor
+    // conferido no início fica congelado: a recarga da seção não chega aos provedores, já montados, nem ao IOptions
+    services.AddOptions<ObservabilityOptions>().Configure(BindSection);
+    OptionsOnStart.Freeze<ObservabilityOptions>(services);
 
-    // Aplica os overrides programáticos também ao IOptions do container
+    // Aplica os overrides programáticos também ao IOptions do container. Ficam no PostConfigure, depois de toda
+    // configuração do container, como sempre ficaram: vencem um Configure<ObservabilityOptions> da aplicação
     if (configure is not null)
     {
       services.PostConfigure(configure);
@@ -124,7 +155,8 @@ public static partial class TooarkDependencyInjection
     options.Metrics.MeterName = meterName;
 
     // Grava os valores resolvidos no IOptions do container, depois dos overrides programáticos: quem lê
-    // options.Value.ServiceName recebe o nome inferido, e não null
+    // options.Value.ServiceName recebe o nome inferido, e não null. Os nomes da fonte e do medidor são resolvidos a
+    // partir do valor final, e não impostos: um nome trocado num Configure à parte chega à conferência do início
     services.PostConfigure<ObservabilityOptions>(registered =>
     {
       if (string.IsNullOrWhiteSpace(registered.ServiceName))
@@ -137,9 +169,14 @@ public static partial class TooarkDependencyInjection
         registered.ServiceVersion = identity.Version;
       }
 
-      registered.Tracing.ActivitySourceName = activitySourceName;
-      registered.Metrics.MeterName = meterName;
+      registered.Tracing.ActivitySourceName = ResolveInstrumentationName(registered.Tracing.ActivitySourceName, identity);
+      registered.Metrics.MeterName = ResolveInstrumentationName(registered.Metrics.MeterName, identity);
     });
+
+    // Confere as opções finais no início da aplicação, mesmo com a observabilidade desligada: um Enabled ligado num
+    // Configure à parte seria ignorado
+    services.AddSingleton<IValidateOptions<ObservabilityOptions>>(new ObservabilityStartCheck(options, identity));
+    services.AddOptions<ObservabilityOptions>().ValidateOnStart();
 
     // Fonte e medidor prontos para a aplicação, descartados junto com o container
     services.TryAddSingleton(_ => new TooarkInstrumentation(activitySourceName, meterName, identity.Name, identity.Version));
@@ -159,19 +196,22 @@ public static partial class TooarkDependencyInjection
     // Configura OpenTelemetry
     var otelBuilder = services.AddOpenTelemetry();
 
-    // Configura Tracing
+    // Configura Tracing: o que é registrado vem do registro, e os exportadores, o sampler e os filtros leem as
+    // opções finais quando o OpenTelemetry monta o provedor
     if (options.Tracing.Enabled)
     {
-      otelBuilder.WithTracing(builder => ConfigureTracing(builder, options, resourceBuilder, isDevelopment));
+      otelBuilder.WithTracing(builder => ConfigureTracing(builder, options, resourceBuilder, isDevelopment, CurrentOptions));
     }
 
-    // Configura Metrics
+    // Configura Metrics, com os exportadores lendo as opções finais
     if (options.Metrics.Enabled)
     {
-      otelBuilder.WithMetrics(builder => ConfigureMetrics(builder, options, resourceBuilder, isDevelopment));
+      otelBuilder.WithMetrics(builder => ConfigureMetrics(builder, options, resourceBuilder, isDevelopment, CurrentOptions));
     }
 
-    // Configura Logging
+    // Configura Logging com as opções do registro. O provedor de logs é montado junto com o ILoggerFactory: ler ali
+    // as opções finais travaria a aplicação quando um Configure à parte depende do log (um cliente de cofre com
+    // ILogger, por exemplo). A conferência do início recusa o que os logs usam e mudou à parte
     if (options.Logging.Enabled)
     {
       services.AddLogging(logging =>
@@ -463,9 +503,9 @@ public static partial class TooarkDependencyInjection
   /// Valida o endpoint OTLP, lançando exceção quando inválido.
   /// </summary>
   /// <remarks>
-  /// Deve ser invocado de forma eager (durante a configuração), e não somente dentro do callback
-  /// do <c>AddOtlpExporter</c>, pois o momento de execução desse callback varia entre versões do
-  /// OpenTelemetry e pode não disparar na instanciação dos provedores.
+  /// Roda na conferência das opções finais no início da aplicação, na configuração dos logs e na de cada exportador,
+  /// e não somente dentro do callback do <c>AddOtlpExporter</c>, pois o momento de execução desse callback varia entre
+  /// versões do OpenTelemetry.
   /// </remarks>
   /// <param name="options">Opções de OTLP.</param>
   /// <exception cref="InternalServerErrorException">Quando o endpoint é nulo ou não é uma URI absoluta válida.</exception>

@@ -22,7 +22,11 @@ public interface IStorageService
   /// Envia um objeto ao storage, substituindo o que existir na mesma chave.
   /// </summary>
   /// <param name="key">A chave (nome) do objeto.</param>
-  /// <param name="content">O conteúdo do objeto. O stream não é fechado pelo serviço.</param>
+  /// <param name="content">
+  /// O conteúdo do objeto. O stream não é fechado pelo serviço. Um stream que permite busca é enviado inteiro: volta ao
+  /// início antes do envio, qualquer que seja a posição, e a posição dele muda. Um stream sem busca é enviado a partir
+  /// de onde está.
+  /// </param>
   /// <param name="contentType">O tipo do conteúdo (MIME). Opcional.</param>
   /// <param name="bucket">O bucket. Opcional: sem ele, vale o das opções.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>

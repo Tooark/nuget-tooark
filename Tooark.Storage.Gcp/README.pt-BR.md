@@ -66,10 +66,55 @@ builder.Services.AddTooarkStorageGcp(builder.Configuration);
 builder.Services.AddTooarkStorageGcp(builder.Configuration, options => options.Bucket = "outro-bucket");
 ```
 
-O registro valida as opções e falha no startup quando elas são inválidas. A credencial é carregada no primeiro uso, e
-o cliente é registrado como `StorageClient`, com uma instância para toda a aplicação. A carga que falha não fica
-guardada: o uso seguinte tenta de novo, então um arquivo de chave que ainda não estava pronto ou uma credencial do
-ambiente indisponível não exige reiniciar a aplicação.
+A seção é lida no registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
+seção, a `Action` e qualquer `services.Configure<GcpStorageOptions>` ou `PostConfigure` da aplicação. Um valor
+inválido impede o host de subir; sem host, como numa aplicação de console que monta o `ServiceProvider` por conta
+própria, a falha chega na primeira injeção do serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores eram conferidos no registro, só com a
+seção e a `Action`, e a credencial saía dessas opções: uma chave informada num `Configure` à parte era ignorada sem
+erro.
+
+A credencial é carregada das opções finais no primeiro uso, e o cliente é registrado como `StorageClient`, com uma
+instância para toda a aplicação. A carga que falha não fica guardada: o uso seguinte tenta de novo, então um arquivo
+de chave que ainda não estava pronto ou uma credencial do ambiente indisponível não exige reiniciar a aplicação. Só o
+primeiro registro vale: uma segunda chamada confere a própria seção e não troca as opções, a credencial nem o cliente.
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. O valor conferido no
+início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um `appsettings.json`
+editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos serviços, não é conferida e
+não derruba a aplicação.
+
+**1. A seção** (`appsettings.json`, a variável de ambiente `Storage__CredentialsJson`, ou um cofre carregado na
+configuração):
+
+```csharp
+builder.Services.AddTooarkStorageGcp(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkStorageGcp(builder.Configuration,
+    options => options.CredentialsPath = "/var/secrets/gcs/chave.json");
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
+
+```csharp
+using Tooark.Storage.Gcp.Options;
+
+builder.Services.AddTooarkStorageGcp(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<GcpStorageOptions>(options => options.CredentialsJson = secretStore.Get("gcs-key"));
+```
+
+Um `services.Configure` registrado antes do `AddTooarkStorageGcp` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Propriedades de `GcpStorageOptions`
 
@@ -89,7 +134,7 @@ subir, com `Options.Storage.Gcp.CredentialsAmbiguous`.
   chave privada. O conteúdo só é lido no primeiro uso do storage: um JSON malformado ou de outro tipo de credencial
   não impede a aplicação de subir, e o primeiro uso lança `Options.Storage.Gcp.CredentialsInvalid`.
 - **`CredentialsPath`**: para uma chave entregue como arquivo, como um volume de segredo montado no contêiner; tem o
-  mesmo efeito de `CredentialsJson`. O arquivo precisa existir no registro, senão a aplicação não sobe, com
+  mesmo efeito de `CredentialsJson`. O arquivo precisa existir no início da aplicação, senão ela não sobe, com
   `Options.Storage.Gcp.CredentialsNotFound;{caminho}`; um caminho relativo parte do diretório de trabalho do processo.
   O conteúdo é lido no primeiro uso e fica guardado: um arquivo trocado depois disso só vale com a aplicação
   reiniciada.
@@ -259,15 +304,16 @@ e o arquivo vai por último.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros de configuração são `InternalServerErrorException`. Os de opções saem **no registro**
+Os erros de configuração são `InternalServerErrorException`. Os de opções saem **no início da aplicação**, com as
+opções finais, ou, sem host, na primeira injeção do serviço; uma chave desconhecida na seção, no registro
 (`AddTooarkStorageGcp`); os de credencial, **no primeiro uso**, quando ela é carregada. Os erros comuns das operações
 estão no
 [README do `Tooark.Storage`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Storage/README.pt-BR.md#️-códigos-de-erro-e-soluções).
 
 | Mensagem                                            | Quando       | Descrição                                                                         | Solução                                                                      |
 | --------------------------------------------------- | ------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Options.Storage.Gcp.CredentialsAmbiguous`          | Registro     | `CredentialsJson` e `CredentialsPath` juntos                                      | Informe só um dos dois                                                       |
-| `Options.Storage.Gcp.CredentialsNotFound;{caminho}` | Registro     | O arquivo de `CredentialsPath` não existe                                         | Confira o caminho e o volume montado                                         |
+| `Options.Storage.Gcp.CredentialsAmbiguous`          | Início       | `CredentialsJson` e `CredentialsPath` juntos                                      | Informe só um dos dois                                                       |
+| `Options.Storage.Gcp.CredentialsNotFound;{caminho}` | Início       | O arquivo de `CredentialsPath` não existe                                         | Confira o caminho e o volume montado                                         |
 | `Options.Storage.Gcp.CredentialsInvalid`            | Primeiro uso | O JSON não é uma chave de conta de serviço válida                                 | Use a chave JSON gerada para a conta de serviço                              |
 | `Options.Storage.Gcp.CredentialsUnavailable`        | Primeiro uso | Sem chave nas opções e sem ADC no ambiente                                        | Informe a chave ou configure o Application Default Credentials               |
 | `Storage.SigningNotSupported`                       | Assinatura   | A credencial não assina (credencial de usuário), ou o Google recusou a assinatura | Use uma chave de conta de serviço ou conceda o Service Account Token Creator |

@@ -13,6 +13,7 @@ using OpenTelemetry.Trace;
 using Tooark.Exceptions;
 using Tooark.Observability;
 using Tooark.Observability.Injections;
+using Tooark.Observability.Internal;
 using Tooark.Observability.Options;
 
 namespace Tooark.Tests.Observability.Injections;
@@ -197,6 +198,143 @@ public class TooarkDependencyInjectionOpenTelemetryTests
     // Assert: o PostConfigure aplica o delegate também ao IOptions do container
     Assert.True(optionsFromContainer.Enabled);
     Assert.True(CountOpenTelemetryRegistrations(services) > 0);
+  }
+
+  // Testa se o delegate de configuração vence um Configure<ObservabilityOptions> que a aplicação registra depois, e se o
+  // Configure da aplicação vence a seção onde o delegate não mexe
+  [Fact]
+  public void AddTooarkOpenTelemetry_ConfigureDelegate_ShouldWinOverApplicationConfigureRegisteredLater()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = BuildConfig(new Dictionary<string, string?>
+    {
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:ServiceName"] = "da-secao",
+      [$"{ObservabilityOptions.Section}:ServiceVersion"] = "0.0.1",
+      [$"{ObservabilityOptions.Section}:Tracing:SamplingRatio"] = "0.5",
+      [$"{ObservabilityOptions.Section}:Tracing:IgnorePaths:0"] = "/status"
+    });
+
+    // Act
+    services.AddTooarkOpenTelemetry(config, options => options.ServiceVersion = "2.0.0");
+    services.Configure<ObservabilityOptions>(options =>
+    {
+      options.ServiceVersion = "9.9.9";
+      options.Tracing.SamplingRatio = 0.25;
+    });
+    using var provider = services.BuildServiceProvider();
+    var registered = provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
+
+    // Assert
+    Assert.Equal("da-secao", registered.ServiceName);
+    Assert.Equal("2.0.0", registered.ServiceVersion);
+    Assert.Equal(0.25, registered.Tracing.SamplingRatio);
+    Assert.Equal([.. new ObservabilityOptions().Tracing.IgnorePaths, "/status"], registered.Tracing.IgnorePaths);
+  }
+
+  // Testa se o nome do serviço trocado num Configure à parte impede a aplicação de subir: o resource e o
+  // TooarkInstrumentation ficariam com o nome da seção, e o IOptions com o outro
+  [Fact]
+  public void AddTooarkOpenTelemetry_ServiceNameFromASeparateConfigure_ShouldFailAtStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = BuildConfig(new Dictionary<string, string?>
+    {
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:ServiceName"] = "da-secao"
+    });
+
+    services.AddTooarkOpenTelemetry(config);
+    services.Configure<ObservabilityOptions>(options => options.ServiceName = "da-aplicacao");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value);
+
+    // Assert
+    Assert.Equal("Options.Observability.RegistrationOnly;ServiceName", exception.Message);
+  }
+
+  // Testa se o delegate de configuração roda uma única vez sobre o IOptions do container: uma lista que ele acrescenta
+  // não sai em dobro
+  [Fact]
+  public void AddTooarkOpenTelemetry_ConfigureDelegate_ShouldRunOnceOnTheContainerOptions()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = BuildConfig(new Dictionary<string, string?>
+    {
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:Tracing:AdditionalSources:0"] = "Da.Secao"
+    });
+
+    // Act
+    services.AddTooarkOpenTelemetry(config, options =>
+      options.Tracing.AdditionalSources = [.. options.Tracing.AdditionalSources, "Do.Delegate"]);
+    using var provider = services.BuildServiceProvider();
+    var registered = provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
+
+    // Assert
+    Assert.Equal(["Da.Secao", "Do.Delegate"], registered.Tracing.AdditionalSources);
+  }
+
+  // Testa se, com a configuração estrita desligada, a chave desconhecida também é ignorada na leitura do IOptions do
+  // container, que recebe as chaves conhecidas
+  [Fact]
+  public void AddTooarkOpenTelemetry_ShouldIgnoreUnknownKeyInTheContainerOptions_WhenStrictConfigurationIsOff()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = BuildConfig(new Dictionary<string, string?>
+    {
+      ["Tooark:StrictConfiguration"] = "false",
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:ServiceName"] = "orders-api",
+      [$"{ObservabilityOptions.Section}:Tracing:SampligRatio"] = "0.1"
+    });
+
+    // Act
+    services.AddTooarkOpenTelemetry(config);
+    using var provider = services.BuildServiceProvider();
+    var registered = provider.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
+
+    // Assert
+    Assert.Equal("orders-api", registered.ServiceName);
+    Assert.Equal(new ObservabilityOptions().Tracing.SamplingRatio, registered.Tracing.SamplingRatio);
+  }
+
+  // Testa se o IOptionsMonitor do container fica com o primeiro valor montado, com o delegate de configuração e os nomes
+  // resolvidos no registro, e não acompanha a recarga da seção
+  [Fact]
+  public void AddTooarkOpenTelemetry_ContainerOptions_ShouldKeepTheFirstValue_WhenTheSectionReloads()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      [$"{ObservabilityOptions.Section}:Enabled"] = "false",
+      [$"{ObservabilityOptions.Section}:ServiceName"] = "orders-api",
+      [$"{ObservabilityOptions.Section}:Tracing:SamplingRatio"] = "0.5"
+    }).Build();
+
+    services.AddTooarkOpenTelemetry(config, options => options.ServiceVersion = "2.0.0");
+    using var provider = services.BuildServiceProvider();
+    var monitor = provider.GetRequiredService<IOptionsMonitor<ObservabilityOptions>>();
+    var before = monitor.CurrentValue;
+
+    // Act
+    config[$"{ObservabilityOptions.Section}:ServiceName"] = "billing-api";
+    config[$"{ObservabilityOptions.Section}:Tracing:SamplingRatio"] = "0.25";
+    config.Reload();
+    var after = monitor.CurrentValue;
+
+    // Assert
+    Assert.Same(before, after);
+    Assert.Equal("orders-api", after.ServiceName);
+    Assert.Equal(0.5, after.Tracing.SamplingRatio);
+    Assert.Equal("2.0.0", after.ServiceVersion);
   }
 
   #endregion

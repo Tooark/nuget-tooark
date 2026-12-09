@@ -54,8 +54,8 @@ Os padrões Tooark aplicados aos handlers:
 - **Caminhos de retorno por provedor** — `/signin-{nome}`, `/signout-callback-{nome}` e `/signout-{nome}`,
   derivados do nome do esquema, para que vários provedores convivam na mesma aplicação.
 - **Falha no startup**: `ClientId`, `Authority`/tenant e segredo ausentes, endereços inválidos, tenant
-  multi-tenant sem emissores nem `AllowAnyTenant` e caminhos de retorno repetidos entre provedores são
-  reportados ao registrar, não no primeiro login.
+  multi-tenant sem `ValidIssuers`, `AllowedTenants` nem `AllowAnyTenant` e caminhos de retorno repetidos entre
+  provedores são reportados ao registrar, não no primeiro login.
 
 ---
 
@@ -128,6 +128,39 @@ builder.Services.AddTooarkEntraSso(builder.Configuration, "EntraCorp", options =
 });
 ```
 
+### De onde vêm as opções
+
+As opções do provedor vêm de dois lugares, ambos lidos no registro: a subseção `OpenId:{nome}` e a `Action` do
+registro. Elas montam o handler ali e não passam pelo sistema de options:
+
+- um `services.Configure` ou `PostConfigure` à parte do tipo de um provedor registrado (`EntraOptions`,
+  `GoogleOptions` ou um preset próprio) ou de `OpenIdOptions`, com ou sem nome, impede o host de subir, com
+  `Options.OpenId.ConfigureNotRead;{tipo}`, em vez de ser ignorado. Isso inclui um `Configure` que a aplicação fez só
+  para ler o tipo pelo próprio `IOptions<T>`: leia a seção direto;
+- uma fonte de configuração adicionada depois do registro que muda a subseção impede também, com
+  `Options.OpenId.RegistrationOnly;{chave}`, como `Options.OpenId.RegistrationOnly;OpenId:Entra:ClientId`.
+
+Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, isso é conferido quando as
+opções do handler são montadas, no primeiro login ou na primeira requisição autenticada; para receber a falha logo
+depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Para ajustar o handler
+depois do registro, use as opções nativas com o nome do provedor. O segredo de um preset é conferido no início da
+aplicação, nas opções finais do handler, então pode vir de um cofre por esse caminho:
+
+```csharp
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
+builder.Services.AddTooarkEntraSso(builder.Configuration);
+
+builder.Services.PostConfigure<OpenIdConnectOptions>("Entra", oidc =>
+  oidc.ClientSecret = secretStore.Get("entra-client-secret"));
+```
+
+Sem segredo na subseção, na `Action` ou nas opções nativas, o host não sobe
+(`Options.OpenId.ClientSecretNotConfigured`); sem host, a falha chega no primeiro login. O segredo da subseção ou da
+`Action` vence um `services.Configure<OpenIdConnectOptions>` registrado antes do registro, e um `PostConfigure` vence
+os dois. A fonte de configuração do `Tooark.Secrets`, adicionada antes do registro
+(`builder.Configuration.AddTooarkSecretsAws()`, por exemplo), também leva o segredo à subseção.
+
 ### Propriedades de `OpenIdOptions`
 
 Valem para os presets e para o provedor genérico. As colunas **SSO** e **Bearer** indicam em qual handler a
@@ -155,6 +188,7 @@ propriedade tem efeito.
 | `ValidAudiences`                | string[]? | `null`                     |  ✔  |   ✔    | Destinatários aceitos. Bearer: padrão `ClientId`; Entra soma `api://{ClientId}`        |
 | `ClockSkewSeconds`              | int       | `300`                      |  ✔  |   ✔    | Tolerância de relógio na validação de expiração                                        |
 | `Prompt`                        | string?   | `null`                     |  ✔  |        | Parâmetro `prompt` da tela de login (`login`, `select_account`...)                     |
+| `RequirePersistentKeyStorage`   | bool?     | `null`                     |  ✔  |        | Chaves: `null` avisa em contêiner, `true` falha sem elas no startup, `false` desliga   |
 | `DisplayName`                   | string?   | nome do esquema            |  ✔  |        | Nome na lista de provedores externos de login. Presets: `Microsoft Entra ID`, `Google` |
 | `ConfigureOpenIdConnect`        | Action?   | `null`                     |  ✔  |        | Callback sobre `OpenIdConnectOptions`, executado depois dos padrões Tooark             |
 | `ConfigureJwtBearer`            | Action?   | `null`                     |     |   ✔    | Callback sobre `JwtBearerOptions`, executado depois dos padrões Tooark                 |
@@ -221,11 +255,12 @@ explicitamente em `AddAuthentication(options => ...)` — o que a aplicação de
 
 ### Microsoft Entra ID — `EntraOptions`
 
-| Propriedade      | Tipo    | Padrão                               | Descrição                                                                                      |
-| ---------------- | ------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `TenantId`       | string? | `null`                               | GUID ou domínio do tenant. **Obrigatório**                                                     |
-| `Instance`       | string  | `https://login.microsoftonline.com/` | Troque apenas para nuvens soberanas (`login.microsoftonline.us`...)                            |
-| `AllowAnyTenant` | bool    | `false`                              | Com `common`, `organizations` ou `consumers`, aceita qualquer tenant sem listar `ValidIssuers` |
+| Propriedade      | Tipo      | Padrão                               | Descrição                                                                                      |
+| ---------------- | --------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `TenantId`       | string?   | `null`                               | GUID ou domínio do tenant. **Obrigatório**                                                     |
+| `Instance`       | string    | `https://login.microsoftonline.com/` | Troque apenas para nuvens soberanas (`login.microsoftonline.us`...)                            |
+| `AllowedTenants` | string[]? | `null`                               | Com `common`, `organizations` ou `consumers`, aceita só os tenants com os GUIDs listados       |
+| `AllowAnyTenant` | bool      | `false`                              | Com `common`, `organizations` ou `consumers`, aceita qualquer tenant sem listar `ValidIssuers` |
 
 Derivações do preset:
 
@@ -237,9 +272,16 @@ Derivações do preset:
 - `ValidAudiences` (Bearer) = `{ClientId}` **e** `api://{ClientId}`, o Application ID URI padrão. Um URI
   personalizado precisa ser informado em `ValidAudiences`.
 - **Multi-tenant** (`TenantId` = `common`, `organizations` ou `consumers`): o documento de descoberta publica um
-  emissor com o marcador `{tenantid}`, que nunca confere. O preset falha no startup sem uma destas saídas:
-  `ValidIssuers` com os emissores dos tenants aceitos, para uma lista fechada de organizações, ou
-  `AllowAnyTenant`, para um SaaS aberto a qualquer organização (abaixo).
+  emissor com o marcador `{tenantid}`, que nunca confere. O preset falha no startup sem exatamente uma destas
+  saídas:
+
+  | Saída            | Quem entra                                  |
+  | ---------------- | ------------------------------------------- |
+  | `ValidIssuers`   | Lista fechada, por URL de emissor           |
+  | `AllowedTenants` | Lista fechada, por GUID do tenant (abaixo)  |
+  | `AllowAnyTenant` | Qualquer organização, para um SaaS (abaixo) |
+
+  Duas delas juntas também falham no startup.
 - `ClientSecret` é obrigatório no SSO: o Entra não troca o código de uma aplicação web sem o segredo
   (`AADSTS7000218`).
 
@@ -270,8 +312,8 @@ tipo de conta:
   conferência. O emissor da chave também é aceito quando é igual ao emissor do documento de descoberta, com o
   marcador trocado: isso cobre o token v1 (`https://sts.windows.net/{tid}/`), cujo emissor nenhuma chave do JWKS v2
   publica. A conferência roda mesmo com `ValidateIssuerSigningKey` desligado.
-- Não combina com `ValidIssuers` nem com um tenant específico (GUID ou domínio): as duas combinações falham no
-  startup.
+- Não combina com `ValidIssuers`, com `AllowedTenants` nem com um tenant específico (GUID ou domínio): as três
+  combinações falham no startup.
 - O validador de emissor vai para `TokenValidationParameters.IssuerValidator` antes de `ConfigureOpenIdConnect` e
   `ConfigureJwtBearer`, que podem substituí-lo. A conferência da chave vai para
   `IssuerSigningKeyValidatorUsingConfiguration` depois deles e compõe com o que o callback deixar ali ou em
@@ -281,6 +323,39 @@ tipo de conta:
 > **"Qualquer tenant" é só autenticação.** Prova que o token é legítimo e veio do Entra, não que a organização é
 > cliente. Quais tenants têm conta no SaaS continua sendo autorização da aplicação, pela claim `tid`
 > (`EntraOptions.TenantIdClaimType`) — veja [SaaS multi-tenant com Entra](#saas-multi-tenant-com-entra).
+
+#### Lista fechada de tenants — `AllowedTenants`
+
+Para uma aplicação aberta a poucas organizações conhecidas, liste os GUIDs dos tenants delas com um apelido
+multi-tenant:
+
+```json
+{
+  "OpenId": {
+    "Entra": {
+      "TenantId": "organizations",
+      "AllowedTenants": [ "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222" ],
+      "ClientId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "ClientSecret": "segredo-do-registro-no-entra"
+    }
+  }
+}
+```
+
+- O pacote lê o tenant do token (claim `tid`, um GUID) e recusa o tenant que não está na lista com
+  `OpenId.Entra.Tenant.NotAllowed` (401 na API, falha remota no login). Depois valem as conferências do
+  `AllowAnyTenant`: a regra do apelido (com `organizations`, as contas pessoais são recusadas mesmo se listadas),
+  a igualdade exata do emissor com o emissor v2 do tenant ou, na nuvem pública, com o v1, e a conferência da
+  chave que assinou o token.
+- Em relação ao `ValidIssuers`: GUIDs em vez de URLs, os emissores v1 e v2 de cada tenant cobertos de uma vez, e
+  a conferência da chave de assinatura, que o caminho do `ValidIssuers` não tem.
+- Cada item é o GUID do tenant (`11111111-2222-3333-4444-555555555555`), sem diferenciar maiúsculas. Um item em
+  branco, repetido ou que não é GUID falha no startup com `Options.OpenId.Entra.AllowedTenantInvalid;{valor}`.
+  Uma lista vazia equivale a não informar.
+- Não combina com um tenant específico, com `ValidIssuers` nem com `AllowAnyTenant`: cada combinação falha no
+  startup.
+- A lista é lida no registro. Um cadastro de clientes que muda com a aplicação no ar continua sendo autorização,
+  com `AllowAnyTenant` e a política por `tid` — veja [SaaS multi-tenant com Entra](#saas-multi-tenant-com-entra).
 
 ### Google — `GoogleOptions`
 
@@ -479,7 +554,9 @@ app.MapGet("/painel", () => Results.Ok()).RequireAuthorization("Cliente");
 ```
 
 Para um cadastro de clientes que muda com a aplicação no ar, consulte-o no `OnTokenValidated` (pelo
-`ConfigureOpenIdConnect` ou `ConfigureJwtBearer`) e chame `context.Fail(...)` para um `tid` sem conta.
+`ConfigureOpenIdConnect` ou `ConfigureJwtBearer`) e chame `context.Fail(...)` para um `tid` sem conta. Para um
+conjunto pequeno e fixo de organizações, o [`AllowedTenants`](#lista-fechada-de-tenants--allowedtenants) resolve
+na configuração, sem `AllowAnyTenant` e sem a política.
 
 ### Site e API na mesma aplicação (BFF)
 
@@ -587,6 +664,51 @@ Com `RequirePersistentKeyStorage`, a aplicação não sobe sem o armazenamento d
 várias instâncias estão em
 [Clusters, contêineres e autoscale](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Securities/README.pt-BR.md#clusters-contêineres-e-autoscale).
 
+Mesmo com uma instância só, recriar o contêiner sem armazenamento de chaves invalida todas as sessões e todos os
+logins em andamento. Por isso os registros interativos (`AddTooarkOpenIdSso`, `AddTooarkEntraSso`,
+`AddTooarkGoogleSso`) conferem no startup se há um armazenamento de chaves do Data Protection configurado
+(`KeyManagementOptions.XmlRepository`), a mesma conferência da trava do `Tooark.Securities`.
+`RequirePersistentKeyStorage`, na subseção do provedor (`OpenId:{nome}`), define o que acontece sem ele:
+
+| Valor           | Em contêiner                                                        | Fora de contêiner |
+| --------------- | ------------------------------------------------------------------- | ----------------- |
+| `null` (padrão) | Um aviso no log, no startup                                         | Nada              |
+| `true`          | O startup falha com `Options.OpenId.KeyStorageNotConfigured;{nome}` | Falha, igual      |
+| `false`         | Nada, nem o aviso                                                   | Nada              |
+
+```json
+{
+  "OpenId": {
+    "Entra": {
+      "TenantId": "11111111-1111-1111-1111-111111111111",
+      "ClientId": "client-id",
+      "RequirePersistentKeyStorage": true
+    }
+  }
+}
+```
+
+- **Contêiner:** detectado por `DOTNET_RUNNING_IN_CONTAINER` (imagens oficiais do .NET) ou
+  `KUBERNETES_SERVICE_HOST` (pod do Kubernetes), como no `Tooark.Securities`.
+- **Quando roda:** no startup (`ValidateOnStart`), então vale um armazenamento registrado depois do provedor:
+  `AddTooarkDataProtection` com `KeysPath` ou os callbacks de chaves, ou `services.AddDataProtection().PersistKeysTo*`.
+  Sem host, roda no primeiro uso do Data Protection.
+- **Mais de um provedor interativo:** o startup falha quando algum deles informa `true`. O aviso sai uma vez, com
+  o nome dos provedores, e só quando nenhum deles informa `true` ou `false`.
+- **O aviso** tem o nível `Warning` e a categoria `Tooark.Securities.OpenId.Options.OpenIdOptions`, que pode ser
+  filtrada em `Logging:LogLevel`. Ele cita os provedores e a saída, e nada mais.
+- **Com o `AddTooarkDataProtection`:** as duas travas conferem a mesma coisa, e vale a mais restritiva.
+  `DataProtection:RequirePersistentKeyStorage: false` com `OpenId:{nome}:RequirePersistentKeyStorage: true` falha
+  no startup.
+- **API:** os registros `*Bearer` ignoram a opção, porque o handler `JwtBearer` não usa o Data Protection.
+- **Limite:** a conferência só vê se existe um armazenamento de chaves. Um caminho local em cada réplica passa e
+  continua sem compartilhar as chaves entre elas.
+
+> ⚠️ **Previsto para a v6:** com a opção em `null`, a conferência deve passar a falhar no startup por padrão em
+> contêiner, com `Options.OpenId.KeyStorageNotConfigured`, como o `AddTooarkDataProtection` já faz desde a v5. A
+> aplicação que não depende de chaves persistentes informa `"RequirePersistentKeyStorage": false`; o valor já é
+> aceito, então a mudança pode ser feita antes da v6.
+
 ---
 
 ## 📋 Dependências
@@ -608,8 +730,8 @@ de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET
 2. **Segredos fora do repositório** — Secret Manager em desenvolvimento, cofre ou variáveis de ambiente em
    produção (`OpenId__Entra__ClientSecret`).
 3. **Tenant específico no Entra** — prefira o GUID do tenant a `common`/`organizations`; multi-tenant amplia a
-   superfície de quem consegue autenticar. Com uma lista fechada, liste os emissores aceitos; com
-   `AllowAnyTenant`, autorize por `tid` na aplicação.
+   superfície de quem consegue autenticar. Com uma lista fechada, liste os tenants aceitos no `AllowedTenants`;
+   com `AllowAnyTenant`, autorize por `tid` na aplicação.
 4. **Confira o `hd` no Google** — `HostedDomain` faz isso; sem ele, qualquer conta Google entra.
 5. **Não ligue `SaveTokens` sem necessidade** — os tokens vão para o cookie; ligue apenas quando a aplicação
    chama outras APIs em nome do usuário.
@@ -618,22 +740,27 @@ de autenticação do ASP.NET Core e não tem uso fora de uma aplicação ASP.NET
 7. **`RequireHttpsMetadata = false` só em desenvolvimento** — e nunca no `appsettings.json` versionado; use
    `appsettings.Development.json`.
 8. **Key ring compartilhado com mais de uma instância** — sem ele, o login falha quando o balanceador troca de
-   instância no meio do fluxo; veja [Várias instâncias ou contêineres](#várias-instâncias-ou-contêineres).
+   instância no meio do fluxo. `RequirePersistentKeyStorage: true` no provedor impede a aplicação de subir sem
+   armazenamento de chaves; veja [Várias instâncias ou contêineres](#várias-instâncias-ou-contêineres).
 
 ---
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). As
-rejeições de domínio, de tenant e de chave de assinatura ocorrem na validação do token e resultam em falha de
-autenticação: 401 na API (`*Bearer`) e falha remota do login no handler interativo (`*Sso`).
+Os erros de configuração são `InternalServerErrorException` lançadas **no registro** (`Program.cs`). A exceção é
+`Options.OpenId.KeyStorageNotConfigured`, lançada **no startup**, quando o host sobe, porque o armazenamento de
+chaves pode ser registrado depois do provedor. As rejeições de domínio, de tenant e de chave de assinatura
+ocorrem na validação do token e resultam em falha de autenticação: 401 na API (`*Bearer`) e falha remota do
+login no handler interativo (`*Sso`).
 
 | Mensagem                                                          | Descrição                                                                 | Solução                                                                                   |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `Options.Configuration.UnknownKey;OpenId:{nome};{chave}`          | Chave desconhecida na subseção do provedor (configuração estrita ligada)  | Corrija o nome da chave, ou tire-a da subseção                                            |
 | `Options.OpenId.NameNotConfigured`                                | Nome do provedor vazio                                                    | Informe o nome (subseção e esquema) ao registrar                                          |
 | `Options.OpenId.ClientIdNotConfigured`                            | `ClientId` ausente                                                        | Configure `ClientId` na subseção do provedor                                              |
-| `Options.OpenId.ClientSecretNotConfigured`                        | `ClientSecret` ausente no SSO de um preset                                | Configure `ClientSecret`; Entra e Google não trocam o código sem ele                      |
+| `Options.OpenId.ClientSecretNotConfigured`                        | `ClientSecret` ausente no SSO de um preset, conferido no início           | Informe-o na subseção, na `Action` ou num `PostConfigure<OpenIdConnectOptions>`           |
+| `Options.OpenId.ConfigureNotRead;{tipo}`                          | `Configure` ou `PostConfigure` à parte das opções do provedor, não lido   | Use a subseção ou a `Action`, ou um `PostConfigure<OpenIdConnectOptions>` pelo nome       |
+| `Options.OpenId.RegistrationOnly;{chave}`                         | A subseção mudou numa fonte de configuração adicionada depois             | Adicione a fonte antes do registro, ou informe o valor na `Action`                        |
 | `Options.OpenId.AuthorityNotConfigured`                           | Sem `Authority` nem `MetadataAddress`                                     | Configure a `Authority` do provedor                                                       |
 | `Options.OpenId.Authority.Invalid;{valor}`                        | `Authority` não é URL absoluta ou usa HTTP                                | Use `https://`; em desenvolvimento, `RequireHttpsMetadata = false`                        |
 | `Options.OpenId.MetadataAddress.Invalid;{valor}`                  | `MetadataAddress` não é URL absoluta ou usa HTTP                          | Idem                                                                                      |
@@ -643,15 +770,24 @@ autenticação: 401 na API (`*Bearer`) e falha remota do login no handler intera
 | `Options.OpenId.CallbackPath.Duplicate;{caminho};{esquema}`       | Dois provedores do pacote no mesmo caminho                                | Informe um caminho próprio para um deles, ou deixe o derivado do nome                     |
 | `Options.OpenId.Name.Invalid;{nome}`                              | Nome com caractere inválido em caminho derivado                           | Use letras, dígitos, `-`, `.`, `_` e `~`, ou informe os três caminhos                     |
 | `Options.OpenId.ClockSkew.Invalid;{valor}`                        | `ClockSkewSeconds` negativo                                               | Use zero ou um valor positivo                                                             |
+| `Options.OpenId.KeyStorageNotConfigured;{nome}`                   | `RequirePersistentKeyStorage = true` sem armazenamento de chaves          | Configure o armazenamento (`AddTooarkDataProtection`, `PersistKeysTo*`) ou use `false`    |
 | `Options.OpenId.Entra.TenantIdNotConfigured`                      | `TenantId` ausente                                                        | Configure o GUID ou domínio do tenant                                                     |
 | `Options.OpenId.Entra.Instance.Invalid;{valor}`                   | `Instance` não é URL HTTPS absoluta                                       | Use a instância da nuvem, ex.: `https://login.microsoftonline.com/`                       |
-| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}`   | Tenant multi-tenant sem `ValidIssuers` nem `AllowAnyTenant`               | Liste os emissores dos tenants aceitos, ligue `AllowAnyTenant` ou use o GUID de um tenant |
+| `Options.OpenId.Entra.MultiTenantRequiresValidIssuers;{tenant}`   | Multi-tenant sem `ValidIssuers`, `AllowedTenants` nem `AllowAnyTenant`    | Liste os emissores ou tenants aceitos, ligue `AllowAnyTenant` ou use o GUID de um tenant  |
 | `Options.OpenId.Entra.AllowAnyTenantRequiresMultiTenant;{tenant}` | `AllowAnyTenant` com um tenant específico                                 | Use `common`, `organizations` ou `consumers`, ou desligue `AllowAnyTenant`                |
 | `Options.OpenId.Entra.AllowAnyTenantWithValidIssuers`             | `AllowAnyTenant` junto com `ValidIssuers`                                 | Escolha um: a lista fechada de emissores ou qualquer tenant                               |
+| `Options.OpenId.Entra.AllowedTenantsRequiresMultiTenant;{tenant}` | `AllowedTenants` com um tenant específico                                 | Use `common`, `organizations` ou `consumers`, ou tire o `AllowedTenants`                  |
+| `Options.OpenId.Entra.AllowedTenantsWithAllowAnyTenant`           | `AllowedTenants` junto com `AllowAnyTenant`                               | Escolha um: a lista fechada de tenants ou qualquer tenant                                 |
+| `Options.OpenId.Entra.AllowedTenantsWithValidIssuers`             | `AllowedTenants` junto com `ValidIssuers`                                 | Escolha um: a lista de GUIDs de tenant ou a lista de emissores                            |
+| `Options.OpenId.Entra.AllowedTenantInvalid;{valor}`               | Item em branco, repetido ou que não é GUID em `AllowedTenants`            | Use o GUID de cada tenant, uma vez só                                                     |
 | `OpenId.HostedDomain.Invalid`                                     | Token de conta fora do `HostedDomain`                                     | Entrar com uma conta do domínio configurado                                               |
 | `OpenId.Entra.Tenant.Invalid`                                     | Token sem `tid` GUID, ou de conta que o apelido recusa (`AllowAnyTenant`) | Entrar com uma conta aceita pelo `TenantId` configurado                                   |
+| `OpenId.Entra.Tenant.NotAllowed`                                  | Token de um tenant fora do `AllowedTenants`                               | Entrar com uma conta de um tenant listado, ou incluir o tenant na lista                   |
 | `OpenId.Entra.Issuer.Invalid`                                     | Emissor do token não confere com o `tid` dele (`AllowAnyTenant`)          | Confira a `Instance`; o token é de outra nuvem ou foi adulterado                          |
 | `OpenId.Entra.SigningKey.Invalid`                                 | Chave que assinou o token é de outro tenant (`AllowAnyTenant`)            | O token foi assinado com a chave de outro tenant ou foi adulterado                        |
+
+As recusas marcadas com `AllowAnyTenant` também ocorrem com `AllowedTenants`, que faz as mesmas conferências
+depois da lista.
 
 ---
 

@@ -1,6 +1,7 @@
 using Ganss.Xss;
 using Microsoft.Extensions.Options;
 using Tooark.Sanitizers.Interfaces;
+using Tooark.Sanitizers.Internal;
 using Tooark.Sanitizers.Options;
 
 namespace Tooark.Sanitizers;

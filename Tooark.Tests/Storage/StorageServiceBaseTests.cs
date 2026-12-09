@@ -19,10 +19,13 @@ public class StorageServiceBaseTests
     public TimeSpan? Validade { get; private set; }
     public ESignedUrlAccess? Acesso { get; private set; }
     public bool Existe { get; set; } = true;
+    public Stream? Conteudo { get; private set; }
+    public long? PosicaoRecebida { get; private set; }
 
     protected override Task<StorageObjectDto> UploadCoreAsync(string bucket, string key, Stream content, string? contentType, CancellationToken cancellationToken)
     {
-      (Bucket, Chave) = (bucket, key);
+      (Bucket, Chave, Conteudo) = (bucket, key, content);
+      PosicaoRecebida = content.CanSeek ? content.Position : null;
       return Task.FromResult(new StorageObjectDto { Bucket = bucket, Key = key });
     }
 
@@ -51,6 +54,10 @@ public class StorageServiceBaseTests
     }
 
     public static string? Normalizar(string? etag) => NormalizeETag(etag);
+
+    public long TamanhoDaParte => UploadPartSizeBytes;
+
+    public string? CacheControlPadrao => DefaultCacheControl;
   }
 
   // Cria o provedor com o bucket padrão informado
@@ -147,6 +154,55 @@ public class StorageServiceBaseTests
     await Assert.ThrowsAsync<ArgumentNullException>(() => provedor.UploadAsync("a.txt", null!, cancellationToken: TestContext.Current.CancellationToken));
   }
 
+  // Testa se o stream que permite busca chega ao provedor no início, para o envio ser do conteúdo inteiro
+  [Fact]
+  public async Task UploadAsync_ShouldRewindSeekableStream()
+  {
+    // Arrange
+    var provedor = Criar();
+    using var conteudo = new MemoryStream([1, 2, 3, 4]);
+    conteudo.Position = 3;
+
+    // Act
+    await provedor.UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal(0, provedor.PosicaoRecebida);
+  }
+
+  // Testa se o stream sem busca chega ao provedor como veio, sem a base tocar na posição
+  [Fact]
+  public async Task UploadAsync_ShouldPassNonSeekableStreamAsIs()
+  {
+    // Arrange
+    var provedor = Criar();
+    using var conteudo = new Aws.AwsStorageServiceTests.StreamSemBusca([1, 2, 3]);
+
+    // Act
+    await provedor.UploadAsync("a.txt", conteudo, cancellationToken: TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Same(conteudo, provedor.Conteudo);
+    Assert.Null(provedor.PosicaoRecebida);
+  }
+
+  // Testa se a chave inválida é recusada antes de o stream ser movido
+  [Fact]
+  public async Task UploadAsync_ShouldNotMoveTheStream_WhenKeyIsInvalid()
+  {
+    // Arrange
+    var provedor = Criar();
+    using var conteudo = new MemoryStream([1, 2, 3, 4]);
+    conteudo.Position = 3;
+
+    // Act
+    await Assert.ThrowsAsync<BadRequestException>(() => provedor.UploadAsync(" ", conteudo, cancellationToken: TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal(3, conteudo.Position);
+    Assert.Null(provedor.Conteudo);
+  }
+
   // Testa se a existência vem dos dados do objeto
   [Theory]
   [InlineData(true)]
@@ -211,9 +267,10 @@ public class StorageServiceBaseTests
     Assert.Contains("Storage.SignedUrlExpirationInvalid;10080", ex.GetErrorMessages());
   }
 
-  // Testa se as aspas do ETag saem
+  // Testa se as aspas e os espaços do ETag saem, com a mesma regra da base do upload direto
   [Theory]
   [InlineData("\"abc123\"", "abc123")]
+  [InlineData(" \"abc123\" ", "abc123")]
   [InlineData("CJ7s9Z8CEAE=", "CJ7s9Z8CEAE=")]
   [InlineData("", null)]
   [InlineData(null, null)]
@@ -224,6 +281,25 @@ public class StorageServiceBaseTests
 
     // Assert
     Assert.Equal(esperado, resultado);
+  }
+
+  // Testa se o tamanho da parte e o Cache-Control padrão que a base entrega ao provedor vêm das opções
+  [Theory]
+  [InlineData(8, " public, max-age=60 ", 8L * 1024 * 1024, "public, max-age=60")]
+  [InlineData(5, "  ", 5L * 1024 * 1024, null)]
+  [InlineData(5, null, 5L * 1024 * 1024, null)]
+  public void ProtectedMembers_ShouldComeFromOptions(int megabytes, string? cacheControl, long tamanho, string? esperado)
+  {
+    // Arrange
+    var provedor = new ProvedorFalso(new StorageOptions { UploadPartSizeMegabytes = megabytes, CacheControl = cacheControl });
+
+    // Act
+    var parte = provedor.TamanhoDaParte;
+    var padrao = provedor.CacheControlPadrao;
+
+    // Assert
+    Assert.Equal(tamanho, parte);
+    Assert.Equal(esperado, padrao);
   }
 
   // Testa se a validade padrão das opções fora do intervalo é recusada

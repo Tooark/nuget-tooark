@@ -15,9 +15,16 @@ namespace Tooark.Caching.Distributed.Options;
 /// registro é aplicada por cima da seção.
 /// </para>
 /// <para>
-/// <see cref="ConnectionString"/> e <see cref="InstanceName"/> são obrigatórias. As opções são validadas no registro,
-/// com <c>Options.Cache.Distributed.*</c>: um valor fora da faixa ou uma connection string ilegível falha no startup, e
-/// não na primeira leitura do cache.
+/// <see cref="ConnectionString"/> e <see cref="InstanceName"/> são obrigatórias. As opções são conferidas no início da
+/// aplicação, com as opções finais, e com <c>Options.Cache.Distributed.*</c>: um valor ausente, fora da faixa ou uma
+/// connection string ilegível impede o host de subir, e não espera a primeira leitura do cache. Sem host, a falha chega
+/// no primeiro uso do cache.
+/// </para>
+/// <para>
+/// Um <c>services.Configure&lt;DistributedCacheOptions&gt;</c> ou <c>PostConfigure</c> à parte também chega à conexão
+/// e ao motor, e é conferido com as demais: é o caminho para informar a <see cref="ConnectionString"/> lida de um
+/// cofre. <see cref="Backplane"/> e <see cref="DistributedLock"/> são a exceção: decididos no registro, mudá-los fora
+/// dele falha com <c>Options.Cache.Distributed.RegistrationOnly</c>.
 /// </para>
 /// </remarks>
 public sealed partial class DistributedCacheOptions
@@ -106,6 +113,10 @@ public sealed partial class DistributedCacheOptions
   /// tag chega às demais instâncias em até 5 segundos, quando elas releem a marca da tag no servidor. Desligue só com
   /// uma instância, ou quando as demais podem servir o valor antigo pelo tempo da entrada.
   /// </para>
+  /// <para>
+  /// Decidido no registro, pela seção ou pela <c>Action</c>: um <c>Configure</c> à parte que o muda falha com
+  /// <c>Options.Cache.Distributed.RegistrationOnly;Backplane</c>.
+  /// </para>
   /// </remarks>
   public bool Backplane { get; set; } = true;
 
@@ -121,6 +132,10 @@ public sealed partial class DistributedCacheOptions
   /// <para>
   /// A trava usa scripts Lua (<c>EVAL</c>): no Garnet, suba o servidor com o Lua ligado (<c>--lua</c>) ou desligue a
   /// trava. Com o servidor fora do ar, a instância roda o factory sem a trava.
+  /// </para>
+  /// <para>
+  /// Decidida no registro, pela seção ou pela <c>Action</c>: um <c>Configure</c> à parte que a muda falha com
+  /// <c>Options.Cache.Distributed.RegistrationOnly;DistributedLock</c>.
   /// </para>
   /// </remarks>
   public bool DistributedLock { get; set; } = true;
@@ -162,7 +177,7 @@ public sealed partial class DistributedCacheOptions
   #region Validate
 
   /// <summary>
-  /// Valida as opções, falhando no startup quando um valor está ausente, ilegível ou fora da faixa.
+  /// Valida as opções, falhando no início da aplicação quando um valor está ausente, ilegível ou fora da faixa.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
@@ -185,22 +200,21 @@ public sealed partial class DistributedCacheOptions
       throw new InternalServerErrorException($"Options.Cache.Distributed.InstanceNameInvalid;{InstanceName}");
     }
 
-    if (TimeoutMilliseconds is < MinimumTimeoutMilliseconds or > MaximumTimeoutMilliseconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.Cache.Distributed.TimeoutInvalid;{MinimumTimeoutMilliseconds};{MaximumTimeoutMilliseconds}");
-    }
+    OptionsGuard.Range(
+      "Options.Cache.Distributed.TimeoutInvalid",
+      TimeoutMilliseconds,
+      MinimumTimeoutMilliseconds,
+      MaximumTimeoutMilliseconds
+    );
 
-    if (LockTimeoutMilliseconds is < MinimumTimeoutMilliseconds or > MaximumTimeoutMilliseconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.Cache.Distributed.LockTimeoutInvalid;{MinimumTimeoutMilliseconds};{MaximumTimeoutMilliseconds}");
-    }
+    OptionsGuard.Range(
+      "Options.Cache.Distributed.LockTimeoutInvalid",
+      LockTimeoutMilliseconds,
+      MinimumTimeoutMilliseconds,
+      MaximumTimeoutMilliseconds
+    );
 
-    if (CircuitBreakerSeconds is < 0 or > MaximumCircuitBreakerSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.Distributed.CircuitBreakerInvalid;0;{MaximumCircuitBreakerSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.Distributed.CircuitBreakerInvalid", CircuitBreakerSeconds, 0, MaximumCircuitBreakerSeconds);
   }
 
   #endregion

@@ -12,9 +12,12 @@ namespace Tooark.Http.Options;
 /// <c>Action&lt;HttpClientOptions&gt;</c> do registro é aplicada por cima da seção.
 /// </para>
 /// <para>
-/// As opções são validadas no registro, com <c>Options.HttpClient.*</c>: um valor fora da faixa, ou uma combinação
-/// que o handler de resiliência recusaria, falha no startup, e não na primeira requisição. A validação vale também
-/// com <see cref="Resilience"/> desligado.
+/// As opções são conferidas no início da aplicação, com as opções finais, que incluem um <c>services.Configure</c>
+/// ou <c>PostConfigure</c> da aplicação, com <c>Options.HttpClient.*</c>: um valor fora da faixa, ou uma combinação
+/// que o handler de resiliência recusaria, impede a aplicação de subir, e não falha só na primeira requisição. A
+/// conferência vale também com <see cref="Resilience"/> desligado. <see cref="Resilience"/> e
+/// <see cref="OutboundGuardOptions.Enabled"/> são decididos no registro: num <c>Configure</c> à parte, impedem a
+/// aplicação de subir, com <c>Options.HttpClient.RegistrationOnly;{opção}</c>.
 /// </para>
 /// </remarks>
 public class HttpClientOptions
@@ -74,7 +77,7 @@ public class HttpClientOptions
   /// <remarks>
   /// <para>
   /// Precisa ser uma URL absoluta <c>http</c> ou <c>https</c>, sem usuário e senha, consulta ou fragmento; outro
-  /// valor falha no registro com <c>Options.HttpClient.BaseAddressInvalid</c>, sem o valor na mensagem.
+  /// valor impede a aplicação de subir, com <c>Options.HttpClient.BaseAddressInvalid</c>, sem o valor na mensagem.
   /// </para>
   /// <para>
   /// Um endereço com caminho ganha a barra final que faltar: com <c>https://api.exemplo.com/v1</c>, a chamada a
@@ -238,8 +241,9 @@ public class HttpClientOptions
   /// <para>
   /// Com false, nada é tentado de novo e o cliente fica sem circuito, sem tempo limite por tentativa e sem limite de
   /// requisições simultâneas: as opções de novas tentativas e de circuito deixam de ter efeito, mas continuam sendo
-  /// validadas no registro. O <see cref="TotalTimeoutSeconds"/> continua valendo, pelo <c>HttpClient.Timeout</c> e
-  /// pelo serviço.
+  /// conferidas. O <see cref="TotalTimeoutSeconds"/> continua valendo, pelo <c>HttpClient.Timeout</c> e pelo serviço.
+  /// Decidido no registro: informe-o na seção ou na <c>Action</c>, porque num <c>Configure</c> à parte ele impede a
+  /// aplicação de subir, com <c>Options.HttpClient.RegistrationOnly;Resilience</c>.
   /// </para>
   /// <para>
   /// Desligue quando outra camada já faz as novas tentativas (uma malha de serviços, um handler da própria
@@ -264,8 +268,8 @@ public class HttpClientOptions
   #region Validate
 
   /// <summary>
-  /// Valida as opções, falhando no startup quando um valor está fora da faixa ou quando a combinação seria recusada
-  /// pelo handler de resiliência.
+  /// Valida as opções, falhando quando um valor está fora da faixa ou quando a combinação seria recusada pelo handler
+  /// de resiliência.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
@@ -276,26 +280,19 @@ public class HttpClientOptions
       throw new InternalServerErrorException("Options.HttpClient.BaseAddressInvalid");
     }
 
-    if (TotalTimeoutSeconds is < 1 or > MaximumTimeoutSeconds)
-    {
-      throw new InternalServerErrorException($"Options.HttpClient.TotalTimeoutInvalid;1;{MaximumTimeoutSeconds}");
-    }
+    OptionsGuard.Range("Options.HttpClient.TotalTimeoutInvalid", TotalTimeoutSeconds, 1, MaximumTimeoutSeconds);
 
     // O handler de resiliência recusa uma tentativa mais longa que a chamada inteira
-    if (AttemptTimeoutSeconds < 1 || AttemptTimeoutSeconds > TotalTimeoutSeconds)
-    {
-      throw new InternalServerErrorException($"Options.HttpClient.AttemptTimeoutInvalid;1;{TotalTimeoutSeconds}");
-    }
+    OptionsGuard.Range("Options.HttpClient.AttemptTimeoutInvalid", AttemptTimeoutSeconds, 1, TotalTimeoutSeconds);
 
-    if (RetryCount is < 0 or > MaximumRetryCount)
-    {
-      throw new InternalServerErrorException($"Options.HttpClient.RetryCountInvalid;0;{MaximumRetryCount}");
-    }
+    OptionsGuard.Range("Options.HttpClient.RetryCountInvalid", RetryCount, 0, MaximumRetryCount);
 
-    if (RetryDelayMilliseconds is < 0 or > MaximumRetryDelayMilliseconds)
-    {
-      throw new InternalServerErrorException($"Options.HttpClient.RetryDelayInvalid;0;{MaximumRetryDelayMilliseconds}");
-    }
+    OptionsGuard.Range(
+      "Options.HttpClient.RetryDelayInvalid",
+      RetryDelayMilliseconds,
+      0,
+      MaximumRetryDelayMilliseconds
+    );
 
     // O double.NaN falha nas duas comparações, por isso a faixa é conferida pela forma positiva
     if (!(CircuitBreakerFailureRatio >= 0 && CircuitBreakerFailureRatio <= 1))
@@ -313,17 +310,19 @@ public class HttpClientOptions
     // isso, uma tentativa lenta sai da janela antes de ser contada
     var minimumSampling = AttemptTimeoutSeconds * 2;
 
-    if (CircuitBreakerSamplingSeconds < minimumSampling || CircuitBreakerSamplingSeconds > MaximumCircuitBreakerSeconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.HttpClient.CircuitBreakerSamplingInvalid;{minimumSampling};{MaximumCircuitBreakerSeconds}");
-    }
+    OptionsGuard.Range(
+      "Options.HttpClient.CircuitBreakerSamplingInvalid",
+      CircuitBreakerSamplingSeconds,
+      minimumSampling,
+      MaximumCircuitBreakerSeconds
+    );
 
-    if (CircuitBreakerBreakSeconds is < 1 or > MaximumCircuitBreakerSeconds)
-    {
-      throw new InternalServerErrorException(
-        $"Options.HttpClient.CircuitBreakerBreakInvalid;1;{MaximumCircuitBreakerSeconds}");
-    }
+    OptionsGuard.Range(
+      "Options.HttpClient.CircuitBreakerBreakInvalid",
+      CircuitBreakerBreakSeconds,
+      1,
+      MaximumCircuitBreakerSeconds
+    );
 
     OutboundGuard.Validate();
   }
@@ -346,8 +345,7 @@ public class HttpClientOptions
       return true;
     }
 
-    if (!Uri.TryCreate(BaseAddress.Trim(), UriKind.Absolute, out var uri)
-      || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+    if (!OptionsGuard.IsHttpUrl(BaseAddress.Trim(), requireHttps: false, out var uri)
       || !string.IsNullOrEmpty(uri.Query)
       || !string.IsNullOrEmpty(uri.Fragment)
       || !string.IsNullOrEmpty(uri.UserInfo))

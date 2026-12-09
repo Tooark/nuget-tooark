@@ -5,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Tooark.Exceptions;
 using Tooark.Secrets.Interfaces;
 using Tooark.Secrets.Vault;
-using Tooark.Secrets.Vault.Clients;
 using Tooark.Secrets.Vault.Injections;
+using Tooark.Secrets.Vault.Internal;
 using Tooark.Secrets.Vault.Options;
 
 namespace Tooark.Tests.Secrets.Vault;
@@ -124,6 +124,8 @@ public class VaultSecretsTests
   [Theory]
   [InlineData(null, "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressNotConfigured")]
   [InlineData("cofre:8200", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;cofre:8200")]
+  [InlineData("ftp://cofre.local", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;ftp://cofre.local")]
+  [InlineData("cofre/v1", "Token", "t", "arkuest/prod", "Options.Secrets.Vault.AddressInvalid;cofre/v1")]
   [InlineData(Endereco, "Ldap", "t", "arkuest/prod", "Options.Secrets.Vault.AuthMethodInvalid;Ldap")]
   [InlineData(Endereco, "Token", null, "arkuest/prod", "Options.Secrets.Vault.TokenNotConfigured")]
   [InlineData(Endereco, "AppRole", null, "arkuest/prod", "Options.Secrets.Vault.AppRoleNotConfigured")]
@@ -188,6 +190,59 @@ public class VaultSecretsTests
 
     // Act & Assert
     opcoes.Validate();
+  }
+
+  // Testa se o tempo de cada chamada ao cofre aceita as bordas da faixa
+  [Theory]
+  [InlineData(1)]
+  [InlineData(300)]
+  public void VaultSecretsOptions_Validate_ShouldAccept_RequestTimeoutAtTheEdges(int segundos)
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = Endereco, Token = "t", RequestTimeoutSeconds = segundos };
+
+    // Act & Assert
+    opcoes.Validate();
+  }
+
+  // Testa se o tempo de cada chamada fora da faixa impede a aplicação de subir, com a faixa na mensagem
+  [Theory]
+  [InlineData(0)]
+  [InlineData(-1)]
+  [InlineData(301)]
+  public void VaultSecretsOptions_Validate_ShouldReject_RequestTimeoutOutsideTheRange(int segundos)
+  {
+    // Arrange
+    var opcoes = new VaultSecretsOptions { Address = Endereco, Token = "t", RequestTimeoutSeconds = segundos };
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(opcoes.Validate);
+
+    // Assert
+    Assert.Equal("Options.Secrets.Vault.RequestTimeoutInvalid;1;300", ex.Message);
+  }
+
+  // Testa se o tempo de cada chamada vem da seção Secrets, e o padrão é o do HttpClient do .NET
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldReadTheRequestTimeoutFromTheSection()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz",
+      ["Secrets:RequestTimeoutSeconds"] = "15"
+    }).Build();
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSecretsVault(configuracao);
+    using var provider = services.BuildServiceProvider();
+    var opcoes = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<VaultSecretsOptions>>().Value;
+
+    // Assert
+    Assert.Equal(15, opcoes.RequestTimeoutSeconds);
+    Assert.Equal(100, new VaultSecretsOptions().RequestTimeoutSeconds);
   }
 
   // Testa se endereço, token e namespace ausentes vêm das variáveis do Vault ou do OpenBao, sem passar por cima do informado
@@ -351,5 +406,331 @@ public class VaultSecretsTests
 
     // Assert
     Assert.IsType<VaultSecretService>(provider.GetRequiredService<ISecretService>());
+  }
+
+  // Testa se o serviço criado direto, sem o registro, valida as opções e falha com a chave de mensagem
+  [Theory]
+  [InlineData(null, "token-raiz", "Options.Secrets.Vault.AddressNotConfigured")]
+  [InlineData(Endereco, null, "Options.Secrets.Vault.TokenNotConfigured")]
+  public void Service_ShouldValidateOptions_WhenCreatedDirectly(string? endereco, string? token, string chave)
+  {
+    // Arrange
+    var opcoes = Microsoft.Extensions.Options.Options.Create(new VaultSecretsOptions { Address = endereco, Token = token });
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => new VaultSecretService(opcoes));
+
+    // Assert
+    Assert.Contains(chave, ex.GetErrorMessages());
+  }
+
+  // Testa se o serviço criado direto recusa opções nulas
+  [Fact]
+  public void Service_ShouldThrow_WhenOptionsAreNull()
+  {
+    // Arrange & Act
+    var ex = Assert.Throws<ArgumentNullException>(() => new VaultSecretService(null!));
+
+    // Assert
+    Assert.Equal("options", ex.ParamName);
+  }
+
+  // Handler que registra o descarte e recusa qualquer chamada
+  private sealed class HandlerDescartavel : HttpMessageHandler
+  {
+    public bool Descartado { get; private set; }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+      throw new InvalidOperationException("O handler não deveria ser chamado");
+
+    protected override void Dispose(bool disposing)
+    {
+      Descartado = true;
+      base.Dispose(disposing);
+    }
+  }
+
+  // Opções com token, prontas para o serviço
+  private static Microsoft.Extensions.Options.IOptions<VaultSecretsOptions> OpcoesComToken()
+  {
+    var opcoes = new VaultSecretsOptions();
+    ComToken(opcoes);
+
+    return Microsoft.Extensions.Options.Options.Create(opcoes);
+  }
+
+  // Testa se o construtor com handler manda as chamadas ao cofre pelo handler da aplicação
+  [Fact]
+  public async Task Service_ShouldSendCallsThroughTheHandlerOfTheApplication()
+  {
+    // Arrange
+    var cofre = Cofre();
+    using var servico = new VaultSecretService(cofre, OpcoesComToken());
+
+    // Act
+    var valor = await servico.GetFieldAsync("arkuest/prod/Storage", "SecretKey", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("chave-s3", valor);
+    Assert.Contains(cofre.Requisicoes, requisicao => requisicao.Caminho == "/v1/secret/data/arkuest/prod/Storage");
+  }
+
+  // Testa se o handler da aplicação não é descartado junto com o serviço
+  [Fact]
+  public void Service_ShouldNotDisposeTheHandlerOfTheApplication()
+  {
+    // Arrange
+    using var handler = new HandlerDescartavel();
+    var servico = new VaultSecretService(handler, OpcoesComToken());
+
+    // Act
+    servico.Dispose();
+
+    // Assert
+    Assert.False(handler.Descartado);
+  }
+
+  // Testa se o construtor com handler recusa o handler nulo
+  [Fact]
+  public void Service_ShouldThrow_WhenHandlerIsNull()
+  {
+    // Arrange & Act
+    var ex = Assert.Throws<ArgumentNullException>(() => new VaultSecretService((HttpMessageHandler)null!, OpcoesComToken()));
+
+    // Assert
+    Assert.Equal("handler", ex.ParamName);
+  }
+
+  // Testa se o construtor só com as opções continua aceitando o relógio nulo, sem ambiguidade com o do handler
+  [Fact]
+  public void Service_ShouldKeepTheOptionsConstructor()
+  {
+    // Arrange & Act
+    using var servico = new VaultSecretService(OpcoesComToken(), null);
+
+    // Assert
+    Assert.NotNull(servico);
+  }
+
+  // Testa se o registro ignora um HttpMessageHandler que a aplicação registrou para outro fim
+  [Fact]
+  public async Task AddTooarkSecretsVault_ShouldIgnoreARegisteredHandler()
+  {
+    // Arrange
+    var controle = Cofre();
+    var registrado = Cofre();
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz"
+    }).Build();
+    var services = new ServiceCollection();
+    services.AddSingleton<HttpMessageHandler>(registrado);
+    services.AddTooarkSecretsVault(configuracao);
+    using var provider = services.BuildServiceProvider();
+    using var cancelado = new CancellationTokenSource();
+    await cancelado.CancelAsync();
+
+    // Act
+    // Pelo handler, o pedido chega ao cofre falso mesmo cancelado; o handler padrão o descarta antes de sair
+    using (var direto = new VaultSecretService(controle, OpcoesComToken()))
+    {
+      await Record.ExceptionAsync(() => direto.GetAsync("arkuest/prod", cancelado.Token));
+    }
+
+    var ex = await Record.ExceptionAsync(() => provider.GetRequiredService<ISecretService>().GetAsync("arkuest/prod", cancelado.Token));
+
+    // Assert
+    Assert.NotEmpty(controle.Requisicoes);
+    Assert.IsAssignableFrom<OperationCanceledException>(ex);
+    Assert.Empty(registrado.Requisicoes);
+  }
+
+  // Testa se a fonte de configuração com handler carrega os segredos pelas chamadas ao handler da aplicação
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldLoadThroughTheHandlerOfTheApplication()
+  {
+    // Arrange
+    var cofre = Cofre();
+
+    // Act
+    var configuracao = new ConfigurationBuilder().AddTooarkSecretsVault(cofre, ComToken).Build();
+
+    // Assert
+    Assert.Equal("segredo-jwt", configuracao["Jwt:Secret"]);
+    Assert.Equal("chave-s3", configuracao["Storage:SecretKey"]);
+    Assert.Contains(cofre.Requisicoes, requisicao => requisicao.Caminho == "/v1/secret/data/arkuest/prod");
+  }
+
+  // Testa se a fonte de configuração não descarta o handler da aplicação depois da carga
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldNotDisposeTheHandlerAfterTheLoad()
+  {
+    // Arrange
+    using var handler = new HandlerDescartavel();
+
+    // Act
+    // A carga falha no handler que recusa as chamadas; com a fonte opcional, a configuração é montada mesmo assim
+    new ConfigurationBuilder().AddTooarkSecretsVault(handler, opcoes =>
+    {
+      ComToken(opcoes);
+      opcoes.Optional = true;
+    }).Build();
+
+    // Assert
+    Assert.False(handler.Descartado);
+  }
+
+  // Testa se a fonte de configuração com handler recusa o builder e o handler nulos
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldThrow_WhenTheBuilderOrTheHandlerIsNull()
+  {
+    // Arrange
+    var cofre = Cofre();
+
+    // Act
+    var semBuilder = Assert.Throws<ArgumentNullException>(() => TooarkConfiguration.AddTooarkSecretsVault(null!, cofre, ComToken));
+    var semHandler = Assert.Throws<ArgumentNullException>(() => new ConfigurationBuilder().AddTooarkSecretsVault((HttpMessageHandler)null!, ComToken));
+
+    // Assert
+    Assert.Equal(("builder", "handler"), (semBuilder.ParamName, semHandler.ParamName));
+  }
+
+  // Testa se a chamada com um argumento só continua indo para a sobrecarga sem handler, sem ambiguidade
+  [Fact]
+  public void AddTooarkSecretsVault_ShouldKeepTheCallWithOneArgument()
+  {
+    // Arrange
+    var builder = new ConfigurationBuilder();
+
+    // Act
+    // Só compila se a chamada não for ambígua; falha nas opções (sem endereço ou sem caminho), e não no handler
+    var ex = Record.Exception(() => builder.AddTooarkSecretsVault(null));
+
+    // Assert
+    Assert.IsType<InternalServerErrorException>(ex);
+  }
+
+  // Testa se o handler padrão recicla as conexões a cada 5 minutos, para a troca de DNS do cofre valer
+  [Fact]
+  public void CreateDefaultHandler_ShouldLimitTheConnectionLifetime()
+  {
+    // Arrange & Act
+    using var handler = VaultClient.CreateDefaultHandler();
+
+    // Assert
+    var sockets = Assert.IsType<SocketsHttpHandler>(handler);
+    Assert.Equal(TimeSpan.FromMinutes(5), sockets.PooledConnectionLifetime);
+  }
+
+  // Testa se o token informado só num Configure ou PostConfigure à parte, antes ou depois do registro, deixa a
+  // aplicação subir e chega ao serviço; na 5.0.0, o registro falhava com Options.Secrets.Vault.TokenNotConfigured
+  [Theory]
+  [InlineData(false, false)]
+  [InlineData(false, true)]
+  [InlineData(true, false)]
+  [InlineData(true, true)]
+  public void AddTooarkSecretsVault_WithTokenFromASeparateConfigure_ShouldStart(bool postConfigure, bool before)
+  {
+    // Arrange
+    void Informar(IServiceCollection services)
+    {
+      if (postConfigure)
+      {
+        services.PostConfigure<VaultSecretsOptions>(options => options.Token = "token-do-cofre");
+      }
+      else
+      {
+        services.Configure<VaultSecretsOptions>(options => options.Token = "token-do-cofre");
+      }
+    }
+
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    var services = new ServiceCollection();
+
+    if (before)
+    {
+      Informar(services);
+    }
+
+    services.AddTooarkSecretsVault(configuracao);
+
+    if (!before)
+    {
+      Informar(services);
+    }
+
+    // Act
+    ValidateOnStart(services);
+    using var provider = services.BuildServiceProvider();
+
+    // Assert
+    Assert.IsType<VaultSecretService>(provider.GetRequiredService<ISecretService>());
+    Assert.Equal("token-do-cofre", provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<VaultSecretsOptions>>().Value.Token);
+  }
+
+  // Testa se a credencial ausente nas opções finais impede o início da aplicação, e não falha mais no registro
+  [Fact]
+  public void AddTooarkSecretsVault_WithoutToken_ShouldThrowOnStart()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkSecretsVault(configuracao);
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.TokenNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Testa se um PostConfigure à parte que quebra um valor impede o início da aplicação
+  [Fact]
+  public void AddTooarkSecretsVault_WithPostConfigureThatBreaksAValue_ShouldThrowOnStart()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Secrets:Address"] = Endereco,
+      ["Secrets:Token"] = "token-raiz"
+    }).Build();
+    var services = new ServiceCollection();
+    services.AddTooarkSecretsVault(configuracao);
+    services.PostConfigure<VaultSecretsOptions>(options => options.AuthMethod = "ldap");
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.AuthMethodInvalid;ldap", ex.GetErrorMessages());
+  }
+
+  // Testa se, sem host, a credencial ausente falha na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkSecretsVault_WithoutTokenAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:Address"] = Endereco })
+      .Build();
+    using var provider = new ServiceCollection().AddTooarkSecretsVault(configuracao).BuildServiceProvider();
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<ISecretService>());
+
+    // Assert
+    Assert.Contains("Options.Secrets.Vault.TokenNotConfigured", ex.GetErrorMessages());
+  }
+
+  // Roda a conferência das opções que o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
   }
 }

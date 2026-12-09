@@ -190,4 +190,71 @@ public class ECloudProviderTests
     Assert.Contains("Invalid.Parameter;null", toInt.GetErrorMessages());
     Assert.Contains("Invalid.Parameter;null", toString.GetErrorMessages());
   }
+
+  // Testa que o TryParse por descrição reconhece cada provedor, os nomes das empresas e o None pedido
+  [Theory]
+  [InlineData("None", 0)]
+  [InlineData(" none ", 0)]
+  [InlineData("AWS", 1)]
+  [InlineData("amazon", 1)]
+  [InlineData("GCP", 2)]
+  [InlineData(" Google ", 2)]
+  [InlineData("Azure", 3)]
+  [InlineData("MICROSOFT", 3)]
+  public void TryParse_ShouldReturnTrue_WhenDescriptionIsKnown(string description, int id)
+  {
+    // Act
+    var found = ECloudProvider.TryParse(description, out var provider);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(id, provider.ToInt());
+  }
+
+  // Testa que o TryParse por descrição devolve falso e o None para descrição nula, em branco ou desconhecida
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("Oracle")]
+  public void TryParse_ShouldReturnFalse_WhenDescriptionIsUnknown(string? description)
+  {
+    // Act
+    var found = ECloudProvider.TryParse(description, out var provider);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(ECloudProvider.None, provider);
+  }
+
+  // Testa que o TryParse por id reconhece cada provedor, inclusive o 0 do None
+  [Theory]
+  [InlineData(0, "None")]
+  [InlineData(1, "AWS")]
+  [InlineData(2, "GCP")]
+  [InlineData(3, "Azure")]
+  public void TryParse_ShouldReturnTrue_WhenIdIsKnown(int id, string description)
+  {
+    // Act
+    var found = ECloudProvider.TryParse(id, out var provider);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(description, provider.ToString());
+  }
+
+  // Testa que o TryParse por id devolve falso e o None para id desconhecido
+  [Theory]
+  [InlineData(-1)]
+  [InlineData(4)]
+  [InlineData(int.MaxValue)]
+  public void TryParse_ShouldReturnFalse_WhenIdIsUnknown(int id)
+  {
+    // Act
+    var found = ECloudProvider.TryParse(id, out var provider);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(ECloudProvider.None, provider);
+  }
 }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tooark.Caching.Enums;
 using Tooark.Exceptions;
 using Tooark.Mediator.Caching;
+using Tooark.Mediator.Caching.Internal;
 using Tooark.Mediator.EntityFrameworkCore.Enums;
 
 namespace Tooark.Tests.Mediator.Caching;

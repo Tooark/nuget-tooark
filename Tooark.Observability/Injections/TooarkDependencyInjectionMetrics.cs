@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using Tooark.Observability.Options;
@@ -18,14 +20,19 @@ public static partial class TooarkDependencyInjection
   /// Adiciona instrumentations, meters e exportadores conforme as opções fornecidas.
   /// </remarks>
   /// <param name="builder">MeterProviderBuilder a ser configurado.</param>
-  /// <param name="options">Opções de Observability.</param>
+  /// <param name="options">Opções de Observability do registro.</param>
   /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
+  /// <param name="current">
+  /// Leitura das opções finais no provedor de serviços, para o exportador OTLP; sem ela, valem as
+  /// <paramref name="options"/>.
+  /// </param>
   internal static void ConfigureMetrics(
     MeterProviderBuilder builder,
     ObservabilityOptions options,
     ResourceBuilder resourceBuilder,
-    bool isDevelopment
+    bool isDevelopment,
+    Func<IServiceProvider, ObservabilityOptions>? current = null
   )
   {
     // Configura o resource
@@ -63,7 +70,7 @@ public static partial class TooarkDependencyInjection
     }
 
     // Configura exportadores
-    ConfigureMetricsExporters(builder, options, isDevelopment);
+    ConfigureMetricsExporters(builder, options, isDevelopment, current);
 
     // Aplica configurações customizadas
     options.ConfigureMetrics?.Invoke(builder);
@@ -76,34 +83,56 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Configura os exportadores de metrics.
   /// </summary>
+  /// <remarks>
+  /// Se o exportador OTLP é registrado vem de <paramref name="options"/>. As configurações dele e o intervalo de
+  /// exportação vêm das opções finais, lidas quando o OpenTelemetry monta o provedor; o endpoint inválido falha ali,
+  /// ou antes, na conferência do início da aplicação.
+  /// </remarks>
   /// <param name="builder">MeterProviderBuilder a ser configurado.</param>
-  /// <param name="options">Opções de Observability.</param>
+  /// <param name="options">Opções de Observability do registro.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
+  /// <param name="current">
+  /// Leitura das opções finais no provedor de serviços; sem ela, valem as <paramref name="options"/>.
+  /// </param>
   internal static void ConfigureMetricsExporters(
     MeterProviderBuilder builder,
     ObservabilityOptions options,
-    bool isDevelopment
+    bool isDevelopment,
+    Func<IServiceProvider, ObservabilityOptions>? current = null
   )
   {
+    current ??= _ => options;
+
     var effectiveOtlpOptions = ResolveOtlpOptions(options, options.Metrics.Otlp);
 
     // Rastreia se algum exportador foi configurado
     var hasOtlpExporter = false;
 
-    // Configura OTLP exporter se habilitado
+    // Configura OTLP exporter se habilitado, com opções nomeadas que leem as opções finais
     if (effectiveOtlpOptions.Enabled)
     {
-      // Valida o endpoint de forma eager (independente do timing do callback do OpenTelemetry)
-      ValidateOtlpEndpoint(effectiveOtlpOptions);
-
-      // Configura OTLP exporter
-      builder.AddOtlpExporter((exporterOptions, readerOptions) =>
+      builder.AddOtlpExporter(OtlpMetricsExporterName, configure: null);
+      builder.ConfigureServices(services =>
       {
-        ConfigureOtlpExporter(exporterOptions, effectiveOtlpOptions, OtlpMetricsPath);
+        services.AddOptions<OtlpExporterOptions>(OtlpMetricsExporterName)
+          .Configure<IServiceProvider>((exporterOptions, provider) =>
+          {
+            ApplyUnnamedSetups(exporterOptions, provider);
+
+            var final = current(provider);
+            ConfigureOtlpExporter(exporterOptions, ResolveOtlpOptions(final, final.Metrics.Otlp), OtlpMetricsPath);
+          });
 
         // Métricas usam reader periódico (não o processador Batch): configura o intervalo de exportação
-        readerOptions.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds =
-          ResolveMetricsExportInterval(options.Metrics, effectiveOtlpOptions);
+        services.AddOptions<MetricReaderOptions>(OtlpMetricsExporterName)
+          .Configure<IServiceProvider>((readerOptions, provider) =>
+          {
+            ApplyUnnamedSetups(readerOptions, provider);
+
+            var final = current(provider);
+            readerOptions.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds =
+              ResolveMetricsExportInterval(final.Metrics, ResolveOtlpOptions(final, final.Metrics.Otlp));
+          });
       });
 
       hasOtlpExporter = true;

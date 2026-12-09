@@ -5,8 +5,8 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Tooark.AspNetCore.Internal;
 using Tooark.Exceptions;
-using Tooark.Extensions;
 
 namespace Tooark.AspNetCore.ExceptionHandling;
 
@@ -86,7 +86,7 @@ public sealed class TooarkExceptionHandler : IExceptionHandler
   {
     _logger = logger ?? NullLogger<TooarkExceptionHandler>.Instance;
     _problemDetailsService = problemDetailsService;
-    _localizer = localizer ?? new JsonStringLocalizerExtension();
+    _localizer = localizer ?? LocalizerResolver.Default;
   }
 
   #endregion
@@ -158,7 +158,8 @@ public sealed class TooarkExceptionHandler : IExceptionHandler
   /// <param name="exception">Exceção respondida.</param>
   private void Log(HttpContext httpContext, int statusCode, Exception exception)
   {
-    // O monitor reflete a configuração atual; um manipulador criado fora do container usa os padrões
+    // O monitor reflete o último valor conferido da configuração; um manipulador criado fora do container usa os
+    // padrões
     var options = httpContext.RequestServices?.GetService<IOptionsMonitor<TooarkProblemDetailsOptions>>()?.CurrentValue;
     var logLevel = (options ?? DefaultOptions).GetLogLevel(statusCode);
 

@@ -26,79 +26,6 @@ public partial class Validation
   private static decimal ConvertToDecimal<T>(T value) where T : IConvertible => Convert.ToDecimal(value);
   #endregion
 
-  #region Validates
-  /// <summary>
-  /// Função para validar condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="comparer">Valor a ser comparado.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation Validate(decimal value, decimal comparer, string property, string message, Func<decimal, decimal, bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, comparer))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.DEC1");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  /// <summary>
-  /// Função para validar condição.
-  /// </summary>
-  /// <typeparam name="T">Tipo a ser convertido.</typeparam>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="comparer">Valor a ser comparado.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation Validate<T>(decimal value, T comparer, string property, string message, Func<decimal, decimal, bool> condition) where T : IConvertible =>
-    Validate(value, ConvertToDecimal(comparer), property, message, condition);
-
-  /// <summary>
-  /// Função para validar lista de condição.
-  /// </summary>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="list">Lista a ser comparada.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation ValidateList(decimal value, decimal[] list, string property, string message, Func<decimal, decimal[], bool> condition)
-  {
-    // Se a condição for verdadeira, adicione a notificação.
-    if (condition(value, list))
-    {
-      // Adiciona a notificação.
-      AddNotification(message, property, "T.VLD.DEC2");
-    }
-
-    // Retorna uma validação.
-    return this;
-  }
-
-  /// <summary>
-  /// Função para validar lista de condição.
-  /// </summary>
-  /// <typeparam name="T">Tipo a ser convertido.</typeparam>
-  /// <param name="value">Valor a ser validado.</param>
-  /// <param name="list">Lista a ser comparada.</param>
-  /// <param name="property">Propriedade a ser validada.</param>
-  /// <param name="message">Mensagem de erro.</param>
-  /// <param name="condition">Condição a ser validada.</param>
-  /// <returns>Validação.</returns>
-  private Validation ValidateList<T>(decimal value, T[] list, string property, string message, Func<decimal, decimal[], bool> condition) where T : IConvertible =>
-    ValidateList(value, [.. list.Select(item => ConvertToDecimal(item))], property, message, condition);
-  #endregion
-
-
   #region IsGreater
   /// <summary>
   /// Verifica se o valor é maior que o valor comparado. Com mensagem padrão.
@@ -121,7 +48,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreater<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v <= c);
+    Check(value <= ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsGreaterOrEquals
@@ -146,7 +73,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsGreaterOrEquals<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v < c);
+    Check(value < ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsLower
@@ -171,7 +98,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLower<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v >= c);
+    Check(value >= ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsLowerOrEquals
@@ -196,7 +123,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsLowerOrEquals<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v > c);
+    Check(value > ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsBetween
@@ -223,7 +150,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsBetween<T>(decimal value, T start, T end, string property, string message) where T : IConvertible =>
-    Validate(value, start, property, message, (v, s) => v < s || v > ConvertToDecimal(end));
+    Check(value < ConvertToDecimal(start) || value > ConvertToDecimal(end), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsNotBetween
@@ -250,7 +177,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotBetween<T>(decimal value, T start, T end, string property, string message) where T : IConvertible =>
-    Validate(value, start, property, message, (v, s) => v >= s && v <= ConvertToDecimal(end));
+    Check(value >= ConvertToDecimal(start) && value <= ConvertToDecimal(end), property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsMin
@@ -271,7 +198,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMin(decimal value, string property, string message) =>
-    Validate(value, decimal.MinValue, property, message, (v, c) => v != c);
+    Check(value != decimal.MinValue, property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsNotMin
@@ -292,7 +219,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMin(decimal value, string property, string message) =>
-    Validate(value, decimal.MinValue, property, message, (v, c) => v == c);
+    Check(value == decimal.MinValue, property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsMax
@@ -313,7 +240,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsMax(decimal value, string property, string message) =>
-    Validate(value, decimal.MaxValue, property, message, (v, c) => v != c);
+    Check(value != decimal.MaxValue, property, message, "T.VLD.DEC1");
   #endregion
 
   #region IsNotMax
@@ -334,7 +261,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation IsNotMax(decimal value, string property, string message) =>
-    Validate(value, decimal.MaxValue, property, message, (v, c) => v == c);
+    Check(value == decimal.MaxValue, property, message, "T.VLD.DEC1");
   #endregion
 
   #region AreEquals
@@ -359,7 +286,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreEquals<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v != c);
+    Check(value != ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region AreNotEquals
@@ -384,7 +311,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation AreNotEquals<T>(decimal value, T comparer, string property, string message) where T : IConvertible =>
-    Validate(value, comparer, property, message, (v, c) => v == c);
+    Check(value == ConvertToDecimal(comparer), property, message, "T.VLD.DEC1");
   #endregion
 
   #region Contains
@@ -409,7 +336,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation Contains<T>(decimal value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => !l.Contains(v));
+    Check(!ConvertList(list, ConvertToDecimal<T>).Contains(value), property, message, "T.VLD.DEC2");
   #endregion
 
   #region NotContains
@@ -434,7 +361,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotContains<T>(decimal value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => l.Contains(v));
+    Check(ConvertList(list, ConvertToDecimal<T>).Contains(value), property, message, "T.VLD.DEC2");
   #endregion
 
   #region All
@@ -459,7 +386,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation All<T>(decimal value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => !l.All(x => x == v));
+    Check(!ConvertList(list, ConvertToDecimal<T>).All(x => x == value), property, message, "T.VLD.DEC2");
   #endregion
 
   #region NotAll
@@ -484,7 +411,7 @@ public partial class Validation
   /// <param name="message">Mensagem de erro.</param>
   /// <returns>Validação.</returns>
   public Validation NotAll<T>(decimal value, T[] list, string property, string message) where T : IConvertible =>
-    ValidateList(value, list, property, message, (v, l) => l.All(x => x == v));
+    Check(ConvertList(list, ConvertToDecimal<T>).All(x => x == value), property, message, "T.VLD.DEC2");
   #endregion
 
   #region IsNull

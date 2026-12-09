@@ -6,29 +6,6 @@ using System.Text;
 namespace Tooark.Media.Video.Internal;
 
 /// <summary>
-/// Falha de um processo do FFmpeg: o código de saída e o fim da saída de erro.
-/// </summary>
-/// <remarks>
-/// Fica só como exceção interna de uma exceção do Tooark, para diagnóstico: a saída de erro pode citar caminhos do
-/// servidor e detalhes do arquivo, e nunca vai para a mensagem que chega a quem chamou a API.
-/// </remarks>
-/// <param name="message">Descrição da falha, com o código de saída e o fim da saída de erro.</param>
-internal sealed class FFmpegProcessException(string message) : Exception(message);
-
-/// <summary>
-/// O processo passou do tempo máximo e foi encerrado.
-/// </summary>
-/// <param name="message">Descrição, com o binário e o tempo.</param>
-internal sealed class FFmpegTimeoutException(string message) : Exception(message);
-
-/// <summary>
-/// O binário não pôde ser executado: não existe, não tem permissão de execução ou não é um executável.
-/// </summary>
-/// <param name="message">Descrição.</param>
-/// <param name="inner">A falha original do sistema operacional.</param>
-internal sealed class FFmpegStartException(string message, Exception inner) : Exception(message, inner);
-
-/// <summary>
 /// Executa o ffmpeg e o ffprobe sem shell, com tempo máximo, cancelamento que encerra o processo e a saída de erro
 /// guardada só no fim.
 /// </summary>
@@ -40,6 +17,11 @@ internal sealed class ProcessRunner
   /// Quantos caracteres do fim da saída de erro são guardados para o diagnóstico.
   /// </summary>
   internal const int StderrTailLength = 8_192;
+
+  /// <summary>
+  /// Maior espera pelo fim do processo depois de pedido o encerramento.
+  /// </summary>
+  private static readonly TimeSpan KillTimeout = TimeSpan.FromSeconds(10);
 
   #endregion
 
@@ -140,7 +122,7 @@ internal sealed class ProcessRunner
     }
     catch (OperationCanceledException) when (linkedSource.IsCancellationRequested)
     {
-      Kill(process);
+      await KillAsync(process).ConfigureAwait(false);
 
       // As leituras terminam com o processo encerrado. A espera tem limite, para um filho que escapou do encerramento
       // com a saída aberta não segurar o trabalho, e a falha de quem recebe as linhas não toma o lugar do cancelamento
@@ -188,23 +170,41 @@ internal sealed class ProcessRunner
   #region Private Methods
 
   /// <summary>
-  /// Encerra o processo e os filhos, sem falhar se ele já terminou.
+  /// Encerra o processo e os filhos, sem falhar se ele já terminou, e espera o fim por um tempo limitado.
   /// </summary>
+  /// <remarks>
+  /// A espera tem um prazo próprio, e não o token de quem chamou, que a essa altura já está cancelado: sem ela, a
+  /// limpeza da pasta de saída encontraria arquivos ainda abertos pelo ffmpeg. A espera não bloqueia uma thread, e
+  /// passado o prazo o trabalho segue sem esperar mais.
+  /// </remarks>
   /// <param name="process">O processo.</param>
-  private static void Kill(Process process)
+  /// <returns>Uma tarefa concluída quando o processo termina ou o prazo passa.</returns>
+  private static async Task KillAsync(Process process)
   {
     try
     {
       process.Kill(entireProcessTree: true);
-      process.WaitForExit(TimeSpan.FromSeconds(10));
     }
     catch (InvalidOperationException)
     {
       // Já tinha terminado
+      return;
     }
     catch (Win32Exception)
     {
       // Terminando, ou sem permissão sobre um filho: o processo principal já recebeu o sinal
+      return;
+    }
+
+    using var wait = new CancellationTokenSource(KillTimeout);
+
+    try
+    {
+      await process.WaitForExitAsync(wait.Token).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+    {
+      // Passou do prazo: quem chamou segue para o cancelamento ou para o tempo esgotado
     }
   }
 

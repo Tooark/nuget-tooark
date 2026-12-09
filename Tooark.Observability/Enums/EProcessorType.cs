@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using OpenTelemetry;
 using Tooark.Exceptions;
+using Tooark.Observability.Internal;
 
 namespace Tooark.Observability.Enums;
 

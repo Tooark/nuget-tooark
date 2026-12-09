@@ -276,7 +276,89 @@ public class UnitOfWorkBehaviorTests : IDisposable
     Assert.Same(first, second);
   }
 
+  // Testa se repetir a chamada com o mesmo contexto e a mesma estratégia não registra nada a mais
+  [Theory]
+  [InlineData(EUnitOfWorkStrategy.SaveChanges)]
+  [InlineData(EUnitOfWorkStrategy.Transaction)]
+  public void AddTooarkMediatorUnitOfWork_ShouldAcceptTheSameRegistrationTwice(EUnitOfWorkStrategy strategy)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>(strategy);
+    var count = services.Count;
+
+    // Act
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>(strategy);
+
+    // Assert
+    Assert.Equal(count, services.Count);
+  }
+
+  // Testa se outro contexto falha no registro, em vez de ser ignorado em silêncio, sem registrar nada
+  [Fact]
+  public void AddTooarkMediatorUnitOfWork_ShouldThrow_WhenAnotherContextIsRegistered()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>();
+    var count = services.Count;
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkMediatorUnitOfWork<OtherDbContext>());
+
+    // Assert
+    Assert.Equal($"UnitOfWork.ContextConflict;{typeof(TestDbContext).FullName};{typeof(OtherDbContext).FullName}", exception.Message);
+    Assert.Equal(count, services.Count);
+  }
+
+  // Testa se a outra estratégia falha no registro, em vez de empilhar os dois behaviors, sem registrar nada
+  [Theory]
+  [InlineData(EUnitOfWorkStrategy.SaveChanges, EUnitOfWorkStrategy.Transaction)]
+  [InlineData(EUnitOfWorkStrategy.Transaction, EUnitOfWorkStrategy.SaveChanges)]
+  public void AddTooarkMediatorUnitOfWork_ShouldThrow_WhenTheOtherStrategyIsRegistered(EUnitOfWorkStrategy first, EUnitOfWorkStrategy second)
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>(first);
+    var count = services.Count;
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkMediatorUnitOfWork<TestDbContext>(second));
+
+    // Assert
+    Assert.Equal($"UnitOfWork.StrategyConflict;{first};{second}", exception.Message);
+    Assert.Equal(count, services.Count);
+  }
+
+  // Testa se um IUnitOfWork próprio, registrado antes, continua prevalecendo e não conta como conflito
+  [Fact]
+  public void AddTooarkMediatorUnitOfWork_ShouldKeepACustomUnitOfWork()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddKeyedScoped<IUnitOfWork, CustomUnitOfWork>("outro");
+    services.AddScoped<IUnitOfWork, CustomUnitOfWork>();
+
+    // Act
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>();
+    services.AddTooarkMediatorUnitOfWork<TestDbContext>();
+
+    // Assert
+    var descriptor = Assert.Single(services, item => item.ServiceType == typeof(IUnitOfWork) && !item.IsKeyedService);
+    Assert.Equal(typeof(CustomUnitOfWork), descriptor.ImplementationType);
+  }
+
   #region Fixtures
+
+  public sealed class OtherDbContext(DbContextOptions<OtherDbContext> options) : DbContext(options);
+
+  public sealed class CustomUnitOfWork : IUnitOfWork
+  {
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    public Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken = default) =>
+      operation(cancellationToken);
+  }
 
   public sealed class Product
   {

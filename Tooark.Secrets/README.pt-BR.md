@@ -51,6 +51,10 @@ O pacote **não tem SDK de nuvem**: cada cofre fica no próprio pacote.
   lugar.
 - **Falha no startup** — cofre inacessível, sem permissão ou fora do tempo limite impede a aplicação de subir, salvo
   com `Optional`.
+- **Um provedor por aplicação** — AWS, Google Cloud e Vault leem a mesma seção `Secrets`, então dois deles não
+  convivem. Com a configuração estrita, ligada por padrão, as chaves próprias de um (como o `ProjectId` do Google
+  Cloud) impedem o outro de subir; sem ela, vale o primeiro `ISecretService` registrado, e o segundo registro é
+  ignorado sem aviso.
 
 ---
 
@@ -131,15 +135,21 @@ As opções da fonte vêm da seção `Secrets` das fontes já adicionadas, e o a
   prefixo), que continuam impedindo a aplicação de subir, nem as leituras do `ISecretService`.
 - **`TimeoutSeconds`**: conta a carga inteira, com todas as listagens e leituras do cofre e o login, quando há. O
   startup fica parado até a carga terminar ou o prazo acabar; passado o prazo, a carga é cancelada e conta como falha
-  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama. Aceita de 1 a
+  (veja `Optional`). Não vale para o `ISecretService`, que segue o `CancellationToken` de quem chama e o tempo de cada
+  chamada do provedor (no Vault, o `RequestTimeoutSeconds`; na AWS e no Google, o padrão do cliente). Aceita de 1 a
   300 segundos; fora disso, a aplicação não sobe, com `Options.Secrets.TimeoutInvalid;1;300`, mesmo com `Optional`.
 - **`CacheMinutes`**: durante esse tempo, uma nova leitura do mesmo nome devolve o valor guardado, sem chamar o cofre;
   um segredo rotacionado só aparece depois que o valor guardado vence. O cache fica na memória do processo, por nome,
-  com a caixa exata, e vale também para o `GetFieldAsync`. Um valor negativo impede a aplicação de subir, com
-  `Options.Secrets.CacheMinutesInvalid`.
+  com a caixa exata, e vale também para o `GetFieldAsync`. O valor vencido sai da memória na leitura seguinte do mesmo
+  nome, antes de o cofre ser consultado, mesmo que a consulta falhe ou não encontre o segredo; um nome que não é lido
+  de novo continua guardado. Um valor negativo impede a aplicação de subir, com `Options.Secrets.CacheMinutesInvalid`.
 
-As opções são validadas no registro, tanto da fonte quanto do `ISecretService`. Com a configuração estrita do Tooark,
-ligada por padrão, uma chave da seção `Secrets` que o provedor em uso não conhece também impede a aplicação de subir.
+A fonte de configuração confere as opções ao ser adicionada, porque lê o cofre na montagem da configuração. O registro
+do `ISecretService` confere a seção ali e os valores no início da aplicação, com as opções finais: a seção, a `Action`
+e qualquer `services.Configure<...>` ou `PostConfigure` da aplicação; sem host, a falha chega na primeira injeção do
+serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Com a configuração estrita do Tooark, ligada por padrão, uma
+chave da seção `Secrets` que o provedor em uso não conhece falha nos dois registros.
 
 ---
 
@@ -218,6 +228,14 @@ public sealed class TenantService(ISecretService secrets)
     secrets.GetFieldAsync($"arkuest/tenants/{tenant}", "ApiKey", cancellationToken);
 }
 ```
+
+### Para um novo cofre
+
+Um cofre novo deriva do `SecretServiceBase`, implementando só o `ReadAsync` (o cache e o `GetFieldAsync` vêm da
+base), e do `SecretsConfigurationProvider`, implementando só o `LoadEntriesAsync`, que devolve as entradas com o nome
+relativo ao prefixo (o `RelativeName` aplica o limite de um nível). O `ToConfigurationValue` transforma um valor JSON
+do cofre em valor de configuração com a mesma regra do `ExpandJson` e do `GetFieldAsync`: texto como está, `null` como
+nulo, e número, booleano, objeto e lista no formato JSON.
 
 ---
 

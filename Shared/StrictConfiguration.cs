@@ -84,7 +84,7 @@ internal static partial class StrictConfiguration
   /// <param name="section">Caminho da seção, como <c>Jwt</c> ou <c>OpenId:Entra</c>.</param>
   /// <param name="options">Instância que recebe os valores.</param>
   /// <exception cref="InternalServerErrorException">Quando a seção traz uma chave desconhecida e a configuração estrita está ligada.</exception>
-  /// <exception cref="TooarkException">Quando um valor é recusado pelo tipo da própria opção, com a configuração estrita ligada ou não.</exception>
+  /// <exception cref="TooarkException">Quando um valor é recusado pelo tipo da própria opção (no conversor ou no setter), com a configuração estrita ligada ou não.</exception>
   internal static void Bind(IConfiguration configuration, string section, object options)
   {
     var source = configuration.GetSection(section);
@@ -99,6 +99,12 @@ internal static partial class StrictConfiguration
     {
       // O valor foi recusado pelo próprio tipo da opção (um protocolo que não existe, por exemplo), e o binder
       // embrulha a falha da conversão: devolve a exceção original, com a chave de mensagem
+      ExceptionDispatchInfo.Capture(inner).Throw();
+    }
+    catch (TargetInvocationException exception) when (exception.InnerException is TooarkException inner)
+    {
+      // O binder atribui as propriedades por reflexão e embrulha a falha de um setter que valida o valor (um
+      // algoritmo desconhecido, por exemplo): devolve a exceção original, com a chave de mensagem
       ExceptionDispatchInfo.Capture(inner).Throw();
     }
     catch (InvalidOperationException exception) when (strict && exception.Message.Contains(BinderMarker, StringComparison.Ordinal))
@@ -124,6 +130,7 @@ internal static partial class StrictConfiguration
   /// <param name="configuration">Configuração da aplicação (raiz).</param>
   /// <param name="section">Caminho da seção.</param>
   /// <exception cref="InternalServerErrorException">Quando a seção traz uma chave desconhecida e a configuração estrita está ligada.</exception>
+  /// <exception cref="TooarkException">Quando um valor é recusado pelo tipo da própria opção e a configuração estrita está ligada.</exception>
   internal static void Validate<TOptions>(IConfiguration configuration, string section) where TOptions : new()
   {
     if (!IsEnabled(configuration))
@@ -131,16 +138,8 @@ internal static partial class StrictConfiguration
       return;
     }
 
-    try
-    {
-      Bind(configuration, section, new TOptions());
-    }
-    catch (TargetInvocationException exception) when (exception.InnerException is TooarkException inner)
-    {
-      // O binder atribui as propriedades por reflexão e embrulha a falha de um setter que valida o valor:
-      // devolve a exceção original, com a chave de mensagem
-      ExceptionDispatchInfo.Capture(inner).Throw();
-    }
+    // A falha de um setter que valida o valor já sai de Bind sem o embrulho da reflexão
+    Bind(configuration, section, new TOptions());
   }
 
   #endregion

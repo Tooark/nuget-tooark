@@ -1,34 +1,46 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Securities</PackageId>
-    <Title>Tooark.Securities</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, security, cryptography, token, dataprotection, .NET</PackageTags>
-    <Summary>Management of predefined and validated Security Objects for .NET projects.</Summary>
-    <PackageDescription>Package for managing predefined and validated Security Objects for .NET applications.</PackageDescription>
-    <Description>Library managing predefined and validated Security Objects, ensuring data integrity and consistency for .NET projects.</Description>
+    <Description>Security library for .NET applications: AES cryptography with key rotation, JWT issuing, validation and Bearer authentication, PBKDF2 password hashing, secure tokens, TOTP second factor with recovery codes, and the configuration of ASP.NET Core Data Protection.</Description>
+    <PackageTags>tooark;toolkit;security;cryptography;aes;jwt;password-hashing;pbkdf2;totp;token;dataprotection;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- Os testes exercitam os membros internos (Base32, Base64Url, validação das chaves) -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
-      Pacote avulso do Data Protection, e não o framework compartilhado: ele roda no runtime base, então a
-      configuração do key ring também serve a workers e aplicações de console que precisam abrir os mesmos
-      payloads (cookies, tokens) de uma aplicação ASP.NET Core.
+      O Microsoft.AspNetCore.Authentication.JwtBearer traz o framework compartilhado do ASP.NET Core para todo
+      consumidor, então o pacote nunca rodou só no runtime base: um worker ou uma aplicação de console que o
+      instala precisa do runtime do ASP.NET Core. A declaração explícita apenas torna visível o que já era
+      verdade. O Data Protection e o binder de configuração vêm do mesmo framework: com ele declarado, um
+      PackageReference do Microsoft.AspNetCore.DataProtection seria podado pelo SDK (NU1510).
     -->
-    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
   </ItemGroup>
 
-  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <!-- Leitura das seções com a configuração estrita opcional e conferência das opções, compartilhadas como código-fonte (tipos internos) -->
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
+    <Compile Include="..\Shared\RegistrationOnlyOptions.cs" Link="Shared\RegistrationOnlyOptions.cs" />
     <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
+  <!-- Detecção de contêiner, compartilhada com o Tooark.Securities.OpenId como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\ContainerEnvironment.cs" Link="Shared\ContainerEnvironment.cs" />
   </ItemGroup>
 
 </Project>

@@ -174,6 +174,48 @@ public abstract class Notification
   }
 
   /// <summary>
+  /// Adiciona uma sequência de itens de notificação à lista de notificações.
+  /// </summary>
+  /// <remarks>
+  /// Aceita o <see cref="IReadOnlyCollection{T}"/> devolvido por <see cref="Notifications"/> e pelo
+  /// <c>GetNotifications()</c> das exceções. A sequência é lida inteira antes de qualquer inclusão, então uma
+  /// consulta sobre a própria lista (<c>Notifications.Where(...)</c>) funciona. Passar o próprio
+  /// <see cref="Notifications"/> não altera a lista, como em <see cref="AddNotifications(Notification)"/>.
+  /// </remarks>
+  /// <param name="notifications">
+  /// Sequência de itens de notificação. Nula gera a notificação 'Notifications.NotificationNull'. Itens nulos são
+  /// ignorados.
+  /// </param>
+  protected void AddNotifications(IEnumerable<NotificationItem> notifications)
+  {
+    // Verifica se a sequência é nula
+    if (notifications == null)
+    {
+      // Adiciona a notificação de argumento nulo à lista de notificações
+      AddNullArgumentNotification();
+
+      return;
+    }
+
+    // A própria lista duplicaria as notificações, como adicionar a própria instância
+    if (ReferenceEquals(notifications, _readOnlyNotifications))
+    {
+      return;
+    }
+
+    // Lê a sequência inteira antes: uma consulta sobre a própria lista seria alterada durante a iteração
+    foreach (var notification in notifications.ToArray())
+    {
+      // Ignora itens nulos para não invalidar a leitura das notificações
+      if (notification != null)
+      {
+        // Adiciona a notificação à lista de notificações
+        _notifications.Add(notification);
+      }
+    }
+  }
+
+  /// <summary>
   /// Limpa a lista de notificações.
   /// </summary>
   /// <remarks>

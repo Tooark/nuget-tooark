@@ -46,16 +46,40 @@ public class CacheInjectionTests
     Assert.Equal(60, provider.GetRequiredService<IOptions<CacheOptions>>().Value.DefaultDurationSeconds);
   }
 
-  // Testa se o segundo registro inválido ainda falha: a validação vem antes da conferência do primeiro registro
+  // Testa se o segundo registro confere só a própria seção: uma chave desconhecida falha no registro
   [Fact]
-  public void AddTooarkCache_ShouldValidateEvenWhenAlreadyRegistered()
+  public void AddTooarkCache_ShouldCheckTheSection_WhenCalledTwice()
   {
     // Arrange
     var services = new ServiceCollection();
     services.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    var configuracao = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Cache:Duracao"] = "60" })
+      .Build();
 
-    // Act & Assert
-    Assert.Throws<Tooark.Exceptions.InternalServerErrorException>(() => services.AddTooarkCache(_ => { }));
+    // Act
+    var exception = Assert.Throws<Tooark.Exceptions.InternalServerErrorException>(() => services.AddTooarkCache(configuracao));
+
+    // Assert
+    Assert.Equal("Options.Configuration.UnknownKey;Cache;Duracao", exception.Message);
+  }
+
+  // Testa se a Action do segundo registro, descartada, não chega às opções nem impede o início com um valor inválido
+  [Fact]
+  public void AddTooarkCache_ShouldIgnoreTheActionOfTheSecondCall_OnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    services.AddTooarkCache(options => options.DefaultDurationSeconds = -1);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal(60, provider.GetRequiredService<IOptions<CacheOptions>>().Value.DefaultDurationSeconds);
   }
 
   // Testa se os argumentos nulos são recusados

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Tooark.Entities;
 using Tooark.Entities.EntityFrameworkCore.Extensions;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 
 namespace Tooark.Tests.Entities.EntityFrameworkCore;
@@ -167,6 +169,57 @@ public class ModelBuilderExtensionsTests : EntityFrameworkCoreTestBase
     Assert.Contains("Entities.Conventions.SoftDeleteRootNotSupported;Category;DetailedEntity", exception.Message);
   }
 
+  // Testa se a entidade com exclusão lógica sem o Deleted mapeado como bool, fora da sombra, falha ao montar o modelo:
+  // sem o campo, as consultas devolveriam as linhas excluídas e o Remove() apagaria a linha
+  [Theory]
+  [InlineData("Explicit", "ExplicitInvoice")]
+  [InlineData("NotMapped", "NotMappedInvoice")]
+  [InlineData("Computed", "ComputedInvoice")]
+  [InlineData("Shadow", "ExplicitInvoice")]
+  [InlineData("OtherType", "TimestampInvoice")]
+  [InlineData("IgnoredOnBase", "Category")]
+  public void ApplyTooarkConventions_ShouldThrow_WhenDeletedIsNotMapped(string scenario, string entity)
+  {
+    // Arrange
+    var modelBuilder = new ModelBuilder(SqliteConventionSetBuilder.Build());
+    UnmappedDeletedModel.Configure(modelBuilder, scenario);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => modelBuilder.ApplyTooarkConventions());
+
+    // Assert
+    Assert.Contains($"Entities.Conventions.SoftDeletePropertyNotMapped;{entity}", exception.Message);
+  }
+
+  // Testa se o Deleted mapeado só pelo campo de apoio, numa implementação explícita da interface, recebe o filtro, e
+  // se a parte owned sem o Deleted segue o dono sem falhar
+  [Fact]
+  public async Task ApplyTooarkConventions_ShouldFilterDeletedRows_WhenDeletedIsMappedThroughItsField()
+  {
+    // Arrange
+    var connection = OpenConnection();
+    var provider = BuildInterceptorProvider();
+    var seed = NewStandaloneContext<FieldSoftDeleteDbContext>(options => new FieldSoftDeleteDbContext(options), connection, provider);
+    seed.FieldInvoices.AddRange(
+      new FieldInvoice { Number = "F-1", Stamp = new InvoiceStamp { Code = "A" } },
+      new FieldInvoice { Number = "F-2", Stamp = new InvoiceStamp { Code = "B" } });
+    await seed.SaveChangesAsync(Token);
+
+    // Act
+    var context = NewStandaloneContext<FieldSoftDeleteDbContext>(options => new FieldSoftDeleteDbContext(options), connection, provider);
+    context.FieldInvoices.Remove(await context.FieldInvoices.SingleAsync(invoice => invoice.Number == "F-1", Token));
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewStandaloneContext<FieldSoftDeleteDbContext>(options => new FieldSoftDeleteDbContext(options), connection, provider);
+    var all = await verification.FieldInvoices.IgnoreQueryFilters().OrderBy(invoice => invoice.Number).ToListAsync(Token);
+
+    Assert.Equal(["F-1", "F-2"], all.Select(invoice => invoice.Number));
+    Assert.True(((ISoftDeletable)all[0]).Deleted);
+    Assert.Equal("A", all[0].Stamp.Code);
+    Assert.Equal("F-2", Assert.Single(await verification.FieldInvoices.ToListAsync(Token)).Number);
+  }
+
   #endregion
 
   #region Concorrência
@@ -183,6 +236,21 @@ public class ModelBuilderExtensionsTests : EntityFrameworkCoreTestBase
     Assert.True(model.FindEntityType(typeof(Order))!.FindProperty(nameof(AuditableEntity.Version))!.IsConcurrencyToken);
     Assert.DoesNotContain(model.FindEntityType(typeof(Category))!.GetProperties(), property => property.IsConcurrencyToken);
     Assert.DoesNotContain(model.FindEntityType(typeof(Article))!.GetProperties(), property => property.IsConcurrencyToken);
+  }
+
+  // Testa se a entidade da aplicação que implementa IVersioned e ISoftDeletable recebe o token e o filtro
+  [Fact]
+  public void ApplyTooarkConventions_ShouldApplyTokenAndFilter_WhenApplicationEntityImplementsInterfaces()
+  {
+    // Arrange
+    var model = NewContext(BuildProvider()).Model;
+
+    // Act
+    var flag = model.FindEntityType(typeof(Flag))!;
+
+    // Assert
+    Assert.True(flag.FindProperty(nameof(Flag.Version))!.IsConcurrencyToken);
+    Assert.NotEmpty(flag.GetDeclaredQueryFilters());
   }
 
   // Testa se dois contextos atualizando a mesma linha fazem a segunda gravação falhar

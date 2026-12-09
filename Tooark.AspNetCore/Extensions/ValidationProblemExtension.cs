@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Localization;
-using Tooark.Extensions;
+using Tooark.AspNetCore.Internal;
 using Tooark.Notifications;
 
 namespace Tooark.AspNetCore.Extensions;
@@ -18,15 +17,6 @@ namespace Tooark.AspNetCore.Extensions;
 /// </remarks>
 public static class ValidationProblemExtension
 {
-  #region Private Fields
-
-  /// <summary>
-  /// Localizador JSON do <c>Tooark.Extensions</c>, que traduz no idioma do fluxo de execução.
-  /// </summary>
-  private static readonly IStringLocalizer Localizer = new JsonStringLocalizerExtension();
-
-  #endregion
-
   #region Methods
 
   /// <summary>
@@ -99,7 +89,7 @@ public static class ValidationProblemExtension
       .GroupBy(notification => notification.Key, StringComparer.Ordinal)
       .ToDictionary(
         group => group.Key,
-        group => group.Select(notification => Localizer[notification.Message].Value).ToArray(),
+        group => group.Select(notification => LocalizerResolver.Default[notification.Message].Value).ToArray(),
         StringComparer.Ordinal);
   }
 

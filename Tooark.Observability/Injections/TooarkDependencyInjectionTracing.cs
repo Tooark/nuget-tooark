@@ -1,5 +1,9 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Instrumentation.AspNetCore;
+using OpenTelemetry.Instrumentation.Http;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Tooark.Observability.Options;
@@ -17,47 +21,44 @@ public static partial class TooarkDependencyInjection
   /// Configura o TracerProviderBuilder.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// Adiciona instrumentations, sources, sampling e exportadores conforme as opções fornecidas.
+  /// </para>
+  /// <para>
+  /// O que é registrado (as fontes, os exportadores e o callback <c>ConfigureTracing</c>) vem de
+  /// <paramref name="options"/>. O sampler, os filtros e o tratamento de dados sensíveis da instrumentação e as
+  /// configurações do exportador OTLP vêm de <paramref name="current"/> quando o OpenTelemetry monta o provedor.
+  /// </para>
   /// </remarks>
   /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
-  /// <param name="options">Opções de Observability.</param>
+  /// <param name="options">Opções de Observability do registro.</param>
   /// <param name="resourceBuilder">ResourceBuilder configurado.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
+  /// <param name="current">
+  /// Leitura das opções finais no provedor de serviços; sem ela, valem as <paramref name="options"/>.
+  /// </param>
   internal static void ConfigureTracing(
     TracerProviderBuilder builder,
     ObservabilityOptions options,
     ResourceBuilder resourceBuilder,
-    bool isDevelopment
+    bool isDevelopment,
+    Func<IServiceProvider, ObservabilityOptions>? current = null
   )
   {
+    current ??= _ => options;
+
     // Configura o resource
     builder.SetResourceBuilder(resourceBuilder);
 
-    // Adiciona instrumentação padrão
-    builder.AddAspNetCoreInstrumentation(aspNetOptions =>
+    // Adiciona instrumentação padrão (ASP.NET Core e HTTP Client), com as opções lidas das opções finais
+    builder.AddAspNetCoreInstrumentation();
+    builder.AddHttpClientInstrumentation();
+    builder.ConfigureServices(services =>
     {
-      // Registra exceções como evento + tags no span
-      aspNetOptions.RecordException = true;
-
-      // Habilita suporte a SignalR e Blazor
-      aspNetOptions.EnableAspNetCoreSignalRSupport = true;
-      aspNetOptions.EnableRazorComponentsSupport = true;
-
-      // Filtra paths conforme configuração
-      aspNetOptions.Filter = BuildAspNetCoreFilter(options);
-
-      // Remove dados sensíveis dos atributos
-      aspNetOptions.EnrichWithHttpRequest = BuildAspNetCoreEnricher(options);
-    });
-
-    // Adiciona instrumentação HTTP Client
-    builder.AddHttpClientInstrumentation(httpClientOptions =>
-    {
-      // Registra exceções como evento + tags no span
-      httpClientOptions.RecordException = true;
-
-      // Remove dados sensíveis dos atributos
-      httpClientOptions.EnrichWithHttpRequestMessage = BuildHttpClientEnricher(options);
+      services.AddOptions<AspNetCoreTraceInstrumentationOptions>()
+        .Configure<IServiceProvider>((aspNetOptions, provider) => ConfigureAspNetCoreInstrumentation(aspNetOptions, current(provider)));
+      services.AddOptions<HttpClientTraceInstrumentationOptions>()
+        .Configure<IServiceProvider>((httpClientOptions, provider) => ConfigureHttpClientInstrumentation(httpClientOptions, current(provider)));
     });
 
     // Adiciona sources padrão e customizadas
@@ -75,15 +76,58 @@ public static partial class TooarkDependencyInjection
       builder.AddSource(source);
     }
 
-    // Configura sampling
-    builder.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(options.Tracing.SamplingRatio)));
+    // Configura sampling, com a razão das opções finais
+    builder.SetSampler(provider => CreateSampler(current(provider)));
 
     // Configura exportadores
-    ConfigureTracingExporters(builder, options, isDevelopment);
+    ConfigureTracingExporters(builder, options, isDevelopment, current);
 
     // Aplica configurações customizadas
     options.ConfigureTracing?.Invoke(builder);
   }
+
+  /// <summary>
+  /// Configura a instrumentação do ASP.NET Core.
+  /// </summary>
+  /// <param name="aspNetOptions">Opções da instrumentação.</param>
+  /// <param name="options">Opções de Observability.</param>
+  internal static void ConfigureAspNetCoreInstrumentation(AspNetCoreTraceInstrumentationOptions aspNetOptions, ObservabilityOptions options)
+  {
+    // Registra exceções como evento + tags no span
+    aspNetOptions.RecordException = true;
+
+    // Habilita suporte a SignalR e Blazor
+    aspNetOptions.EnableAspNetCoreSignalRSupport = true;
+    aspNetOptions.EnableRazorComponentsSupport = true;
+
+    // Filtra paths conforme configuração
+    aspNetOptions.Filter = BuildAspNetCoreFilter(options);
+
+    // Remove dados sensíveis dos atributos
+    aspNetOptions.EnrichWithHttpRequest = BuildAspNetCoreEnricher(options);
+  }
+
+  /// <summary>
+  /// Configura a instrumentação do HTTP Client.
+  /// </summary>
+  /// <param name="httpClientOptions">Opções da instrumentação.</param>
+  /// <param name="options">Opções de Observability.</param>
+  internal static void ConfigureHttpClientInstrumentation(HttpClientTraceInstrumentationOptions httpClientOptions, ObservabilityOptions options)
+  {
+    // Registra exceções como evento + tags no span
+    httpClientOptions.RecordException = true;
+
+    // Remove dados sensíveis dos atributos
+    httpClientOptions.EnrichWithHttpRequestMessage = BuildHttpClientEnricher(options);
+  }
+
+  /// <summary>
+  /// Cria o sampler dos traces: segue a decisão do pai e, sem pai, grava a razão configurada.
+  /// </summary>
+  /// <param name="options">Opções de Observability.</param>
+  /// <returns>O sampler.</returns>
+  internal static Sampler CreateSampler(ObservabilityOptions options) =>
+    new ParentBasedSampler(new TraceIdRatioBasedSampler(options.Tracing.SamplingRatio));
 
   #endregion
 
@@ -92,31 +136,44 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Configura os exportadores de tracing.
   /// </summary>
+  /// <remarks>
+  /// Se o exportador OTLP é registrado vem de <paramref name="options"/>. As configurações dele (endpoint, protocolo,
+  /// cabeçalhos, processador e lote) vêm das opções finais, lidas quando o OpenTelemetry monta o provedor; o endpoint
+  /// inválido falha ali, ou antes, na conferência do início da aplicação.
+  /// </remarks>
   /// <param name="builder">TracerProviderBuilder a ser configurado.</param>
-  /// <param name="options">Opções de Observability.</param>
+  /// <param name="options">Opções de Observability do registro.</param>
   /// <param name="isDevelopment">Indica se está em ambiente de desenvolvimento.</param>
+  /// <param name="current">
+  /// Leitura das opções finais no provedor de serviços; sem ela, valem as <paramref name="options"/>.
+  /// </param>
   internal static void ConfigureTracingExporters(
     TracerProviderBuilder builder,
     ObservabilityOptions options,
-    bool isDevelopment
+    bool isDevelopment,
+    Func<IServiceProvider, ObservabilityOptions>? current = null
   )
   {
+    current ??= _ => options;
+
     var effectiveOtlpOptions = ResolveOtlpOptions(options, options.Tracing.Otlp);
 
     // Rastreia se algum exportador foi configurado
     var hasOtlpExporter = false;
 
-    // Configura OTLP exporter se habilitado
+    // Configura OTLP exporter se habilitado, com opções nomeadas que leem as opções finais
     if (effectiveOtlpOptions.Enabled)
     {
-      // Valida o endpoint de forma eager (independente do timing do callback do OpenTelemetry)
-      ValidateOtlpEndpoint(effectiveOtlpOptions);
+      builder.AddOtlpExporter(OtlpTracesExporterName, configure: null);
+      builder.ConfigureServices(services => services
+        .AddOptions<OtlpExporterOptions>(OtlpTracesExporterName)
+        .Configure<IServiceProvider>((exporterOptions, provider) =>
+        {
+          ApplyUnnamedSetups(exporterOptions, provider);
 
-      // Configura OTLP exporter
-      builder.AddOtlpExporter(exporterOptions =>
-      {
-        ConfigureOtlpExporter(exporterOptions, effectiveOtlpOptions, OtlpTracesPath);
-      });
+          var final = current(provider);
+          ConfigureOtlpExporter(exporterOptions, ResolveOtlpOptions(final, final.Tracing.Otlp), OtlpTracesPath);
+        }));
 
       hasOtlpExporter = true;
     }

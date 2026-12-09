@@ -274,4 +274,76 @@ public class EDocumentTypeTests
     // Act & Assert
     Assert.Equal(expected, EDocumentType.RG.IsValid(value));
   }
+
+  // Testa que o TryParse por descrição reconhece cada tipo de documento e o None pedido
+  [Theory]
+  [InlineData("None", 0)]
+  [InlineData(" none ", 0)]
+  [InlineData("CPF", 1)]
+  [InlineData("rg", 2)]
+  [InlineData("CNH", 3)]
+  [InlineData(" cnpj ", 4)]
+  [InlineData("CPF_CNPJ", 5)]
+  [InlineData("cpf_rg", 6)]
+  [InlineData("CPF_RG_CNH", 7)]
+  public void TryParse_ShouldReturnTrue_WhenDescriptionIsKnown(string description, int id)
+  {
+    // Act
+    var found = EDocumentType.TryParse(description, out var documentType);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(id, documentType.ToInt());
+  }
+
+  // Testa que o TryParse por descrição devolve falso e o None para descrição nula, em branco ou desconhecida
+  [Theory]
+  [InlineData(null)]
+  [InlineData("")]
+  [InlineData("   ")]
+  [InlineData("CPFF")]
+  public void TryParse_ShouldReturnFalse_WhenDescriptionIsUnknown(string? description)
+  {
+    // Act
+    var found = EDocumentType.TryParse(description, out var documentType);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(EDocumentType.None, documentType);
+  }
+
+  // Testa que o TryParse por id reconhece cada tipo de documento, inclusive o 0 do None
+  [Theory]
+  [InlineData(0, "None")]
+  [InlineData(1, "CPF")]
+  [InlineData(2, "RG")]
+  [InlineData(3, "CNH")]
+  [InlineData(4, "CNPJ")]
+  [InlineData(5, "CPF_CNPJ")]
+  [InlineData(6, "CPF_RG")]
+  [InlineData(7, "CPF_RG_CNH")]
+  public void TryParse_ShouldReturnTrue_WhenIdIsKnown(int id, string description)
+  {
+    // Act
+    var found = EDocumentType.TryParse(id, out var documentType);
+
+    // Assert
+    Assert.True(found);
+    Assert.Equal(description, documentType.ToString());
+  }
+
+  // Testa que o TryParse por id devolve falso e o None para id desconhecido
+  [Theory]
+  [InlineData(-1)]
+  [InlineData(8)]
+  [InlineData(int.MinValue)]
+  public void TryParse_ShouldReturnFalse_WhenIdIsUnknown(int id)
+  {
+    // Act
+    var found = EDocumentType.TryParse(id, out var documentType);
+
+    // Assert
+    Assert.False(found);
+    Assert.Same(EDocumentType.None, documentType);
+  }
 }

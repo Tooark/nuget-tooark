@@ -56,7 +56,7 @@ public class TooarkTenantOptions
   #region Internal Methods
 
   /// <summary>
-  /// Valida as opções no registro.
+  /// Confere as opções finais, no início da aplicação.
   /// </summary>
   /// <exception cref="InternalServerErrorException">Quando o tipo da claim não está configurado.</exception>
   internal void Validate()

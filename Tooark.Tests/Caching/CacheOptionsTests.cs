@@ -167,15 +167,94 @@ public class CacheOptionsTests
     Assert.True(options.Bloom.Enabled);
   }
 
-  // Testa se a seção sem o tempo padrão falha no registro, e não na primeira leitura
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se a seção sem o tempo padrão impede o início da aplicação, e não espera a primeira leitura
   [Fact]
-  public void AddTooarkCache_ShouldFailAtRegistration_WhenDurationIsMissing()
+  public void AddTooarkCache_ShouldThrowOnStart_WhenDurationIsMissing()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCache(Configuracao());
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Cache.DefaultDurationRequired", exception.Message);
+  }
+
+  // Testa se o tempo padrão informado só num Configure ou PostConfigure à parte, antes ou depois do registro, deixa a
+  // aplicação subir e chega ao motor
+  [Theory]
+  [InlineData("antes")]
+  [InlineData("depois")]
+  [InlineData("post")]
+  public void AddTooarkCache_WithDurationFromASeparateConfigure_ShouldStartAndReachTheEngine(string forma)
   {
     // Arrange
     var services = new ServiceCollection();
 
+    if (forma == "antes")
+    {
+      services.Configure<CacheOptions>(options => options.DefaultDurationSeconds = 90);
+    }
+
+    services.AddTooarkCache(Configuracao(("Cache:NegativeDurationSeconds", "10")));
+
+    if (forma == "depois")
+    {
+      services.Configure<CacheOptions>(options => options.DefaultDurationSeconds = 90);
+    }
+    else if (forma == "post")
+    {
+      services.PostConfigure<CacheOptions>(options => options.DefaultDurationSeconds = 90);
+    }
+
+    using var provider = services.BuildServiceProvider();
+
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkCache(Configuracao()));
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var motor = provider.GetRequiredService<Tooark.Caching.Internal.CacheEngine>();
+
+    // Assert
+    Assert.Equal(TimeSpan.FromSeconds(90), motor.Cache.DefaultEntryOptions.Duration);
+  }
+
+  // Testa se um valor quebrado num PostConfigure à parte impede o início da aplicação
+  [Fact]
+  public void AddTooarkCache_WithPostConfigureThatBreaksAValue_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCache(options => options.DefaultDurationSeconds = 60);
+    services.PostConfigure<CacheOptions>(options => options.FailSafe.MaxStaleSeconds = -1);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.StartsWith("Options.Cache.FailSafe.", exception.Message);
+  }
+
+  // Testa se, sem host, o tempo padrão ausente falha no primeiro uso do cache, e não no registro
+  [Fact]
+  public void AddTooarkCache_WithoutDurationAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkCache(Configuracao());
+    using var provider = services.BuildServiceProvider();
+    using var escopo = provider.CreateScope();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(
+      () => escopo.ServiceProvider.GetRequiredService<Tooark.Caching.Interfaces.ICacheService>());
 
     // Assert
     Assert.Equal("Options.Cache.DefaultDurationRequired", exception.Message);
@@ -248,7 +327,8 @@ public class CacheOptionsTests
     Assert.Equal("2", visao.GetSection("Outra")["Chave"]);
   }
 
-  // Testa se uma opção alterada depois do registro, por services.Configure, também é conferida quando o motor é criado
+  // Testa se uma opção alterada depois do registro, por services.Configure, é conferida também sem host, quando o
+  // motor é criado
   [Fact]
   public void Engine_ShouldValidateOptionsChangedAfterRegistration()
   {

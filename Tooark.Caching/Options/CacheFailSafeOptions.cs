@@ -6,7 +6,7 @@ namespace Tooark.Caching.Options;
 /// Opções do fail-safe: o valor vencido que o cache devolve quando a origem falha.
 /// </summary>
 /// <remarks>
-/// Lidas de <c>Cache:FailSafe</c>. Validadas no registro, com <c>Options.Cache.FailSafe.*</c>.
+/// Lidas de <c>Cache:FailSafe</c>. Conferidas no início da aplicação, com <c>Options.Cache.FailSafe.*</c>.
 /// </remarks>
 public sealed class CacheFailSafeOptions
 {
@@ -75,15 +75,8 @@ public sealed class CacheFailSafeOptions
   /// <exception cref="InternalServerErrorException">Quando alguma opção é inválida.</exception>
   public void Validate()
   {
-    if (MaxStaleSeconds is < 1 or > MaximumMaxStaleSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.FailSafe.MaxStaleInvalid;1;{MaximumMaxStaleSeconds}");
-    }
-
-    if (ThrottleSeconds is < 1 or > MaximumThrottleSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.FailSafe.ThrottleInvalid;1;{MaximumThrottleSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.FailSafe.MaxStaleInvalid", MaxStaleSeconds, 1, MaximumMaxStaleSeconds);
+    OptionsGuard.Range("Options.Cache.FailSafe.ThrottleInvalid", ThrottleSeconds, 1, MaximumThrottleSeconds);
   }
 
   #endregion

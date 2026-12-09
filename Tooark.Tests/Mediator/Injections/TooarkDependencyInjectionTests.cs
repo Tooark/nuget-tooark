@@ -254,6 +254,51 @@ public class TooarkDependencyInjectionTests
     Assert.Equal(ENotifyStrategy.Sequential, options.NotifyPublishStrategy);
   }
 
+  // Testa se a ação de configuração roda uma vez por container: nunca no registro, e uma vez quando as opções são
+  // montadas e conferidas no início, mesmo com o IOptions, o monitor, o snapshot de dois escopos e o mediador lidos
+  // depois. Uma ação com efeito colateral (contador, lista capturada, log) não roda em dobro
+  [Fact]
+  public void AddTooarkMediator_ShouldRunTheConfigureActionOncePerContainer()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var calls = 0;
+
+    // Act
+    services.AddTooarkMediator(
+      options =>
+      {
+        calls++;
+        options.NotifyPublishStrategy = ENotifyStrategy.Sequential;
+      },
+      typeof(TooarkDependencyInjectionTests).Assembly);
+
+    var afterRegistration = calls;
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var strategy = provider.GetRequiredService<IOptions<MediatorOptions>>().Value.NotifyPublishStrategy;
+    _ = provider.GetRequiredService<IOptionsMonitor<MediatorOptions>>().CurrentValue;
+
+    for (var i = 0; i < 2; i++)
+    {
+      using var scope = provider.CreateScope();
+      _ = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<MediatorOptions>>().Value;
+      _ = scope.ServiceProvider.GetRequiredService<IMediator>();
+    }
+
+    var afterFirstContainer = calls;
+
+    using var second = services.BuildServiceProvider();
+    second.GetRequiredService<IStartupValidator>().Validate();
+
+    // Assert
+    Assert.Equal(0, afterRegistration);
+    Assert.Equal(1, afterFirstContainer);
+    Assert.Equal(2, calls);
+    Assert.Equal(ENotifyStrategy.Sequential, strategy);
+  }
+
   // Testa se dois manipuladores para a mesma requisição falham no registro — o excedente nunca executaria
   [Fact]
   public void AddTooarkMediator_ShouldThrow_WhenRequestHasMoreThanOneHandler()

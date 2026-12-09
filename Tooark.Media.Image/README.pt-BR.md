@@ -126,10 +126,47 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-As opções são lidas com a [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita)
-e validadas no registro: um valor fora da faixa impede a aplicação de subir, com
-`Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}`. A `Action` é aplicada por cima da seção. Só o primeiro
-registro define as opções do serviço.
+A seção é lida no registro com a
+[configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma
+chave desconhecida falha ali. A `Action` é aplicada por cima da seção. Os valores são conferidos no início da
+aplicação (`ValidateOnStart`), com as opções finais, que o serviço recebe: um valor fora da faixa impede a aplicação
+de subir, com `Options.Media.Image.ValueInvalid;{chave};{mínimo};{máximo}`. Sem host, a falha chega na primeira
+injeção do serviço. Para receber a falha logo depois de montar o container, chame
+`provider.GetService<IStartupValidator>()?.Validate()`. Só o primeiro registro define as opções do serviço: a segunda
+chamada só confere a própria seção. A política de segurança do ImageMagick é aplicada no próprio registro, e os
+limites de recursos, no início da aplicação, com as opções finais.
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. O valor conferido no
+início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um `appsettings.json`
+editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos serviços, não é conferida e
+não derruba a aplicação.
+
+**1. A seção** (`appsettings.json` ou outra fonte de configuração):
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration, options => options.DefaultQuality = 80);
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**, como o de um módulo da aplicação:
+
+```csharp
+using Tooark.Media.Image.Options;
+
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+
+builder.Services.PostConfigure<MediaImageOptions>(options => options.MaxPixels = 40_000_000);
+```
+
+Um `services.Configure` registrado antes do `AddTooarkMediaImage` roda antes da leitura da seção: uma chave que também
+está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
 
 ### Opções — `Media:Image`
 
@@ -208,7 +245,9 @@ public interface IImageProcessor
   cabeçalho, e devolve o formato real, o tamanho de exibição (depois da orientação) e se a imagem é animada. É barato o
   bastante para recusar um envio na requisição, antes de enfileirar o processamento.
 - **`ProcessAsync`** decodifica a imagem uma vez e gera as variantes na ordem do pedido. O conteúdo é lido a partir da
-  posição atual e não é fechado. O trabalho ocupa CPU e memória da instância: numa API, rode num worker.
+  posição atual e não é fechado. O trabalho ocupa CPU e memória da instância: numa API, rode num worker. O resultado
+  descreve a original em `Source`, um `ImageInfo` como o que o `ProbeAsync` devolve (os mesmos valores de
+  `SourceFormat`, `SourceWidth`, `SourceHeight` e `SourceAnimated`).
 
 ### Variantes — `ImageVariant`
 
@@ -220,6 +259,10 @@ public interface IImageProcessor
 | `MaxHeight` | nenhum      | Altura máxima, de 1 a 16384                                                                                |
 | `Fit`       | `Inside`    | `Inside`: a imagem inteira dentro da caixa. `Cover`: a caixa coberta, o excesso cortado a partir do centro |
 | `Quality`   | das opções  | De 1 a 100, para WebP, AVIF e JPEG; o PNG é sem perda e não a usa                                          |
+
+Um pedido aceita até 16 variantes. Os limites são constantes públicas de `ImageVariant`, para a aplicação que confere a
+própria lista de variantes com eles: `MaximumCount` (16 variantes), `MaximumNameLength` (64 caracteres) e `MaximumSize`
+(16384 pixels).
 
 Nenhum dos encaixes amplia a imagem, e os dois mantêm a proporção:
 

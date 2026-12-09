@@ -144,22 +144,64 @@ public class TenantResolutionTests
     Assert.Equal("org_id", options.ClaimType);
   }
 
-  // Testa se a claim vazia impede a aplicação de subir, já no registro
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se a claim vazia impede a aplicação de subir
   [Theory]
   [InlineData(null)]
   [InlineData("")]
   [InlineData("   ")]
-  public void AddTooarkTenant_ShouldThrow_WhenClaimTypeIsEmpty(string? claimType)
+  public void AddTooarkTenant_ShouldThrowOnStart_WhenClaimTypeIsEmpty(string? claimType)
   {
     // Arrange
     var services = new ServiceCollection();
+    services.AddTooarkTenant(options => options.ClaimType = claimType!);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkTenant(options => options.ClaimType = claimType!));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Contains("Options.Tenant.ClaimTypeRequired", exception.Message);
-    Assert.Empty(services);
+  }
+
+  // Testa se a claim apagada num services.Configure à parte também impede a aplicação de subir: o middleware lê as
+  // opções finais
+  [Fact]
+  public void AddTooarkTenant_WithClaimTypeClearedInASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkTenant();
+    services.Configure<TooarkTenantOptions>(options => options.ClaimType = " ");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.Tenant.ClaimTypeRequired", exception.Message);
+  }
+
+  // Testa se a claim informada só num PostConfigure à parte deixa a aplicação subir e chega às opções do middleware
+  [Fact]
+  public void AddTooarkTenant_WithClaimTypeFromAPostConfigure_ShouldStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkTenant(options => options.ClaimType = "");
+    services.PostConfigure<TooarkTenantOptions>(options => options.ClaimType = "org_id");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+
+    // Assert
+    Assert.Null(exception);
+    Assert.Equal("org_id", provider.GetRequiredService<IOptions<TooarkTenantOptions>>().Value.ClaimType);
   }
 
   // Testa se a versão genérica registra o resolvedor da aplicação com escopo
@@ -493,6 +535,132 @@ public class TenantResolutionTests
 
     Assert.Equal(TenantA, all.Single(ticket => ticket.Title == "A").TenantId);
     Assert.Equal(TenantB, all.Single(ticket => ticket.Title == "B").TenantId);
+  }
+
+  // Monta o container com a resolução do tenant, o Entity Framework Core e o banco em memória já criado
+  private static async Task<ServiceProvider> BuildWithDbContextAsync(SqliteConnection connection)
+  {
+    var provider = Build(services =>
+    {
+      services.AddTooarkTenant();
+      services.AddTooarkEntityFrameworkCore(options => options.SystemUserId = Guid.NewGuid());
+      services.AddDbContext<TenantDbContext>((sp, options) => options.UseSqlite(connection).AddTooarkInterceptors(sp));
+    });
+
+    await using var scope = provider.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Database.EnsureCreatedAsync(Token);
+
+    return provider;
+  }
+
+  // Executa uma requisição do usuário informado, com o middleware, e entrega ao endpoint o DbContext da requisição
+  private static async Task RequestAsync(IServiceProvider provider, ClaimsPrincipal user, Func<TenantDbContext, Task> endpoint)
+  {
+    var pipeline = Pipeline(provider, context => endpoint(context.RequestServices.GetRequiredService<TenantDbContext>()));
+
+    await using var scope = provider.CreateAsyncScope();
+
+    await pipeline(new DefaultHttpContext { RequestServices = scope.ServiceProvider, User = user });
+  }
+
+  // Lê os chamados de todos os tenants, como o código administrativo
+  private static async Task<List<Ticket>> AllTicketsAsync(IServiceProvider provider)
+  {
+    await using var scope = provider.CreateAsyncScope();
+
+    return await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Tickets
+      .IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])
+      .ToListAsync(Token);
+  }
+
+  // Testa a gravação pelo caminho completo: a requisição de B não inclui no tenant A nem sobrescreve a linha de A pelo
+  // identificador
+  [Fact]
+  public async Task Middleware_ShouldRefuseWritesToAnotherTenantInTheDbContext()
+  {
+    // Arrange
+    using var connection = new SqliteConnection("DataSource=:memory:");
+    connection.Open();
+
+    using var provider = await BuildWithDbContextAsync(connection);
+
+    var userA = Authenticated(new Claim("tid", TenantA.ToString()));
+    var userB = Authenticated(new Claim("tid", TenantB.ToString()));
+    var ticketOfA = new Ticket { Title = "A" };
+
+    await RequestAsync(provider, userA, async db =>
+    {
+      db.Tickets.Add(ticketOfA);
+      await db.SaveChangesAsync(Token);
+    });
+
+    // Act
+    var insert = await Assert.ThrowsAsync<InternalServerErrorException>(() => RequestAsync(provider, userB, async db =>
+    {
+      db.Tickets.Add(new Ticket(TenantA) { Title = "Incluído por B" });
+      await db.SaveChangesAsync(Token);
+    }));
+
+    // A entidade desconectada alega o tenant de B: o TenantId é token de concorrência, e o UPDATE não acha a linha
+    await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => RequestAsync(provider, userB, async db =>
+    {
+      db.Tickets.Update(new Ticket(ticketOfA.Id, TenantB, Guid.NewGuid()) { Title = "Sobrescrito por B" });
+      await db.SaveChangesAsync(Token);
+    }));
+
+    // Assert
+    var stored = Assert.Single(await AllTicketsAsync(provider));
+
+    Assert.Contains("Entities.Tenant.Mismatch;Ticket", insert.Message);
+    Assert.Equal("A", stored.Title);
+    Assert.Equal(TenantA, stored.TenantId);
+  }
+
+  // Testa a requisição sem tenant resolvido, anônima ou autenticada sem a claim: não lê nada e não inclui sem tenant, mas
+  // aceita o tenant informado pela aplicação, como o job em segundo plano; o endpoint que grava precisa exigir um tenant
+  // resolvido, e não só o usuário autenticado
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Middleware_ShouldAcceptInformedTenant_WhenRequestHasNoTenant(bool authenticated)
+  {
+    // Arrange
+    using var connection = new SqliteConnection("DataSource=:memory:");
+    connection.Open();
+
+    using var provider = await BuildWithDbContextAsync(connection);
+
+    var user = authenticated ? Authenticated(new Claim("sub", "usuario")) : Anonymous();
+    var seen = new List<Ticket>();
+
+    await RequestAsync(provider, Authenticated(new Claim("tid", TenantA.ToString())), async db =>
+    {
+      db.Tickets.Add(new Ticket { Title = "A" });
+      await db.SaveChangesAsync(Token);
+    });
+
+    // Act
+    await RequestAsync(provider, user, async db => seen.AddRange(await db.Tickets.ToListAsync(Token)));
+
+    var withoutTenant = await Assert.ThrowsAsync<InternalServerErrorException>(() => RequestAsync(provider, user, async db =>
+    {
+      db.Tickets.Add(new Ticket { Title = "Sem tenant" });
+      await db.SaveChangesAsync(Token);
+    }));
+
+    await RequestAsync(provider, user, async db =>
+    {
+      db.Tickets.Add(new Ticket(TenantB) { Title = "Informado" });
+      await db.SaveChangesAsync(Token);
+    });
+
+    // Assert
+    var all = await AllTicketsAsync(provider);
+
+    Assert.Empty(seen);
+    Assert.Contains("Entities.Tenant.NotResolved;Ticket", withoutTenant.Message);
+    Assert.Equal(TenantB, all.Single(ticket => ticket.Title == "Informado").TenantId);
+    Assert.Equal(2, all.Count);
   }
 
   #endregion

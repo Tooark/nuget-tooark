@@ -108,6 +108,12 @@ Biblioteca de segurança para aplicações .NET, fornecendo **criptografia AES**
 dotnet add package Tooark.Securities
 ```
 
+> ⚠️ **Exige o runtime do ASP.NET Core.** O pacote declara o framework compartilhado `Microsoft.AspNetCore.App`,
+> que já chegava pelo `Microsoft.AspNetCore.Authentication.JwtBearer`: um worker ou uma aplicação de console que o
+> instala precisa do runtime do ASP.NET Core na máquina ou na imagem (`mcr.microsoft.com/dotnet/aspnet`, e não
+> `mcr.microsoft.com/dotnet/runtime`), mesmo quando usa só a criptografia, o hash de senha ou a configuração do Data
+> Protection.
+
 ---
 
 ## ⚙️ Configuração
@@ -206,16 +212,20 @@ pedem mais explicação.
 | `EmitLegacyClaims`   | bool      | `false` | Emite as claims `id` e `login` (nomes do Tooark na linha 4.x)                   |
 | `EmitStandardClaims` | bool      | `true`  | Emite as claims `sub` e `preferred_username` (nomes do JWT e do OpenID Connect) |
 
-- **Quando as chaves são conferidas**: o `AddTooarkJwtBearer` carrega e confere a chave no registro, e a aplicação
-  não sobe com uma chave inválida. Com o `AddTooarkJwtToken`, a conferência acontece na criação do
-  `JwtTokenService`, na primeira vez em que ele é injetado. As mensagens estão em
+- **Quando as chaves são conferidas**: o `AddTooarkJwtToken` confere as chaves e as opções de emissão no início da
+  aplicação (`ValidateOnStart`), com as opções finais: a seção, as ações e qualquer `services.Configure<JwtOptions>`
+  ou `PostConfigure` da aplicação. Com a configuração estrita ligada ou desligada, o host não sobe com uma chave
+  ausente ou inválida (desde a 5.1.0; na 5.0.0, só na criação do `JwtTokenService`, na primeira vez em que ele era
+  injetado). Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, a falha chega
+  na primeira injeção do serviço. Para receber a falha logo depois de montar o container, chame
+  `provider.GetService<IStartupValidator>()?.Validate()`. O `AddTooarkJwtBearer` confere a chave de validação da mesma
+  forma, no início da aplicação, com as opções finais (na 5.0.0, no registro, só com a seção). Criar o
+  `JwtTokenService` direto confere de novo. As mensagens estão em
   [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
   Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança
-  `Options.Jwt.AlgorithmNotSupported;{valor}` ao ler a configuração: no registro, com o `AddTooarkJwtBearer` ou com
-  o `AddTooarkJwtToken` sob a configuração estrita (ligada por padrão); fora disso, na criação do
-  `JwtTokenService`.
+  `Options.Jwt.AlgorithmNotSupported;{valor}` no registro, com o `AddTooarkJwtToken` ou com o `AddTooarkJwtBearer`.
 - **`Secret`**: usado pelos bytes em UTF-8, sem decodificar Base64; um caractere fora do ASCII ocupa mais de um
   byte. A mesma chave assina e confere: quem valida também consegue emitir. Use um texto aleatório, como a saída de
   `openssl rand -base64 64`.
@@ -238,7 +248,7 @@ pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao me
   `AddTooarkJwtBearer`: o token é recusado a partir do instante do `exp`, e uma diferença de relógio entre quem
   emite e quem valida encurta ou alonga a validade na mesma medida. Mudar o valor vale para os tokens emitidos
   depois. Precisa ser maior que zero, porque com zero ou negativo todo token emitido já nasceria expirado: com uma
-  chave que assina (`Secret` ou `PrivateKey`), a criação do `JwtTokenService` lança
+  chave que assina (`Secret` ou `PrivateKey`), o `AddTooarkJwtToken` (e a criação do `JwtTokenService`) lança
   `Options.Jwt.ExpirationTimeInvalid;{valor}`. O serviço que só valida (só `PublicKey`) e o `AddTooarkJwtBearer`
   não emitem tokens e não conferem o valor.
 - **`EmitLegacyClaims`** e **`EmitStandardClaims`**: valem só para a emissão; o `UserTokenDto` lê os dois
@@ -247,7 +257,8 @@ pkcs8 -topk8 -nocrypt` (veja [Gerando Chaves](#-gerando-chaves)). RSA pede ao me
 > ⚠️ **Mudou na v5:** os padrões das claims se inverteram — `EmitStandardClaims` agora é `true` e
 > `EmitLegacyClaims` é `false`. Um token emitido sem sinalizadores explícitos carrega `sub` e `preferred_username`,
 > e não `id` e `login`. Para manter os tokens da 4.x, defina `EmitLegacyClaims = true`. Ao menos um precisa estar
-> ligado: com os dois desligados, a criação do `JwtTokenService` falha com `Options.Jwt.ClaimsNotConfigured`.
+> ligado: com os dois desligados, o `AddTooarkJwtToken` (e a criação do `JwtTokenService`) falha com
+> `Options.Jwt.ClaimsNotConfigured`.
 >
 > ⚠️ **Mudou na v5:** a chave ECDSA precisa estar na curva exata do algoritmo. Na linha 4.x uma curva maior que a do
 > algoritmo era aceita (um `ES256` com chave P-384); agora ela falha ao carregar as chaves, com
@@ -284,17 +295,24 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
   devolve o nome canônico, que pode ser atribuído de volta: `GCM` (também quando nunca foi atribuído), `CBC` ou
   `CBCUnsafe`.
 - **`SecretBase64`**: obrigatória sem `Keys`, com exatamente 32 bytes, usados como chave sem derivação. Gere com
-  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida quando o
-  serviço é criado, na primeira vez em que o `ICryptographyService` é injetado, e não no registro. Trocar a chave
-  torna ilegível o que foi cifrado com a anterior; para trocar sem perder os valores, use `Keys`. Com `Keys`, vira a
-  **chave legada**: só abre os valores gravados sem o prefixo `tk1.` e pode ser removida quando não restar nenhum.
-- **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido, o registro passa a ser o do `KeyedCryptographyService`,
-  que atende também quem injeta o `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a
-  chave de `CurrentKeyId`, e cada valor abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e
-  apontar o `CurrentKeyId` para ela. O `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e
-  minúsculas contam); cada identificador usa só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem
-  exatamente 32 bytes em Base64. Tudo isso é conferido no registro, e a aplicação não sobe com um erro. Remover uma
-  chave torna ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`).
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` ou `openssl rand -base64 32`. É conferida no início
+  da aplicação (`ValidateOnStart`), com as opções finais, e por isso pode vir também de um
+  `services.Configure<CryptographyOptions>` ou `PostConfigure` da aplicação. O host não sobe sem ela ou com uma
+  inválida (desde a 5.1.0; na 5.0.0 ela só era conferida quando o serviço era criado, na primeira vez em que o
+  `ICryptographyService` era injetado); sem host, a falha chega na primeira injeção do serviço. Trocar a chave torna
+  ilegível o que foi cifrado com a anterior; para trocar sem perder os valores, use `Keys`. Com `Keys`, vira a
+  **chave legada**: só abre os valores gravados sem o prefixo `tk1.`, pode ser removida quando não restar nenhum e,
+  quando informada, também é conferida no início da aplicação.
+- **`Keys`** e **`CurrentKeyId`**: com `Keys` preenchido na seção ou na ação do `AddTooarkCryptography`, onde o modo é
+  decidido, o registro passa a ser o do `KeyedCryptographyService`, que atende também quem injeta o
+  `ICryptographyService`. Os valores novos saem como `tk1.<id>.<payload>`, com a chave de `CurrentKeyId`, e cada valor
+  abre com a chave do próprio prefixo: rotacionar é adicionar a chave nova e apontar o `CurrentKeyId` para ela. O
+  `CurrentKeyId` precisa existir em `Keys` com a mesma grafia (maiúsculas e minúsculas contam); cada identificador usa
+  só letras, dígitos, hífen e sublinhado (nunca ponto), e cada chave tem exatamente 32 bytes em Base64. Tudo isso é
+  conferido no início da aplicação, com as opções finais, e o host não sobe com um erro. Remover uma chave torna
+  ilegíveis os valores cifrados com ela (`Cryptography.KeyNotFound;{id}`). `Keys` preenchido só num
+  `services.Configure` ou `PostConfigure` à parte deixaria o serviço de chave única, sem rotação: desde a 5.1.0 a
+  aplicação não sobe, com `Options.Cryptography.RegistrationOnly;Keys` (na 5.0.0, as chaves eram ignoradas sem aviso).
 
 > ⚠️ **Mudou na v5:** o `Secret` em texto da linha 4.x foi removido. A chave que ele derivava é o SHA-256 do
 > texto: informe esse valor em `SecretBase64` e tudo o que foi cifrado na 4.x continua abrindo, sem recifrar
@@ -316,8 +334,11 @@ Exemplo de um serviço que só valida, com múltiplos emissores e destinatários
 | `SaltSize`   | int  | `16`     | Tamanho, em bytes, do salt aleatório de cada senha; mínimo 16 |
 | `HashSize`   | int  | `32`     | Tamanho, em bytes, do hash guardado; mínimo 32                |
 
-- A seção é opcional. Os mínimos são conferidos no registro (`AddTooarkPasswordHash` ou `AddTooarkSecurities`):
-  abaixo de um deles, a aplicação não sobe, e uma configuração fraca nunca é substituída em silêncio.
+- A seção é opcional e é lida no registro (`AddTooarkPasswordHash` ou `AddTooarkSecurities`), onde uma chave
+  desconhecida falha. Os mínimos são conferidos no início da aplicação, com as opções finais: a seção, a ação e um
+  `services.Configure<PasswordHashOptions>` ou `PostConfigure` à parte. Abaixo de um deles, a aplicação não sobe, e
+  uma configuração fraca nunca é substituída em silêncio; sem host, a falha chega na primeira injeção do
+  `IPasswordHashService`.
 - **`Iterations`**: o custo de cada hash cresce na mesma proporção para o login e para cada tentativa de quem obteve
   os hashes. Meça o login no hardware de produção antes de aumentar (veja [Ajuste](#ajuste)).
 - **Mudar qualquer um dos três** não invalida senha nenhuma: cada hash guarda os parâmetros com que foi gerado, e o
@@ -426,6 +447,90 @@ builder.Services.AddTooarkCryptography(builder.Configuration);
 var app = builder.Build();
 ```
 
+### De onde vêm as chaves
+
+As chaves do JWT e da criptografia podem vir de três lugares, que se somam: a seção, a ação do registro e um
+`services.Configure` ou `PostConfigure` à parte. As chaves são conferidas no início da aplicação (`ValidateOnStart`),
+com as opções finais, as que os serviços recebem, e o host não sobe com uma chave ausente ou inválida. Sem host, como
+numa aplicação de console que monta o `ServiceProvider` por conta própria, a conferência roda na primeira injeção do
+serviço.
+
+**1. A seção** (`appsettings.json`, variáveis de ambiente como `Jwt__Secret`, ou um cofre carregado na configuração
+pelo `Tooark.Secrets`):
+
+```csharp
+builder.Services.AddTooarkSecurities(builder.Configuration);
+```
+
+**2. A ação do registro** (desde a 5.1.0), que roda depois da leitura da seção:
+
+```csharp
+using Tooark.Securities.Injections;
+using Tooark.Securities.Options;
+
+builder.Services.AddTooarkJwtToken(builder.Configuration,
+    jwt => jwt.Secret = Environment.GetEnvironmentVariable("JWT_SECRET"));
+builder.Services.AddTooarkJwtBearer(builder.Configuration);   // valida com o mesmo segredo
+builder.Services.AddTooarkCryptography(builder.Configuration,
+    crypto => crypto.SecretBase64 = Environment.GetEnvironmentVariable("AES_KEY"));
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**. É o caminho para informar uma chave por código com o
+`AddTooarkSecurities` ou o `AddTooarkService`, que não recebem ação:
+
+```csharp
+using Tooark.Securities.Injections;
+using Tooark.Securities.Options;
+
+builder.Services.AddTooarkSecurities(builder.Configuration);
+builder.Services.AddTooarkJwtBearer(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<JwtOptions>(jwt => jwt.Secret = secretStore.Get("jwt-secret"));
+builder.Services.PostConfigure<CryptographyOptions>(crypto => crypto.SecretBase64 = secretStore.Get("aes-key"));
+```
+
+Um `services.Configure` registrado antes do registro roda antes da leitura da seção: uma chave que também está na
+seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima dela.
+
+**A exceção: `Keys`.** As chaves identificadas decidem qual serviço de criptografia é registrado (chave única ou
+`KeyedCryptographyService`), e isso é decidido no registro, pela seção e pela ação. Com `Keys` só num `Configure` à
+parte, ou numa fonte de configuração adicionada depois do registro, o serviço de chave única ficaria sem a rotação que
+a aplicação espera: a aplicação não sobe, com `Options.Cryptography.RegistrationOnly;Keys`. Com `Keys` na seção ou na
+ação, um `Configure` à parte ainda pode informar o `CurrentKeyId`:
+
+```csharp
+// ✅ Keys na ação (ou na seção)
+builder.Services.AddTooarkCryptography(builder.Configuration, crypto =>
+{
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01");
+    crypto.CurrentKeyId = "2026-01";
+});
+
+// ❌ Keys só num Configure à parte: a aplicação não sobe
+builder.Services.AddTooarkCryptography(builder.Configuration);
+builder.Services.PostConfigure<CryptographyOptions>(crypto =>
+    crypto.Keys["2026-01"] = secretStore.Get("aes-2026-01"));
+```
+
+- **O serviço e o esquema leem as mesmas opções**: o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` usam as
+  `JwtOptions` finais, então a ação passada a um deles, ou um `Configure` à parte, chega aos dois, e o esquema aceita
+  os tokens que o serviço emite. Na 5.0.0 o esquema lia só a seção.
+- **A seção é lida uma vez**: com o `AddTooarkSecurities`, o `AddTooarkJwtToken` e o `AddTooarkJwtBearer` na mesma
+  aplicação, as opções registradas leem a seção `Jwt` uma única vez, e as ações de cada chamada rodam depois, na
+  ordem das chamadas. Na 5.0.0 cada método lia a seção de novo, e `Issuers` e `Audiences` saíam repetidos (o binder
+  acrescenta itens em arrays).
+- **A ação deve atribuir, e não acrescentar**: ela roda uma vez por chamada nas mesmas opções registradas, então um
+  código que acrescenta itens a `Issuers` ou `Audiences` a partir do valor atual os repete quando a ação é passada a
+  dois métodos.
+- **A recarga da configuração não chega às opções nem aos serviços**: as `JwtOptions` e as `CryptographyOptions` ficam
+  com o valor conferido no início até a aplicação reiniciar. Uma recarga depois do início, como a de um
+  `appsettings.json` com `reloadOnChange` ou a de um cofre lido de tempos em tempos, não chega ao `IOptions<T>`, ao
+  `IOptionsMonitor<T>`, ao `JwtTokenService`, ao esquema `Bearer` nem ao serviço de criptografia: uma chave
+  rotacionada só vale depois do reinício. A recarga não é conferida, e uma chave inválida, ou uma chave desconhecida
+  na seção, que chega por ela não derruba a aplicação que está no ar; ela falha no próximo início. Na 5.0.0 o
+  `IOptionsMonitor<JwtOptions>` acompanhava a recarga, sem chegar aos serviços.
+
 Ou, para adicionar apenas o Data Protection:
 
 ```csharp
@@ -473,6 +578,11 @@ app.UseAuthorization();
 
 > `SecureToken`, `Totp` e `RecoveryCodes` são classes estáticas: nada a registrar.
 
+Os registros não substituem um serviço que a aplicação registrou antes (`IJwtTokenService`, `ICryptographyService`,
+`IKeyedCryptographyService`, `IPasswordHashService`), e chamar um método mais de uma vez, como `AddTooarkSecurities`
+seguido de `AddTooarkJwtToken`, não repete os serviços. Uma chamada seguinte de `AddTooarkCryptography` que troca
+entre a chave única e `Keys` substitui só os serviços que o próprio pacote registrou.
+
 ---
 
 ## 🔐 JWT - Algoritmos Suportados
@@ -485,10 +595,9 @@ app.UseAuthorization();
 | `HS384`   | HMAC-SHA384 | Secret (≥48 bytes) |
 | `HS512`   | HMAC-SHA512 | Secret (≥64 bytes) |
 
-> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar
-> as chaves (`Options.Jwt.SecretTooShort`): no registro, com o `AddTooarkJwtBearer`, e na criação do
-> `JwtTokenService`, com o `AddTooarkJwtToken`. O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII
-> ocupam mais de um byte.
+> Os mínimos seguem a RFC 7518 (chave HMAC com ao menos o tamanho da saída do hash) e são validados ao carregar as
+> chaves (`Options.Jwt.SecretTooShort`): no início da aplicação, com o `AddTooarkJwtToken` e com o
+> `AddTooarkJwtBearer`. O tamanho é medido em **bytes** (UTF-8): caracteres não-ASCII ocupam mais de um byte.
 
 ### Algoritmos Assimétricos (RSA)
 
@@ -552,10 +661,15 @@ O que o registro define:
   que a aplicação já tenha definido um — o primeiro esquema registrado vence, como no `Tooark.Securities.OpenId`.
 - **`MapInboundClaims = false`**: as claims chegam ao `ClaimsPrincipal` com os nomes gravados no token (`id`,
   `sub`, `login`), e não com os URIs do `ClaimTypes`. Leia-as pelas constantes de `TooarkClaimNames`.
-- **Fail fast**: a chave é carregada e validada no registro. Sem chave de validação (algoritmo assimétrico só
-  com `PrivateKey`) o startup falha com `Options.Jwt.KeyNotConfigured;PublicKey`.
+- **Fail fast**: a chave é conferida no início da aplicação (`ValidateOnStart`), com as opções finais do JWT: a seção,
+  as ações e um `services.Configure<JwtOptions>` ou `PostConfigure` à parte da aplicação. Sem chave de validação
+  (algoritmo assimétrico só com `PrivateKey`) o startup falha com `Options.Jwt.KeyNotConfigured;PublicKey`.
 - O callback `configure` recebe as `JwtBearerOptions` nativas e roda por último, então qualquer coisa pode ser
   ajustada, inclusive os padrões Tooark.
+- A sobrecarga `AddTooarkJwtBearer(configuration, configureJwt, configureBearer)` (desde a 5.1.0) também ajusta as
+  `JwtOptions` depois da leitura da seção. A ação vai para as opções registradas, que o `JwtTokenService` também lê,
+  então não precisa ser repetida no `AddTooarkJwtToken`. As duas ações são obrigatórias nessa sobrecarga (passe `null`
+  na que não usar), para uma lambda nunca ficar ambígua entre as duas sobrecargas.
 
 A aplicação ainda precisa de `app.UseAuthentication()` e `app.UseAuthorization()`. Um servidor de recursos que só
 valida tokens (sem emitir) configura a seção `Jwt` só com a `PublicKey` e chama `AddTooarkJwtBearer` sozinho.
@@ -756,6 +870,41 @@ builder.Services.AddTooarkDataProtection(builder.Configuration, options =>
 
 Nada fica travado: `services.AddDataProtection()` continua disponível antes ou depois, e o que for registrado
 por último vence.
+
+### De onde vêm as opções do key ring
+
+As `KeyRingOptions` vêm de dois lugares, ambos lidos no registro: a seção `DataProtection` e a `Action` do
+`AddTooarkDataProtection` (ou só a seção, pelo `AddTooarkSecurities`). Elas montam ali o builder nativo e não passam
+pelo sistema de options:
+
+- um `services.Configure<KeyRingOptions>` ou `PostConfigure` à parte, com ou sem nome, impede o host de subir, com
+  `Options.DataProtection.ConfigureNotRead;KeyRingOptions`, em vez de ser ignorado. Isso inclui um `Configure` que a
+  aplicação fez só para ler o tipo pelo próprio `IOptions<KeyRingOptions>`: leia a seção direto;
+- uma fonte de configuração adicionada depois do registro que muda a seção impede também, com
+  `Options.DataProtection.RegistrationOnly;{chave}`, como
+  `Options.DataProtection.RegistrationOnly;DataProtection:KeysPath`.
+
+Sem host, como numa aplicação de console que monta o `ServiceProvider` por conta própria, isso é conferido no primeiro
+uso do Data Protection, que falha em vez de seguir com as opções do registro; para receber a falha logo depois de
+montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Para um valor de um cofre, como o
+`CertificatePassword`, adicione a fonte de configuração do `Tooark.Secrets` antes do registro, ou leia o valor na
+`Action`:
+
+```csharp
+using Tooark.Secrets.Aws.Injections;
+using Tooark.Securities.Injections;
+
+// Com o SecretsPrefix "arkuest/prod", o segredo arkuest/prod/DataProtection/CertificatePassword
+// vira a chave DataProtection:CertificatePassword
+builder.Configuration.AddTooarkSecretsAws();
+
+builder.Services.AddTooarkDataProtection(builder.Configuration);
+```
+
+O certificado é carregado no registro, com a senha da seção (só de fontes adicionadas antes dele) e da `Action`: uma
+senha informada só num `PostConfigure` à parte, ou numa fonte adicionada depois do registro, não chega a ele, e o
+registro falha com `Options.DataProtection.CertificateInvalid`, cuja mensagem diz de onde a senha é lida. Para ajustar
+o Data Protection depois do registro, use `services.AddDataProtection()` ou o `ConfigureDataProtection`.
 
 ### Armazenamento próprio com `ReadKeys` e `WriteKey`
 
@@ -1675,7 +1824,12 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | ------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                         | 5.x    | Exceções (ex.: `BadRequestException`)                                           |
 | [`Microsoft.AspNetCore.Authentication.JwtBearer`](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer) | 10.x   | Autenticação JWT para ASP.NET Core; traz a exigência do runtime do ASP.NET Core |
-| [`Microsoft.AspNetCore.DataProtection`](https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection)                     | 10.x   | Data Protection, pacote avulso que roda no runtime base                         |
+
+O pacote declara o framework compartilhado `Microsoft.AspNetCore.App`, que fornece o Data Protection e o binder de
+configuração: a aplicação que o instala precisa do runtime do ASP.NET Core, inclusive um worker ou uma aplicação de
+console. Na 5.0.0 o framework já chegava pelo `Microsoft.AspNetCore.Authentication.JwtBearer`, e o pacote referenciava
+também o pacote avulso `Microsoft.AspNetCore.DataProtection`; desde a 5.1.0 o framework é declarado e essa referência
+sai, com os mesmos assemblies em execução.
 
 ---
 
@@ -1742,6 +1896,7 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `CryptographyService`      | `Cryptography.CipherTextNotProvided`                  | `CipherText` não fornecido                                                       | Forneça o texto criptografado para descriptografar                    | `BadRequest`          |
 | `CryptographyService`      | `Cryptography.InvalidCipherText`                      | `CipherText` inválido                                                            | Forneça um texto criptografado válido para descriptografar            | `BadRequest`          |
 | `KeyedCryptographyService` | `Options.Cryptography.Keys.NotConfigured`             | Serviço identificado sem chaves                                                  | Preencha `Keys` ou use o `SecretBase64` de chave única                | `InternalServerError` |
+| `AddTooarkCryptography`    | `Options.Cryptography.RegistrationOnly;Keys`          | `Keys` só num `Configure` à parte, com o serviço de chave única registrado       | Leve `Keys` para a seção ou para a ação do registro                   | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotConfigured`     | `Keys` sem `CurrentKeyId`                                                        | Aponte `CurrentKeyId` para um dos identificadores de `Keys`           | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.CurrentKeyId.NotFound;{id}`     | `CurrentKeyId` fora de `Keys`                                                    | Use um identificador que exista em `Keys`                             | `InternalServerError` |
 | `KeyedCryptographyService` | `Options.Cryptography.KeyId.Invalid;{id}`             | Identificador com ponto, espaço ou outro caractere inválido                      | Use só letras, dígitos, hífen e sublinhado                            | `InternalServerError` |
@@ -1762,12 +1917,14 @@ openssl pkcs12 -export -inkey dataprotection.key -in dataprotection.crt \
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateAmbiguous`         | `CertificatePath` e `CertificateThumbprint` juntos                               | Informe apenas um dos dois                                            | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificatePathNotConfigured` | `CertificatePassword` sem `CertificatePath`                                      | Informe `CertificatePath` ou remova a senha                           | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotFound;{valor}`  | Arquivo ou thumbprint não encontrado                                             | Confira o caminho, ou instale o certificado no repositório `My`       | `InternalServerError` |
-| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta                                               | Confira o arquivo e `CertificatePassword`                             | `InternalServerError` |
+| `AddTooarkDataProtection`  | `Options.DataProtection.CertificateInvalid`           | `.pfx` ilegível ou senha incorreta, lida da seção e da `Action`                  | Confira o arquivo e `CertificatePassword` (seção ou `Action`)         | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateWithoutPrivateKey` | Certificado sem chave privada                                                    | Exporte o `.pfx` com a chave privada                                  | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.CertificateNotRsa`            | Certificado sem chave RSA                                                        | Use um certificado RSA                                                | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageNotConfigured`      | Trava ligada e nenhum armazenamento de chaves                                    | Informe `KeysPath`, os callbacks ou um armazenamento externo          | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyCallbacksIncomplete`       | Só um dos callbacks `ReadKeys` e `WriteKey`                                      | Informe os dois callbacks                                             | `InternalServerError` |
 | `AddTooarkDataProtection`  | `Options.DataProtection.KeyStorageAmbiguous`          | `KeysPath` junto com `ReadKeys` e `WriteKey`                                     | Informe apenas um armazenamento                                       | `InternalServerError` |
+| Início do host             | `Options.DataProtection.ConfigureNotRead;{tipo}`      | `Configure` ou `PostConfigure` à parte de `KeyRingOptions`, não lido             | Informe na seção (fonte adicionada antes) ou na `Action`              | `InternalServerError` |
+| Início do host             | `Options.DataProtection.RegistrationOnly;{chave}`     | A seção mudou numa fonte de configuração adicionada depois                       | Adicione a fonte antes do registro, ou use a `Action`                 | `InternalServerError` |
 | `JwtTokenService`          | `Options.NotConfigured`                               | `Options` não configurado                                                        | Configure `JwtOptions`                                                | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretNotConfigured`                     | `Secret` não configurado                                                         | Configure `Secret` dentro de `JwtOptions` para token simétrico        | `InternalServerError` |
 | `JwtTokenService`          | `Options.Jwt.SecretTooShort;{mínimo}`                 | `Secret` abaixo do mínimo do algoritmo                                           | Use ao menos 32/48/64 bytes para HS256/HS384/HS512                    | `InternalServerError` |

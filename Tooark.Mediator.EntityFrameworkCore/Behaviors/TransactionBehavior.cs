@@ -1,6 +1,7 @@
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
 using Tooark.Mediator.EntityFrameworkCore.Interfaces;
+using Tooark.Mediator.EntityFrameworkCore.Internal;
 
 namespace Tooark.Mediator.EntityFrameworkCore.Behaviors;
 
@@ -26,20 +27,21 @@ internal sealed class TransactionBehavior<TRequest, TResponse>(IUnitOfWork unitO
   public async Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken = default)
   {
     // Comando aninhado participa da transação aberta pelo comando mais externo
-    var isOutermost = scope.Enter();
+    // e o comando que chega com outro ainda em andamento no escopo é recusado aqui, antes do handler
+    var command = scope.Enter(typeof(TRequest));
 
     try
     {
-      if (!isOutermost)
+      if (!command.IsOutermost)
       {
-        return await next(cancellationToken);
+        return await next(cancellationToken).ConfigureAwait(false);
       }
 
-      return await unitOfWork.ExecuteInTransactionAsync(next.Invoke, cancellationToken);
+      return await unitOfWork.ExecuteInTransactionAsync(next.Invoke, cancellationToken).ConfigureAwait(false);
     }
     finally
     {
-      scope.Exit();
+      scope.Exit(command);
     }
   }
 }

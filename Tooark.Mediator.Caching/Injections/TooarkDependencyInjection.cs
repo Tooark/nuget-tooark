@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tooark.Caching.Interfaces;
 using Tooark.Exceptions;
 using Tooark.Mediator.Behaviors;
-using Tooark.Mediator.Caching.Behaviors;
+using Tooark.Mediator.Caching.Internal;
 using Tooark.Mediator.Injections;
 
 namespace Tooark.Mediator.Caching.Injections;
@@ -11,7 +11,7 @@ namespace Tooark.Mediator.Caching.Injections;
 /// <summary>
 /// Classe para adicionar o cache das consultas e a invalidação depois do commit ao pipeline do Mediator.
 /// </summary>
-public static class TooarkDependencyInjection
+public static partial class TooarkDependencyInjection
 {
   /// <summary>
   /// Nomes dos behaviors da unidade de trabalho do <c>Tooark.Mediator.EntityFrameworkCore</c>, que precisam ficar

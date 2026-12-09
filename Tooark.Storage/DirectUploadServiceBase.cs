@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using Tooark.Exceptions;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Interfaces;
+using Tooark.Storage.Internal;
 using Tooark.Storage.Options;
 
 namespace Tooark.Storage;
@@ -174,11 +175,14 @@ public abstract class DirectUploadServiceBase(StorageOptions options) : IDirectU
   protected long UploadPartSizeBytes => options.UploadPartSizeMegabytes * StorageGuard.BytesPerMegabyte;
 
   /// <summary>
-  /// Remove as aspas que o provedor devolve em volta do ETag.
+  /// Remove os espaços nas pontas e as aspas que o provedor devolve em volta do ETag.
   /// </summary>
+  /// <remarks>
+  /// A mesma regra do <see cref="StorageServiceBase"/>: o mesmo objeto sai com o mesmo ETag pelos dois serviços.
+  /// </remarks>
   /// <param name="etag">O ETag do provedor.</param>
-  /// <returns>O ETag sem aspas, ou nulo.</returns>
-  protected static string? NormalizeETag(string? etag) => string.IsNullOrEmpty(etag) ? null : etag.Trim().Trim('"');
+  /// <returns>O ETag sem espaços nas pontas e sem aspas, ou nulo quando vazio.</returns>
+  protected static string? NormalizeETag(string? etag) => StorageGuard.NormalizeETag(etag);
 
   #endregion
 
@@ -233,7 +237,7 @@ public abstract class DirectUploadServiceBase(StorageOptions options) : IDirectU
   {
     if (cacheControl is null)
     {
-      return string.IsNullOrWhiteSpace(options.CacheControl) ? null : options.CacheControl.Trim();
+      return StorageGuard.DefaultCacheControl(options);
     }
 
     return StorageGuard.IsValidCacheControl(cacheControl)

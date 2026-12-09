@@ -111,6 +111,29 @@ scoped instances. With `ParallelWhenAll`, two handlers that use the same `DbCont
 reject the second operation with `InvalidOperationException`: use `Sequential` when the handlers share a resource
 that does not accept concurrent use or when the order of side effects matters.
 
+A value outside `ENotifyStrategy`, such as `(ENotifyStrategy)7`, fails with
+`Mediator.NotifyStrategyNotSupported;{value}` (`InternalServerErrorException`) and never falls back to
+`ParallelWhenAll`. The final options, from the `Action` of `AddTooarkMediator` and from a separate
+`services.Configure<MediatorOptions>` or `PostConfigure`, are checked when the application starts (`ValidateOnStart`):
+the host does not start. Without a host, the failure comes on the first injection of `IMediator`; with the mediator
+registered by hand, without `AddTooarkMediator`, in `PublishAsync`. With `AddTooarkMediator`, to get the failure right
+after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`.
+
+The mediator keeps the caller's synchronization context for the application code. In an application with one (Blazor
+Server, WPF, WinForms, MAUI), with `Sequential` each handler starts on the context where `PublishAsync` was called,
+even when the previous one finishes on a thread-pool thread. The unit of work of `Tooark.Mediator.EntityFrameworkCore`
+also runs the handler, inside the transaction, and the `SaveChangesAsync` of the application's `DbContext` on that
+context. A handler that uses `ConfigureAwait(false)` leaves the context only in its own code. With the cache of
+`Tooark.Mediator.Caching`, when the response is not cached the handler runs inside the factory of the cache engine and
+also starts on the caller's context: with the distributed level of `Tooark.Caching.Distributed`, the engine reads
+Redis first and calls the factory on a thread-pool thread, and the handler is sent back to the context, with the
+`AsyncLocal` values. The exception is a query with eager refresh on (`EagerRefresh = true`): its handler stays where
+the engine calls it, so the background refresh never takes the context. With Redis, code that blocks the context's
+thread waiting for `SendAsync` (`.Result`, `.Wait()`) deadlocks, even with a synchronous handler: the handler waits
+for the blocked thread. With memory only, the call deadlocks when the handler awaits something that returns to the
+context. The caller's own code after `SendAsync` stays on its context. ASP.NET Core and workers have no
+synchronization context, and `AsyncLocal` values flow as usual.
+
 ### Behavior pipeline
 
 `IPipelineBehavior<TRequest, TResponse>` wraps the handler execution, allowing cross-cutting concerns —

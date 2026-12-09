@@ -45,6 +45,14 @@ public sealed class VideoProcessorValidationTests : IDisposable
   // O início de um MP4: a caixa ftyp e uma caixa vazia, o bastante para passar pela assinatura
   private static byte[] CabecalhoMp4() => [.. FileSignatureTests.Ftyp("isom", "isom", "avc1"), .. new byte[64]];
 
+  // Relata uma linha do ffmpeg como a primeira de uma execução, sem posição já alcançada
+  private static void Relatar(string linha, TimeSpan? duracao, IProgress<VideoProgress>? progresso, int execucao = 0, int execucoes = 1)
+  {
+    var adiantada = TimeSpan.Zero;
+
+    VideoProcessor.ReportEncoding(linha, duracao, progresso, execucao, execucoes, ref adiantada);
+  }
+
   // O pedido é conferido antes de qualquer leitura
   [Theory]
   [InlineData("saidas", "Media.Video.OutputRequired")]
@@ -210,6 +218,76 @@ public sealed class VideoProcessorValidationTests : IDisposable
     await Assert.ThrowsAsync<ArgumentNullException>(() => Servico().ProcessAsync(null!, _pasta, cancellationToken: Token));
   }
 
+  // Testa se a pasta de saída é conferida antes do FFmpeg: com o binário ausente, o erro é o da saída, e nenhuma pasta
+  // é criada
+  [Theory]
+  [InlineData("nula", null)]
+  [InlineData("relativa", "Media.Video.PathInvalid")]
+  [InlineData("arquivo", "Media.Video.PathInvalid")]
+  [InlineData("cheia", "Media.Video.OutputDirectoryNotEmpty")]
+  public async Task ProcessAsync_ShouldCheckTheOutputBeforeFFmpeg(string caso, string? mensagem)
+  {
+    // Arrange
+    var entrada = Arquivo("video.mp4", CabecalhoMp4());
+    var cheia = Path.Combine(_pasta, "cheia");
+    Directory.CreateDirectory(cheia);
+    File.WriteAllText(Path.Combine(cheia, "importante.txt"), "não apagar");
+    var saida = caso switch
+    {
+      "nula" => null!,
+      "relativa" => "saida",
+      "arquivo" => entrada,
+      _ => cheia,
+    };
+    var servico = Servico(options =>
+    {
+      options.FFmpegPath = Ausente;
+      options.FFprobePath = Ausente;
+    });
+
+    // Act
+    var excecao = await Record.ExceptionAsync(() => servico.ProcessAsync(entrada, saida, cancellationToken: Token));
+
+    // Assert
+    if (mensagem is null)
+    {
+      Assert.Equal("outputDirectory", Assert.IsType<ArgumentNullException>(excecao).ParamName);
+    }
+    else
+    {
+      Assert.Equal(mensagem, Assert.IsType<InternalServerErrorException>(excecao).Message);
+    }
+
+    Assert.Equal(["cheia", "video.mp4"], Directory.EnumerateFileSystemEntries(_pasta).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    Assert.True(File.Exists(Path.Combine(cheia, "importante.txt")));
+  }
+
+  // Testa se a criação da pasta de saída cria a que falta, aceita a vazia e confere de novo a que mudou desde a
+  // conferência
+  [Fact]
+  public void CreateOutput_ShouldCreateOrRecheckTheFolder()
+  {
+    // Arrange
+    var nova = Path.Combine(_pasta, "nova");
+    var vazia = Directory.CreateDirectory(Path.Combine(_pasta, "vazia")).FullName;
+    var cheia = Directory.CreateDirectory(Path.Combine(_pasta, "cheia")).FullName;
+    File.WriteAllText(Path.Combine(cheia, "outro.mp4"), "gravado por outro processo");
+    var arquivo = Arquivo("saida", [1]);
+
+    // Act
+    var criada = VideoProcessor.CreateOutput(nova);
+    var existente = VideoProcessor.CreateOutput(vazia);
+    var naoVazia = Assert.Throws<InternalServerErrorException>(() => VideoProcessor.CreateOutput(cheia));
+    var virouArquivo = Assert.Throws<InternalServerErrorException>(() => VideoProcessor.CreateOutput(arquivo));
+
+    // Assert
+    Assert.True(criada);
+    Assert.True(Directory.Exists(nova));
+    Assert.False(existente);
+    Assert.Equal("Media.Video.OutputDirectoryNotEmpty", naoVazia.Message);
+    Assert.Equal("Media.Video.PathInvalid", virouArquivo.Message);
+  }
+
   // O tipo de cada arquivo gerado, pela extensão que o pacote escolhe
   [Theory]
   [InlineData("hls/master.m3u8", "application/vnd.apple.mpegurl")]
@@ -266,11 +344,11 @@ public sealed class VideoProcessorValidationTests : IDisposable
     var progresso = new ProgressoSincrono(recebidos.Add);
 
     // Act
-    VideoProcessor.ReportEncoding("frame=30", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=N/A", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=2500000", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso);
-    VideoProcessor.ReportEncoding("out_time_us=1000000", null, progresso);
+    Relatar("frame=30", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=N/A", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=2500000", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso);
+    Relatar("out_time_us=1000000", null, progresso);
 
     // Assert
     Assert.Equal(3, recebidos.Count);
@@ -349,7 +427,7 @@ public sealed class VideoProcessorValidationTests : IDisposable
     // Act
     var excecao = Record.Exception(() =>
     {
-      VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso);
+      Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso);
       VideoProcessor.Notify(progresso, new VideoProgress(EVideoStage.Completed, 100, TimeSpan.Zero));
     });
 
@@ -366,12 +444,29 @@ public sealed class VideoProcessorValidationTests : IDisposable
     var progresso = new ProgressoSincrono(recebidos.Add);
 
     // Act
-    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 0, 2);
-    VideoProcessor.ReportEncoding("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
-    VideoProcessor.ReportEncoding("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+    Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 0, 2);
+    Relatar("out_time_us=5000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
+    Relatar("out_time_us=12000000", TimeSpan.FromSeconds(10), progresso, 1, 2);
 
     // Assert
     Assert.Equal([25.0, 75.0, 100.0], recebidos.Select(item => item.Percent!.Value));
+  }
+
+  // Testa se o MimeType do arquivo gerado é o mesmo ContentType, com o nome usado pelo Image e pela Utils
+  [Theory]
+  [InlineData("master.m3u8", "application/vnd.apple.mpegurl")]
+  [InlineData("720p.mp4", "video/mp4")]
+  [InlineData("poster.webp", "image/webp")]
+  public void VideoOutputFile_MimeType_ShouldBeTheContentType(string caminho, string tipo)
+  {
+    // Arrange
+    var arquivo = new VideoOutputFile { Path = caminho, ContentType = tipo, Length = 1 };
+
+    // Act
+    var mime = arquivo.MimeType;
+
+    // Assert
+    Assert.Equal(tipo, mime);
   }
 
   // Progresso que chama o receptor na hora, sem o contexto de sincronização do Progress<T>

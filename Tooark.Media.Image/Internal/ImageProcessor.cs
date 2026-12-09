@@ -15,20 +15,6 @@ namespace Tooark.Media.Image.Internal;
 /// </summary>
 internal sealed class ImageProcessor : IImageProcessor
 {
-  #region Constants
-
-  /// <summary>
-  /// Número máximo de variantes num pedido.
-  /// </summary>
-  internal const int MaximumVariants = 16;
-
-  /// <summary>
-  /// Tamanho máximo do nome de uma variante.
-  /// </summary>
-  internal const int MaximumNameLength = 64;
-
-  #endregion
-
   #region Private Fields
 
   /// <summary>
@@ -56,7 +42,7 @@ internal sealed class ImageProcessor : IImageProcessor
     _options.Validate();
     _formats = _options.ResolveFormats();
 
-    // O registro já preparou; aqui vale para opções alteradas depois dele, e não custa nada a mais
+    // O início da aplicação já aplicou os limites; aqui vale para o serviço criado sem host, e não custa nada a mais
     MagickEnvironment.Apply(_options);
   }
 
@@ -140,9 +126,9 @@ internal sealed class ImageProcessor : IImageProcessor
       throw new BadRequestException("Media.Image.VariantsRequired");
     }
 
-    if (variants.Count > MaximumVariants)
+    if (variants.Count > ImageVariant.MaximumCount)
     {
-      throw new BadRequestException($"Media.Image.VariantsTooMany;{MaximumVariants}");
+      throw new BadRequestException($"Media.Image.VariantsTooMany;{ImageVariant.MaximumCount}");
     }
 
     var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -206,7 +192,7 @@ internal sealed class ImageProcessor : IImageProcessor
   /// <returns>Verdadeiro quando o nome é aceito.</returns>
   private static bool IsValidName(string? name)
   {
-    if (string.IsNullOrEmpty(name) || name.Length > MaximumNameLength || !char.IsAsciiLetterOrDigit(name[0]))
+    if (string.IsNullOrEmpty(name) || name.Length > ImageVariant.MaximumNameLength || !char.IsAsciiLetterOrDigit(name[0]))
     {
       return false;
     }
@@ -655,30 +641,35 @@ internal sealed class ImageProcessor : IImageProcessor
     exception is MagickResourceLimitErrorException or MagickCacheErrorException;
 
   /// <summary>
-  /// Tipo MIME do formato de saída.
+  /// O formato da <c>Tooark.Utils</c> que corresponde ao formato de saída.
   /// </summary>
-  /// <param name="format">O formato.</param>
-  /// <returns>O tipo MIME.</returns>
-  internal static string MimeType(EImageFormat format) => format switch
+  /// <param name="format">O formato de saída.</param>
+  /// <returns>O formato de arquivo.</returns>
+  internal static EFileFormat FileFormat(EImageFormat format) => format switch
   {
-    EImageFormat.Avif => "image/avif",
-    EImageFormat.Jpeg => "image/jpeg",
-    EImageFormat.Png => "image/png",
-    _ => "image/webp",
+    EImageFormat.Avif => EFileFormat.Avif,
+    EImageFormat.Jpeg => EFileFormat.Jpeg,
+    EImageFormat.Png => EFileFormat.Png,
+    _ => EFileFormat.WebP,
   };
 
   /// <summary>
-  /// Extensão do formato de saída.
+  /// Tipo MIME do formato de saída, pela tabela da <see cref="FileSignature"/>.
+  /// </summary>
+  /// <param name="format">O formato.</param>
+  /// <returns>O tipo MIME.</returns>
+  internal static string MimeType(EImageFormat format) =>
+    // Os quatro formatos de saída são conhecidos da tabela: só o desconhecido não tem tipo MIME
+    FileSignature.GetMimeType(FileFormat(format))!;
+
+  /// <summary>
+  /// Extensão do formato de saída, pela tabela da <see cref="FileSignature"/>.
   /// </summary>
   /// <param name="format">O formato.</param>
   /// <returns>A extensão, com o ponto.</returns>
-  internal static string Extension(EImageFormat format) => format switch
-  {
-    EImageFormat.Avif => ".avif",
-    EImageFormat.Jpeg => ".jpg",
-    EImageFormat.Png => ".png",
-    _ => ".webp",
-  };
+  internal static string Extension(EImageFormat format) =>
+    // Os quatro formatos de saída são conhecidos da tabela: só o desconhecido não tem extensão
+    FileSignature.GetExtension(FileFormat(format))!;
 
   #endregion
 

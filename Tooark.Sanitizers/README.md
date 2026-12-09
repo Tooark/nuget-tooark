@@ -47,8 +47,8 @@ small and tested against the known bypasses.
 - **Safe mode on by default**: `<iframe>`, `srcdoc` and the form tags, which bring another site, a separate document
   or a form that sends data elsewhere into the page, can only be listed with `SafeMode` turned off; the form tags also
   leave the default list.
-- **Fails at startup**: a configuration that tries to allow any of those, or that has a blank item in a list, is
-  rejected at registration, not on the first request.
+- **Fails at startup**: a configuration that tries to allow any of those, or that has a blank item in a list, stops
+  the application from starting, checked at start with the final options, not on the first request.
 - **No per-call state**: the services are singletons and safe for concurrent use.
 
 ---
@@ -103,12 +103,48 @@ builder.Services.AddTooarkSanitizers(options => options.Url.AllowRelative = true
 ```
 
 With both configuration and code, the code adjustment applies on top of the section. Calling the registration more
-than once does not duplicate the services.
+than once does not duplicate the services: each call adds its reading to the options, in the order of registration.
 
-The section is read with the
-[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), on by
-default: an unknown key in `Sanitizers` (a typo such as `AllowedTag`) stops the application from starting, with
-`Options.Configuration.UnknownKey;Sanitizers;{key}`.
+The section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration), on by default: an
+unknown key in `Sanitizers` (a typo such as `AllowedTag`) fails there, with
+`Options.Configuration.UnknownKey;Sanitizers;{key}`. The lists are checked when the application starts
+(`ValidateOnStart`), with the final options, which the sanitizers receive: one that allows something unsafe keeps the
+host from starting. Without a host, the failure comes on the first injection of the HTML or URL sanitizer. To get the
+failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkSanitizers(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkSanitizers(builder.Configuration, options => options.Url.AllowRelative = true);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module that allows the
+classes of its own theme:
+
+```csharp
+using Tooark.Sanitizers.Options;
+
+builder.Services.AddTooarkSanitizers(builder.Configuration);
+
+builder.Services.PostConfigure<SanitizerOptions>(options => options.Html.AllowedClasses = ["highlight", "notice"]);
+```
+
+A `services.Configure` registered before `AddTooarkSanitizers` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### HTML options — `Sanitizers:Html`
 
@@ -311,14 +347,14 @@ The rules:
   `AllowCredentials` set to `false` (the option does not apply here): `https://bank.com@scam.com` goes to `scam.com`.
   A rejected link leaves the mark and the text stays; a rejected image or video leaves the document; a rejected
   `poster` leaves alone;
-- **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`. Others (`oklch()`, `var()`) are dropped, as in
-  the component;
+- **colors** only in hex, a CSS name or `rgb()`/`hsl()` without `;`, in ASCII. Others (`oklch()`, `var()`) are
+  dropped, as in the component;
 - **`textAlign`** only in `left`, `center`, `right` and `justify`; the heading **`level`** becomes an integer between
   1 and 4, and 1 when it is not an integer;
-- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of
-  letters; **`language`** only with up to 32 letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and **`height`**
-  only as a positive number up to 100000, or as text with a number optionally followed by `px` or `%`. Another value
-  drops the attribute, and the node or mark stays;
+- **`target`** only in `_blank`, `_self`, `_parent` and `_top`; **`rel`** only with up to five words made of ASCII
+  letters; **`language`** only with up to 32 ASCII letters, digits, `_`, `+`, `#`, `.` or `-`; **`width`** and
+  **`height`** only as a positive number up to 100000, or as text with a number in ASCII digits optionally followed by
+  `px` or `%`. Another value, also one with a line break at the end, drops the attribute, and the node or mark stays;
 - **an empty text node** is dropped, because ProseMirror rejects it and the whole document would no longer open;
 - **a document that loses all its blocks** becomes the component's empty document (one paragraph);
 - **nesting** beyond 64 levels is cut.
@@ -446,9 +482,10 @@ var wysiwyg = new WysiwygSanitizerService(options);
 
 ## ⚠️ Error Codes and Solutions
 
-The errors are configuration errors: `InternalServerErrorException` thrown **at registration**
-(`AddTooarkSanitizers`) or when creating the service without dependency injection. Sanitization itself does not
-throw: what is not accepted is removed.
+The errors are configuration errors: `InternalServerErrorException` thrown **when the application starts**, with the
+final options, or, without a host, on the first injection of the sanitizer; **at registration**
+(`AddTooarkSanitizers`), an unknown key in the section; and when creating the service without dependency injection.
+Sanitization itself does not throw: what is not accepted is removed.
 
 | Message                                                       | Description                                                | Solution                                                                        |
 | ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |

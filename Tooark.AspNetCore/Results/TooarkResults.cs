@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Localization;
 using Tooark.AspNetCore.ExceptionHandling;
+using Tooark.AspNetCore.Internal;
 using Tooark.Exceptions;
-using Tooark.Extensions;
 using Tooark.Notifications;
 
 namespace Tooark.AspNetCore.Results;
@@ -20,15 +19,6 @@ namespace Tooark.AspNetCore.Results;
 /// </remarks>
 public static class TooarkResults
 {
-  #region Private Static Fields
-
-  /// <summary>
-  /// Localizador das mensagens, independente do container.
-  /// </summary>
-  private static readonly IStringLocalizer Localizer = new JsonStringLocalizerExtension();
-
-  #endregion
-
   #region Methods
 
   /// <summary>
@@ -87,11 +77,14 @@ public static class TooarkResults
   /// <summary>
   /// Monta o resultado; o <c>instance</c> é preenchido na execução, quando o caminho é conhecido.
   /// </summary>
+  /// <remarks>
+  /// Antes da execução, as mensagens são traduzidas pelo localizador padrão, independente do container.
+  /// </remarks>
   /// <param name="statusCode">Status da resposta.</param>
   /// <param name="notifications">Itens que viram a lista <c>errors</c>.</param>
   /// <returns>O resultado com o Problem Details.</returns>
   private static IResult Create(int statusCode, IEnumerable<NotificationItem> notifications) =>
-    new TooarkProblemResult(statusCode, [.. notifications], Localizer);
+    new TooarkProblemResult(statusCode, [.. notifications], LocalizerResolver.Default);
 
   #endregion
 }

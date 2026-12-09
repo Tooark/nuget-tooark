@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tooark.Entities;
 using Tooark.Entities.EntityFrameworkCore.Extensions;
 using Tooark.Entities.EntityFrameworkCore.Interfaces;
+using Tooark.Entities.Interfaces;
 using Tooark.Enums;
 
 namespace Tooark.Tests.Entities.EntityFrameworkCore;
@@ -141,6 +142,18 @@ public class Setting
   public string Value { get; set; } = string.Empty;
 }
 
+// Entidade da aplicação que implementa as interfaces de exclusão lógica e de versão sem herdar das classes do Tooark
+public class Flag : ISoftDeletable, IVersioned
+{
+  public int Id { get; set; }
+
+  public string Name { get; set; } = string.Empty;
+
+  public bool Deleted { get; private set; }
+
+  public long Version { get; set; } = 1;
+}
+
 // Contexto principal dos testes, com as convenções aplicadas por último
 public class AuditDbContext(DbContextOptions<AuditDbContext> options) : DbContext(options)
 {
@@ -171,6 +184,8 @@ public class AuditDbContext(DbContextOptions<AuditDbContext> options) : DbContex
   public DbSet<Truck> Trucks => Set<Truck>();
 
   public DbSet<Setting> Settings => Set<Setting>();
+
+  public DbSet<Flag> Flags => Set<Flag>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

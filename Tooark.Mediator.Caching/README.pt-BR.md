@@ -139,7 +139,15 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   [regra do tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#-isolamento-por-tenant).
 - **Atualização antecipada:** desligada nas consultas, a menos que `CacheOptions` informe `EagerRefresh = true`. A
   renovação em segundo plano roda o handler depois de a requisição terminar, quando o `DbContext` dela já foi
-  descartado: ligue só para um handler que não depende do escopo da requisição.
+  descartado: ligue só para um handler que não depende do escopo da requisição. O handler dessas consultas roda onde o
+  motor do cache o chama, fora do contexto de sincronização de quem chamou.
+- **Contexto de sincronização:** numa aplicação com um (Blazor Server, WPF, WinForms, MAUI), o handler começa no
+  contexto de quem chamou, também com o nível distribuído do `Tooark.Caching.Distributed`, que lê o Redis antes de
+  chamá-lo numa thread do pool; os valores de `AsyncLocal` chegam a ele. Por isso, com o Redis, quem bloqueia a thread
+  do contexto esperando o `SendAsync` (`.Result`, `.Wait()`) trava, mesmo com um handler síncrono: o handler espera
+  pela thread que está bloqueada. Só com a memória, a chamada trava quando o handler espera algo que volta ao
+  contexto. Use `await`. Veja o
+  [README do `Tooark.Mediator`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.pt-BR.md).
 - **Fail-safe:** vale como no `Tooark.Caching`. Uma `TooarkException` 4xx do handler (menos 408 e 429) é uma resposta:
   chega a quem chamou e descarta a resposta vencida.
 
@@ -212,8 +220,8 @@ termina; eles não removem nada.
   outro, no mesmo escopo, soma as remoções ao mais externo. Dois comandos que correm lado a lado no mesmo escopo (os
   handlers de uma notificação com `ParallelWhenAll`, por exemplo) removem cada um depois do próprio fim. O comando
   despachado por outro escopo remove depois do próprio fim. A unidade de trabalho do
-  `Tooark.Mediator.EntityFrameworkCore` continua assumindo um despacho por vez em cada escopo: com ela registrada, não
-  despache comandos em paralelo no mesmo escopo.
+  `Tooark.Mediator.EntityFrameworkCore` aceita um comando por vez em cada escopo: com ela registrada, o comando
+  despachado ao lado de outro no mesmo escopo é recusado com `UnitOfWork.CommandOverlap`.
 - **As respostas são compartilhadas.** Na memória, todo chamador recebe a mesma instância: devolva DTOs imutáveis,
   nunca entidades rastreadas. Com o nível distribuído, a resposta precisa ir e voltar pelo `System.Text.Json`.
 

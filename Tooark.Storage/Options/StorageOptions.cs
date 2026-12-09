@@ -1,4 +1,5 @@
 using Tooark.Exceptions;
+using Tooark.Storage.Internal;
 
 namespace Tooark.Storage.Options;
 
@@ -8,8 +9,8 @@ namespace Tooark.Storage.Options;
 /// <remarks>
 /// <para>
 /// Cada provedor estende estas opções com as próprias (região, credenciais) e as lê da mesma seção
-/// <c>Storage</c>: a aplicação usa um provedor por vez. As opções são validadas no registro do provedor, e um valor
-/// fora do intervalo impede a aplicação de subir.
+/// <c>Storage</c>: a aplicação usa um provedor por vez. As opções são conferidas no início da aplicação, com as
+/// opções finais, e um valor fora do intervalo impede a aplicação de subir.
 /// </para>
 /// <para>
 /// Com a configuração estrita do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece,

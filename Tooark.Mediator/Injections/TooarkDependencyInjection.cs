@@ -54,8 +54,9 @@ public static partial class TooarkDependencyInjection
   /// <param name="assemblies">Assemblies a serem escaneados para registrar os handlers do Mediator. Se nenhum for fornecido, o assembly chamador será usado.</param>
   /// <returns>A coleção de serviços com os serviços do Mediator adicionados.</returns>
   /// <exception cref="InternalServerErrorException">
-  /// Quando a coleção de serviços ou a ação de configuração é nula, ou quando uma requisição tem mais de um
-  /// manipulador registrado até esta chamada (<c>Handler.Duplicated</c>).
+  /// Quando a coleção de serviços ou a ação de configuração é nula, ou quando uma requisição tem mais de um manipulador
+  /// registrado até esta chamada (<c>Handler.Duplicated</c>). Uma estratégia de notificação fora de
+  /// <c>ENotifyStrategy</c> nas opções finais impede o host de subir, com <c>Mediator.NotifyStrategyNotSupported</c>.
   /// </exception>
   [MethodImpl(MethodImplOptions.NoInlining)] // NoInlining garante que GetCallingAssembly retorne o assembly do usuário
   public static IServiceCollection AddTooarkMediator(
@@ -198,6 +199,16 @@ public static partial class TooarkDependencyInjection
 
     // Registra as opções do Mediator no padrão Options: chamadas múltiplas de AddTooarkMediator compõem as configurações (em ordem de registro)
     services.AddOptions<MediatorOptions>().Configure(configure);
+
+    // Confere a estratégia das opções finais no início da aplicação, e não na primeira publicação: um
+    // services.Configure à parte também chega ao mediador e é conferido
+    OptionsOnStart.Validate<MediatorOptions>(services, options =>
+    {
+      if (!Enum.IsDefined(options.NotifyPublishStrategy))
+      {
+        throw new InternalServerErrorException($"Mediator.NotifyStrategyNotSupported;{options.NotifyPublishStrategy}");
+      }
+    });
 
     // Registra o Mediator e suas interfaces (ISender e IPublisher) no container de injeção de dependência
     services.TryAddTransient<IMediator, Mediator>();

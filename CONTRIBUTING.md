@@ -40,19 +40,19 @@ changes, report bugs, and submit code.
 
 Each package lives in its own folder and follows the same structure:
 
-| Path                               | Purpose                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                      |
-| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                      |
-| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                     |
-| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media |
-| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                 |
-| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                       |
-| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme      |
-| `Media/`                           | Package icon and logo                                                                       |
-| `Shared/`                          | Source files compiled into several packages as internal types (`StrictConfiguration.cs`)    |
-| `scripts/`                         | `check-release-packages.sh` (run by CI), local SonarQube examples                           |
-| `.vscode/`                         | Editor task that renders the coverage report                                                |
+| Path                               | Purpose                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Tooark.<Package>/`                | One project per package (`Tooark.Validations`, `Tooark.Securities`, …)                          |
+| `Tooark.<Package>/README.md`       | Package docs in English, packed into the NuGet package                                          |
+| `Tooark.<Package>/README.pt-BR.md` | Package docs in Portuguese, linked from the English one                                         |
+| `Tooark/`                          | Aggregator of every other package except the storage and secrets providers, cache and media     |
+| `Tooark.Tests/`                    | Single test project covering every package, one folder each                                     |
+| `Notes/vX.Y.Z.md`                  | Release notes, one file per version (used as the GitHub Release body)                           |
+| `docs/`                            | Documentation site: `build.py` renders the READMEs with DocFX; landing pages and theme          |
+| `Media/`                           | Package icon and logo                                                                           |
+| `Shared/`                          | Source files compiled into several packages as internal types (see [Shared code](#shared-code)) |
+| `scripts/`                         | `check-release-packages.sh` and `check-coverage.py` (run by CI), local SonarQube examples       |
+| `.vscode/`                         | Editor task that renders the coverage report                                                    |
 
 Shared, repo-wide files:
 
@@ -69,6 +69,32 @@ Shared, repo-wide files:
 - [`.github/workflows/`](.github/workflows/) — CI on pull requests
   (`ci.yml`), the sign-off check (`dco.yml`) and the release pipeline on
   `main` (`tooark.yml`)
+
+### Inside a package
+
+```text
+Tooark.<Package>/
+  Tooark.<Package>.csproj
+  README.md, README.pt-BR.md
+  <Type>.cs                 main public types (services, result types)
+  Injections/               TooarkDependencyInjection.cs (one file per feature when it grows)
+  Options/                  options classes
+  Interfaces/               public contracts
+  Enums/                    public enums
+  Internal/                 everything internal
+```
+
+- The namespace follows the folder. One public type per file.
+- Role folders are fine when a package has several public types of the same
+  role: `Behaviors/`, `Handlers/`, `Extensions/`, `Interceptors/`, `Dtos/`,
+  `Exceptions/`, `Messages/`, `Configuration/`.
+- A package that gathers independent features may group its public types by
+  feature (`Tooark.AspNetCore`: `ExceptionHandling/`, `Tenancy/`, …). That is
+  the exception, not the rule.
+- An `internal` type goes into `Internal/`, never at the root or inside a file
+  of `Injections/` or `Options/`.
+- Moving or renaming the folder of a public type changes its namespace: that
+  is a breaking change and only happens in a major.
 
 ---
 
@@ -143,26 +169,26 @@ to run the security scanner locally.
   that role).
 - **Nullable is enabled** across the solution — no `!` to silence a real
   possibility of null.
-- **Fail fast, never silently.** A security-sensitive option with an invalid
-  value throws at startup; it never falls back to another algorithm, key or
-  default. Look at `JwtOptions.Algorithm` or `OpenIdOptions.Validate` for the
-  pattern.
+- **Fail fast, never silently.** Every option with an invalid value stops the
+  application from starting: an unknown key fails at registration, and the
+  values are checked on the final options when the host starts. An invalid
+  value is never corrected silently, and a security-sensitive option never
+  falls back to another algorithm, key or default. An unknown enum value
+  always fails. See [Options](#options).
 - **Messages are keys, not text.** Packages throw and notify with keys such as
   `Options.Jwt.SecretTooShort;32`; the text lives in the resource files of
-  `Tooark.Extensions`.
-- **Dependency injection** follows the `TooarkDependencyInjection` partial
-  class pattern: `AddTooark<Thing>(IConfiguration, Action<Options>?)`,
-  options bound from a named section with an `Options.Section` constant.
-  Read the section with `StrictConfiguration.Bind` (linked from `Shared/`
-  in the `.csproj`, as in `Tooark.Sanitizers`), never with `section.Bind`
-  directly, so `Tooark:StrictConfiguration` covers the package, and add the
-  registration to `Tooark.Tests/Configuration/StrictConfigurationTests.cs`.
+  `Tooark.Extensions`. See [Errors](#errors) for when the .NET argument
+  exceptions, which carry text, are the right choice.
+- **Dependency injection and options** follow the rules in
+  [Dependency injection](#dependency-injection) and [Options](#options).
 - **ASP.NET Core stays in the packages that need it.** Anything that requires
   the `Microsoft.AspNetCore.App` shared framework goes into a package that
   declares it (`Tooark.AspNetCore`, `Tooark.Dtos`, `Tooark.Observability`,
-  `Tooark.Securities.OpenId`, and `Tooark.Securities`, which gets it from
-  `Microsoft.AspNetCore.Authentication.JwtBearer`); the others must keep running on the base
-  runtime. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
+  `Tooark.Securities` and `Tooark.Securities.OpenId`); the others must keep
+  running on the base runtime. A package that references
+  `Microsoft.AspNetCore.Authentication.*` already brings the shared framework
+  to every consumer, so it declares the `FrameworkReference` too, to make that
+  visible. There is no exception: up to 4.x `Tooark.Utils` took `IFormFile`
   from the out-of-band `Microsoft.AspNetCore.Http` 2.x package, and v5
   removed it. Code that needs `IFormFile` goes into `Tooark.AspNetCore` (see
   `Tooark.AspNetCore.Files`), built on the `Stream` and file-name members of
@@ -170,19 +196,355 @@ to run the security scanner locally.
 - **Tests** use xUnit v3 with the Arrange/Act/Assert layout and a
   Portuguese comment above each test saying what it verifies.
 
+### Project file
+
+- The `.csproj` of a package declares only what is its own: `Description`,
+  `PackageTags` (separated by `;`, starting with `tooark;toolkit`), the
+  references and, when needed, the link to a `Shared/` file and the
+  `InternalsVisibleTo`.
+- `TargetFramework`, `Authors`, version, license, icon and README come from
+  `Directory.Build.props`. Do not declare `PackageId`, `Title`, `Summary` or
+  `PackageDescription`.
+- Every Tooark project and every third-party package whose type appears in the
+  code of the package is declared in the `.csproj`, even when it would arrive
+  transitively. For the `Microsoft.Extensions` abstractions, declare the
+  package of each entry point the code uses:
+  `Microsoft.Extensions.DependencyInjection.Abstractions` for the registration,
+  `Microsoft.Extensions.Options.ConfigurationExtensions` for reading a section,
+  `Microsoft.Extensions.Http` for `IHttpClientFactory`. What those bring along
+  (`Options`, `Primitives`, `Configuration.Abstractions`,
+  `Logging.Abstractions`) does not need its own line, and a package that
+  declares the `Microsoft.AspNetCore.App` shared framework gets all of them
+  from it. A reference that only shows up in an `<exception cref>` is not
+  declared: use `<c>` there instead.
+- A runtime-bound package used directly gets a `PackageVersion` on the line of
+  the target framework. A runtime-bound package that only arrives through a
+  dependency and resolves below that line also gets one, without a
+  `PackageReference` (transitive pinning); it then becomes a dependency of every
+  package that receives it, so pin only what would otherwise fall behind.
+- `InternalsVisibleTo` goes into the `.csproj`
+  (`<InternalsVisibleTo Include="Tooark.Tests" />`), with a comment saying
+  what the tests exercise. Do not create an `AssemblyInfo.cs`.
+
+### Names
+
+- Public enums start with `E` (`EFileType`), interfaces with `I`; options
+  classes end with `Options`, without the `Tooark` prefix.
+- The main registration method is `AddTooark<Package>` (the package name
+  without dots); a feature of the package is `AddTooark<Feature>`. Extensions
+  of `IApplicationBuilder` are `UseTooark<Feature>`. Extensions of
+  `IConfigurationBuilder` live in `Injections/TooarkConfiguration.cs`.
+- Known exceptions, kept for compatibility until they go through
+  `[Obsolete]` in a minor: `AddTooarkService` (aggregator), `AddTooarkCache`
+  (`Tooark.Caching`) and `AddJsonStringLocalizer` (`Tooark.Extensions`).
+
+### Dependency injection
+
+- The class is `public static partial class TooarkDependencyInjection`, in
+  `Tooark.<Package>.Injections`.
+- A package whose options are read from the configuration offers both
+  overloads:
+
+  ```csharp
+  public static IServiceCollection AddTooarkX(this IServiceCollection services, IConfiguration configuration, Action<XOptions>? configure = null)
+  public static IServiceCollection AddTooarkX(this IServiceCollection services, Action<XOptions> configure)
+  ```
+
+- A package whose options are set in code only offers just the second, and
+  the XML doc of the options class says why (`EntityAuditOptions`,
+  `TooarkTenantOptions`).
+- The `Action` is always for the Tooark options. The options of a framework
+  handler get a separate, named parameter (`configureBearer`).
+- First lines: `ArgumentNullException.ThrowIfNull(services)` and, when there
+  is one, `ArgumentNullException.ThrowIfNull(configuration)`.
+- Services are added with `TryAdd*`: a registration the application made
+  before wins.
+- A second call keeps the first registration, and the XML doc of the method
+  says so. The guard checks a type that only the method registers, such as an
+  internal type (`RedisConnection`), with no marker class. When every type it
+  registers can also come from the application (a client, or a service
+  registered before so that `TryAdd*` keeps it), the guard is a private marker
+  class nested in the injection class (`ObservabilityRegistration`, and the
+  five cloud providers of secrets and storage).
+- A method that only forwards to another package's method does not exist.
+  The existing ones (`AddTooarkDtos`, `AddTooarkValueObjects`) are kept for
+  compatibility.
+
+### Options
+
+- The class lives in `Options/`, is `sealed` unless it is the base of
+  another, and has a `public const string Section`.
+- Limits and defaults are `public const`, so the consumer can reference them.
+- `public void Validate()` throws
+  `InternalServerErrorException("Options.<Package>.<Rule>;parameter")`. An
+  invalid value is never corrected silently, and an unknown enum value always
+  fails.
+- The final options add up the section, the `Action` of the registration and
+  any `services.Configure<T>` or `PostConfigure<T>` of the application, which
+  may bring a value read from a vault. The registration only sees the first
+  two, so it checks only the keys there; the values are checked on the final
+  options, when the application starts. The registration follows this shape
+  (see `Tooark.Sanitizers`):
+
+  ```csharp
+  void Apply(XOptions options)
+  {
+    if (configuration is not null)
+    {
+      StrictConfiguration.Bind(configuration, XOptions.Section, options);
+    }
+
+    configure?.Invoke(options);
+  }
+
+  // An unknown key in the section fails here, at registration
+  Apply(new XOptions());
+
+  // The guard of a second call, when there is one, comes here
+
+  services.AddOptions<XOptions>().Configure(Apply);
+
+  // The values are checked on the final options, when the host starts
+  OptionsOnStart.Validate<XOptions>(services, options => options.Validate());
+  ```
+
+- `OptionsOnStart` (linked from `Shared/`: `OptionsOnStart.cs` and
+  `OptionsOnStart.Freeze.cs`) registers an `IValidateOptions<T>` that throws
+  the exception of the package, and `ValidateOnStart`. The host does not
+  start; without a host, as in a console application that builds the
+  `ServiceProvider` itself, the failure comes on the first read of the
+  options, or earlier, when the application calls
+  `IStartupValidator.Validate()` right after building it. A second call for
+  the same type and name adds nothing, and named options (a named HTTP client)
+  pass their name. It also freezes the options (`OptionsOnStart.Freeze<T>`):
+  the first value built and checked in each container is the one that
+  `IOptions<T>`, `IOptionsSnapshot<T>` and `IOptionsMonitor<T>` return until
+  the end. A configuration reload rebuilds nothing, so the strict bind and the
+  checks never run inside the change notification of the configuration, where
+  an exception would bring down the running application, and no unchecked
+  value reaches a service created later. A validator of your own calls
+  `OptionsOnStart.Freeze<T>` for the same reason, and its package links only
+  `OptionsOnStart.Freeze.cs`. Options the application tunes while it runs,
+  such as the log levels of `TooarkProblemDetailsOptions`, call
+  `OptionsOnStart.FollowReload<T>` before `Validate` instead, from
+  `OptionsOnStart.Reload.cs`, linked only by the package that uses it: each
+  reload is rebuilt and checked, a value that fails is discarded and reported,
+  and the last checked value stays in use. Register a
+  `ConfigurationChangeTokenSource<T>` for the section the registration reads,
+  so the reload reaches them.
+- Do not call `Validate()` on the instance of the registration: a value
+  required there fails an application that sets it in a separate `Configure`,
+  and a value broken in a separate `Configure` passes unchecked.
+- The service reads the options from `IOptions<T>` or
+  `IOptionsMonitor<T>.Get(name)`, never the local instance of the
+  registration, so a separate `Configure` reaches it.
+- **Options decided at registration.** An option that decides at registration
+  which services or handlers exist (`Resilience` and `OutboundGuard.Enabled`
+  in `Tooark.Http`, `Backplane` and `DistributedLock` in
+  `Tooark.Caching.Distributed`, `Keys` in `Tooark.Securities`) is read from
+  the instance of the registration. Changed in a separate `Configure`, or in a
+  configuration source added after the registration, it would be ignored: the
+  start check compares it with the final options and throws
+  `Options.<Package>.RegistrationOnly;<option>`. The options class and the
+  README list these options and say where to set them.
+- **Order.** A `Configure` registered before the registration runs before the
+  section is read: a key that is also in the section keeps the value of the
+  section. A `Configure` registered after it and a `PostConfigure` apply on
+  top. The container reads the section lazily, so a configuration source
+  added after the registration also reaches the final options.
+- **Exception: options read while the `ILoggerFactory` is built.** Reading the
+  final options there deadlocks when a separate `Configure` of those options
+  depends on `ILogger`. `Tooark.Observability` builds the logs from the
+  instance of the registration and treats what they use as decided at
+  registration; traces and metrics read the final options when OpenTelemetry
+  builds the providers.
+- **Exception: options that only parameterize a registration.** Options that
+  build a framework builder or handler at registration and are never read
+  afterwards (`KeyRingOptions` in `Tooark.Securities`, the provider options of
+  `Tooark.Securities.OpenId`) stay out of the options system.
+  `RegistrationOnlyOptions` (linked from `Shared/`) keeps the values of the
+  section the registration read and, at start, rejects a separate `Configure`
+  or `PostConfigure` of the type (`Options.<Package>.ConfigureNotRead;<type>`)
+  and a change made by a configuration source added after the registration
+  (`Options.<Package>.RegistrationOnly;<key>`). Without a host,
+  `CheckOnFirstUse` runs the same check when the options of what the
+  registration built are first built (`KeyManagementOptions` of Data
+  Protection, the options of the authentication handler). A value that the
+  framework reads from its own options, such as the client secret of the
+  OpenID Connect handler, is checked at start on those options, so a
+  `PostConfigure` of them reaches it.
+- Never `services.Configure<T>(section)`, `section.Bind` or a direct
+  `GetSection(...).Exists()`: `StrictConfiguration` (linked from `Shared/`)
+  is what makes `Tooark:StrictConfiguration` cover the package.
+- The package goes into `Tooark.Tests/Configuration/StrictConfigurationTests.cs`.
+- Tests cover a value set only in a separate `Configure` (accepted and used by
+  the service), an invalid value set there (the host does not start) and, for
+  each option decided at registration, a change there (the `RegistrationOnly`
+  error).
+- The options documentation (XML doc and README) states the Tooark default,
+  what the option is for and its effect — never the default of an upstream
+  library. The README says that the values are checked at start with the final
+  options, shows where they come from (the section, the `Action` and a
+  separate `Configure`) and lists the options decided at registration.
+
+### Errors
+
+| Situation                                              | Exception                                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Null or out-of-range argument passed by the programmer | `ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIf*`, `ArgumentException.ThrowIfNullOrWhiteSpace` (.NET text)       |
+| Invalid configuration or misuse of the package         | `InternalServerErrorException` with a key                                                                                                  |
+| Invalid input from the end user                        | `BadRequestException`, `UnprocessableEntityException`, `UnsupportedMediaTypeException`, `PayloadTooLargeException`, with a key             |
+| An external resource failed                            | `BadGatewayException`, `GatewayTimeoutException`, `ServiceUnavailableException`, with a key and the original exception as `InnerException` |
+| Cancellation                                           | `OperationCanceledException` always propagates; it never becomes a 500                                                                     |
+
+- A key has the form `Area.Rule;parameter1;parameter2`. A parameter that
+  comes from outside must not contain `;`.
+- Every new key has a translation in the three files of
+  `Tooark.Extensions/Resources`.
+- A public constant for a key only when the key is a contract for the
+  consumer (it compares or reuses the key).
+- An exception of the package inherits from an exception of
+  `Tooark.Exceptions` and lives in `Exceptions/`. An internal exception never
+  reaches the consumer, except as `InnerException`.
+- Accepted and documented exceptions, until v6: ValueObjects and Enums
+  (`Invalid.Parameter;null` when converting null), Entities
+  (`BadRequestException` in the `Set*` methods), Mediator (`Mediator.Null.*`,
+  `Request.Null`).
+
+### Logging
+
+- A package does not log what it throws: the exception carries the
+  information.
+- A package logs when it absorbs a failure that the caller does not see (an
+  error response built by a handler, a fail-safe, a retry).
+- The logger is an optional `ILogger<T>? logger = null` in the constructor,
+  with `NullLogger<T>.Instance` as default.
+- The exception goes into the `exception` parameter, never into the message
+  template. The template is constant. Nothing sensitive (token, key, secret,
+  request body) goes into a log.
+- An error caused by the caller's input is `Warning` or lower; `Error` is for
+  failures of the application itself.
+- The README lists the log categories of the package.
+
+### Async
+
+- Every public asynchronous API takes `CancellationToken cancellationToken =
+  default` as its last parameter and passes it on.
+- Every `await` in a package uses `ConfigureAwait(false)`, including
+  `await foreach` and `await using`. Rule CA2007 enforces an explicit
+  `ConfigureAwait` in the build; the test project is left out. The rule does
+  not flag an `await using` over a struct, such as a
+  `CancellationTokenRegistration`: write it as
+  `var registration = ...; await using (registration.ConfigureAwait(false))`.
+- Exception: an `await` followed, in the same method, by a call into
+  application code (a handler, the next step of a pipeline, a factory, or a
+  method the application may override, such as the `SaveChangesAsync` of its
+  `DbContext`) uses `ConfigureAwait(true)`, with a comment saying why. The
+  application code then runs on the caller's synchronization context (Blazor
+  Server, WPF, WinForms, MAUI), as it would without the library in between.
+  CA2007 accepts it. A test with a single-thread synchronization context
+  covers it, with the awaited task finishing on a thread-pool thread (see
+  `Tooark.Tests/Mediator/SingleThreadSynchronizationContext.cs`). Code that
+  only runs where there is no synchronization context, such as an ASP.NET Core
+  middleware calling `next`, keeps `false`.
+- No synchronous wait (`.Result`, `.Wait()`, a timed `WaitForExit`) inside an
+  asynchronous flow.
+
+### Shared code
+
+- `Shared/<File>.cs`, linked in the `.csproj` and compiled as an internal
+  type: for an internal detail used by more than one package that must not
+  become public API (`StrictConfiguration`, `OptionsOnStart`,
+  `RegistrationOnlyOptions`, `AwsSdkSupport`, `OptionsGuard`, `Transliteration`,
+  `ContainerEnvironment`).
+  The same internal type ends up in each package that links the file, so when
+  two of them grant `InternalsVisibleTo` to the tests, the name is ambiguous
+  there (CS0433): the tests reach the type by reflection over each assembly
+  (see `StrictConfigurationSharedTests`, `OptionsGuardSharedTests` and
+  `ContainerEnvironmentTests`).
+- A public member in `Tooark.Utils` or `Tooark.Validations`: when the
+  consumer also benefits from it.
+- Before writing a helper, look in both: regex with timeout (`Validation`),
+  file signature and MIME type (`FileSignature`), text normalization
+  (`Normalize`).
+
+### The aggregator
+
+- The `Tooark` package references every package that works without external
+  infrastructure and without a native binary. Cloud providers, clients of an
+  external server and packages with a native binary or an installed program
+  stay out, and so do the cache packages (`Tooark.Caching`,
+  `Tooark.Mediator.Caching`), which bring a third-party cache engine.
+  Adding a package to the aggregator is a minor; removing one later is a
+  breaking change.
+- `AddTooarkService` registers what has a safe default without configuration
+  and what has its own section present. What needs a type of the application
+  stays out and is listed, with the method to call, in the aggregator's
+  README and in the `<remarks>` of the method.
+
+### Adding a package
+
+A new package is registered in all of these places, in the pull request that
+creates it:
+
+1. `Tooark.slnx`.
+2. The `PACKAGES` list of `.github/workflows/tooark.yml`.
+3. `GROUPS` in `docs/build.py`.
+4. `Tooark.Tests/<Package>/` and, if it reads configuration,
+   `Tooark.Tests/Configuration/StrictConfigurationTests.cs`.
+5. `Tooark/Tooark.csproj` and `AddTooarkService`, or the list of exclusions in
+   the aggregator's README and in `Tooark.Tests.csproj`.
+6. The root README (both languages) and `Notes/`.
+7. A group of its own in `.github/dependabot.yml`, when its main dependency
+   moves as a set.
+8. `<PackageValidationBaselineVersion></PackageValidationBaselineVersion>` in
+   the `.csproj` until the first release, removed in the following version.
+
 ---
 
 ## Versioning and dependencies
 
 - All packages share the version in `Directory.Build.props` and are released
   together. **SemVer**: breaking changes bump the major, new features the
-  minor, fixes the patch. A new public constant is a minor; a change of
-  behavior that consumers may rely on is a major, even when it looks like a
-  fix — document it in the release notes under "Mudanças Incompatíveis".
+  minor, fixes the patch. A new public member or constant is a minor.
+- **Changes of behavior.** The test is whether code that uses the package
+  correctly, as documented, keeps working with the same result.
+  - **Major:** a correct use changes its result or starts to fail. Examples:
+    another default value; another output for a valid input (a token, a
+    file, a stored value, a message key); a configuration that was accepted
+    and is now refused; an exception type the documentation promises; a
+    public member removed or renamed. Document it under "Mudanças
+    Incompatíveis", with the migration.
+  - **Minor, with a note:** only code that was already broken, or that
+    relied on something outside the documented contract, notices the change:
+    - a silent failure or a wrong result is fixed or becomes an explicit
+      error (a lost write, an ignored option, a conflicting second
+      registration);
+    - an error that already happened moves earlier, with the same message
+      (from the first use to the registration or the startup);
+    - the package starts to follow a convention of this file that it did
+      not follow (`TryAdd*`, `ConfigureAwait(false)`, options validated in
+      the public constructor), or the documented behavior of its sibling
+      packages;
+    - a service that was missing is registered, without replacing one the
+      application registered;
+    - an input that was refused is accepted, or a serialized result gains a
+      property.
+
+    Document each one under "⚠️ Mudança de comportamento (Package)", with
+    what happened, what happens now, who is affected and how to adjust. A
+    change that only shows in an edge case (a log level, whitespace trimmed
+    from a value) goes under "Mudanças menores de comportamento". These
+    changes need at least a minor, never a patch.
+  - **Patch:** a fix whose old behavior contradicted the documentation, with
+    no new public member and nothing a correct use depended on.
+  - When in doubt, it is a major. A change that would break correct uses can
+    still come earlier behind an option that is off by default, with the new
+    default recorded for the next major (`TenantForeignKeys` in 5.1.0,
+    planned to be on by default in v6).
 - Package versions are managed **centrally** in `Directory.Packages.props`.
   Runtime-bound packages (`Microsoft.AspNetCore.Authentication.*`,
-  `Microsoft.AspNetCore.DataProtection*`, `Microsoft.Extensions.*`,
-  `Microsoft.EntityFrameworkCore*`) stay
+  `Microsoft.Extensions.*`, `Microsoft.EntityFrameworkCore*`) stay
   on the line of the target framework (10.0.x; `Microsoft.Extensions.Http.Resilience`
   has its own 10.x numbering) and move **together** after
   each .NET servicing release. Dependabot proposes their patches and is told
@@ -274,8 +636,10 @@ unsigned commits. A commit already made without it is fixed with
   keep the contents list in step with the headings (anchors of headings with
   ⚙️ or ⚠️ start with `#️-`, because of the emoji's variation selector).
 - Release notes live in `Notes/vX.Y.Z.md`, in Portuguese, and follow the
-  existing layout (summary, breaking changes, added, changed, fixed, impact,
-  additional information). The file becomes the body of the GitHub Release.
+  existing layout (summary, breaking changes, changes of behavior, added,
+  changed, fixed, impact, additional information; see
+  [Versioning and dependencies](#versioning-and-dependencies) for which
+  section a change goes to). The file becomes the body of the GitHub Release.
 - **The documentation site** ([tooark.com/nuget-tooark](https://tooark.com/nuget-tooark/))
   is generated from the READMEs by [`docs/build.py`](docs/build.py) with
   DocFX, and published by [`.github/workflows/pages.yml`](.github/workflows/pages.yml)
@@ -354,8 +718,9 @@ Before opening a PR, confirm:
 - [ ] `dotnet build --configuration Release` passes with no warnings
 - [ ] `dotnet test --project Tooark.Tests/Tooark.Tests.csproj` passes
 - [ ] `dotnet pack --configuration Release` passes (package validation); an intentional break is in the release notes and in the `CompatibilitySuppressions.xml` of the package
-- [ ] New behavior is covered by tests
+- [ ] New behavior is covered by tests, and the coverage floor passes (`python scripts/check-coverage.py`)
 - [ ] New message keys are translated in `en-US`, `pt-BR` and `es-ES`
+- [ ] New options: unknown keys fail at registration, values are checked at start with the final options (`OptionsOnStart`), and an option decided at registration fails with `RegistrationOnly` when changed after it
 - [ ] Package `README.md` and `README.pt-BR.md` updated **and in sync** when the public surface, options or behavior changed
 - [ ] Root `README.md` and `README.pt-BR.md` updated **and in sync** when the root docs changed
 - [ ] Links between Markdown files are absolute GitHub URLs
@@ -363,7 +728,9 @@ Before opening a PR, confirm:
 - [ ] Runtime-bound pins stay on the 10.0.x line and move together
 - [ ] A new package is in the `PACKAGES` list of `.github/workflows/tooark.yml` (`bash scripts/check-release-packages.sh` passes)
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
-- [ ] Breaking changes are called out in the release notes with a migration note
+- [ ] A new package is registered in every place listed in [Adding a package](#adding-a-package)
+- [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (cryptographic keys on start), `TryAdd*`, `ConfigureAwait(false)` (`true` before application code), keys translated
+- [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
 - [ ] Linked to at least one issue (`Closes #123`) when applicable
 
 ---

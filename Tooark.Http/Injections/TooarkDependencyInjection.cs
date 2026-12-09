@@ -20,17 +20,26 @@ public static partial class TooarkDependencyInjection
   /// <c>HttpClient</c>.
   /// </summary>
   /// <remarks>
+  /// <para>
   /// A seção é opcional. O cliente é registrado no <see cref="IHttpClientFactory"/> com o endereço base, o handler
   /// padrão de resiliência do <c>Microsoft.Extensions.Http.Resilience</c> configurado pelas opções e, quando ligada,
-  /// a guarda de saída. As opções são validadas aqui, no registro, para que uma configuração inválida falhe no
-  /// startup e não na primeira requisição. Só o primeiro registro vale: chamar de novo não empilha outro handler de
-  /// resiliência.
+  /// a guarda de saída. Só o primeiro registro vale: chamar de novo não empilha outro handler de resiliência.
+  /// </para>
+  /// <para>
+  /// A seção é lida aqui, no registro, com a configuração estrita: uma chave desconhecida falha já na chamada. Os
+  /// valores são conferidos no início da aplicação (<c>ValidateOnStart</c>), com as opções finais: a seção, a ação e
+  /// qualquer <c>services.Configure&lt;HttpClientOptions&gt;</c> ou <c>PostConfigure</c> da aplicação, que chegam ao
+  /// endereço base, aos tempos limite, à resiliência e à guarda. Um valor inválido impede o host de subir; sem host, a
+  /// falha chega na primeira injeção do serviço. <see cref="HttpClientOptions.Resilience"/> e
+  /// <see cref="OutboundGuardOptions.Enabled"/> decidem no registro quais handlers o cliente tem: mudá-los num
+  /// <c>Configure</c> à parte impede o host de subir, com <c>Options.HttpClient.RegistrationOnly;{opção}</c>.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o cliente HTTP adicionado.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.</exception>
   public static IServiceCollection AddTooarkHttpClient(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -40,10 +49,12 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Adiciona o <see cref="IHttpClientService"/> e o cliente nomeado do Tooark, sem ler a configuração da aplicação.
   /// </summary>
+  /// <remarks>
+  /// As opções são conferidas no início da aplicação, com as opções finais, como no registro com a configuração.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o cliente HTTP adicionado.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkHttpClient(this IServiceCollection services, Action<HttpClientOptions>? configure = null) =>
     AddClient(services, null, null, configure);
 
@@ -64,6 +75,11 @@ public static partial class TooarkDependencyInjection
   /// deve ser o de um cliente que a aplicação já registra com outra finalidade. Só o primeiro registro de cada nome
   /// vale: chamar de novo não empilha outro handler de resiliência.
   /// </para>
+  /// <para>
+  /// As opções do nome são conferidas no início da aplicação, com as opções finais, que incluem um
+  /// <c>services.Configure&lt;HttpClientOptions&gt;("nome", ...)</c> ou <c>PostConfigure</c> da aplicação, como no
+  /// cliente padrão. A seção é conferida aqui, no registro.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="name">Nome do cliente, que não pode ser o do cliente padrão (<see cref="HttpClientService.ClientName"/>).</param>
@@ -71,7 +87,7 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o cliente HTTP adicionado.</returns>
   /// <exception cref="ArgumentException">Quando o nome é vazio, só espaços, tem <c>:</c> ou é o do cliente padrão.</exception>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.</exception>
   public static IServiceCollection AddTooarkNamedHttpClient(
     this IServiceCollection services,
     string name,
@@ -88,7 +104,6 @@ public static partial class TooarkDependencyInjection
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com o cliente HTTP adicionado.</returns>
   /// <exception cref="ArgumentException">Quando o nome é vazio, só espaços, tem <c>:</c> ou é o do cliente padrão.</exception>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas.</exception>
   public static IServiceCollection AddTooarkNamedHttpClient(
     this IServiceCollection services,
     string name,
@@ -120,15 +135,15 @@ public static partial class TooarkDependencyInjection
     var options = new OutboundGuardOptions { Enabled = true };
     configure?.Invoke(options);
 
-    // As listas são interpretadas aqui, uma vez, e uma entrada inválida falha no startup
+    // As listas são interpretadas aqui, uma vez, e uma entrada inválida falha no registro
     var policy = OutboundGuardPolicy.Create(options);
 
     // Desligar explicitamente continua possível, para a configuração de um ambiente sem a guarda
-    return options.Enabled ? AddOutboundGuard(builder, policy) : builder;
+    return options.Enabled ? AddOutboundGuard(builder, _ => policy) : builder;
   }
 
   /// <summary>
-  /// Valida as opções e registra o cliente nomeado e o serviço.
+  /// Confere a seção e registra o cliente nomeado, o serviço e a conferência das opções finais.
   /// </summary>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="name">O nome do cliente, ou nulo para o cliente padrão.</param>
@@ -159,10 +174,14 @@ public static partial class TooarkDependencyInjection
       configure?.Invoke(options);
     }
 
-    // Valida no startup, e não na primeira requisição
-    var options = new HttpClientOptions();
-    Apply(options);
-    options.Validate();
+    // Confere a seção no registro: uma chave desconhecida falha aqui. A resiliência e a guarda decidem quais handlers
+    // o cliente tem e ficam decididas aqui; os demais valores dependem das opções finais, que um Configure à parte
+    // ainda completa, e são conferidos no início da aplicação
+    var registered = new HttpClientOptions();
+    Apply(registered);
+
+    var resilience = registered.Resilience;
+    var guard = registered.OutboundGuard.Enabled;
 
     // Os handlers do cliente nomeado se acumulam a cada registro: um segundo registro empilharia outro handler de
     // resiliência e multiplicaria as novas tentativas. O marcador do cliente padrão não tem chave; o de um cliente
@@ -172,40 +191,51 @@ public static partial class TooarkDependencyInjection
       return services;
     }
 
+    // As opções do cliente padrão não têm nome; as de um cliente com nome têm o nome dele
+    var optionsName = name ?? Microsoft.Extensions.Options.Options.DefaultName;
+
     if (name is null)
     {
       services.AddSingleton<ClientRegistration>();
-      services.AddOptions<HttpClientOptions>().Configure(Apply);
     }
     else
     {
       services.AddKeyedSingleton<ClientRegistration>(name);
-      services.AddOptions<HttpClientOptions>(name).Configure(Apply);
     }
 
-    options.TryGetBaseAddress(out var baseAddress);
+    services.AddOptions<HttpClientOptions>(optionsName).Configure(Apply);
 
-    var builder = services.AddHttpClient(clientName, client =>
+    // Confere as opções finais do cliente no início da aplicação, e não na primeira requisição
+    OptionsOnStart.Validate<HttpClientOptions>(services, options => Check(options, resilience, guard), optionsName);
+
+    // O endereço base, os tempos limite, a resiliência e a guarda saem das opções finais, e não das conferidas no
+    // registro: um Configure à parte chega ao cliente. O valor conferido no início fica congelado, e a recarga da
+    // configuração não chega a um cliente criado depois
+    var builder = services.AddHttpClient(clientName, (provider, client) =>
     {
+      var options = Current(provider, optionsName);
+      options.TryGetBaseAddress(out var baseAddress);
+
       client.BaseAddress = baseAddress;
 
       // Com a resiliência, os tempos limite são os do pipeline e o do serviço, que cobre a chamada inteira; sem
       // ela, o cliente aplica o total também a quem o usa direto pela fábrica
-      client.Timeout = options.Resilience
+      client.Timeout = resilience
         ? Timeout.InfiniteTimeSpan
         : TimeSpan.FromSeconds(options.TotalTimeoutSeconds);
     });
 
-    if (options.Resilience)
+    if (resilience)
     {
-      builder.AddStandardResilienceHandler(resilience => Configure(resilience, options));
+      builder.AddStandardResilienceHandler().Configure((options, provider) => Configure(options, Current(provider, optionsName)));
     }
 
     // Depois da resiliência, para ficar mais perto da conexão: a recusa da guarda chega ao handler de resiliência
-    // como a exceção do Tooark, que ele não repete nem conta no circuito
-    if (options.OutboundGuard.Enabled)
+    // como a exceção do Tooark, que ele não repete nem conta no circuito. A regra é montada uma vez, das opções finais
+    if (guard)
     {
-      AddOutboundGuard(builder, OutboundGuardPolicy.Create(options.OutboundGuard));
+      services.AddKeyedSingleton(clientName, (provider, _) => OutboundGuardPolicy.Create(Current(provider, optionsName).OutboundGuard));
+      AddOutboundGuard(builder, provider => provider.GetRequiredKeyedService<OutboundGuardPolicy>(clientName));
     }
 
     // O serviço não guarda estado por chamada e pede o cliente à fábrica a cada uso
@@ -249,6 +279,41 @@ public static partial class TooarkDependencyInjection
     }
 
     return name;
+  }
+
+  /// <summary>
+  /// Lê as opções finais de um cliente, com o valor conferido no início, congelado.
+  /// </summary>
+  /// <param name="provider">O provedor de serviços.</param>
+  /// <param name="optionsName">O nome das opções do cliente.</param>
+  /// <returns>As opções finais, já conferidas, que a recarga da configuração não troca.</returns>
+  private static HttpClientOptions Current(IServiceProvider provider, string optionsName) =>
+    provider.GetRequiredService<IOptionsMonitor<HttpClientOptions>>().Get(optionsName);
+
+  /// <summary>
+  /// Confere as opções finais de um cliente e as duas escolhas decididas no registro.
+  /// </summary>
+  /// <param name="options">As opções finais.</param>
+  /// <param name="resilience">Se o handler de resiliência foi registrado.</param>
+  /// <param name="guard">Se a guarda de saída foi registrada.</param>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">
+  /// Quando alguma opção é inválida, ou quando a resiliência ou a guarda mudaram fora do registro
+  /// (<c>Options.HttpClient.RegistrationOnly;{opção}</c>).
+  /// </exception>
+  private static void Check(HttpClientOptions options, bool resilience, bool guard)
+  {
+    options.Validate();
+
+    if (options.Resilience != resilience)
+    {
+      throw new Tooark.Exceptions.InternalServerErrorException($"Options.HttpClient.RegistrationOnly;{nameof(HttpClientOptions.Resilience)}");
+    }
+
+    if (options.OutboundGuard.Enabled != guard)
+    {
+      throw new Tooark.Exceptions.InternalServerErrorException(
+        $"Options.HttpClient.RegistrationOnly;{nameof(HttpClientOptions.OutboundGuard)}.{nameof(OutboundGuardOptions.Enabled)}");
+    }
   }
 
   /// <summary>
@@ -302,20 +367,24 @@ public static partial class TooarkDependencyInjection
   /// Registra os dois pontos da guarda no cliente: a conferência na conexão e a conferência na requisição.
   /// </summary>
   /// <param name="builder">O construtor do cliente HTTP.</param>
-  /// <param name="policy">A regra da guarda.</param>
+  /// <param name="policy">Lê a regra da guarda no provedor de serviços.</param>
   /// <returns>O construtor do cliente HTTP com a guarda adicionada.</returns>
-  private static IHttpClientBuilder AddOutboundGuard(IHttpClientBuilder builder, OutboundGuardPolicy policy)
+  private static IHttpClientBuilder AddOutboundGuard(IHttpClientBuilder builder, Func<IServiceProvider, OutboundGuardPolicy> policy)
   {
     builder.Services.TryAddSingleton<IHostResolver, DnsHostResolver>();
 
     // O handler primário pode ser um HttpClientHandler, que não expõe o ConnectCallback; um
     // SocketsHttpHandler já configurado pela aplicação é mantido
     builder.UseSocketsHttpHandler((handler, provider) =>
-      handler.ConnectCallback = new OutboundConnector(policy, provider.GetRequiredService<IHostResolver>()).ConnectAsync);
+      handler.ConnectCallback = new OutboundConnector(policy(provider), provider.GetRequiredService<IHostResolver>()).ConnectAsync);
 
     // O handler da requisição usa a mesma conferência do nome quando a conexão não vai enxergar o destino
     builder.AddHttpMessageHandler(provider =>
-      new OutboundGuardHandler(policy, new OutboundConnector(policy, provider.GetRequiredService<IHostResolver>())));
+    {
+      var rule = policy(provider);
+
+      return new OutboundGuardHandler(rule, new OutboundConnector(rule, provider.GetRequiredService<IHostResolver>()));
+    });
 
     return builder;
   }

@@ -10,13 +10,15 @@ namespace Tooark.Caching.Options;
 /// <remarks>
 /// <para>
 /// Lidas da seção <c>Cache</c> (<see cref="Section"/>), com a configuração estrita: uma chave desconhecida falha no
-/// startup com <c>Options.Configuration.UnknownKey</c>. A subseção <c>Cache:Distributed</c> é do
+/// registro com <c>Options.Configuration.UnknownKey</c>. A subseção <c>Cache:Distributed</c> é do
 /// <c>Tooark.Caching.Distributed</c>, que a confere com as próprias opções. A <c>Action&lt;CacheOptions&gt;</c> do
-/// registro é aplicada por cima da seção.
+/// registro é aplicada por cima da seção, e um <c>services.Configure&lt;CacheOptions&gt;</c> ou <c>PostConfigure</c>
+/// da aplicação também chega ao motor.
 /// </para>
 /// <para>
-/// Só <see cref="DefaultDurationSeconds"/> é obrigatória. As opções são validadas no registro, com
-/// <c>Options.Cache.*</c>: um valor fora da faixa falha no startup, e não na primeira leitura do cache.
+/// Só <see cref="DefaultDurationSeconds"/> é obrigatória. As opções finais são conferidas no início da aplicação,
+/// com <c>Options.Cache.*</c>: um valor ausente ou fora da faixa impede o host de subir, e não espera a primeira
+/// leitura do cache. Sem host, a falha chega no primeiro uso.
 /// </para>
 /// </remarks>
 public sealed class CacheOptions
@@ -66,8 +68,8 @@ public sealed class CacheOptions
   /// aplicação não remove a chave, ou quando uma leitura concorrente guarda o valor antigo depois da remoção.
   /// </para>
   /// <para>
-  /// Não há padrão porque o tempo certo depende do quanto o dado pode ficar desatualizado: sem a chave, o registro
-  /// falha com <c>Options.Cache.DefaultDurationRequired</c>; fora da faixa, com
+  /// Não há padrão porque o tempo certo depende do quanto o dado pode ficar desatualizado: sem a chave, o início da
+  /// aplicação falha com <c>Options.Cache.DefaultDurationRequired</c>; fora da faixa, com
   /// <c>Options.Cache.DefaultDurationInvalid</c>.
   /// </para>
   /// </remarks>
@@ -168,15 +170,8 @@ public sealed class CacheOptions
       throw new InternalServerErrorException("Options.Cache.DefaultDurationRequired");
     }
 
-    if (DefaultDurationSeconds is < 1 or > MaximumDurationSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.DefaultDurationInvalid;1;{MaximumDurationSeconds}");
-    }
-
-    if (NegativeDurationSeconds is < 1 or > MaximumNegativeDurationSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Cache.NegativeDurationInvalid;1;{MaximumNegativeDurationSeconds}");
-    }
+    OptionsGuard.Range("Options.Cache.DefaultDurationInvalid", DefaultDurationSeconds, 1, MaximumDurationSeconds);
+    OptionsGuard.Range("Options.Cache.NegativeDurationInvalid", NegativeDurationSeconds, 1, MaximumNegativeDurationSeconds);
 
     // O double.NaN falha nas duas comparações, por isso a faixa é conferida pela forma positiva
     if (!(JitterRatio >= 0 && JitterRatio <= MaximumJitterRatio))

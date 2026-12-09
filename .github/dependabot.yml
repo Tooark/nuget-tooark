@@ -9,7 +9,8 @@
 #     Microsoft.Testing.*, Microsoft.NET.Test.Sdk) is grouped separately and
 #     may include majors, because those packages only move together.
 #   - Runtime-bound packages (Microsoft.AspNetCore.Authentication.*,
-#     Microsoft.AspNetCore.DataProtection*, Microsoft.Extensions.*, EF Core)
+#     Microsoft.Extensions.*, EF Core, and coverlet.MTP, which follows the
+#     same major)
 #     follow the line of the single target framework (net10.0 -> 10.0.x).
 #     Dependabot bumps their minor/patch releases; a major bump is ignored, because it only happens together
 #     with a new target framework, in a Tooark major. Up to 4.x these pins
@@ -46,7 +47,9 @@ updates:
     groups:
       # xunit.v3 and xunit.runner.visualstudio are released together and a
       # major of one needs the major of the other. coverlet.MTP is not here:
-      # it is pinned per target framework (see ignore below).
+      # it follows the major of the target framework (10.x), like the
+      # runtime-bound packages: minor/patch come in the group below and a
+      # major is ignored (see ignore below).
       test-tooling:
         patterns:
           - "xunit*"
@@ -78,11 +81,11 @@ updates:
       # Runtime-bound lines stay on the line of the target framework: no major bumps.
       - dependency-name: "Microsoft.AspNetCore.Authentication.*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.AspNetCore.DataProtection*"
-        update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "coverlet.MTP"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"

@@ -8,73 +8,6 @@ namespace Tooark.Utils;
 /// </summary>
 public static class GenerateString
 {
-  #region Methods
-
-  /// <summary>
-  /// Converte um número inteiro em uma representação equivalente alfabética do número.
-  /// </summary>
-  /// <param name="number">O número inteiro maior que zero a ser convertido.</param>
-  /// <returns>Uma string em maiúsculas representando o equivalente alfabético do número. Vazia se o número não for positivo.</returns>
-  /// <example>
-  /// <code>
-  /// string result = Sequential(1); // result: "A"
-  /// string result = Sequential(27); // result: "AA"
-  /// </code>
-  /// </example>
-  public static string Sequential(int number)
-  {
-    return InternalGenerateString.Sequential(number);
-  }
-
-  /// <summary>
-  /// Gera uma string com critérios específicos.
-  /// </summary>
-  /// <remarks>
-  /// Se todos os tipos de caractere estiverem desativados, todos são reativados. Comprimentos menores que 8 são
-  /// elevados para 8. A string gerada contém ao menos um caractere de cada tipo ativado.
-  /// </remarks>
-  /// <param name="len">Comprimento da string a ser gerada. Valor padrão é 12. Valores menores que 8 são elevados para 8.</param>
-  /// <param name="upper">Indica se deve incluir caracteres maiúsculos. Valor padrão é true.</param>
-  /// <param name="lower">Indica se deve incluir caracteres minúsculos. Valor padrão é true.</param>
-  /// <param name="number">Indica se deve incluir números. Valor padrão é true.</param>
-  /// <param name="special">Indica se deve incluir caracteres especiais. Valor padrão é true.</param>
-  /// <param name="similarity">
-  /// Indica se deve utilizar caracteres semelhantes. Valor padrão é false: deixa de fora <c>I</c>, <c>O</c>, <c>l</c> e
-  /// <c>0</c> e usa o conjunto reduzido de especiais <c>@#$%&amp;*_</c>. Com true, usa os conjuntos completos.
-  /// </param>
-  /// <returns>Uma string gerada de acordo com os critérios especificados.</returns>
-  public static string Password(int len = 12, bool upper = true, bool lower = true, bool number = true, bool special = true, bool similarity = false)
-  {
-    return InternalGenerateString.Password(len, upper, lower, number, special, similarity);
-  }
-
-  /// <summary>
-  ///  Gera uma string hexadecimal aleatória.
-  /// </summary>
-  /// <param name="sizeToken">O tamanho da string hexadecimal a ser gerada. Valores menores que 2 são elevados para 2.</param>
-  /// <returns>Uma string hexadecimal aleatória, em maiúsculas, com exatamente o tamanho solicitado.</returns>
-  public static string Hexadecimal(int sizeToken = 128)
-  {
-    return InternalGenerateString.Hexadecimal(sizeToken);
-  }
-
-  /// <summary>
-  ///  Gera uma string Guid sem hífens.
-  /// </summary>
-  /// <returns>Uma string Guid sem hífens, em maiúsculas, com 32 caracteres.</returns>
-  public static string GuidCode()
-  {
-    return InternalGenerateString.GuidCode();
-  }
-
-  #endregion
-}
-
-/// <summary>
-/// Classe estática interna que fornece métodos para gerar strings.
-/// </summary>
-internal static class InternalGenerateString
-{
   #region Private Static Fields
 
   /// <summary>
@@ -111,10 +44,10 @@ internal static class InternalGenerateString
 
   #endregion
 
-  #region Internal Methods
+  #region Methods
 
   /// <summary>
-  /// Converte um número inteiro em uma representação equivalente alfabético do número.
+  /// Converte um número inteiro em uma representação equivalente alfabética do número.
   /// </summary>
   /// <param name="number">O número inteiro maior que zero a ser convertido.</param>
   /// <returns>Uma string em maiúsculas representando o equivalente alfabético do número. Vazia se o número não for positivo.</returns>
@@ -124,7 +57,7 @@ internal static class InternalGenerateString
   /// string result = Sequential(27); // result: "AA"
   /// </code>
   /// </example>
-  internal static string Sequential(int number)
+  public static string Sequential(int number)
   {
     // Cria um objeto StringBuilder para armazenar a string resultante.
     var result = new StringBuilder();
@@ -152,60 +85,61 @@ internal static class InternalGenerateString
   /// <summary>
   /// Gera uma string com critérios específicos.
   /// </summary>
-  /// <param name="length">Comprimento da string a ser gerada. Valor padrão é 12. Deve ser maior ou igual a 8.</param>
-  /// <param name="upperChar">Indica se deve incluir caracteres maiúsculos. Valor padrão é true.</param>
-  /// <param name="lowerChar">Indica se deve incluir caracteres minúsculos. Valor padrão é true.</param>
-  /// <param name="numberChar">Indica se deve incluir números. Valor padrão é true.</param>
-  /// <param name="specialChar">Indica se deve incluir caracteres especiais. Valor padrão é true.</param>
-  /// <param name="similarChar">Indica se deve utilizar caracteres semelhantes. Valor padrão é false.</param>
+  /// <remarks>
+  /// Se todos os tipos de caractere estiverem desativados, todos são reativados. Comprimentos menores que 8 são
+  /// elevados para 8. A string gerada contém ao menos um caractere de cada tipo ativado.
+  /// </remarks>
+  /// <param name="len">Comprimento da string a ser gerada. Valor padrão é 12. Valores menores que 8 são elevados para 8.</param>
+  /// <param name="upper">Indica se deve incluir caracteres maiúsculos. Valor padrão é true.</param>
+  /// <param name="lower">Indica se deve incluir caracteres minúsculos. Valor padrão é true.</param>
+  /// <param name="number">Indica se deve incluir números. Valor padrão é true.</param>
+  /// <param name="special">Indica se deve incluir caracteres especiais. Valor padrão é true.</param>
+  /// <param name="similarity">
+  /// Indica se deve utilizar caracteres semelhantes. Valor padrão é false: deixa de fora <c>I</c>, <c>O</c>, <c>l</c> e
+  /// <c>0</c> e usa o conjunto reduzido de especiais <c>@#$%&amp;*_</c>. Com true, usa os conjuntos completos.
+  /// </param>
   /// <returns>Uma string gerada de acordo com os critérios especificados.</returns>
-  internal static string Password(
-    int length = 12,
-    bool upperChar = true,
-    bool lowerChar = true,
-    bool numberChar = true,
-    bool specialChar = true,
-    bool similarChar = false)
+  public static string Password(int len = 12, bool upper = true, bool lower = true, bool number = true, bool special = true, bool similarity = false)
   {
     // Verifica se pelo menos um tipo de caractere está ativado.
-    if (!upperChar && !lowerChar && !numberChar && !specialChar)
+    if (!upper && !lower && !number && !special)
     {
       // Aplica critérios padrão.
-      upperChar = true;
-      lowerChar = true;
-      numberChar = true;
-      specialChar = true;
+      upper = true;
+      lower = true;
+      number = true;
+      special = true;
     }
 
     // Define o comprimento da string aleatória.
-    int lenRandom = length >= 8 ? length : 8;
+    int lenRandom = len >= 8 ? len : 8;
 
     // Define utiliza caracteres similares ou apenas distintos.
-    int distinctOrComplete = similarChar ? 1 : 0;
+    int distinctOrComplete = similarity ? 1 : 0;
 
     // Define a lista de conjuntos de caracteres que estarão disponíveis para uso.
     List<string> chars = [];
 
     // Adiciona os conjuntos de caracteres maiúsculos com similares ou distintos.
-    if (upperChar)
+    if (upper)
     {
       chars.Add(CharUpper[distinctOrComplete]);
     }
 
     // Adiciona os conjuntos de caracteres minúsculos com similares ou distintos.
-    if (lowerChar)
+    if (lower)
     {
       chars.Add(CharLower[distinctOrComplete]);
     }
 
     // Adiciona os conjuntos de caracteres números com similares ou distintos.
-    if (numberChar)
+    if (number)
     {
       chars.Add(CharNumber[distinctOrComplete]);
     }
 
     // Adiciona os conjuntos de caracteres especiais com similares ou distintos.
-    if (specialChar)
+    if (special)
     {
       chars.Add(CharSpecial[distinctOrComplete]);
     }
@@ -244,8 +178,8 @@ internal static class InternalGenerateString
   ///  Gera uma string hexadecimal aleatória.
   /// </summary>
   /// <param name="sizeToken">O tamanho da string hexadecimal a ser gerada. Valores menores que 2 são elevados para 2.</param>
-  /// <returns>Uma string hexadecimal aleatória com exatamente o tamanho solicitado.</returns>
-  internal static string Hexadecimal(int sizeToken = 128)
+  /// <returns>Uma string hexadecimal aleatória, em maiúsculas, com exatamente o tamanho solicitado.</returns>
+  public static string Hexadecimal(int sizeToken = 128)
   {
     // Define o tamanho da string hexadecimal.
     int size = sizeToken > 2 ? sizeToken : 2;
@@ -260,8 +194,8 @@ internal static class InternalGenerateString
   /// <summary>
   ///  Gera uma string Guid sem hífens.
   /// </summary>
-  /// <returns>Uma string Guid sem hífens, com 32 caracteres.</returns>
-  internal static string GuidCode() => Guid.NewGuid().ToString("N").ToUpperInvariant();
+  /// <returns>Uma string Guid sem hífens, em maiúsculas, com 32 caracteres.</returns>
+  public static string GuidCode() => Guid.NewGuid().ToString("N").ToUpperInvariant();
 
   #endregion
 

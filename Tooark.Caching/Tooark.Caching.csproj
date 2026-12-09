@@ -1,20 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Caching</PackageId>
-    <Title>Tooark.Caching</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, cache, caching, memory cache, stampede, fail-safe, negative caching, multi-tenant, .NET</PackageTags>
-    <Summary>Application cache for .NET: get-or-set with stampede protection, fail-safe, negative caching, tags and tenant isolation.</Summary>
-    <PackageDescription>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</PackageDescription>
     <Description>Library for application caching in .NET projects: get-or-set with stampede protection, fail-safe, negative caching, tags, an optional Bloom filter and tenant isolation, behind a contract that hides the engine.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    <PackageTags>tooark;toolkit;cache;caching;memory-cache;stampede;fail-safe;negative-caching;multi-tenant;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam o motor, a montagem das chaves e o filtro de Bloom sem passar pela API pública -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Entities\Tooark.Entities.csproj" />
@@ -23,13 +17,17 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="ZiggyCreatures.FusionCache" />
   </ItemGroup>
 
-  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <!-- Leitura das seções com a configuração estrita opcional e conferência das opções, compartilhadas como código-fonte (tipos internos) -->
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Compile Include="..\Shared\OptionsGuard.cs" Link="Shared\OptionsGuard.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 

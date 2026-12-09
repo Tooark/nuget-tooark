@@ -16,14 +16,23 @@ public static partial class TooarkDependencyInjection
   /// <c>Sanitizers</c>.
   /// </summary>
   /// <remarks>
-  /// A seção é opcional: sem ela, os sanitizadores usam os padrões seguros. As opções são validadas aqui, no
-  /// registro, para que uma configuração que libera algo inseguro falhe no startup e não na primeira requisição.
+  /// <para>
+  /// A seção é opcional: sem ela, os sanitizadores usam os padrões seguros. Ela é lida aqui, no registro, com a
+  /// configuração estrita: uma chave desconhecida falha já na chamada. As opções são conferidas no início da aplicação
+  /// (<c>ValidateOnStart</c>), com as opções finais: a seção, a ação e qualquer
+  /// <c>services.Configure&lt;SanitizerOptions&gt;</c> ou <c>PostConfigure</c> da aplicação. Uma configuração que libera
+  /// algo inseguro impede o host de subir, e não espera a primeira requisição; sem host, a falha chega na primeira
+  /// injeção do sanitizador de HTML ou de URL.
+  /// </para>
+  /// <para>
+  /// Cada chamada soma a sua leitura às opções, na ordem do registro; os sanitizadores entram uma vez só.
+  /// </para>
   /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">Configuração da aplicação (IConfiguration).</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com os sanitizadores adicionados.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas ou liberam algo inseguro.</exception>
+  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando a seção traz uma chave desconhecida, com a configuração estrita ligada.</exception>
   public static IServiceCollection AddTooarkSanitizers(
     this IServiceCollection services,
     IConfiguration configuration,
@@ -33,15 +42,17 @@ public static partial class TooarkDependencyInjection
   /// <summary>
   /// Adiciona os sanitizadores de HTML, URL e do <c>@tooark/wysiwyg</c>, sem ler a configuração da aplicação.
   /// </summary>
+  /// <remarks>
+  /// Faz o mesmo que a sobrecarga com a configuração: as opções finais são conferidas no início da aplicação.
+  /// </remarks>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configure">Ação opcional para configurar programaticamente as opções.</param>
   /// <returns>A coleção de serviços com os sanitizadores adicionados.</returns>
-  /// <exception cref="Tooark.Exceptions.InternalServerErrorException">Quando as opções são inválidas ou liberam algo inseguro.</exception>
   public static IServiceCollection AddTooarkSanitizers(this IServiceCollection services, Action<SanitizerOptions>? configure = null) =>
     AddSanitizers(services, null, configure);
 
   /// <summary>
-  /// Valida as opções e registra os sanitizadores.
+  /// Confere a seção e registra as opções, a conferência delas no início da aplicação e os sanitizadores.
   /// </summary>
   /// <param name="services">Coleção de serviços.</param>
   /// <param name="configuration">A configuração da aplicação, quando houver.</param>
@@ -64,13 +75,15 @@ public static partial class TooarkDependencyInjection
       configure?.Invoke(options);
     }
 
-    // Valida no startup, e não no primeiro uso do sanitizador
-    var options = new SanitizerOptions();
-    Apply(options);
-    options.Validate();
+    // Confere a seção no registro: uma chave desconhecida falha aqui. Os valores dependem das opções finais, que um
+    // Configure à parte ainda completa, e são conferidos no início da aplicação
+    Apply(new SanitizerOptions());
 
-    // Registra as opções pelo sistema de options, com a mesma leitura validada acima
+    // Registra as opções pelo sistema de options, com a mesma leitura da seção
     services.AddOptions<SanitizerOptions>().Configure(Apply);
+
+    // Confere as opções finais no início da aplicação, e não no primeiro uso do sanitizador
+    OptionsOnStart.Validate<SanitizerOptions>(services, options => options.Validate());
 
     // Os sanitizadores não guardam estado por chamada, então uma instância atende a aplicação
     services.TryAddSingleton<IHtmlSanitizerService, HtmlSanitizerService>();

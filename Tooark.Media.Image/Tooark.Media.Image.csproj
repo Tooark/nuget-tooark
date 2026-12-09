@@ -1,20 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Media.Image</PackageId>
-    <Title>Tooark.Media.Image</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, media, image, resize, thumbnail, variants, webp, avif, heic, jpeg, png, magick.net, imagemagick, .NET</PackageTags>
-    <Summary>Image variants for .NET with Magick.NET: JPEG, PNG, GIF, WebP, HEIC and AVIF in; WebP, AVIF, JPEG and PNG out.</Summary>
-    <PackageDescription>Library that turns one uploaded image into resized variants with Magick.NET: HEIC (iPhone photos), JPEG, PNG, GIF, WebP and AVIF in; WebP, AVIF, JPEG and PNG out. The real format is confirmed by the bytes, the EXIF orientation is applied, the metadata (GPS) is removed and the colors are converted to sRGB, under resource limits and a restrictive ImageMagick policy.</PackageDescription>
     <Description>Library that turns one uploaded image into resized variants with Magick.NET: HEIC (iPhone photos), JPEG, PNG, GIF, WebP and AVIF in; WebP, AVIF, JPEG and PNG out. The real format is confirmed by the bytes, the EXIF orientation is applied, the metadata (GPS) is removed and the colors are converted to sRGB, under resource limits and a restrictive ImageMagick policy.</Description>
-    <!--
-      Pacote novo na v5.0.0: ainda não existe versão publicada para comparar a API. Remova esta linha depois da
-      primeira publicação, para que o pacote passe a ser validado contra a baseline do Directory.Build.props.
-    -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    <PackageTags>tooark;toolkit;media;image;resize;thumbnail;variants;webp;avif;heic;jpeg;png;magick.net;imagemagick;.NET</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os testes exercitam a geometria das variantes e a política do ImageMagick sem passar pela API pública -->
+    <InternalsVisibleTo Include="Tooark.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Tooark.Exceptions\Tooark.Exceptions.csproj" />
@@ -23,12 +17,16 @@
 
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-AnyCPU" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
-  <!-- Leitura das seções com a configuração estrita opcional, compartilhada como código-fonte (tipo interno) -->
+  <!-- Leitura das seções com a configuração estrita opcional e conferência das opções, compartilhadas como código-fonte (tipos internos) -->
   <ItemGroup>
     <Compile Include="..\Shared\StrictConfiguration.cs" Link="Shared\StrictConfiguration.cs" />
+    <Compile Include="..\Shared\OptionsGuard.cs" Link="Shared\OptionsGuard.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.cs" Link="Shared\OptionsOnStart.cs" />
+    <Compile Include="..\Shared\OptionsOnStart.Freeze.cs" Link="Shared\OptionsOnStart.Freeze.cs" />
     <Using Include="Tooark.Shared" />
   </ItemGroup>
 

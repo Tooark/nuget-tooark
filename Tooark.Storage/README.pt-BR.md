@@ -137,9 +137,13 @@ As opções comuns ficam na seção `Storage`, junto com as do provedor
   valor inválido impede a aplicação de subir, com `Options.Storage.CacheControlInvalid`. O `UploadAsync` não tem
   `Cache-Control` por chamada, para manter o contrato: use esta opção, ou o upload direto.
 
-As opções são validadas no registro do provedor: um valor fora do intervalo impede a aplicação de subir. Com a
-configuração estrita do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece, como
-`CredentialsJson` com o provedor da AWS, também impede.
+A seção é lida no registro do provedor com a configuração estrita do Tooark, ligada por padrão: uma chave que o
+provedor em uso não conhece, como `CredentialsJson` com o provedor da AWS, falha ali. Os valores são conferidos no
+início da aplicação, com as opções finais: a seção, a `Action` do registro e qualquer `services.Configure<...>` ou
+`PostConfigure` da aplicação, que pode informar uma credencial lida de um cofre. Um valor fora do intervalo impede a
+aplicação de subir; sem host, a falha chega na primeira injeção do serviço. Para receber a falha logo depois de montar
+o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. O cliente do provedor é montado com essas
+mesmas opções finais.
 
 ---
 
@@ -157,6 +161,9 @@ Toda operação aceita `bucket` (opcional: sem ele, vale o das opções) e um `C
 | `ExistsAsync(key)`                                   | `bool`              | Indica se o objeto existe                                                                                  |
 | `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Dados do objeto sem baixar o conteúdo; nulo quando ele não existe                                          |
 | `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | URL temporária para ler (GET) ou escrever (PUT) sem credencial. Sem `expiration`, vale a das opções        |
+
+O `UploadAsync` envia inteiro um stream que permite busca: volta ao início antes do envio, qualquer que seja a posição,
+e a posição do stream muda. Um stream sem busca é enviado a partir de onde está.
 
 A URL assinada é calculada **localmente**, sem consultar o storage: gerá-la não confere se o objeto existe.
 
@@ -242,6 +249,18 @@ implementa os métodos protegidos `...CoreAsync`, que recebem tudo já resolvido
 `UploadCoreAsync`, o `DownloadCoreAsync`, o `DeleteCoreAsync`, o `GetInfoCoreAsync` e o `GetSignedUrlCoreAsync` (o
 `ExistsAsync` vem do `GetInfoCoreAsync`); no `DirectUploadServiceBase`, o `StartUploadCoreAsync`, o
 `CompleteUploadCoreAsync`, o `AbortUploadCoreAsync` e o `CreateUploadFormCoreAsync`.
+
+O `UploadAsync` volta ao início um stream que permite busca antes de chamar o `UploadCoreAsync`, para o provedor
+enviar sempre o conteúdo inteiro; um stream sem busca segue como veio.
+
+As bases também entregam ao provedor, em membros protegidos, o que todo provedor precisa das opções:
+
+- **`UploadPartSizeBytes`** (as duas bases): o `UploadPartSizeMegabytes` em bytes, para as partes e os blocos do
+  upload.
+- **`DefaultCacheControl`** (`StorageServiceBase`): o `CacheControl` das opções sem espaços nas pontas, ou `null`
+  quando não configurado, para o objeto enviado pelo `UploadCoreAsync`.
+- **`NormalizeETag`** (as duas bases): o ETag do provedor sem espaços nas pontas e sem aspas, com a mesma regra nas
+  duas.
 
 | Validação                                                                                     | Exceção                        | Mensagem                                   |
 | --------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ |

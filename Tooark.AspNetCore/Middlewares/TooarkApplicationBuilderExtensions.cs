@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Tooark.AspNetCore.Internal;
 using Tooark.AspNetCore.Tenancy;
 using Tooark.Exceptions;
 

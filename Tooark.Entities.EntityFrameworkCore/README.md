@@ -39,7 +39,8 @@ The entities of [`Tooark.Entities`](https://github.com/Tooark/nuget-tooark/blob/
 - a `SaveChanges` interceptor that fills the creation and update fields with the current user, by calling the entity's own methods (`SetCreatedBy`, `SetUpdatedBy`);
 - the same interceptor turns `Remove()` into a soft delete (`SetDeleted`) on the entities that support it;
 - `ApplyTooarkConventions()` adds a query filter that hides the soft-deleted rows and marks `Version` as a concurrency token;
-- for the entities that implement `ITenantEntity`, the interceptor fills the tenant of the new rows and refuses writes to another tenant, and `ApplyTooarkConventions(this)` adds a filter that keeps only the rows of the current tenant (see [Tenant Isolation](#-tenant-isolation)).
+- for the entities that implement `ITenantEntity`, the interceptor fills the tenant of the new rows and refuses writes to another tenant, and `ApplyTooarkConventions(this)` adds a filter that keeps only the rows of the current tenant (see [Tenant Isolation](#-tenant-isolation));
+- with the `TenantForeignKeys` option, the foreign keys between tenant entities carry the tenant, and the database refuses a reference to a row of another tenant (see [Foreign keys between tenants](#foreign-keys-between-tenants)).
 
 The entity that the application already stamped in the same unit of work is not stamped again, so `Version` goes up once per save.
 
@@ -90,6 +91,7 @@ The calls are independent pieces:
 | `AddTooarkInterceptors(sp)`                               | Adds the interceptor to the context. Use the `AddDbContext` overload that receives `sp`                                     |
 | `ApplyTooarkConventions()`                                | Adds the soft delete filter and the concurrency token to the model                                                          |
 | `ApplyTooarkConventions(this)`                            | Same, plus the tenant filter, for a context that implements `ITenantDbContext` (see [Tenant Isolation](#-tenant-isolation)) |
+| `ApplyTooarkConventions(this, configure)`                 | Same, with the [convention options](#convention-options)                                                                    |
 
 ### The current user
 
@@ -149,12 +151,38 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
   `Deleted = true`; a row that was already soft-deleted in the database and the dependents without soft delete are
   deleted for real (see [Soft Delete](#-soft-delete)). With `false`, `Remove()` deletes the row on those entities
   too. The query filter of `ApplyTooarkConventions` does not depend on the option: rows already soft-deleted stay out
-  of the queries.
+  of the queries. With `true`, removing a soft-deletable entity without `Deleted` mapped throws
+  `Entities.SoftDelete.PropertyNotMapped`.
 
 The two switches are independent: with `StampAudit = false` and `SoftDelete = true`, `Remove()` still records who
 deleted, because the soft delete is what calls `SetDeleted`. With both off, the interceptor stamps nothing and does not
 resolve the user. The [tenant rules](#write-rules) do not depend on the options: they apply to the entities that
 implement `ITenantEntity` with any combination of the switches.
+
+### Convention options
+
+The options of the conventions are set in code only, in `OnModelCreating`, through the
+`Action<EntityConventionOptions>` of `ApplyTooarkConventions(this, configure)`: there is no configuration section.
+Entity Framework Core builds the model once per context type, so the value applies to every instance of the context.
+
+| Property            | Type | Default | What it is for                                                                       |
+| ------------------- | ---- | ------- | ------------------------------------------------------------------------------------ |
+| `TenantForeignKeys` | bool | `false` | Puts the tenant in the foreign keys between tenant entities, checked by the database |
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+  modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+  modelBuilder.ApplyTooarkConventions(this, options => options.TenantForeignKeys = true);
+}
+```
+
+- **`TenantForeignKeys`**: with `true`, a foreign key from a tenant entity to another tenant entity becomes
+  `(TenantId, ProjectId) → (TenantId, Id)`, and the database refuses a reference to a row of another tenant, whatever
+  the write path. With `false`, the foreign keys stay as the application declared them, and a reference to a row of
+  another tenant is accepted. Turning it on changes the schema: generate a migration (see
+  [Foreign keys between tenants](#foreign-keys-between-tenants)). **From v6 on, the default becomes `true`.**
 
 ---
 
@@ -195,7 +223,7 @@ The result is one increment of `Version` per `SaveChanges` that changed the enti
 
 ## 🧹 Soft Delete
 
-`Remove()` on a `SoftDeletableEntity` or an `AuditableEntity` becomes an update: the interceptor calls the entity's `SetDeleted` with the author and the row stays in the database with `Deleted = true`. Any other entity is deleted for real.
+`Remove()` on a `SoftDeletableEntity` or an `AuditableEntity` becomes an update: the interceptor calls the entity's `SetDeleted` with the author and the row stays in the database with `Deleted = true`. An entity of the application that implements `ISoftDeletable` (from `Tooark.Entities`) without one of these base classes is soft-deleted too, with `Deleted = true` only: it has no `SetDeleted` and no author fields. Any other entity is deleted for real.
 
 ```csharp
 context.Products.Remove(product);
@@ -204,6 +232,13 @@ await context.SaveChangesAsync(cancellationToken); // UPDATE ... SET deleted = T
 ```
 
 A change made to the entity before `Remove()` in the same unit of work is saved together with the soft delete.
+
+`Deleted` must be mapped as a `bool`, not ignored and not as a shadow property. An explicit implementation of
+`ISoftDeletable`, `[NotMapped]`, `Ignore(e => e.Deleted)` or a computed getter leaves it out of the model. Then
+`ApplyTooarkConventions()` throws `Entities.Conventions.SoftDeletePropertyNotMapped` when the model is built, and the
+interceptor throws `Entities.SoftDelete.PropertyNotMapped` on the `SaveChanges` that removes the entity, before it
+changes any entry, instead of deleting the row. With an explicit implementation, a field named `Deleted`, mapped with
+`Property<bool>("Deleted")`, works. To delete for real, keep `Deleted` mapped and set `SoftDelete = false`.
 
 ### Reading deleted rows
 
@@ -253,6 +288,11 @@ The decision uses the value read from the database, not the value in memory: a h
 
 ### Cascade
 
+The delete behavior of each relationship is chosen by the application, with `OnDelete`, or comes from the defaults of
+Entity Framework Core: `Cascade` on a required relationship, `ClientSetNull` on an optional one. The package changes
+none of them. The cascade goes from the principal to its dependents only: removing a project reaches its milestones,
+never the customer the project belongs to.
+
 When the application removes a principal, Entity Framework Core marks the **loaded** dependents of its required relationships for removal as well. The interceptor decides entity by entity:
 
 | Situation                                                               | Result                                                                                                                                     |
@@ -267,7 +307,72 @@ When the application removes a principal, Entity Framework Core marks the **load
 
 A principal is deleted for real when it does not support soft delete, when it is already soft-deleted, or when `SoftDelete` is off. Removing a principal gives the same result when the context defers the cascade (`ChangeTracker.CascadeDeleteTiming`).
 
-To soft-delete a principal together with all its dependents, load them (`Include`) before calling `Remove()`.
+To soft-delete a principal together with all its dependents, load them (`Include`) before calling `Remove()`. This
+works with `Cascade` and `ClientCascade`; with `Restrict`, `Remove()` fails when the dependents are loaded (see below).
+
+### Avoiding a mass delete by cascade
+
+A soft delete is an `UPDATE`, so the database cascade does not fire. It fires on every real `DELETE` of a principal,
+and then reaches **every** dependent of the relationships with `Cascade`, loaded or not, soft-deletable or not, and
+the dependents of those dependents. A real `DELETE` happens when:
+
+- the principal does not support soft delete (`DetailedEntity`, `VersionedEntity`, an entity of the application);
+- the principal was already soft-deleted, and `Remove()` purges it (see
+  [Removing an entity that is already deleted](#removing-an-entity-that-is-already-deleted));
+- `SoftDelete` is off;
+- `ExecuteDelete` or SQL sent directly deletes the rows.
+
+With the default `Cascade` on `Customer → Project → Milestone`, purging one customer deletes all of its projects and
+all of their milestones, including the ones the application never read. Choose the behavior of each relationship on
+purpose:
+
+| Relationship                                                   | Behavior                          | Result                                                                                                                                                          |
+| -------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Between records that live on their own (customer → project)    | `Restrict`                        | The real delete of the principal fails while it has dependents. The application deals with the dependents first                                                 |
+| Parts that only exist with the principal (project → milestone) | `ClientCascade`                   | The loaded parts follow the principal, as in the table above. A real delete with parts that were not loaded is refused by the database instead of deleting them |
+| Parts that the database may delete with the principal          | `Cascade` (default when required) | The database deletes every part on a real delete, loaded or not. Keep it where that is the intent                                                               |
+
+```csharp
+modelBuilder.Entity<Project>()
+  .HasOne(project => project.Customer)
+  .WithMany()
+  .OnDelete(DeleteBehavior.Restrict);
+
+modelBuilder.Entity<Milestone>()
+  .HasOne(milestone => milestone.Project)
+  .WithMany(project => project.Milestones)
+  .OnDelete(DeleteBehavior.ClientCascade);
+```
+
+To purge a principal with `ClientCascade`, load its parts in the same query, with
+`IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])`: without it, the parts that were soft-deleted are
+not loaded, and the database refuses the purge.
+
+`Restrict` is checked by Entity Framework Core on the dependents it tracks, and by the database on a real `DELETE`:
+
+| Situation, with `Restrict`                                | Result                                                                                                         |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Required relationship, dependents loaded                  | `Remove()` itself throws `InvalidOperationException`, also on a soft-deletable principal, and nothing is saved |
+| Required relationship, dependents not loaded, real delete | The database refuses it: `DbUpdateException`                                                                   |
+| Optional relationship, dependents loaded                  | Their foreign key becomes `null` and the principal is removed                                                  |
+| Optional relationship, dependents not loaded, real delete | The database refuses it: `DbUpdateException`                                                                   |
+| Soft-deletable principal, dependents not loaded           | The principal is soft-deleted and the dependents stay, pointing to it: the database only sees an `UPDATE`      |
+
+The database does not block a soft delete. To refuse soft-deleting a principal that still has active dependents,
+check before `Remove()`:
+
+```csharp
+if (await context.Projects.AnyAsync(project => project.CustomerId == customer.Id, cancellationToken))
+{
+  throw new ConflictException("Customer.HasProjects");
+}
+
+context.Customers.Remove(customer);
+```
+
+With [`TenantForeignKeys`](#foreign-keys-between-tenants) on, every cascade stays inside the tenant: a dependent can
+only reference a principal of its own tenant. With the option off, a dependent of tenant Y that references a principal
+of tenant X is accepted, and the database deletes it when tenant X deletes the principal for real.
 
 ---
 
@@ -275,11 +380,12 @@ To soft-delete a principal together with all its dependents, load them (`Include
 
 `ApplyTooarkConventions()` goes over the entity types that are already in the model and applies:
 
-| Convention         | Applies to the descendants of            | Effect                                                                                                                                    |
-| ------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Soft delete filter | `SoftDeletableEntity`, `AuditableEntity` | Query filter `!Deleted` on the entity (on the root of the hierarchy)                                                                      |
-| Concurrency token  | `VersionedEntity`, `AuditableEntity`     | `Version` becomes a concurrency token                                                                                                     |
-| Tenant             | `ITenantEntity`                          | Named filter `Tooark.Tenant`, `TenantId` as concurrency token and an index (with the context; see [Tenant Isolation](#-tenant-isolation)) |
+| Convention          | Applies to the entities that implement                      | Effect                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Soft delete filter  | `ISoftDeletable` (`SoftDeletableEntity`, `AuditableEntity`) | Query filter `!Deleted` on the entity (on the root of the hierarchy)                                                                      |
+| Concurrency token   | `IVersioned` (`VersionedEntity`, `AuditableEntity`)         | `Version` becomes a concurrency token                                                                                                     |
+| Tenant              | `ITenantEntity`                                             | Named filter `Tooark.Tenant`, `TenantId` as concurrency token and an index (with the context; see [Tenant Isolation](#-tenant-isolation)) |
+| Tenant foreign keys | `ITenantEntity`, with `TenantForeignKeys`                   | Foreign keys between tenant entities composed with the tenant (see [Foreign keys between tenants](#foreign-keys-between-tenants))         |
 
 ### Call it last
 
@@ -356,6 +462,7 @@ tenant context and the integration points.
 | `ITenantProvider`                              | `Tooark.Entities`                     | Tells the current tenant (`Guid? TenantId`), or `null`               |
 | `ITenantDbContext`                             | `Tooark.Entities.EntityFrameworkCore` | Implemented by the context: `Guid? CurrentTenantId`, read per query  |
 | `ApplyTooarkConventions(this)`                 | `Tooark.Entities.EntityFrameworkCore` | Adds the tenant filter, the concurrency token and the index          |
+| `EntityConventionOptions.TenantForeignKeys`    | `Tooark.Entities.EntityFrameworkCore` | Puts the tenant in the foreign keys between tenant entities (opt-in) |
 | `AddTooarkEntityFrameworkCore<TUser, TTenant>` | `Tooark.Entities.EntityFrameworkCore` | Registers the application's `ITenantProvider` (scoped) with the user |
 | `AddTooarkTenant`, `UseTooarkTenant`           | `Tooark.AspNetCore`                   | Resolves the tenant of each request from the signed-in user          |
 
@@ -496,6 +603,12 @@ stamps nothing and writes nothing.
 The rules apply whatever the `EntityAuditOptions` are, also with `StampAudit` and `SoftDelete` off. A save that only
 touches entities without a tenant does not read the tenant.
 
+The rules look at the `TenantId` of the rows being saved, not at the rows they point to: with the defaults, a foreign
+key to a row of another tenant is accepted. [`TenantForeignKeys`](#foreign-keys-between-tenants) closes that gap in
+the database. With the option on, changing the `TenantId` of an entity that other entities reference throws
+`InvalidOperationException` from Entity Framework Core itself, before `Entities.Tenant.Changed`, because the tenant
+became part of a key of that entity.
+
 On tenant entities with a key, `TenantId` is also a concurrency token: every `UPDATE` and `DELETE` carries
 `WHERE tenant = <value read>`. A disconnected entity attached with `Update()` or `Remove()` that claims the current
 tenant for a row of another tenant changes nothing: the save throws `DbUpdateConcurrencyException`.
@@ -574,6 +687,141 @@ var inactiveToo = await context.Projects.IgnoreQueryFilters(["Active"]).ToListAs
 ```
 
 A model without tenant entities gets exactly what the overload without the context gives.
+
+### Foreign keys between tenants
+
+The filter keeps another tenant's rows out of the queries, and the interceptor keeps a save from writing them. Neither
+checks what a foreign key points to: a milestone of tenant Y saved with the `ProjectId` of a project of tenant X is
+accepted. The filter hides that project from tenant Y, but the reference is in the database, and a cascade from tenant
+X reaches the milestone of tenant Y.
+
+The `TenantForeignKeys` option, off by default in 5.x, makes the database refuse the reference:
+
+```csharp
+modelBuilder.ApplyTooarkConventions(this, options => options.TenantForeignKeys = true);
+```
+
+Each foreign key from a tenant entity to another tenant entity gets the tenant in front of its columns, and the
+principal gets a unique key on the pair. In SQL, with the names of the application's mapping:
+
+```sql
+ALTER TABLE projects ADD CONSTRAINT "AK_projects_TenantId_id" UNIQUE ("TenantId", id);
+
+ALTER TABLE milestones ADD CONSTRAINT "FK_milestones_projects_TenantId_ProjectId"
+  FOREIGN KEY ("TenantId", "ProjectId") REFERENCES projects ("TenantId", id) ON DELETE CASCADE;
+```
+
+What changes and what does not:
+
+- The database refuses a reference to a row of another tenant on every write path: `SaveChanges`, `ExecuteUpdate`
+  and SQL sent directly.
+- Every cascade stays inside the tenant.
+- The relationship keeps its navigations, whether it is required and its delete behavior; only the columns change.
+  The application code stays the same: `milestone.Project = project` or `milestone.ProjectId = id`, and the
+  interceptor fills the `TenantId` before the insert.
+- An optional foreign key with `null` points to nothing and is not checked.
+- Reads are still the filter's job, and SQL sent directly still reads and changes any tenant (see
+  [Limitations](#-limitations)).
+
+How each relationship is handled:
+
+| Relationship                                                                   | Result                                                                                                                                                          |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| From a tenant entity to another tenant entity                                  | `(TenantId, ForeignKey)` pointing to `(TenantId, Key)`                                                                                                          |
+| From a tenant entity to an entity without a tenant (country, plan)             | Kept as declared                                                                                                                                                |
+| Declared by the application with `TenantId` in the same position on both sides | Kept as declared                                                                                                                                                |
+| To an alternate key, `HasPrincipalKey(customer => customer.Code)`              | `(TenantId, CustomerCode)` pointing to `(TenantId, Code)`. The key on `Code` that the application declared stays, and keeps the code unique across every tenant |
+| Many-to-many with a join entity that implements `ITenantEntity`                | Each side of the join gets the tenant                                                                                                                           |
+| Owned types and keyless entities                                               | Skipped: an owned type follows its owner, and a keyless entity does not write                                                                                   |
+
+For a code that is unique per tenant, declare the pair yourself — `HasPrincipalKey(customer => new { customer.TenantId,
+customer.Code })` with `HasForeignKey(purchase => new { purchase.TenantId, purchase.CustomerCode })` — and the package
+keeps it.
+
+The model build fails, with the relationship in the message, when the tenant cannot be added:
+
+| Case                                                                                                                                                                                                                 | Key                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| An entity without a tenant references a tenant entity: the join table that Entity Framework Core creates on its own in a many-to-many, a foreign key declared in an owned type, a child left without `ITenantEntity` | `Entities.Conventions.TenantForeignKeyWithoutTenant` |
+| `DeleteBehavior.SetNull`: the database would set the `TenantId` to `null` too. Use `ClientSetNull` (the default of an optional relationship), `Restrict` or `Cascade`                                                | `Entities.Conventions.TenantForeignKeySetNull`       |
+| The foreign key already uses `TenantId`, but in another position, or the tenant is on one side only                                                                                                                  | `Entities.Conventions.TenantForeignKeyNotSupported`  |
+
+Side effects of the option:
+
+- The `TenantId` of a principal becomes part of a key. Changing it on a tracked entity throws
+  `InvalidOperationException` from Entity Framework Core ("part of a key"), before the interceptor's
+  `Entities.Tenant.Changed`.
+- The index on `TenantId` that the convention adds is left out where a key or another index already starts with
+  `TenantId`: on the principal, the unique key; on the dependent, the index of the composite foreign key.
+- Moving a row to another tenant is refused by the database while it references or is referenced by other rows (see
+  [Limitations](#-limitations)).
+
+Turning it on in an existing database:
+
+1. Look for references between tenants before generating the migration: the migration fails on the first one. For
+   each relationship between tenant entities:
+
+   ```sql
+   SELECT m.id, m."TenantId", p."TenantId" AS project_tenant
+   FROM milestones m
+   JOIN projects p ON p.id = m."ProjectId"
+   WHERE m."TenantId" <> p."TenantId";
+   ```
+
+2. Fix or remove the rows found: they are the leak that the option closes.
+3. Turn the option on, generate the migration (`dotnet ef migrations add TenantForeignKeys`) and review it: a unique
+   key on each principal, the foreign keys recreated with the tenant, the indexes replaced.
+4. Apply it in a maintenance window when the tables are large: the database checks every row against the new keys.
+
+**From v6 on, `TenantForeignKeys` is on by default.** Turning it on in 5.x takes the migration on the application's own
+schedule; an application that wants to keep the current schema in v6 sets `options.TenantForeignKeys = false`.
+
+### Sharing data between tenants
+
+Customer A, in tenant X, wants to share project J with customer B, in tenant Y. Copying J to tenant Y duplicates the
+data, and pointing rows of tenant Y to J is a reference between tenants, the one `TenantForeignKeys` refuses. The
+recommended way is the **guest**: the data stays in tenant X, and B works inside tenant X, limited to J.
+
+- The application records the invitation in tenant X, for example a `ProjectMember` with the project, the user of B
+  and the role (read or edit). It is a tenant entity like the others.
+- When B opens J, the request runs with tenant X: the queries see the rows of X, the new rows (a milestone, a
+  comment) receive X, and every reference stays inside X, as the composite foreign keys require.
+- The authorization of the application limits B to the projects of the invitation, in every handler or in a policy:
+  inside tenant X, the tenant filter does not tell J from the other projects.
+- The request gets tenant X from the claim that `UseTooarkTenant` reads (see
+  [Tenant resolution](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.AspNetCore/README.md#tenant-resolution)).
+  The identity providers that have organizations issue it per tenant: a guest of Microsoft Entra ID (B2B) signs in to
+  tenant X and gets its `tid`; a member of several Auth0 organizations signs in to X and gets its `org_id`. When the
+  application has its own tenant switch, it issues the claim only after checking that the user is a member of the
+  chosen tenant — for example in an `IClaimsTransformation` that replaces the claim — and never takes the tenant from
+  a header or a parameter as it comes. A user with two different values of the claim has no tenant.
+
+Revoking the access is removing the invitation: the data never left tenant X. The same pattern serves read-only
+sharing, with a read role.
+
+### Tables without a tenant
+
+An entity that does not implement `ITenantEntity` has no tenant filter and no tenant rule: every tenant reads and
+writes all of its rows.
+
+- Implement `ITenantEntity` on every entity that holds data of a customer, including the children whose parent
+  already has a tenant (the milestones of a project, the lines of an order). The filter applies to the entity being
+  queried: a child without a tenant is read by any tenant that queries it directly, even when its parent is hidden.
+- Leave without a tenant only the data that is the same for every tenant: reference tables (countries, currencies),
+  the plans, and the tenant table itself.
+- Pin that list in a test, so that a new entity without a tenant is a decision and not an oversight:
+
+  ```csharp
+  var global = context.Model.GetEntityTypes()
+    .Where(type => !type.IsOwned() && !typeof(ITenantEntity).IsAssignableFrom(type.ClrType))
+    .Select(type => type.DisplayName())
+    .Order();
+
+  Assert.Equal(["Country", "Plan", "Tenant"], global);
+  ```
+
+- With `TenantForeignKeys` on, an entity without a tenant that references a tenant entity fails the model build
+  (`Entities.Conventions.TenantForeignKeyWithoutTenant`), which points out the children left without a tenant.
 
 ---
 
@@ -735,15 +983,16 @@ A handler that already calls `SetUpdatedBy` keeps working: the interceptor recog
 ## 🚧 Limitations
 
 - **Bulk operations.** `ExecuteUpdate` and `ExecuteDelete` do not go through `SaveChanges`: no stamping, no soft delete (`ExecuteDelete` deletes the rows), no change of `Version` and no tenant rule. They do follow the query filters: on a tenant entity they only reach the rows of the current tenant, and nothing without a tenant.
-- **Raw SQL.** The query filter applies to the queries Entity Framework Core builds for the entity. SQL sent directly to the database sees every row and must filter `deleted` and the tenant itself.
+- **Raw SQL is not blocked.** The tenant and soft delete filters are part of the LINQ queries that Entity Framework Core builds, and the tenant rules are part of `SaveChanges`. SQL sent directly goes through neither, so nothing stops it: `Database.ExecuteSql`, `Database.SqlQuery`, Dapper or ADO.NET on the same connection read and change the rows of every tenant, the soft-deleted ones included. Filter `deleted` and `TenantId` in the SQL itself, with the tenant of `ITenantDbContext.CurrentTenantId` as a parameter. `FromSql` on a `DbSet` is the exception: Entity Framework Core builds the query around the SQL and applies the filters (a SQL that cannot be composed, such as a stored procedure call, cannot take them). With `TenantForeignKeys` on, the database still refuses a reference to another tenant written by SQL, but not reading or changing the rows of another tenant: that takes a policy in the database, such as the row-level security of PostgreSQL, which the package does not configure.
+- **References between tenants.** With `TenantForeignKeys` off, the default in 5.x, a foreign key to a row of another tenant is accepted: the interceptor checks the tenant of the row being saved, not of the row it points to. Turn the option on (see [Foreign keys between tenants](#foreign-keys-between-tenants)), or assign the reference from an entity read through the filter — `milestone.Project = await context.Projects.SingleAsync(p => p.Id == request.ProjectId, cancellationToken)` — instead of copying an id from the request.
 - **Owned types and children.** A change made only in an owned type or in a child entity does not mark the owner as modified, so the owner is not stamped. Call `SetUpdatedBy` on the owner when the change must count as a change of the owner.
 - **Disconnected entities.** The detection compares current and original values. An entity attached with `Update()` takes its current values as the original ones, so the interceptor stamps it. Do not call `SetUpdatedBy` before attaching: on a `DetailedEntity` the author is replaced by the current user, and on an entity with `Version` the save fails with `DbUpdateConcurrencyException`, because the version taken as original is no longer the one in the database.
 - **Dependents that were not loaded.** A soft delete does not reach the dependents that are not tracked (see [Cascade](#cascade)).
 - **Unique indexes.** A soft-deleted row still occupies its values in a unique index. Use a filtered index when the value must be reusable.
 - **`FileEntity.Type`.** `EFileType` is a class, and Entity Framework Core does not map it by convention. The package does not configure it: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.
 - **Unique indexes and tenants.** A unique index on a tenant entity is unique across every tenant. Put `TenantId` in it (`HasIndex(p => new { p.TenantId, p.Code }).IsUnique()`) when the value is unique per tenant; that index also replaces the one the package would add.
-- **The tenant conventions change the model.** The index and the concurrency token on `TenantId` show up in the next migration.
-- **Moving a row to another tenant.** `TenantId` of a saved row cannot change through `SaveChanges`. A backfill or a move between tenants goes through `ExecuteUpdate` with `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])`, or through SQL.
+- **The tenant conventions change the model.** The index and the concurrency token on `TenantId` show up in the next migration, and so do the unique keys and the composite foreign keys of `TenantForeignKeys`.
+- **Moving a row to another tenant.** `TenantId` of a saved row cannot change through `SaveChanges`. A backfill or a move between tenants goes through `ExecuteUpdate` with `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])`, or through SQL. With `TenantForeignKeys` on, the database also refuses moving a row that references or is referenced by other rows, whichever moves first: the move becomes a data migration in SQL that deals with the constraints, for example by dropping and recreating them in the same transaction.
 - **Contexts without the tenant filter.** The filter only exists in the context that calls `ApplyTooarkConventions(this)`. A context that maps tenant entities without calling the conventions has no filter; the interceptor still applies the write rules there.
 
 ---
@@ -838,7 +1087,11 @@ The package is part of the `Tooark` aggregator, so whoever installs `Tooark` alr
 - Use the `AddDbContext((sp, options) => ...)` overload, so that the interceptor receives the request scope.
 - Keep scope validation on in development: it is what reports a scoped `ICurrentUser` behind a pooled context.
 - Set `SystemUserId` in every application that writes outside a request, and use an identifier that exists in the users table when there is a foreign key.
-- Load the dependents before removing a principal, when they must be soft-deleted with it.
+- Load the dependents before removing a principal, when they must be soft-deleted with it (with `Cascade` or `ClientCascade`).
+- Choose the delete behavior of each relationship: `Restrict` between records that live on their own, `ClientCascade` for the parts of a principal, and `Cascade` only where the database may delete every dependent (see [Avoiding a mass delete by cascade](#avoiding-a-mass-delete-by-cascade)).
+- Implement `ITenantEntity` on every entity that holds data of a customer, children included, and pin the list of entities without a tenant in a test (see [Tables without a tenant](#tables-without-a-tenant)).
+- Turn `TenantForeignKeys` on in new applications, and plan the migration of the existing ones before v6, when it becomes the default.
+- Share data between tenants with guests in the owner's tenant, never with references between tenants (see [Sharing data between tenants](#sharing-data-between-tenants)).
 - Handle `DbUpdateConcurrencyException` where entities with `Version` are updated.
 - Do not mix bulk operations with entities that depend on the audit fields; when a bulk update is needed, set the audit columns in the same statement.
 - On tenant entities, turn off the filters by name: `IgnoreQueryFilters([ModelBuilderExtensions.TenantFilterName])` in administrative code, `IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilterName])` to read the deleted rows of the current tenant. `IgnoreQueryFilters()` turns off both.
@@ -848,22 +1101,31 @@ The package is part of the `Tooark` aggregator, so whoever installs `Tooark` alr
 
 ## ⚠️ Error Codes and Solutions
 
-| Message                                                         | Exception                      | Description                                                                                  | Solution                                                                                                                          |
-| --------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `Entities.Audit.CurrentUserRequired`                            | `InternalServerErrorException` | The save needs an author and there is no current user and no `SystemUserId`                  | Sign the user in, or set `SystemUserId` for the work done outside a request                                                       |
-| `Entities.Audit.CurrentUserNotResolved`                         | `InternalServerErrorException` | `ICurrentUser` could not be resolved from the provider given to `AddTooarkInterceptors`      | With a pooled context or singleton options, register `ICurrentUser` as a singleton. See the `InnerException`                      |
-| `Entities.Audit.InterceptorNotRegistered`                       | `InternalServerErrorException` | `AddTooarkInterceptors` was called without the registration                                  | Call `AddTooarkEntityFrameworkCore` on the service collection                                                                     |
-| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}` | `InternalServerErrorException` | A soft-deletable type is under a hierarchy root that does not support soft delete            | Do not map the Tooark base class as the root, or make the hierarchy start at a soft-deletable type                                |
-| `Entities.Conventions.TenantContextRequired;{type}`             | `InternalServerErrorException` | `ApplyTooarkConventions()` was called without the context, and the model has tenant entities | Implement `ITenantDbContext` in the context and call `ApplyTooarkConventions(this)`                                               |
-| `Entities.Conventions.TenantAnonymousFilter;{type}`             | `InternalServerErrorException` | The application declared an unnamed query filter on a tenant entity                          | Give the filter a name: `HasQueryFilter("Name", ...)`                                                                             |
-| `Entities.Conventions.TenantRootNotSupported;{type};{root}`     | `InternalServerErrorException` | A tenant type is under a hierarchy root without a tenant                                     | Implement `ITenantEntity` on the root of the hierarchy                                                                            |
-| `Entities.Conventions.TenantPropertyNotMapped;{type}`           | `InternalServerErrorException` | `TenantId` is ignored, a shadow property or not a `Guid`                                     | Map `public Guid TenantId { get; private set; }`                                                                                  |
-| `Entities.Tenant.NotResolved;{type}`                            | `InternalServerErrorException` | A tenant entity was added without `TenantId`, and there is no current tenant                 | Resolve the tenant (signed-in user, `UseTooarkTenant`), set it in the job scope, or set `TenantId`                                |
-| `Entities.Tenant.Mismatch;{type}`                               | `InternalServerErrorException` | The entity belongs to another tenant than the current one                                    | Write only the rows of the current tenant; administrative code runs without a current tenant                                      |
-| `Entities.Tenant.Changed;{type}`                                | `InternalServerErrorException` | The `TenantId` of a saved row was changed                                                    | Do not move rows between tenants through `SaveChanges`; see [Limitations](#-limitations)                                          |
-| `Entities.Tenant.ProviderNotResolved`                           | `InternalServerErrorException` | `ITenantProvider` could not be resolved from the provider given to `AddTooarkInterceptors`   | Implement `ITenantDbContext` in the context, or register `ITenantProvider` as a singleton behind a pool. See the `InnerException` |
+| Message                                                                      | Exception                      | Description                                                                                                                        | Solution                                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Entities.Audit.CurrentUserRequired`                                         | `InternalServerErrorException` | The save needs an author and there is no current user and no `SystemUserId`                                                        | Sign the user in, or set `SystemUserId` for the work done outside a request                                                       |
+| `Entities.Audit.CurrentUserNotResolved`                                      | `InternalServerErrorException` | `ICurrentUser` could not be resolved from the provider given to `AddTooarkInterceptors`                                            | With a pooled context or singleton options, register `ICurrentUser` as a singleton. See the `InnerException`                      |
+| `Entities.Audit.InterceptorNotRegistered`                                    | `InternalServerErrorException` | `AddTooarkInterceptors` was called without the registration                                                                        | Call `AddTooarkEntityFrameworkCore` on the service collection                                                                     |
+| `Entities.Conventions.SoftDeletePropertyNotMapped;{type}`                    | `InternalServerErrorException` | A soft-deletable entity has `Deleted` ignored, as a shadow property or not a `bool`                                                | Map `Deleted` (a property, or a field named `Deleted`); to delete for real, keep it mapped and set `SoftDelete = false`           |
+| `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}`              | `InternalServerErrorException` | A soft-deletable type is under a hierarchy root that does not support soft delete                                                  | Do not map the Tooark base class as the root, or make the hierarchy start at a soft-deletable type                                |
+| `Entities.Conventions.TenantContextRequired;{type}`                          | `InternalServerErrorException` | `ApplyTooarkConventions()` was called without the context, and the model has tenant entities                                       | Implement `ITenantDbContext` in the context and call `ApplyTooarkConventions(this)`                                               |
+| `Entities.Conventions.TenantAnonymousFilter;{type}`                          | `InternalServerErrorException` | The application declared an unnamed query filter on a tenant entity                                                                | Give the filter a name: `HasQueryFilter("Name", ...)`                                                                             |
+| `Entities.Conventions.TenantRootNotSupported;{type};{root}`                  | `InternalServerErrorException` | A tenant type is under a hierarchy root without a tenant                                                                           | Implement `ITenantEntity` on the root of the hierarchy                                                                            |
+| `Entities.Conventions.TenantForeignKeyWithoutTenant;{dependent};{principal}` | `InternalServerErrorException` | With `TenantForeignKeys`, an entity without a tenant references a tenant entity                                                    | Implement `ITenantEntity` on the dependent; in a many-to-many, declare the join entity with a tenant (`UsingEntity<TJoin>`)       |
+| `Entities.Conventions.TenantForeignKeySetNull;{dependent};{principal}`       | `InternalServerErrorException` | With `TenantForeignKeys`, the relationship uses `DeleteBehavior.SetNull`, which would set the `TenantId` to `null` in the database | Use `ClientSetNull`, `Restrict` or `Cascade`                                                                                      |
+| `Entities.Conventions.TenantForeignKeyNotSupported;{dependent};{principal}`  | `InternalServerErrorException` | With `TenantForeignKeys`, the foreign key already uses `TenantId`, but not in the same position on both sides                      | Declare `(TenantId, ...)` pointing to `(TenantId, ...)` of the principal, or leave the tenant out of the foreign key              |
+| `Entities.Conventions.TenantPropertyNotMapped;{type}`                        | `InternalServerErrorException` | `TenantId` is ignored, a shadow property or not a `Guid`                                                                           | Map `public Guid TenantId { get; private set; }`                                                                                  |
+| `Entities.SoftDelete.PropertyNotMapped;{type}`                               | `InternalServerErrorException` | A soft-deletable entity without `Deleted` mapped was removed, with `SoftDelete` on                                                 | Map `Deleted`, or set `SoftDelete = false` to delete for real                                                                     |
+| `Entities.Tenant.NotResolved;{type}`                                         | `InternalServerErrorException` | A tenant entity was added without `TenantId`, and there is no current tenant                                                       | Resolve the tenant (signed-in user, `UseTooarkTenant`), set it in the job scope, or set `TenantId`                                |
+| `Entities.Tenant.Mismatch;{type}`                                            | `InternalServerErrorException` | The entity belongs to another tenant than the current one                                                                          | Write only the rows of the current tenant; administrative code runs without a current tenant                                      |
+| `Entities.Tenant.Changed;{type}`                                             | `InternalServerErrorException` | The `TenantId` of a saved row was changed                                                                                          | Do not move rows between tenants through `SaveChanges`; see [Limitations](#-limitations)                                          |
+| `Entities.Tenant.ProviderNotResolved`                                        | `InternalServerErrorException` | `ITenantProvider` could not be resolved from the provider given to `AddTooarkInterceptors`                                         | Implement `ITenantDbContext` in the context, or register `ITenantProvider` as a singleton behind a pool. See the `InnerException` |
 
 `DbUpdateConcurrencyException` comes from Entity Framework Core, when the row was changed or deleted by someone else after it was read.
+
+With `TenantForeignKeys` on, a reference to a row of another tenant that reaches the database fails with the
+`DbUpdateException` of the provider (a foreign key violation), and changing the `TenantId` of a referenced entity
+fails with the `InvalidOperationException` of Entity Framework Core ("part of a key").
 
 ---
 

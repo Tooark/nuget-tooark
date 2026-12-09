@@ -141,23 +141,105 @@ public class HttpNamedClientTests
     Assert.Equal(30, pagamentos.TotalTimeoutSeconds);
   }
 
-  // Testa se uma opção inválida do cliente com nome falha no registro, e não na primeira requisição
+  // Testa se uma opção inválida do cliente com nome impede o início da aplicação, e não falha só na primeira requisição
   [Fact]
-  public void AddTooarkNamedHttpClient_ShouldThrowOnRegistration_WhenOptionsAreInvalid()
+  public void AddTooarkNamedHttpClient_ShouldThrowOnStart_WhenOptionsAreInvalid()
   {
     // Arrange
-    var services = new ServiceCollection();
-    var configuration = Configuracao(new() { ["HttpClients:modelos:TotalTimeoutSeconds"] = "0" });
+    var daSecao = new ServiceCollection();
+    daSecao.AddTooarkNamedHttpClient("modelos", Configuracao(new() { ["HttpClients:modelos:TotalTimeoutSeconds"] = "0" }));
+    var daAcao = new ServiceCollection();
+    daAcao.AddTooarkNamedHttpClient("modelos", options => options.RetryCount = -1);
 
     // Act
-    var daConfiguracao = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkNamedHttpClient("modelos", configuration));
-    var doCodigo = Assert.Throws<InternalServerErrorException>(() =>
-      services.AddTooarkNamedHttpClient("modelos", options => options.RetryCount = -1));
+    var daConfiguracao = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(daSecao));
+    var doCodigo = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(daAcao));
 
     // Assert
     Assert.Contains("Options.HttpClient.TotalTimeoutInvalid;1;3600", daConfiguracao.GetErrorMessages());
     Assert.Contains("Options.HttpClient.RetryCountInvalid;0;10", doCodigo.GetErrorMessages());
+  }
+
+  // Testa se o endereço base informado num PostConfigure à parte, com o nome do cliente, chega a esse cliente e não
+  // ao cliente padrão
+  [Fact]
+  public void AddTooarkNamedHttpClient_WithBaseAddressFromANamedPostConfigure_ShouldReachThatClient()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkHttpClient(options => options.BaseAddress = "https://padrao.exemplo.com");
+    services.AddTooarkNamedHttpClient("modelos", options => options.BaseAddress = "https://modelos.exemplo.com");
+    services.PostConfigure<HttpClientOptions>("modelos", options => options.BaseAddress = "https://modelos.cofre.exemplo.com");
+
+    // Act
+    ValidateOnStart(services);
+    using var provider = services.BuildServiceProvider();
+    var fabrica = provider.GetRequiredService<IHttpClientFactory>();
+    using var modelos = fabrica.CreateClient("modelos");
+    using var padrao = fabrica.CreateClient(HttpClientService.ClientName);
+
+    // Assert
+    Assert.Equal(new Uri("https://modelos.cofre.exemplo.com/"), modelos.BaseAddress);
+    Assert.Equal(new Uri("https://padrao.exemplo.com/"), padrao.BaseAddress);
+  }
+
+  // Testa se cada cliente com nome tem a própria conferência: o segundo, quebrado à parte, impede o início com a chave
+  [Fact]
+  public void AddTooarkNamedHttpClient_WithTheSecondClientBrokenApart_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkNamedHttpClient("modelos");
+    services.AddTooarkNamedHttpClient("pagamentos");
+    services.PostConfigure<HttpClientOptions>("pagamentos", options => options.RetryCount = 99);
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Contains("Options.HttpClient.RetryCountInvalid;0;10", ex.GetErrorMessages());
+  }
+
+  // Testa se a resiliência de um cliente com nome, decidida no registro, impede o início quando muda à parte
+  [Fact]
+  public void AddTooarkNamedHttpClient_WithResilienceChangedApart_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkNamedHttpClient("modelos");
+    services.PostConfigure<HttpClientOptions>("modelos", options => options.Resilience = false);
+
+    // Act
+    var ex = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.HttpClient.RegistrationOnly;Resilience", ex.Message);
+  }
+
+  // Testa se um nome de opções que não é de nenhum cliente fica fora da conferência
+  [Fact]
+  public void AddTooarkNamedHttpClient_WithOptionsOfAnotherName_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkNamedHttpClient("modelos");
+    services.Configure<HttpClientOptions>("outro", options => options.RetryCount = 99);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var ex = Record.Exception(() => provider.GetRequiredService<IStartupValidator>().Validate());
+    var outras = provider.GetRequiredService<IOptionsMonitor<HttpClientOptions>>().Get("outro");
+
+    // Assert
+    Assert.Null(ex);
+    Assert.Equal(99, outras.RetryCount);
+  }
+
+  // Roda a conferência das opções que o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
   }
 
   // Testa se a configuração estrita aponta a seção do cliente com nome e a chave desconhecida

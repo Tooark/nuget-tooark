@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <PackageId>Tooark.Entities.EntityFrameworkCore</PackageId>
-    <Title>Tooark.Entities.EntityFrameworkCore</Title>
-    <Authors>Paulo Sergio de Freitas Junior</Authors>
-    <PackageTags>tooark, toolkit, entities, entityframeworkcore, audit, softdelete, concurrency, tenant, multitenancy, .NET</PackageTags>
-    <Summary>Entity Framework Core integration for the Tooark entities: audit stamping, soft delete, concurrency and tenant isolation.</Summary>
-    <PackageDescription>Library that plugs the Tooark entities into Entity Framework Core: an interceptor that stamps the audit fields and the tenant, refuses writes to another tenant and turns Remove() into a soft delete, and model conventions for the tenant and soft delete query filters and the concurrency token.</PackageDescription>
-    <Description>Library that plugs the Tooark entities into Entity Framework Core: an interceptor that stamps the audit fields and the tenant, refuses writes to another tenant and turns Remove() into a soft delete, and model conventions for the tenant and soft delete query filters and the concurrency token.</Description>
+    <Description>Library that plugs the Tooark entities into Entity Framework Core: an interceptor that stamps the audit fields and the tenant, refuses writes to another tenant and turns Remove() into a soft delete, and model conventions for the tenant and soft delete query filters, the concurrency token and, optionally, the tenant in the foreign keys.</Description>
+    <PackageTags>tooark;toolkit;entities;entityframeworkcore;audit;soft-delete;concurrency;tenant;multitenancy;.NET</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

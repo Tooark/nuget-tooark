@@ -94,16 +94,66 @@ builder.Services.AddTooarkCache(builder.Configuration);
 builder.Services.AddTooarkCacheDistributed(builder.Configuration);
 ```
 
-Chame **depois** do `AddTooarkCache`: sem o cache, falha no startup com `Cache.NotRegistered`. As opções são lidas com
-a [configuração estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita) e validadas no registro: uma chave
-desconhecida, um valor fora da faixa ou uma connection string ilegível falha no startup. A conexão não é aberta no
-registro, e sim quando o cache a usa pela primeira vez, e a aplicação sobe com o servidor fora do ar. Só o primeiro
-registro vale.
+Chame **depois** do `AddTooarkCache`: sem o cache, falha no registro com `Cache.NotRegistered`. A seção é lida no
+registro com a [configuração
+estrita](https://github.com/Tooark/nuget-tooark/blob/main/README.pt-BR.md#️-configuração-estrita): uma chave
+desconhecida falha ali. Os valores são conferidos no início da aplicação (`ValidateOnStart`), com as opções finais: a
+seção, a `Action` e qualquer `services.Configure<DistributedCacheOptions>` ou `PostConfigure` da aplicação. Um valor
+ausente, fora da faixa ou uma connection string ilegível impede o host de subir; sem host, como numa aplicação de
+console que monta o `ServiceProvider` por conta própria, a falha chega no primeiro uso do cache. Para receber a falha
+logo depois de montar o container, chame `provider.GetService<IStartupValidator>()?.Validate()`. Na 5.0.0 os valores
+eram conferidos no registro, só com a seção e a `Action`, e uma connection string informada num `Configure` à parte
+fazia o registro falhar. A conexão não é aberta no registro, e sim quando o cache a usa pela primeira vez, e a
+aplicação sobe com o servidor fora do ar. Só o primeiro registro vale.
+
+`Backplane` e `DistributedLock` são a exceção: decidem no registro quais serviços existem, então informe-os na seção
+ou na `Action`. Mudá-los num `Configure` à parte, ou numa fonte de configuração adicionada depois do registro, impede
+o host de subir, com `Options.Cache.Distributed.RegistrationOnly`: o registro já decidiu com o valor anterior. Até a
+v5.0.0, a conexão e o motor ignoravam um `Configure` à parte, sem erro.
 
 | Registro                                               | O que registra                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `AddTooarkCacheDistributed(configuration, configure?)` | As opções de `Cache:Distributed`, a conexão, o nível distribuído, o backplane e a trava    |
 | `AddTooarkCacheDistributed(configure)`                 | O mesmo, sem ler a configuração; o `configure` informa `ConnectionString` e `InstanceName` |
+
+### De onde vêm as opções
+
+As opções se somam a partir de três lugares e são conferidas juntas no início da aplicação. O valor conferido no
+início vale até a aplicação reiniciar: uma recarga da configuração depois do início, como a de um `appsettings.json`
+editado com a aplicação no ar, não chega às opções, nem pelo `IOptionsMonitor<T>`, nem aos serviços, não é conferida e
+não derruba a aplicação.
+
+**1. A seção** (`appsettings.json`, a variável de ambiente `Cache__Distributed__ConnectionString`, ou um cofre
+carregado na configuração, como em [Connection string de um cofre](#connection-string-de-um-cofre)):
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+```
+
+**2. A `Action` do registro**, que roda depois da leitura da seção:
+
+```csharp
+builder.Services.AddTooarkCacheDistributed(builder.Configuration,
+    options => options.ConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION"));
+```
+
+**3. Um `services.Configure` ou `PostConfigure` à parte**:
+
+```csharp
+using Tooark.Caching.Distributed.Options;
+
+builder.Services.AddTooarkCacheDistributed(builder.Configuration);
+
+// secretStore: o cliente da aplicação para o cofre de segredos
+builder.Services.PostConfigure<DistributedCacheOptions>(options =>
+    options.ConnectionString = secretStore.Get("redis"));
+```
+
+Um `services.Configure` registrado antes do `AddTooarkCacheDistributed` roda antes da leitura da seção: uma chave que
+também está na seção fica com o valor da seção. Um `Configure` registrado depois e o `PostConfigure` valem por cima
+dela.
+
+`Backplane` e `DistributedLock` só valem na seção ou na `Action`, como acima.
 
 ### Opções — `Cache:Distributed`
 
@@ -189,6 +239,13 @@ O cache não derruba a aplicação junto:
 Com o servidor fora do ar, cada instância serve a própria memória, e as instâncias podem divergir até ele voltar e as
 entradas vencerem. O [fail-safe](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#-fail-safe) do `Tooark.Caching`
 continua valendo no nível de memória.
+
+Nada disso chega à aplicação como erro, e o log é o único sinal: cada falha vai para o `ILogger` da aplicação em
+`Warning` ou acima. O cache compartilhado e o circuito logam na categoria do motor,
+`ZiggyCreatures.Caching.Fusion.FusionCache`; o backplane, em
+`ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`; a trava, em
+`ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker`. Veja os
+[logs](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.pt-BR.md#logs) do `Tooark.Caching`.
 
 ---
 
@@ -318,7 +375,9 @@ instância.
 
 ## ⚠️ Códigos de Erro e Soluções
 
-Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCacheDistributed`):
+Os erros são `InternalServerErrorException`. O `Cache.NotRegistered` e o `Options.Configuration.UnknownKey` são
+lançados no registro (`AddTooarkCacheDistributed`); os demais no início da aplicação, com as opções finais, ou, sem
+host, no primeiro uso do cache:
 
 | Mensagem                                                      | Descrição                                                                  | Solução                                                                 |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -330,6 +389,7 @@ Os erros são `InternalServerErrorException` lançadas no registro (`AddTooarkCa
 | `Options.Cache.Distributed.TimeoutInvalid;{min};{max}`        | `TimeoutMilliseconds` fora de 100 a 60000                                  | Use um valor na faixa                                                   |
 | `Options.Cache.Distributed.LockTimeoutInvalid;{min};{max}`    | `LockTimeoutMilliseconds` fora de 100 a 60000                              | Use um valor na faixa                                                   |
 | `Options.Cache.Distributed.CircuitBreakerInvalid;{min};{max}` | `CircuitBreakerSeconds` fora de 0 a 3600                                   | Use um valor na faixa; `0` desliga o circuito                           |
+| `Options.Cache.Distributed.RegistrationOnly;{option}`         | `Backplane` ou `DistributedLock` mudados num `Configure` à parte           | Informe-os em `Cache:Distributed` ou na `Action` do registro            |
 | `Options.Configuration.UnknownKey;Cache:Distributed;{key}`    | Chave desconhecida em `Cache:Distributed`, com a configuração estrita      | Corrija o nome da chave, ou remova-a da seção                           |
 
 ---

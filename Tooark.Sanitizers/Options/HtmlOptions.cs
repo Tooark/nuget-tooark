@@ -1,4 +1,5 @@
 using Tooark.Exceptions;
+using Tooark.Sanitizers.Internal;
 
 namespace Tooark.Sanitizers.Options;
 
@@ -24,8 +25,8 @@ namespace Tooark.Sanitizers.Options;
 /// <c>AddTooarkSanitizers</c>.
 /// </para>
 /// <para>
-/// As listas são validadas no registro (<c>AddTooarkSanitizers</c>): uma que libera algo inseguro impede a aplicação
-/// de subir. O que não é aceito na sanitização é removido do resultado, sem exceção.
+/// As listas finais são conferidas no início da aplicação (<c>AddTooarkSanitizers</c>): uma que libera algo inseguro
+/// impede a aplicação de subir. O que não é aceito na sanitização é removido do resultado, sem exceção.
 /// </para>
 /// </remarks>
 public class HtmlOptions

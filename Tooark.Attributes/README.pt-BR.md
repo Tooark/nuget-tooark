@@ -151,7 +151,7 @@ Se você configurar `ErrorMessage` ou `ErrorMessageResourceName` no atributo, **
 
 **Valores que não são texto.** O valor é convertido com `ToString()` antes da validação, então um `Uri` ou um tipo próprio com `ToString()` adequado funciona.
 
-**Tempo limite das expressões regulares.** Cada expressão regular roda com limite de 300 ms. Entrada que provoca retrocesso excessivo é **reprovada**, e não deixa a exceção subir do atributo.
+**Tempo limite das expressões regulares.** Cada expressão regular roda com limite de 300 ms (`Validation.DefaultTimeout`, do `Tooark.Validations`). Entrada que provoca retrocesso excessivo é **reprovada**, e não deixa a exceção subir do atributo. As expressões passam pelo `Validation.IsMatch`, e cada padrão compilado fica no cache do `Tooark.Validations`, compartilhado por todos os atributos.
 
 **Erro de configuração.** Configuração impossível — tipo de documento desconhecido, link de vídeo sem provedor — lança `InternalServerErrorException` na primeira validação de um valor preenchido (o valor ausente sai como `Field.Required` antes de a configuração ser conferida). Não é falha do dado, e sim do atributo aplicado no código; as chaves estão em `Tooark.Attributes.Messages.AttributeErrorMessages`.
 

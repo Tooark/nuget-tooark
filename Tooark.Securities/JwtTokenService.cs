@@ -10,6 +10,7 @@ using Tooark.Exceptions;
 using Tooark.Securities.Dtos;
 using Tooark.Securities.Extensions;
 using Tooark.Securities.Interfaces;
+using Tooark.Securities.Internal;
 using Tooark.Securities.Options;
 
 namespace Tooark.Securities;
@@ -105,21 +106,42 @@ public class JwtTokenService : IJwtTokenService
     _jwtOptions = ReadOptions(jwtOptions)
       ?? throw new InternalServerErrorException("Options.NotConfigured");
 
+    // Confere as opções e carrega as chaves, com as mesmas regras do registro
+    _keys = LoadKeys(_jwtOptions);
+  }
+
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Confere as opções do serviço e carrega as chaves. A conferência do início da aplicação usa o mesmo método, para
+  /// falhar antes da primeira injeção.
+  /// </summary>
+  /// <param name="options">Opções de configuração do JWT.</param>
+  /// <returns>As chaves carregadas.</returns>
+  /// <exception cref="InternalServerErrorException">Quando nenhum conjunto de claims (legado ou padrão) está habilitado.</exception>
+  /// <exception cref="InternalServerErrorException">Quando as chaves são inválidas, com as mensagens de <see cref="JwtSigningKeys.Load"/>.</exception>
+  /// <exception cref="InternalServerErrorException">Quando há chave de assinatura e a validade não é maior que zero.</exception>
+  internal static JwtSigningKeys LoadKeys(JwtOptions options)
+  {
     // Um token sem id nem sub não identifica ninguém: falha no startup
-    if (!_jwtOptions.EmitLegacyClaims && !_jwtOptions.EmitStandardClaims)
+    if (!options.EmitLegacyClaims && !options.EmitStandardClaims)
     {
       throw new InternalServerErrorException("Options.Jwt.ClaimsNotConfigured");
     }
 
     // Carrega as chaves com as mesmas regras do esquema de autenticação (fail-fast)
-    _keys = JwtSigningKeys.Load(_jwtOptions, _logger);
+    var keys = JwtSigningKeys.Load(options);
 
     // Com validade zero ou negativa, todo token emitido já nasceria expirado: falha no startup quando há chave de
     // assinatura (o serviço que só valida não emite e não usa o valor)
-    if (_keys.CanCreate && _jwtOptions.ExpirationTime <= 0)
+    if (keys.CanCreate && options.ExpirationTime <= 0)
     {
-      throw new InternalServerErrorException($"Options.Jwt.ExpirationTimeInvalid;{_jwtOptions.ExpirationTime}");
+      throw new InternalServerErrorException($"Options.Jwt.ExpirationTimeInvalid;{options.ExpirationTime}");
     }
+
+    return keys;
   }
 
   #endregion
@@ -197,7 +219,8 @@ public class JwtTokenService : IJwtTokenService
     }
     catch (Exception ex)
     {
-      _logger.LogError("Error validating JWT token.\nException: {exception}", ex);
+      // A falha é absorvida e vira o erro do resultado: o log guarda a exceção, no parâmetro próprio
+      _logger.LogError(ex, "Error validating JWT token.");
 
       return new UserTokenDto("InternalServerError");
     }
@@ -256,7 +279,8 @@ public class JwtTokenService : IJwtTokenService
         return new UserTokenDto("Token.Expired");
 
       case SecurityTokenInvalidSignatureException signatureException:
-        _logger.LogError("Invalid JWT signature detected.\nException: {exception}", signatureException);
+        // Entrada do chamador, e não falha da aplicação: aviso, para um cliente não encher o log de erros
+        _logger.LogWarning(signatureException, "Invalid JWT signature detected.");
 
         return new UserTokenDto("Token.InvalidSignature");
 
@@ -266,7 +290,7 @@ public class JwtTokenService : IJwtTokenService
         return new UserTokenDto("Token.Invalid");
 
       default:
-        _logger.LogError("Error validating JWT token.\nException: {exception}", result.Exception);
+        _logger.LogError(result.Exception, "Error validating JWT token.");
 
         return new UserTokenDto("InternalServerError");
     }

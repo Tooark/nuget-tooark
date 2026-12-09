@@ -7,7 +7,8 @@ using Tooark.Exceptions;
 namespace Tooark.Shared;
 
 /// <summary>
-/// Regras comuns aos pacotes da AWS: validação da região e credenciais lidas de um perfil nomeado.
+/// Regras comuns aos pacotes da AWS: validação da região, região e endereço na configuração do cliente e credenciais
+/// lidas de um perfil nomeado. O endereço do serviço é conferido pelo <c>OptionsGuard</c>.
 /// </summary>
 /// <remarks>
 /// Este arquivo é compilado dentro de cada pacote da AWS (item <c>Compile</c> com <c>Link</c> no .csproj), como
@@ -45,6 +46,49 @@ internal static partial class AwsSdkSupport
     {
       throw new InternalServerErrorException($"{errorKey};{region}");
     }
+  }
+
+  /// <summary>
+  /// Aplica a região e o endereço do serviço à configuração do cliente.
+  /// </summary>
+  /// <typeparam name="T">O tipo da configuração do cliente.</typeparam>
+  /// <param name="config">A configuração do cliente.</param>
+  /// <param name="region">Região das opções, já validada.</param>
+  /// <param name="serviceUrl">Endereço de um serviço compatível, já validado.</param>
+  /// <param name="profile">Perfil escolhido, cuja região vale quando as opções não informam uma.</param>
+  /// <returns>A mesma configuração.</returns>
+  /// <remarks>
+  /// Sem endereço, a região das opções, ou a do perfil, define para onde vão as requisições. Com endereço, ele
+  /// substitui o da AWS, e a região vale só para a assinatura, que é o que o serviço compatível confere.
+  /// </remarks>
+  internal static T Configure<T>(T config, string? region, string? serviceUrl, AwsProfile? profile) where T : ClientConfig
+  {
+    var trimmed = region?.Trim();
+
+    if (string.IsNullOrWhiteSpace(serviceUrl))
+    {
+      if (!string.IsNullOrEmpty(trimmed))
+      {
+        config.RegionEndpoint = RegionEndpoint.GetBySystemName(trimmed);
+      }
+      else if (profile?.Region is { } profileRegion)
+      {
+        // Sem região nas opções, vale a do perfil escolhido
+        config.RegionEndpoint = profileRegion;
+      }
+    }
+    else
+    {
+      // O SDK descarta a região ao receber o endereço: ela passa a valer só para a assinatura
+      config.ServiceURL = serviceUrl.Trim();
+
+      if (!string.IsNullOrEmpty(trimmed))
+      {
+        config.AuthenticationRegion = trimmed;
+      }
+    }
+
+    return config;
   }
 
   /// <summary>

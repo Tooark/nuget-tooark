@@ -58,6 +58,23 @@ public class TooarkDependencyInjectionJwtBearerTests
     }).Build();
   }
 
+  // Roda a validação do início da aplicação, como o host faz ao subir
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Seção HS256 sem o segredo, que a aplicação informa à parte, como um valor lido de um cofre
+  private static IConfiguration SectionWithoutSecret() => new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Algorithm", "HS256" },
+      { $"{JwtOptions.Section}:Issuer", "TestIssuer" },
+      { $"{JwtOptions.Section}:Audience", "TestAudience" }
+    })
+    .Build();
+
   #endregion
 
   // Testa se o esquema Bearer é registrado como padrão, com a chave e os parâmetros das opções Jwt
@@ -176,41 +193,262 @@ public class TooarkDependencyInjectionJwtBearerTests
     Assert.Equal(10, options.ExpirationTime);
   }
 
-  // Testa se a falta da chave de validação falha no registro, e não na primeira requisição
+  // Testa se AddTooarkSecurities seguido de AddTooarkJwtBearer lê a seção uma vez só: o binder acrescenta itens
+  // em arrays, e uma segunda leitura repetiria os emissores e os destinatários
   [Fact]
-  public void AddTooarkJwtBearer_ShouldThrowAtRegistration_WhenValidationKeyIsMissing()
-  {
-    // Arrange
-    var services = CreateServices();
-
-    // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtBearer(PrivateOnlyConfiguration()));
-
-    // Assert
-    Assert.Equal("Options.Jwt.KeyNotConfigured;PublicKey", exception.Message);
-  }
-
-  // Testa se um segredo curto falha no registro com a mesma regra do JwtTokenService
-  [Fact]
-  public void AddTooarkJwtBearer_ShouldThrowAtRegistration_WhenSecretIsTooShort()
+  public void AddTooarkJwtBearer_AfterAddTooarkSecurities_ShouldNotRepeatIssuersAndAudiences()
   {
     // Arrange
     var services = CreateServices();
     var configuration = SymmetricConfiguration(new Dictionary<string, string?>
     {
-      { $"{JwtOptions.Section}:Secret", "short" }
+      { $"{JwtOptions.Section}:Issuers:0", "legacy-api" },
+      { $"{JwtOptions.Section}:Issuers:1", "new-api" },
+      { $"{JwtOptions.Section}:Audiences:0", "web-app" }
     });
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtBearer(configuration));
+    services.AddTooarkSecurities(configuration);
+    services.AddTooarkJwtBearer(configuration);
+    using var provider = services.BuildServiceProvider();
+    var options = provider.GetRequiredService<IOptions<JwtOptions>>().Value;
+
+    // Assert
+    Assert.Equal<string[]>(["legacy-api", "new-api"], options.Issuers!);
+    Assert.Equal<string[]>(["web-app"], options.Audiences!);
+  }
+
+  // Testa se a ação das opções do JWT entra nos parâmetros do handler e nas opções registradas, e a do handler roda
+  // por último
+  [Fact]
+  public void AddTooarkJwtBearer_WithConfigureJwt_ShouldApplyItToTheParametersAndTheOptions()
+  {
+    // Arrange
+    var services = CreateServices();
+
+    // Act
+    services.AddTooarkJwtBearer(
+      SymmetricConfiguration(),
+      jwt => jwt.Audience = "configured-audience",
+      bearer => bearer.Challenge = "Bearer realm=\"tooark\"");
+    using var provider = services.BuildServiceProvider();
+    var bearer = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+    var options = provider.GetRequiredService<IOptions<JwtOptions>>().Value;
+
+    // Assert
+    Assert.Equal("configured-audience", bearer.TokenValidationParameters.ValidAudience);
+    Assert.Equal("configured-audience", options.Audience);
+    Assert.Equal("Bearer realm=\"tooark\"", bearer.Challenge);
+  }
+
+  // Testa se a ação que deixa a chave inválida impede o início da aplicação, mesmo com a seção válida
+  [Fact]
+  public void AddTooarkJwtBearer_WithConfigureJwtThatBreaksTheKey_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = CreateServices();
+    var registration = Record.Exception(() =>
+      services.AddTooarkJwtBearer(SymmetricConfiguration(), jwt => jwt.Secret = "short", null));
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Null(registration);
+    Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
+  }
+
+  // Testa se o segredo informado por um Configure ou PostConfigure à parte, antes ou depois dos registros, chega ao
+  // JwtTokenService e ao esquema Bearer: a aplicação sobe, e o token emitido pelo serviço passa no handler
+  [Theory]
+  [InlineData("PostConfigure", true)]
+  [InlineData("PostConfigure", false)]
+  [InlineData("Configure", true)]
+  [InlineData("Configure", false)]
+  public async Task AddTooarkJwtBearer_WithSecretFromASeparateConfigure_ShouldStartAndAcceptTheTokens(string kind, bool before)
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SectionWithoutSecret();
+    void Secret()
+    {
+      if (kind == "PostConfigure")
+      {
+        services.PostConfigure<JwtOptions>(options => options.Secret = "mysupersecretkey1234567890ABCDEF");
+      }
+      else
+      {
+        services.Configure<JwtOptions>(options => options.Secret = "mysupersecretkey1234567890ABCDEF");
+      }
+    }
+
+    if (before)
+    {
+      Secret();
+    }
+
+    services.AddTooarkSecurities(configuration);
+    services.AddTooarkJwtBearer(configuration);
+
+    if (!before)
+    {
+      Secret();
+    }
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var token = provider.GetRequiredService<IJwtTokenService>().Create(new JwtTokenDto("1", "ana", "7"));
+    var bearer = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+
+    // Act
+    var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, bearer.TokenValidationParameters);
+
+    // Assert
+    Assert.True(result.IsValid);
+  }
+
+  // Testa se o PostConfigure que estraga a chave válida da seção também é conferido no início
+  [Fact]
+  public void AddTooarkJwtBearer_WithPostConfigureThatBreaksTheKey_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkJwtBearer(SymmetricConfiguration());
+    services.PostConfigure<JwtOptions>(options => options.Secret = "short");
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
   }
 
-  // Testa se uma chave pública fora do Base64 falha no registro com o nome da chave, e não com FormatException
+  // Testa se a ação passada só ao AddTooarkJwtToken também chega ao esquema Bearer: os dois leem as mesmas opções
+  // finais, e o token emitido pelo serviço passa no handler
   [Fact]
-  public void AddTooarkJwtBearer_ShouldThrowAtRegistration_WhenPublicKeyIsNotBase64()
+  public async Task AddTooarkJwtBearer_WithConfigureOnlyOnTheTokenService_ShouldAcceptItsTokens()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SymmetricConfiguration();
+    services.AddTooarkJwtToken(configuration, jwt => jwt.Audience = "configured-audience");
+    services.AddTooarkJwtBearer(configuration);
+    using var provider = services.BuildServiceProvider();
+    var token = provider.GetRequiredService<IJwtTokenService>().Create(new JwtTokenDto("1", "ana", "7"));
+    var bearer = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+
+    // Act
+    var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, bearer.TokenValidationParameters);
+
+    // Assert
+    Assert.True(result.IsValid);
+    Assert.Equal("configured-audience", bearer.TokenValidationParameters.ValidAudience);
+  }
+
+  // Testa se a conferência da chave de validação vale só para as opções sem nome, as que o esquema recebe
+  [Fact]
+  public void AddTooarkJwtBearer_WithNamedOptions_ShouldNotValidateThem()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkJwtBearer(SymmetricConfiguration());
+    services.Configure<JwtOptions>("outro", options => options.Secret = "short");
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var named = provider.GetRequiredService<IOptionsMonitor<JwtOptions>>().Get("outro");
+
+    // Assert
+    Assert.Equal("short", named.Secret);
+  }
+
+  // Testa se, com a mesma ação passada aos dois métodos, o token emitido pelo serviço passa no handler
+  [Fact]
+  public async Task AddTooarkJwtBearer_WithTheSameConfigureAsTheTokenService_ShouldAcceptItsTokens()
+  {
+    // Arrange
+    var services = CreateServices();
+    var configuration = SymmetricConfiguration();
+    void ConfigureJwt(JwtOptions jwt) => jwt.Audience = "configured-audience";
+
+    services.AddTooarkJwtToken(configuration, ConfigureJwt);
+    services.AddTooarkJwtBearer(configuration, ConfigureJwt, null);
+    using var provider = services.BuildServiceProvider();
+    var token = provider.GetRequiredService<IJwtTokenService>().Create(new JwtTokenDto("1", "ana", "7"));
+    var bearer = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+
+    // Act
+    var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, bearer.TokenValidationParameters);
+
+    // Assert
+    Assert.True(result.IsValid);
+    Assert.Equal("configured-audience", result.Claims["aud"]);
+  }
+
+  // Testa se as duas sobrecargas convivem: a original continua com a ação do handler opcional, e a nova exige as
+  // duas ações, para que uma lambda nunca fique ambígua entre elas
+  [Fact]
+  public void AddTooarkJwtBearer_Overloads_ShouldKeepTheOriginalSignature()
+  {
+    // Arrange
+    var original = typeof(TooarkDependencyInjection).GetMethod(
+      nameof(TooarkDependencyInjection.AddTooarkJwtBearer),
+      [typeof(IServiceCollection), typeof(IConfiguration), typeof(Action<JwtBearerOptions>)]);
+    var withConfigure = typeof(TooarkDependencyInjection).GetMethod(
+      nameof(TooarkDependencyInjection.AddTooarkJwtBearer),
+      [typeof(IServiceCollection), typeof(IConfiguration), typeof(Action<JwtOptions>), typeof(Action<JwtBearerOptions>)]);
+
+    // Act
+    var services = CreateServices();
+    services.AddTooarkJwtBearer(SymmetricConfiguration(), bearer => bearer.SaveToken = true);
+    using var provider = services.BuildServiceProvider();
+    var bearer = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+
+    // Assert
+    Assert.NotNull(original);
+    Assert.True(original.GetParameters()[2].HasDefaultValue);
+    Assert.NotNull(withConfigure);
+    Assert.All(withConfigure.GetParameters().Skip(2), parameter => Assert.False(parameter.HasDefaultValue));
+    Assert.True(bearer.SaveToken);
+  }
+
+  // Testa se a falta da chave de validação impede o início da aplicação, e não espera a primeira requisição
+  [Fact]
+  public void AddTooarkJwtBearer_ShouldThrowOnStart_WhenValidationKeyIsMissing()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkJwtBearer(PrivateOnlyConfiguration());
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Jwt.KeyNotConfigured;PublicKey", exception.Message);
+  }
+
+  // Testa se um segredo curto impede o início da aplicação com a mesma regra do JwtTokenService
+  [Fact]
+  public void AddTooarkJwtBearer_ShouldThrowOnStart_WhenSecretIsTooShort()
+  {
+    // Arrange
+    var services = CreateServices();
+    services.AddTooarkJwtBearer(SymmetricConfiguration(new Dictionary<string, string?>
+    {
+      { $"{JwtOptions.Section}:Secret", "short" }
+    }));
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.Jwt.SecretTooShort;32", exception.Message);
+  }
+
+  // Testa se uma chave pública fora do Base64 impede o início da aplicação com o nome da chave, e não com
+  // FormatException
+  [Fact]
+  public void AddTooarkJwtBearer_ShouldThrowOnStart_WhenPublicKeyIsNotBase64()
   {
     // Arrange - PEM PKCS#1 (BEGIN RSA PUBLIC KEY), que as opções não removem
     using var rsa = RSA.Create(2048);
@@ -220,9 +458,10 @@ public class TooarkDependencyInjectionJwtBearerTests
       { $"{JwtOptions.Section}:Algorithm", "RS256" },
       { $"{JwtOptions.Section}:PublicKey", rsa.ExportRSAPublicKeyPem() }
     }).Build();
+    services.AddTooarkJwtBearer(configuration);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkJwtBearer(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.Jwt.PublicKey.InvalidFormat", exception.Message);
@@ -271,22 +510,22 @@ public class TooarkDependencyInjectionJwtBearerTests
     Assert.Equal("HS256", provider.GetRequiredService<IOptions<JwtOptions>>().Value.Algorithm);
   }
 
-  // Testa se a validade não é conferida pelo esquema Bearer, que só valida tokens
+  // Testa se a validade não é conferida pelo esquema Bearer, que só valida tokens: a aplicação sobe
   [Fact]
-  public void AddTooarkJwtBearer_WithExpirationTimeZero_ShouldRegister()
+  public void AddTooarkJwtBearer_WithExpirationTimeZero_ShouldStart()
   {
     // Arrange
     var services = CreateServices();
-    var configuration = SymmetricConfiguration(new Dictionary<string, string?>
+    services.AddTooarkJwtBearer(SymmetricConfiguration(new Dictionary<string, string?>
     {
       { $"{JwtOptions.Section}:ExpirationTime", "0" }
-    });
+    }));
 
     // Act
-    var result = services.AddTooarkJwtBearer(configuration);
+    var exception = Record.Exception(() => ValidateOnStart(services));
 
     // Assert
-    Assert.Same(services, result);
+    Assert.Null(exception);
   }
 
   // Testa se o método devolve a mesma coleção para encadeamento

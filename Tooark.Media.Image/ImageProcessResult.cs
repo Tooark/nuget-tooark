@@ -30,6 +30,22 @@ public sealed class ImageProcessResult
   public required bool SourceAnimated { get; init; }
 
   /// <summary>
+  /// O que se sabe da imagem original, na mesma forma que o <c>ProbeAsync</c> devolve: formato, dimensões de exibição e
+  /// animação.
+  /// </summary>
+  /// <remarks>
+  /// Reúne <see cref="SourceFormat"/>, <see cref="SourceWidth"/>, <see cref="SourceHeight"/> e
+  /// <see cref="SourceAnimated"/>, como o <c>Source</c> do resultado do vídeo.
+  /// </remarks>
+  public ImageInfo Source => new()
+  {
+    Format = SourceFormat,
+    Width = SourceWidth,
+    Height = SourceHeight,
+    Animated = SourceAnimated,
+  };
+
+  /// <summary>
   /// Variantes geradas, na ordem do pedido.
   /// </summary>
   public required IReadOnlyList<ImageVariantResult> Variants { get; init; }

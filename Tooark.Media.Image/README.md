@@ -126,10 +126,47 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration)
-and validated at registration: a value out of range stops the application at startup with
-`Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. The `Action` is applied over the section. Only the first
-registration sets the options of the service.
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
+(`ValidateOnStart`), with the final options, which the service receives: a value out of range stops the application
+from starting with `Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on
+the first injection of the service. To get the failure right after building the container, call
+`provider.GetService<IStartupValidator>()?.Validate()`. Only the first registration sets the options of the service:
+the second call only checks its own section. The ImageMagick security policy is applied at registration itself, and
+the resource limits when the application starts, with the final options.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json` or another configuration source):
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkMediaImage(builder.Configuration, options => options.DefaultQuality = 80);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module:
+
+```csharp
+using Tooark.Media.Image.Options;
+
+builder.Services.AddTooarkMediaImage(builder.Configuration);
+
+builder.Services.PostConfigure<MediaImageOptions>(options => options.MaxPixels = 40_000_000);
+```
+
+A `services.Configure` registered before `AddTooarkMediaImage` runs before the section is read: a key that is also in
+the section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### Options — `Media:Image`
 
@@ -208,6 +245,8 @@ public interface IImageProcessor
   enough to refuse an upload in the request, before queueing the processing.
 - **`ProcessAsync`** decodes the image once and generates the variants in the order requested. The content is read from
   its current position and is not closed. The work takes CPU and memory of the instance: in an API, run it in a worker.
+  The result describes the original in `Source`, an `ImageInfo` like the one `ProbeAsync` returns (the same values as
+  `SourceFormat`, `SourceWidth`, `SourceHeight` and `SourceAnimated`).
 
 ### Variants — `ImageVariant`
 
@@ -219,6 +258,10 @@ public interface IImageProcessor
 | `MaxHeight` | none     | Maximum height, from 1 to 16384                                                                       |
 | `Fit`       | `Inside` | `Inside`: the whole image inside the box. `Cover`: the box filled, the excess cropped from the center |
 | `Quality`   | options  | From 1 to 100, for WebP, AVIF and JPEG; PNG is lossless and ignores it                                |
+
+A request takes up to 16 variants. The limits are public constants of `ImageVariant`, for an application that checks
+its own variant list against them: `MaximumCount` (16 variants), `MaximumNameLength` (64 characters) and `MaximumSize`
+(16384 pixels).
 
 Neither fit ever upscales, and both keep the aspect ratio:
 

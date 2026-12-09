@@ -76,9 +76,16 @@ public class TooarkDependencyInjectionPasswordHashTests
     Assert.Equal(700_000, options.Iterations);
   }
 
-  // Testa se opções fracas falham no registro, e não no primeiro hash
+  // Confere as opções como o host faz ao subir (ValidateOnStart)
+  private static void ValidateOnStart(IServiceCollection services)
+  {
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+  }
+
+  // Testa se opções fracas impedem o início da aplicação, e não esperam o primeiro hash
   [Fact]
-  public void AddTooarkPasswordHash_ShouldThrowAtRegistration_WhenIterationsAreTooLow()
+  public void AddTooarkPasswordHash_ShouldThrowOnStart_WhenIterationsAreTooLow()
   {
     // Arrange
     var services = new ServiceCollection();
@@ -86,12 +93,84 @@ public class TooarkDependencyInjectionPasswordHashTests
     {
       { $"{PasswordHashOptions.Section}:Iterations", "1000" }
     });
+    services.AddTooarkPasswordHash(configuration);
 
     // Act
-    var exception = Assert.Throws<InternalServerErrorException>(() => services.AddTooarkPasswordHash(configuration));
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
 
     // Assert
     Assert.Equal("Options.PasswordHash.IterationsTooLow;100000", exception.Message);
+  }
+
+  // Testa se as iterações baixas da seção, corrigidas num PostConfigure à parte, deixam a aplicação subir e chegam ao
+  // hash
+  [Fact]
+  public void AddTooarkPasswordHash_WithIterationsFixedInAPostConfigure_ShouldStartAndHashWithThem()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    var configuration = Configuration(new Dictionary<string, string?>
+    {
+      { $"{PasswordHashOptions.Section}:Iterations", "1000" }
+    });
+    services.AddTooarkPasswordHash(configuration);
+    services.PostConfigure<PasswordHashOptions>(options => options.Iterations = 650_000);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var hash = provider.GetRequiredService<IPasswordHashService>().Hash("senha");
+
+    // Assert
+    Assert.Contains("$i=650000$", hash);
+  }
+
+  // Testa se um tamanho de salt abaixo do mínimo num services.Configure à parte impede o início da aplicação, e não
+  // espera o primeiro hash
+  [Fact]
+  public void AddTooarkPasswordHash_WithWeakSaltFromASeparateConfigure_ShouldThrowOnStart()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkPasswordHash();
+    services.Configure<PasswordHashOptions>(options => options.SaltSize = 8);
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => ValidateOnStart(services));
+
+    // Assert
+    Assert.Equal("Options.PasswordHash.SaltSizeTooSmall;16", exception.Message);
+  }
+
+  // Testa se, sem host, as opções fracas falham na primeira injeção do serviço, e não no registro
+  [Fact]
+  public void AddTooarkPasswordHash_WithWeakOptionsAndWithoutHost_ShouldThrowOnFirstUse()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+    services.AddTooarkPasswordHash(configure: options => options.HashSize = 16);
+    using var provider = services.BuildServiceProvider();
+
+    // Act
+    var exception = Assert.Throws<InternalServerErrorException>(() => provider.GetRequiredService<IPasswordHashService>());
+
+    // Assert
+    Assert.Equal("Options.PasswordHash.HashSizeTooSmall;32", exception.Message);
+  }
+
+  // Testa se chamar o registro duas vezes deixa uma só conferência das opções
+  [Fact]
+  public void AddTooarkPasswordHash_CalledTwice_ShouldRegisterASingleValidator()
+  {
+    // Arrange
+    var services = new ServiceCollection();
+
+    // Act
+    services.AddTooarkPasswordHash();
+    services.AddTooarkPasswordHash();
+
+    // Assert
+    Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<PasswordHashOptions>));
   }
 
   // Testa se chamar duas vezes não duplica o registro do serviço

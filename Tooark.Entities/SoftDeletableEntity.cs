@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 using Tooark.ValueObjects;
 
@@ -12,8 +13,9 @@ namespace Tooark.Entities;
 /// <remarks>
 /// Herda de <see cref="DetailedEntity"/> para incluir informações para auditoria.
 /// Esta classe é usada para representar entidades que podem ser excluídas logicamente.
+/// Implementa <see cref="ISoftDeletable"/>.
 /// </remarks>
-public abstract class SoftDeletableEntity : DetailedEntity
+public abstract class SoftDeletableEntity : DetailedEntity, ISoftDeletable
 {
   #region Constructors
 

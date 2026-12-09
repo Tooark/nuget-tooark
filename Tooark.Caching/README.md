@@ -116,18 +116,58 @@ builder.Services.AddTooarkCache(options => options.DefaultDurationSeconds = 300)
 builder.Services.AddTooarkCache(builder.Configuration, options => options.FailSafe.MaxStaleSeconds = 600);
 ```
 
-The options are read with the [strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration) and validated at
-registration: an unknown key or a value out of range fails at startup with `InternalServerErrorException`, not at the
-first read of the cache. The `Cache:Distributed` subsection belongs to `Tooark.Caching.Distributed`, which checks it
-against its own options. Only the first registration counts.
+The section is read at registration with the [strict
+configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
+fails there. The values are checked when the application starts (`ValidateOnStart`), with the final options, which the
+engine and the Bloom filter receive: a missing or out-of-range value keeps the host from starting with
+`InternalServerErrorException`, instead of waiting for the first read of the cache. Without a host, as in a console
+application that builds the `ServiceProvider` itself, the failure comes on the first use of the cache. To get the
+failure right after building the container, call `provider.GetService<IStartupValidator>()?.Validate()`. The
+`Cache:Distributed` subsection belongs to `Tooark.Caching.Distributed`, which checks it against its own options. Only
+the first registration counts: the second call only checks its own section, and its `Action` and its values don't
+reach the options.
 
-| Registration                                | What it registers                                                                                             |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `AddTooarkCache(configuration, configure?)` | The options of the `Cache` section, `ICacheService` (scoped), the engine and `ICacheBloomFilter` (singletons) |
-| `AddTooarkCache(configure)`                 | The same, without reading the configuration; `configure` must set `DefaultDurationSeconds`                    |
+| Registration                                | What it registers                                                                                                      |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `AddTooarkCache(configuration, configure?)` | The options of the `Cache` section, `ICacheService` (scoped), the engine and `ICacheBloomFilter` (singletons)          |
+| `AddTooarkCache(configure)`                 | The same, without reading the configuration; `DefaultDurationSeconds` comes from `configure` or a separate `Configure` |
 
 `ICacheService` is scoped because it reads the tenant of the request. In a singleton or a background service, create a
 scope, as for the `DbContext`.
+
+### Where the options come from
+
+The options add up from three places and are checked together when the application starts. The value checked at start
+holds until the application restarts: a configuration reload after the start, such as an `appsettings.json` edited
+while the application runs, reaches neither the options, not even through `IOptionsMonitor<T>`, nor the services, is
+not checked and does not bring down the application.
+
+**1. The section** (`appsettings.json`, the environment variable `Cache__DefaultDurationSeconds` or another
+configuration source):
+
+```csharp
+builder.Services.AddTooarkCache(builder.Configuration);
+```
+
+**2. The `Action` of the registration**, which runs after the section is read:
+
+```csharp
+builder.Services.AddTooarkCache(builder.Configuration, options => options.DefaultDurationSeconds = 300);
+```
+
+**3. A separate `services.Configure` or `PostConfigure`**, such as one from an application module that decides the
+durations:
+
+```csharp
+using Tooark.Caching.Options;
+
+builder.Services.AddTooarkCache(builder.Configuration);
+
+builder.Services.PostConfigure<CacheOptions>(options => options.DefaultDurationSeconds = 120);
+```
+
+A `services.Configure` registered before `AddTooarkCache` runs before the section is read: a key that is also in the
+section keeps the section's value. A `Configure` registered after it and a `PostConfigure` apply on top of it.
 
 ### Options — `Cache`
 
@@ -403,6 +443,32 @@ builder.Services.AddTooarkOpenTelemetry(builder.Configuration, options =>
 });
 ```
 
+### Logs
+
+The engine writes to the `ILogger` of the application, when the application registers logging. The fail-safe, the
+circuit and the time limits absorb the failures, so the log is the only sign of them: a factory that failed and was
+covered by the fail-safe, a server that is down or slow, a value that no longer deserializes. The categories are the
+engine's:
+
+| Category                                                                         | What it logs                                                     |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `ZiggyCreatures.Caching.Fusion.FusionCache`                                      | The engine: memory, factory, fail-safe and the distributed level |
+| `ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis.RedisBackplane`      | The backplane, with `Tooark.Caching.Distributed`                 |
+| `ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis.RedisDistributedLocker` | The distributed lock, with `Tooark.Caching.Distributed`          |
+
+The failures go at `Warning` or above, and the step-by-step detail of each call at `Debug` and `Trace`. To keep only
+the failures, filter by the common prefix:
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "ZiggyCreatures.Caching.Fusion": "Warning"
+    }
+  }
+}
+```
+
 ---
 
 ## 📝 Usage Examples
@@ -507,8 +573,9 @@ await cache.RemoveByTagAsync("reports", cancellationToken: cancellationToken);  
 
 ## ⚠️ Error Codes and Solutions
 
-Configuration errors are `InternalServerErrorException` thrown at registration (`AddTooarkCache`), and again when the
-engine is created, if `services.Configure<CacheOptions>` changed the options afterwards:
+Configuration errors are `InternalServerErrorException`. The errors of the options come **when the application
+starts**, with the final options, or, without a host, on the first use of the cache; an unknown key in the section
+comes **at registration** (`AddTooarkCache`):
 
 | Message                                                    | Description                                             | Solution                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------- |

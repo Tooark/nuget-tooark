@@ -138,8 +138,16 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   handler and caches nothing. Data of no tenant uses `Scope = ECacheScope.Shared`. See the
   [tenant rule](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Caching/README.md#-tenant-isolation).
 - **Eager refresh:** off for the queries unless `CacheOptions` sets `EagerRefresh = true`. The background refresh runs
-  the handler after the request ended, when its `DbContext` is already disposed: turn it on only for a handler that does
-  not depend on the request's scope.
+  the handler after the request ended, when its `DbContext` is already disposed: turn it on only for a handler that
+  does not depend on the request's scope. The handler of these queries runs where the cache engine calls it, outside
+  the caller's synchronization context.
+- **Synchronization context:** in an application with one (Blazor Server, WPF, WinForms, MAUI), the handler starts on
+  the caller's context, also with the distributed level of `Tooark.Caching.Distributed`, which reads Redis before
+  calling it on a thread-pool thread; the `AsyncLocal` values reach it. So, with Redis, blocking the thread of the
+  context while waiting for `SendAsync` (`.Result`, `.Wait()`) hangs, even with a synchronous handler: the handler
+  waits for the thread that is blocked. With memory only, the call hangs when the handler waits for something that
+  comes back to the context. Use `await`. See the
+  [`Tooark.Mediator` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.md).
 - **Fail-safe:** applies as in `Tooark.Caching`. A `TooarkException` 4xx from the handler (except 408 and 429) is an
   answer: it reaches the caller and drops the expired response.
 
@@ -211,8 +219,8 @@ command ends; they remove nothing.
   another one, in the same scope, adds its removals to the outermost. Two commands running side by side in the same
   scope (the handlers of a notification with `ParallelWhenAll`, for instance) each remove after their own end. A
   command dispatched through another scope removes after its own end. The unit of work of
-  `Tooark.Mediator.EntityFrameworkCore` still assumes one dispatch at a time per scope: with it registered, do not
-  dispatch commands in parallel in the same scope.
+  `Tooark.Mediator.EntityFrameworkCore` takes one command at a time per scope: with it registered, a command
+  dispatched beside another one in the same scope is refused with `UnitOfWork.CommandOverlap`.
 - **Responses are shared.** In memory, every caller gets the same instance: return immutable DTOs, never tracked
   entities. With the distributed level, the response must make the round trip through `System.Text.Json`.
 

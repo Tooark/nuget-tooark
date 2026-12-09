@@ -197,4 +197,98 @@ public class RegexValidationTests
     // Assert
     Assert.Equal(300, Validation.DefaultTimeout);
   }
+
+  // Testa que a constante pública do limite do cache de expressões regulares tem o valor esperado
+  [Fact]
+  public void RegexCacheLimit_ShouldBePubliclyConsultable()
+  {
+    // Assert
+    Assert.Equal(256, Validation.RegexCacheLimit);
+  }
+
+  // Testa que padrões além do limite do cache continuam validando certo, na primeira vez e nas seguintes
+  [Fact]
+  public void Match_ShouldKeepValidating_WhenPatternsExceedCacheLimit()
+  {
+    // Arrange
+    var prefix = Guid.NewGuid().ToString("N");
+    var patterns = Enumerable.Range(0, Validation.RegexCacheLimit + 20).Select(index => $"^{prefix}-{index}$").ToList();
+
+    // Act
+    var firstRound = patterns.Select((pattern, index) => Validate($"{prefix}-{index}", $"{prefix}-{index}x", pattern)).ToList();
+    var secondRound = patterns.Select((pattern, index) => Validate($"{prefix}-{index}", $"{prefix}-{index}x", pattern)).ToList();
+
+    // Assert
+    Assert.All(firstRound, result => Assert.Equal((0, 1, 1, 0), result));
+    Assert.All(secondRound, result => Assert.Equal((0, 1, 1, 0), result));
+  }
+
+  // Testa que o IsMatch devolve verdadeiro quando o valor corresponde ao padrão e falso quando não corresponde
+  [Theory]
+  [InlineData("12345-678", true)]
+  [InlineData("12345678", false)]
+  [InlineData("", false)]
+  [InlineData(null, false)]
+  public void IsMatch_ShouldReturnWhetherValueMatches(string? valor, bool esperado)
+  {
+    // Arrange
+    var padrao = @"^\d{5}-\d{3}$";
+
+    // Act
+    var resultado = Validation.IsMatch(valor, padrao);
+
+    // Assert
+    Assert.Equal(esperado, resultado);
+  }
+
+  // Testa que o IsMatch trata o valor nulo como texto vazio
+  [Fact]
+  public void IsMatch_ShouldTreatNullAsEmpty()
+  {
+    // Arrange
+    var padrao = "^$";
+
+    // Act
+    var resultado = Validation.IsMatch(null, padrao);
+
+    // Assert
+    Assert.True(resultado);
+  }
+
+  // Testa que o IsMatch devolve falso, sem exceção, quando o tempo limite padrão acaba
+  [Fact]
+  public void IsMatch_ShouldReturnFalse_WhenTheTimeRunsOut()
+  {
+    // Arrange: um padrão com backtracking catastrófico e uma entrada que não termina a tempo
+    var valor = new string('a', 40) + "!";
+
+    // Act
+    var resultado = Validation.IsMatch(valor, @"^(a+)+$");
+
+    // Assert
+    Assert.False(resultado);
+  }
+
+  // Testa que o IsMatch lança ArgumentNullException quando o padrão é nulo
+  [Fact]
+  public void IsMatch_ShouldThrow_WhenPatternIsNull()
+  {
+    // Arrange
+    string padrao = null!;
+
+    // Act
+    var exception = Assert.Throws<ArgumentNullException>(() => Validation.IsMatch("valor", padrao));
+
+    // Assert
+    Assert.Equal("pattern", exception.ParamName);
+  }
+
+  // Valida um valor que corresponde e outro que não corresponde ao padrão, com Match e NotMatch
+  private static (int MatchValid, int MatchInvalid, int NotMatchValid, int NotMatchInvalid) Validate(string matching, string other, string pattern) =>
+  (
+    new Validation().Match(matching, pattern, "Codigo").Notifications.Count,
+    new Validation().Match(other, pattern, "Codigo").Notifications.Count,
+    new Validation().NotMatch(matching, pattern, "Codigo").Notifications.Count,
+    new Validation().NotMatch(other, pattern, "Codigo").Notifications.Count
+  );
 }

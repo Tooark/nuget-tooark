@@ -13,8 +13,11 @@ namespace Tooark.Secrets.Options;
 /// Credentials do Google, auth Kubernetes ou AppRole no Vault).
 /// </para>
 /// <para>
-/// As opções são validadas no registro, e um valor inválido impede a aplicação de subir. Com a configuração estrita
-/// do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece também impede.
+/// A fonte de configuração confere as opções ao ser adicionada; o registro do <see cref="Interfaces.ISecretService"/>
+/// confere a seção ali e os valores no início da aplicação, com as opções finais, que incluem um
+/// <c>services.Configure</c> ou <c>PostConfigure</c> da aplicação. Um valor inválido impede a aplicação de subir. Com
+/// a configuração estrita do Tooark, ligada por padrão, uma chave da seção que o provedor em uso não conhece falha no
+/// registro.
 /// </para>
 /// </remarks>
 public class SecretsOptions
@@ -88,7 +91,8 @@ public class SecretsOptions
   /// </para>
   /// <para>
   /// Não vale para as leituras do <see cref="Interfaces.ISecretService"/>, que seguem o <c>CancellationToken</c> de
-  /// quem chama. Aceita de 1 a <see cref="MaximumTimeoutSeconds"/> segundos (300); fora
+  /// quem chama e o tempo de cada chamada do provedor (no Vault, o <c>RequestTimeoutSeconds</c>; na AWS e no Google,
+  /// o padrão do cliente de cada um). Aceita de 1 a <see cref="MaximumTimeoutSeconds"/> segundos (300); fora
   /// disso a aplicação não sobe, com <c>Options.Secrets.TimeoutInvalid</c>, mesmo com <see cref="Optional"/>.
   /// </para>
   /// </remarks>
@@ -107,8 +111,9 @@ public class SecretsOptions
   /// </para>
   /// <para>
   /// O cache fica na memória do processo, por nome, com a caixa exata. Um segredo inexistente não entra no cache, para
-  /// ser lido assim que for criado. O <c>GetFieldAsync</c> usa o mesmo cache. Não afeta a fonte de configuração, lida
-  /// uma vez no startup.
+  /// ser lido assim que for criado. O valor vencido sai da memória na leitura seguinte do mesmo nome, antes da consulta
+  /// ao cofre, mesmo que ela falhe ou não encontre o segredo; um nome que não é lido de novo fica guardado. O
+  /// <c>GetFieldAsync</c> usa o mesmo cache. Não afeta a fonte de configuração, lida uma vez no startup.
   /// </para>
   /// </remarks>
   public int CacheMinutes { get; set; } = 5;
@@ -125,10 +130,7 @@ public class SecretsOptions
   {
     // Fora do intervalo, o startup ficaria preso por horas ou a carga estouraria o temporizador e, com a fonte
     // opcional, a aplicação subiria sem os valores do cofre
-    if (TimeoutSeconds is < 1 or > MaximumTimeoutSeconds)
-    {
-      throw new InternalServerErrorException($"Options.Secrets.TimeoutInvalid;1;{MaximumTimeoutSeconds}");
-    }
+    OptionsGuard.Range("Options.Secrets.TimeoutInvalid", TimeoutSeconds, 1, MaximumTimeoutSeconds);
 
     if (CacheMinutes < 0)
     {

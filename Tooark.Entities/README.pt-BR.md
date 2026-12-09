@@ -45,6 +45,21 @@ As entidades recebem Value Objects do pacote `Tooark.ValueObjects` — `CreatedB
 `DeletedBy`, `RestoredBy`, `FileStorage` e `Title` — e guardam o valor já convertido. O que entra é o
 objeto de valor (`CreatedBy`); o que a entidade expõe é o `Guid` (`CreatedById`).
 
+### Interfaces de capacidade
+
+| Interface        | Implementada por                         | Descrição                                           |
+| ---------------- | ---------------------------------------- | --------------------------------------------------- |
+| `ISoftDeletable` | `SoftDeletableEntity`, `AuditableEntity` | A entidade suporta exclusão lógica (`bool Deleted`) |
+| `IVersioned`     | `VersionedEntity`, `AuditableEntity`     | A entidade tem versão (`long Version`)              |
+
+As três classes herdam de `DetailedEntity` lado a lado, então as interfaces reconhecem a exclusão lógica e a versão sem
+testar cada classe: `entity is ISoftDeletable`. Elas ficam no namespace `Tooark.Entities.Interfaces`. O
+[`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-convenções)
+aplica por elas o filtro de excluídos e o token de concorrência. Uma entidade da aplicação que as implementa sem uma
+das classes base recebe o filtro e o token, mas não tem autor na exclusão lógica nem incremento automático da versão.
+O `Deleted` dela precisa estar mapeado como `bool`: sem ele, as convenções e o interceptor lançam exceção em vez de
+apagar a linha.
+
 ### Interfaces de tenant
 
 | Interface                             | Descrição                                                                    |
@@ -173,7 +188,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
 - **Métodos**
   - `SetUpdatedBy(UpdatedBy updatedById)` — atualiza e incrementa a versão
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `IVersioned`.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-versionada).
 
@@ -189,7 +204,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `SetDeleted(UpdatedBy changedById)` — marca como deletada e atualiza; ignorada se já estiver deletada
   - `SetRestored(UpdatedBy changedById)` — restaura e atualiza; ignorada se não estiver deletada
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `ISoftDeletable`.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-deletável).
 
@@ -211,7 +226,7 @@ fluxo. Quem quer interromper usa `EnsureNotDeleted()`, que lança.
   - `SetDeleted(DeletedBy deletedById)` — marca como deletada, registra o usuário e a data da exclusão, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se já estiver deletada
   - `SetRestored(RestoredBy restoredById)` — restaura, registra o usuário e a data da restauração, atualiza `UpdatedById`/`UpdatedAt` e incrementa a versão; ignorada se não estiver deletada. `DeletedById` e `DeletedAt` guardam a última exclusão
 - **Observações**
-  - Herda de `DetailedEntity`.
+  - Herda de `DetailedEntity` e implementa `IVersioned` e `ISoftDeletable`. Não herda de `VersionedEntity` nem de `SoftDeletableEntity`: para reconhecer a capacidade, teste as interfaces, e não essas classes.
   - Em caso de dados inválidos, lança `BadRequestException`.
   - [Exemplos de Uso](#entidade-auditável).
 
@@ -260,6 +275,9 @@ referência ao Entity Framework Core nem ao ASP.NET Core, para que todo pacote q
   - Combina com qualquer classe base: `AuditableEntity, ITenantEntity`, `DetailedEntity, ITenantEntity` e assim por
     diante.
   - `Guid.Empty` indica que a entidade nova ainda não recebeu um tenant.
+  - Implemente em toda entidade que guarda dados de um cliente, inclusive nos filhos cujo pai já tem tenant: o filtro
+    vale para a entidade consultada, e um filho sem tenant é lido por qualquer tenant (veja
+    [Tabelas sem tenant](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#tabelas-sem-tenant)).
   - [Exemplos de Uso](#entidade-com-tenant).
 
 ### ITenantProvider

@@ -18,8 +18,9 @@ namespace Tooark.Media.Image.Internal;
 /// </para>
 /// <para>
 /// A política não depende das opções: ela é o teto (os formatos que o pacote sabe ler e escrever), e as opções só
-/// estreitam. Os limites de recursos acompanham as opções, e entre vários registros vale o maior valor de cada um, para
-/// que um registro com limites menores não derrube o processamento de outro.
+/// estreitam. Os limites de recursos acompanham as opções finais, aplicados no início da aplicação e na criação do
+/// serviço, e entre vários registros vale o maior valor de cada um, para que um registro com limites menores não
+/// derrube o processamento de outro.
 /// </para>
 /// </remarks>
 internal static class MagickEnvironment
@@ -124,6 +125,22 @@ internal static class MagickEnvironment
   #region Internal Methods
 
   /// <summary>
+  /// Aplica a política de segurança, na primeira chamada, sem tocar nos limites de recursos.
+  /// </summary>
+  /// <remarks>
+  /// O registro chama este método: a política precisa valer antes de qualquer imagem do processo, e não depende das
+  /// opções. Os limites dependem das opções finais, que um <c>Configure</c> à parte ainda completa.
+  /// </remarks>
+  /// <exception cref="InternalServerErrorException">Quando o Magick.NET não carrega ou a política não está valendo.</exception>
+  internal static void ApplyPolicy()
+  {
+    lock (Gate)
+    {
+      EnsurePolicy();
+    }
+  }
+
+  /// <summary>
   /// Aplica a política de segurança (na primeira chamada) e os limites de recursos das opções.
   /// </summary>
   /// <param name="options">As opções já validadas.</param>
@@ -132,12 +149,7 @@ internal static class MagickEnvironment
   {
     lock (Gate)
     {
-      if (!_initialized)
-      {
-        Initialize();
-        _initialized = true;
-      }
-
+      EnsurePolicy();
       ApplyLimits(options);
     }
   }
@@ -225,6 +237,19 @@ internal static class MagickEnvironment
     if (!enforced)
     {
       throw new InternalServerErrorException("Media.Image.PolicyNotApplied");
+    }
+  }
+
+  /// <summary>
+  /// Aplica a política na primeira chamada; chamado com o bloqueio já tomado.
+  /// </summary>
+  /// <exception cref="InternalServerErrorException">Quando o Magick.NET não carrega ou a política não está valendo.</exception>
+  private static void EnsurePolicy()
+  {
+    if (!_initialized)
+    {
+      Initialize();
+      _initialized = true;
     }
   }
 

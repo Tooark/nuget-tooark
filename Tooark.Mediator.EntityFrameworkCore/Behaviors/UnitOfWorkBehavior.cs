@@ -1,6 +1,7 @@
 using Tooark.Mediator.Abstractions;
 using Tooark.Mediator.Behaviors;
 using Tooark.Mediator.EntityFrameworkCore.Interfaces;
+using Tooark.Mediator.EntityFrameworkCore.Internal;
 
 namespace Tooark.Mediator.EntityFrameworkCore.Behaviors;
 
@@ -26,23 +27,26 @@ internal sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOf
   public async Task<TResponse> HandleAsync(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken = default)
   {
     // Comando aninhado participa da unidade de trabalho iniciada pelo comando mais externo
-    var isOutermost = scope.Enter();
+    // e o comando que chega com outro ainda em andamento no escopo é recusado aqui, antes do handler
+    var command = scope.Enter(typeof(TRequest));
 
     try
     {
-      var response = await next(cancellationToken);
+      // Volta ao contexto de sincronização de quem chamou: o SaveChangesAsync abaixo chega ao contexto da aplicação,
+      // que pode estar sobrescrito. Com false, num app Blazor Server, WPF ou WinForms, rodaria numa thread do pool
+      var response = await next(cancellationToken).ConfigureAwait(true);
 
       // Persiste apenas ao concluir o comando mais externo, mantendo a operação como uma unidade
-      if (isOutermost)
+      if (command.IsOutermost)
       {
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
       }
 
       return response;
     }
     finally
     {
-      scope.Exit();
+      scope.Exit(command);
     }
   }
 }

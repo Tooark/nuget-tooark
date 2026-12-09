@@ -12,6 +12,15 @@ public class TenantFilterTests : TenantTestBase
   private static string?[] FilterKeys(IReadOnlyEntityType entityType) =>
     [.. entityType.GetDeclaredQueryFilters().Select(filter => filter.Key).Order()];
 
+  // Tabela do chamado e coluna da propriedade, lidas do modelo, para o SQL escrito à mão seguir os nomes das convenções
+  private static (string Table, string Column) TicketColumn(DbContext context, string property)
+  {
+    var entityType = context.Model.FindEntityType(typeof(Ticket))!;
+    var table = StoreObjectIdentifier.Table(entityType.GetTableName()!, entityType.GetSchema());
+
+    return (table.Name, entityType.FindProperty(property)!.GetColumnName(table)!);
+  }
+
   #region Leitura por consulta
 
   // Testa o mecanismo do filtro: o modelo é montado por uma instância, e cada instância consulta com o próprio tenant
@@ -195,6 +204,118 @@ public class TenantFilterTests : TenantTestBase
     Assert.Equal(0, withoutTenant);
     Assert.Equal(1, fromA);
     Assert.Equal(TenantB, Assert.Single(remaining).TenantId);
+  }
+
+  #endregion
+
+  #region Fora do SaveChanges
+
+  // Testa se a atualização em massa, que não passa pelo interceptor, segue o filtro de tenant
+  [Fact]
+  public async Task ExecuteUpdate_ShouldOnlyReachCurrentTenant()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    await SeedTwoTenantsAsync(provider);
+
+    // Act
+    var withoutTenant = await NewTenantContext(provider, null).Tickets
+      .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Title, "Sem tenant"), Token);
+    var fromA = await NewTenantContext(provider, TenantA).Tickets
+      .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Title, "Alterado por A"), Token);
+
+    // Assert
+    var all = await NewTenantContext(provider, null).Tickets.IgnoreQueryFilters(TenantFilter).ToListAsync(Token);
+
+    Assert.Equal(0, withoutTenant);
+    Assert.Equal(1, fromA);
+    Assert.Equal("Alterado por A", all.Single(ticket => ticket.TenantId == TenantA).Title);
+    Assert.Equal("B", all.Single(ticket => ticket.TenantId == TenantB).Title);
+  }
+
+  // Testa se a atualização em massa não confere as regras de tenant: com tenant corrente, ela move a linha para outro
+  // tenant, troca que pelo SaveChanges falharia com Entities.Tenant.Changed
+  [Fact]
+  public async Task ExecuteUpdate_ShouldNotApplyTenantRules()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    await SeedTwoTenantsAsync(provider);
+
+    // Act
+    var moved = await NewTenantContext(provider, TenantA).Tickets
+      .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.TenantId, TenantB), Token);
+
+    // Assert
+    var titlesOfB = await NewTenantContext(provider, TenantB).Tickets.Select(ticket => ticket.Title).ToListAsync(Token);
+
+    Assert.Equal(1, moved);
+    Assert.Empty(await NewTenantContext(provider, TenantA).Tickets.ToListAsync(Token));
+    Assert.Equal(["A", "B"], titlesOfB.Order());
+  }
+
+  // Testa a consulta em SQL enviada direto ao banco: o filtro de tenant não vale, e o tenant corrente lê as linhas de todos
+  [Fact]
+  public async Task SqlQuery_ShouldSeeEveryTenant()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    await SeedTwoTenantsAsync(provider);
+
+    var context = NewTenantContext(provider, TenantA);
+    var (table, title) = TicketColumn(context, nameof(Ticket.Title));
+    var sql = $"SELECT \"{title}\" AS \"Value\" FROM \"{table}\"";
+
+    // Act
+    var titles = await context.Database.SqlQueryRaw<string>(sql).ToListAsync(Token);
+
+    // Assert
+    Assert.Equal(["A", "B"], titles.Order());
+  }
+
+  // Testa o comando em SQL enviado direto ao banco: sem filtro e sem interceptor, ele altera as linhas de todos os tenants
+  [Fact]
+  public async Task ExecuteSql_ShouldReachEveryTenant()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    await SeedTwoTenantsAsync(provider);
+
+    var context = NewTenantContext(provider, TenantB);
+    var (table, title) = TicketColumn(context, nameof(Ticket.Title));
+    var sql = $"UPDATE \"{table}\" SET \"{title}\" = 'SQL de B'";
+
+    // Act
+    var affected = await context.Database.ExecuteSqlRawAsync(sql, Token);
+
+    // Assert
+    var all = await NewTenantContext(provider, null).Tickets.IgnoreQueryFilters(TenantFilter).ToListAsync(Token);
+
+    Assert.Equal(2, affected);
+    Assert.All(all, ticket => Assert.Equal("SQL de B", ticket.Title));
+  }
+
+  // Testa o FromSql sobre o DbSet: o Entity Framework Core monta a consulta em volta do SQL e aplica o filtro de tenant
+  [Fact]
+  public async Task FromSql_ShouldKeepTenantFilter()
+  {
+    // Arrange
+    var provider = BuildTenantProvider();
+    await SeedTwoTenantsAsync(provider);
+
+    var contextA = NewTenantContext(provider, TenantA);
+    var (table, _) = TicketColumn(contextA, nameof(Ticket.Title));
+    var sql = $"SELECT * FROM \"{table}\"";
+
+    // Act
+    var fromA = await contextA.Tickets.FromSqlRaw(sql).ToListAsync(Token);
+    var withoutTenant = await NewTenantContext(provider, null).Tickets.FromSqlRaw(sql).ToListAsync(Token);
+    var admin = await NewTenantContext(provider, null).Tickets.FromSqlRaw(sql).IgnoreQueryFilters(TenantFilter).ToListAsync(Token);
+
+    // Assert
+    Assert.Equal(TenantA, Assert.Single(fromA).TenantId);
+    Assert.Empty(withoutTenant);
+    Assert.Equal(2, admin.Count);
   }
 
   #endregion

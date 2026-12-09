@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Tooark.Exceptions;
 using Tooark.Validations;
 using Tooark.Validations.Messages;
@@ -31,28 +30,15 @@ public sealed class LinkVideo : ValueObject
   /// <param name="dailymotion">Validar link do Dailymotion. Padrão: true.</param>
   public LinkVideo(string? link, bool youtube = true, bool vimeo = true, bool dailymotion = true)
   {
-    // Método de validação de expressão regular: o tempo esgotado conta como link inválido, e o objeto de valor não lança
-    static bool RegexValidation(string link, string pattern)
-    {
-      try
-      {
-        return Regex.IsMatch(link, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(Validation.DefaultTimeout));
-      }
-      catch (RegexMatchTimeoutException)
-      {
-        return false;
-      }
-    }
-
     // Link ausente é tratado como vazio, que nenhum provedor aceita
     var value = link ?? string.Empty;
 
-    // Verifica se o link é válido.
+    // Verifica se o link é válido. O tempo esgotado conta como link inválido, e o objeto de valor não lança
     bool linkIsValid = !string.IsNullOrWhiteSpace(value) &&
     (
-      (youtube && RegexValidation(value, RegexPattern.YouTube)) ||
-      (vimeo && RegexValidation(value, RegexPattern.Vimeo)) ||
-      (dailymotion && RegexValidation(value, RegexPattern.Dailymotion))
+      (youtube && Validation.IsMatch(value, RegexPattern.YouTube)) ||
+      (vimeo && Validation.IsMatch(value, RegexPattern.Vimeo)) ||
+      (dailymotion && Validation.IsMatch(value, RegexPattern.Dailymotion))
     );
 
     // Verifica se o link é válido.

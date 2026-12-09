@@ -3,6 +3,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using Amazon.S3.Transfer;
 using Microsoft.Extensions.Options;
+using Tooark.Storage.Aws.Internal;
 using Tooark.Storage.Aws.Options;
 using Tooark.Storage.Dtos;
 using Tooark.Storage.Enums;
@@ -20,15 +21,6 @@ namespace Tooark.Storage.Aws;
 /// <param name="options">As opções do storage na AWS.</param>
 public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptions> options) : StorageServiceBase(options.Value)
 {
-  #region Constants
-
-  /// <summary>
-  /// Bytes em um MiB.
-  /// </summary>
-  private const long BytesPerMegabyte = 1024 * 1024;
-
-  #endregion
-
   #region Protected Methods
 
   /// <inheritdoc/>
@@ -45,16 +37,9 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     CancellationToken cancellationToken
   ) => S3Errors.Execute(async () =>
   {
-    var settings = options.Value;
-    var partSize = settings.UploadPartSizeMegabytes * BytesPerMegabyte;
+    var partSize = UploadPartSizeBytes;
 
-    // O SDK mede o conteúdo a partir da posição atual e depois volta ao início: um stream fora do início sairia
-    // cortado no multipart. O envio é sempre do stream inteiro, como no PutObject
-    if (content.CanSeek && content.Position != 0)
-    {
-      content.Seek(0, SeekOrigin.Begin);
-    }
-
+    // O SDK mede o conteúdo a partir da posição atual: a base já entrega o stream do início, e o multipart sai inteiro
     var request = new TransferUtilityUploadRequest
     {
       BucketName = bucket,
@@ -67,14 +52,14 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
       AutoCloseStream = false
     };
 
-    if (!string.IsNullOrWhiteSpace(settings.CacheControl))
+    if (DefaultCacheControl is { } cacheControl)
     {
-      request.Headers.CacheControl = settings.CacheControl.Trim();
+      request.Headers.CacheControl = cacheControl;
     }
 
     // Abaixo do tamanho da parte, uma requisição só; a partir dele, multipart
     using var transfer = new TransferUtility(client, new TransferUtilityConfig { MinSizeBeforePartUpload = partSize });
-    var response = await transfer.UploadWithResponseAsync(request, cancellationToken);
+    var response = await transfer.UploadWithResponseAsync(request, cancellationToken).ConfigureAwait(false);
 
     return new StorageObjectDto
     {
@@ -91,7 +76,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     S3Errors.Execute(async () =>
     {
       // Fechar o stream devolvido libera a resposta e a conexão
-      var response = await client.GetObjectAsync(bucket, key, cancellationToken);
+      var response = await client.GetObjectAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
       return response.ResponseStream;
     });
@@ -101,12 +86,12 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     S3Errors.Execute(async () =>
     {
       // O S3 responde sucesso ao excluir um objeto que não existe: saber se ele existia custa uma consulta antes
-      if (await GetInfoCoreAsync(bucket, key, cancellationToken) is null)
+      if (await GetInfoCoreAsync(bucket, key, cancellationToken).ConfigureAwait(false) is null)
       {
         return false;
       }
 
-      await client.DeleteObjectAsync(bucket, key, cancellationToken);
+      await client.DeleteObjectAsync(bucket, key, cancellationToken).ConfigureAwait(false);
 
       return true;
     });
@@ -117,17 +102,7 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
     {
       try
       {
-        var response = await client.GetObjectMetadataAsync(bucket, key, cancellationToken);
-
-        return new StorageObjectDto
-        {
-          Bucket = bucket,
-          Key = key,
-          Size = response.Headers.ContentLength,
-          ContentType = response.Headers.ContentType,
-          ETag = NormalizeETag(response.ETag),
-          LastModified = response.LastModified is DateTime modified ? new DateTimeOffset(modified.ToUniversalTime()) : null
-        };
+        return ToDto(bucket, key, await client.GetObjectMetadataAsync(bucket, key, cancellationToken).ConfigureAwait(false));
       }
       catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
       {
@@ -153,8 +128,29 @@ public sealed class AwsStorageService(IAmazonS3 client, IOptions<AwsStorageOptio
       Expires = DateTime.UtcNow.Add(expiration)
     };
 
-    return new Uri(await client.GetPreSignedURLAsync(request));
+    return new Uri(await client.GetPreSignedURLAsync(request).ConfigureAwait(false));
   });
+
+  #endregion
+
+  #region Internal Methods
+
+  /// <summary>
+  /// Monta os dados do objeto a partir da consulta de metadados do S3.
+  /// </summary>
+  /// <param name="bucket">O bucket.</param>
+  /// <param name="key">A chave do objeto.</param>
+  /// <param name="response">A resposta da consulta de metadados.</param>
+  /// <returns>Os dados do objeto.</returns>
+  internal static StorageObjectDto ToDto(string bucket, string key, GetObjectMetadataResponse response) => new()
+  {
+    Bucket = bucket,
+    Key = key,
+    Size = response.Headers.ContentLength,
+    ContentType = response.Headers.ContentType,
+    ETag = NormalizeETag(response.ETag),
+    LastModified = response.LastModified is DateTime modified ? new DateTimeOffset(modified.ToUniversalTime()) : null
+  };
 
   #endregion
 }
