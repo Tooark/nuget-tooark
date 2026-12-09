@@ -7,8 +7,10 @@ DTOs, segurança e o pipeline do mediador) têm um piso mais alto, na tabela HIG
 impede que a cobertura caia sem ninguém ver.
 
 As linhas são contadas por arquivo e por número, e não por classe, para que um método assíncrono ou um iterador (que o
-compilador transforma em outra classe) não conte a mesma linha duas vezes. Um arquivo compartilhado, compilado dentro de
-vários pacotes, conta em cada um deles.
+compilador transforma em outra classe) não conte a mesma linha duas vezes. Os ramos de uma linha são contados por
+método: dois métodos na mesma linha (um lambda e o método que o declara, se o coverlet os separar) somam os ramos de
+cada um, e os cobertos de um método nunca passam do total dele. Entre relatórios, vale a maior cobertura de cada linha e
+de cada método. Um arquivo compartilhado, compilado dentro de vários pacotes, conta em cada um deles.
 
 O CI executa este script depois dos testes; localmente:
 
@@ -46,7 +48,12 @@ HIGHER = {
 
 
 def read(paths):
-    """Lê os relatórios e devolve, por pacote e por arquivo, as linhas e os ramos com a maior cobertura vista."""
+    """
+    Lê os relatórios e devolve, por pacote e por arquivo, as linhas e os ramos com a maior cobertura vista.
+
+    As linhas ficam por número, com o maior número de execuções. Os ramos ficam por número e por método (classe, nome e
+    assinatura), com o par (cobertos, total) de maior cobertura entre os relatórios.
+    """
     packages = {}
 
     for path in paths:
@@ -56,17 +63,28 @@ def read(paths):
             for cls in package.iter("class"):
                 data = files.setdefault(cls.get("filename").replace("\\", "/"), {"lines": {}, "branches": {}})
 
-                for line in cls.iter("line"):
-                    number = int(line.get("number"))
-                    data["lines"][number] = max(data["lines"].get(number, 0), int(line.get("hits")))
-                    match = re.search(r"\((\d+)/(\d+)\)", line.get("condition-coverage") or "")
+                # Só o <lines> de cada método: o <lines> da classe repete as mesmas linhas, sem dizer de qual método
+                for method in cls.findall("./methods/method"):
+                    key = (cls.get("name"), method.get("name"), method.get("signature"))
 
-                    if line.get("branch", "").lower() == "true" and match:
-                        covered, total = int(match.group(1)), int(match.group(2))
-                        previous = data["branches"].get(number, (0, total))
-                        data["branches"][number] = (max(previous[0], covered), total)
+                    for line in method.findall("./lines/line"):
+                        number = int(line.get("number"))
+                        data["lines"][number] = max(data["lines"].get(number, 0), int(line.get("hits")))
+                        match = re.search(r"\((\d+)/(\d+)\)", line.get("condition-coverage") or "")
+
+                        if line.get("branch", "").lower() == "true" and match:
+                            covered, total = int(match.group(1)), int(match.group(2))
+                            methods = data["branches"].setdefault(number, {})
+                            previous_covered, previous_total = methods.get(key, (0, total))
+                            total = max(previous_total, total)
+                            methods[key] = (min(max(previous_covered, covered), total), total)
 
     return packages
+
+
+def branch_pairs(files):
+    """Devolve os pares (cobertos, total) de cada método em cada linha dos arquivos."""
+    return [pair for data in files.values() for methods in data["branches"].values() for pair in methods.values()]
 
 
 def rate(covered, total):
@@ -92,8 +110,9 @@ def main():
     for name, files in sorted(read(paths).items()):
         lines = sum(len(data["lines"]) for data in files.values())
         hit = sum(1 for data in files.values() for hits in data["lines"].values() if hits > 0)
-        branches = sum(total for data in files.values() for _, total in data["branches"].values())
-        taken = sum(covered for data in files.values() for covered, _ in data["branches"].values())
+        pairs = branch_pairs(files)
+        branches = sum(total for _, total in pairs)
+        taken = sum(covered for covered, _ in pairs)
         line_floor, branch_floor = HIGHER.get(name, DEFAULT)
         line_rate, branch_rate = rate(hit, lines), rate(taken, branches)
         ok = line_rate >= line_floor and branch_rate >= branch_floor
