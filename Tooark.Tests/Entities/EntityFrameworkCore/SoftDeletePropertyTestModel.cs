@@ -34,6 +34,16 @@ public class ComputedInvoice : ISoftDeletable
   public bool Deleted => DeletedFlag;
 }
 
+// Implementação explícita com um Deleted público de outro tipo, a data da exclusão: mapeado, mas não como bool
+public class TimestampInvoice : ISoftDeletable
+{
+  public int Id { get; set; }
+
+  public DateTimeOffset? Deleted { get; set; }
+
+  bool ISoftDeletable.Deleted => Deleted is not null;
+}
+
 // Implementação explícita com um campo Deleted mapeado: o mapeamento só pelo campo, sem propriedade, é aceito
 public class FieldInvoice : ISoftDeletable
 {
@@ -83,6 +93,10 @@ public static class UnmappedDeletedModel
         modelBuilder.Entity<ExplicitInvoice>().Property<bool>("Deleted");
         break;
 
+      case "OtherType":
+        modelBuilder.Entity<TimestampInvoice>();
+        break;
+
       case "IgnoredOnBase":
         modelBuilder.Entity<Category>().Ignore(category => category.Deleted);
         break;
@@ -109,6 +123,8 @@ public class UnmappedSoftDeleteDbContext(DbContextOptions<UnmappedSoftDeleteDbCo
   public DbSet<NotMappedInvoice> NotMappedInvoices => Set<NotMappedInvoice>();
 
   public DbSet<ComputedInvoice> ComputedInvoices => Set<ComputedInvoice>();
+
+  public DbSet<TimestampInvoice> TimestampInvoices => Set<TimestampInvoice>();
 
   public DbSet<Category> Categories => Set<Category>();
 

@@ -294,6 +294,7 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
   [InlineData("ExplicitInvoice")]
   [InlineData("NotMappedInvoice")]
   [InlineData("ComputedInvoice")]
+  [InlineData("TimestampInvoice")]
   [InlineData("Category")]
   public async Task Remove_ShouldThrowAndChangeNothing_WhenDeletedIsNotMapped(string entity)
   {
@@ -305,6 +306,7 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
       new ExplicitInvoice(),
       new NotMappedInvoice(),
       new ComputedInvoice(),
+      new TimestampInvoice(),
       new Category { Name = "Papelaria" },
       new FieldInvoice { Number = "F-1" });
     await seed.SaveChangesAsync(Token);
@@ -326,6 +328,7 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
     Assert.Equal(1, await verification.ExplicitInvoices.CountAsync(Token));
     Assert.Equal(1, await verification.NotMappedInvoices.CountAsync(Token));
     Assert.Equal(1, await verification.ComputedInvoices.CountAsync(Token));
+    Assert.Equal(1, await verification.TimestampInvoices.CountAsync(Token));
     Assert.Equal(1, await verification.Categories.CountAsync(Token));
     Assert.False(((ISoftDeletable)await verification.FieldInvoices.SingleAsync(Token)).Deleted);
   }
@@ -358,6 +361,7 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
     "ExplicitInvoice" => await context.ExplicitInvoices.SingleAsync(Token),
     "NotMappedInvoice" => await context.NotMappedInvoices.SingleAsync(Token),
     "ComputedInvoice" => await context.ComputedInvoices.SingleAsync(Token),
+    "TimestampInvoice" => await context.TimestampInvoices.SingleAsync(Token),
     "Category" => await context.Categories.SingleAsync(Token),
     _ => throw new ArgumentOutOfRangeException(nameof(entity), entity, null)
   };

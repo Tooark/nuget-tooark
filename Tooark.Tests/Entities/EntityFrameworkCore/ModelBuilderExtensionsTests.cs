@@ -176,6 +176,7 @@ public class ModelBuilderExtensionsTests : EntityFrameworkCoreTestBase
   [InlineData("NotMapped", "NotMappedInvoice")]
   [InlineData("Computed", "ComputedInvoice")]
   [InlineData("Shadow", "ExplicitInvoice")]
+  [InlineData("OtherType", "TimestampInvoice")]
   [InlineData("IgnoredOnBase", "Category")]
   public void ApplyTooarkConventions_ShouldThrow_WhenDeletedIsNotMapped(string scenario, string entity)
   {
