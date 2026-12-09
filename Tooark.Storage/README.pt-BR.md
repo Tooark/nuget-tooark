@@ -162,6 +162,9 @@ Toda operação aceita `bucket` (opcional: sem ele, vale o das opções) e um `C
 | `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Dados do objeto sem baixar o conteúdo; nulo quando ele não existe                                          |
 | `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | URL temporária para ler (GET) ou escrever (PUT) sem credencial. Sem `expiration`, vale a das opções        |
 
+O `UploadAsync` envia inteiro um stream que permite busca: volta ao início antes do envio, qualquer que seja a posição,
+e a posição do stream muda. Um stream sem busca é enviado a partir de onde está.
+
 A URL assinada é calculada **localmente**, sem consultar o storage: gerá-la não confere se o objeto existe.
 
 ### `IDirectUploadService`

@@ -163,6 +163,9 @@ Every operation accepts `bucket` (optional: without it, the options' bucket appl
 | `GetInfoAsync(key)`                                  | `StorageObjectDto?` | Object data without downloading the content; null when it does not exist                                       |
 | `GetSignedUrlAsync(key, expiration?, access = Read)` | `Uri`               | Temporary URL to read (GET) or write (PUT) without credentials. Without `expiration`, the options' one applies |
 
+`UploadAsync` sends a seekable stream whole: it goes back to the start before sending, whatever the position, and the
+stream's position changes. A non-seekable stream is sent from where it is.
+
 The signed URL is computed **locally**, without querying the storage: generating it does not check whether the object
 exists.
 
