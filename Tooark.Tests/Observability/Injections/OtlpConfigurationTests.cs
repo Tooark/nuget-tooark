@@ -949,6 +949,41 @@ public class OtlpConfigurationTests
     Assert.True(monitor.CurrentValue.Tracing.Enabled);
   }
 
+  // Com o services.Configure<ObservabilityOptions>(seção) da aplicação, o change token da seção avisa o monitor a cada
+  // recarga. A leitura estrita da seção, que lançaria a chave desconhecida dentro do aviso, não roda de novo: o monitor
+  // e um IOptionsSnapshot de um escopo novo entregam o valor conferido no início
+  [Fact]
+  public void StartCheck_ShouldNotThrowFromTheReload_WhenTheApplicationBindsTheSectionAndAnUnknownKeyArrives()
+  {
+    // Arrange
+    var configuration = (IConfigurationRoot)Configuration(FinalBase(("Observability:Tracing:SamplingRatio", "0.5")));
+    var services = new ServiceCollection();
+    services.AddTooarkOpenTelemetry(configuration);
+    services.Configure<ObservabilityOptions>(configuration.GetSection(ObservabilityOptions.Section));
+
+    using var provider = services.BuildServiceProvider();
+    provider.GetRequiredService<IStartupValidator>().Validate();
+    var monitor = provider.GetRequiredService<IOptionsMonitor<ObservabilityOptions>>();
+    var started = monitor.CurrentValue;
+    var changes = 0;
+    using var listener = monitor.OnChange(_ => changes++);
+
+    // Act
+    configuration["Observability:SampligRatio"] = "1";
+    configuration["Observability:Tracing:SamplingRatio"] = "0.25";
+    var reload = Record.Exception(configuration.Reload);
+    using var scope = provider.CreateScope();
+    var snapshot = Record.Exception(() => scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<ObservabilityOptions>>().Value);
+
+    // Assert
+    Assert.Null(reload);
+    Assert.Null(snapshot);
+    Assert.Equal(1, changes);
+    Assert.Same(started, monitor.CurrentValue);
+    Assert.Same(started, scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<ObservabilityOptions>>().Value);
+    Assert.Equal(0.5, monitor.CurrentValue.Tracing.SamplingRatio);
+  }
+
   #endregion
 
   #region Collector credential from a Tooark.Secrets source
