@@ -143,7 +143,10 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   motor do cache o chama, fora do contexto de sincronização de quem chamou.
 - **Contexto de sincronização:** numa aplicação com um (Blazor Server, WPF, WinForms, MAUI), o handler começa no
   contexto de quem chamou, também com o nível distribuído do `Tooark.Caching.Distributed`, que lê o Redis antes de
-  chamá-lo numa thread do pool; os valores de `AsyncLocal` chegam a ele. Veja o
+  chamá-lo numa thread do pool; os valores de `AsyncLocal` chegam a ele. Por isso, com o Redis, quem bloqueia a thread
+  do contexto esperando o `SendAsync` (`.Result`, `.Wait()`) trava, mesmo com um handler síncrono: o handler espera
+  pela thread que está bloqueada. Só com a memória, a chamada trava quando o handler espera algo que volta ao
+  contexto. Use `await`. Veja o
   [README do `Tooark.Mediator`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.pt-BR.md).
 - **Fail-safe:** vale como no `Tooark.Caching`. Uma `TooarkException` 4xx do handler (menos 408 e 429) é uma resposta:
   chega a quem chamou e descarta a resposta vencida.

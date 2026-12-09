@@ -143,7 +143,10 @@ public sealed class GetProductHandler(AppDbContext context) : IQueryHandler<GetP
   the caller's synchronization context.
 - **Synchronization context:** in an application with one (Blazor Server, WPF, WinForms, MAUI), the handler starts on
   the caller's context, also with the distributed level of `Tooark.Caching.Distributed`, which reads Redis before
-  calling it on a thread-pool thread; the `AsyncLocal` values reach it. See the
+  calling it on a thread-pool thread; the `AsyncLocal` values reach it. So, with Redis, blocking the thread of the
+  context while waiting for `SendAsync` (`.Result`, `.Wait()`) hangs, even with a synchronous handler: the handler
+  waits for the thread that is blocked. With memory only, the call hangs when the handler waits for something that
+  comes back to the context. Use `await`. See the
   [`Tooark.Mediator` README](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Mediator/README.md).
 - **Fail-safe:** applies as in `Tooark.Caching`. A `TooarkException` 4xx from the handler (except 408 and 429) is an
   answer: it reaches the caller and drops the expired response.
