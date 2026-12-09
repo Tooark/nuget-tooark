@@ -149,7 +149,8 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
   atualização com `Deleted = true`; a linha que já estava excluída no banco e os dependentes sem exclusão lógica
   são apagados de verdade (veja [Exclusão Lógica](#-exclusão-lógica)). Com `false`, o `Remove()` apaga a linha
   também nessas entidades. O filtro de consulta do `ApplyTooarkConventions` não depende da opção: as linhas já
-  excluídas logicamente continuam fora das consultas.
+  excluídas logicamente continuam fora das consultas. Com `true`, remover uma entidade com exclusão lógica sem o
+  `Deleted` mapeado lança `Entities.SoftDelete.PropertyNotMapped`.
 
 As duas chaves são independentes: com `StampAudit = false` e `SoftDelete = true`, o `Remove()` continua registrando
 quem excluiu, porque é a exclusão lógica que chama o `SetDeleted`. Com as duas desligadas, o interceptor não carimba
@@ -230,6 +231,14 @@ await context.SaveChangesAsync(cancellationToken); // UPDATE ... SET deleted = T
 ```
 
 A alteração feita na entidade antes do `Remove()`, na mesma unidade de trabalho, é gravada junto com a exclusão lógica.
+
+O `Deleted` precisa estar mapeado como `bool`, sem `Ignore` e fora da sombra. Uma implementação explícita do
+`ISoftDeletable`, um `[NotMapped]`, um `Ignore(e => e.Deleted)` ou um getter calculado deixam o campo fora do modelo.
+Nesse caso, o `ApplyTooarkConventions()` lança `Entities.Conventions.SoftDeletePropertyNotMapped` na montagem do
+modelo, e o interceptor lança `Entities.SoftDelete.PropertyNotMapped` no `SaveChanges` que remove a entidade, antes de
+alterar qualquer entrada, em vez de apagar a linha. Numa implementação explícita, um campo chamado `Deleted`, mapeado
+com `Property<bool>("Deleted")`, serve. Para apagar de verdade, mantenha o `Deleted` mapeado e use
+`SoftDelete = false`.
 
 ### Lendo as linhas excluídas
 
@@ -1097,6 +1106,7 @@ O pacote integra o agregador `Tooark`, então quem instala `Tooark` já o recebe
 | `Entities.Audit.CurrentUserRequired`                                         | `InternalServerErrorException` | A gravação precisa de autor e não há usuário atual nem `SystemUserId`                                       | Autentique o usuário, ou defina o `SystemUserId` para o trabalho feito fora de uma requisição                                               |
 | `Entities.Audit.CurrentUserNotResolved`                                      | `InternalServerErrorException` | O `ICurrentUser` não pôde ser resolvido no provedor informado ao `AddTooarkInterceptors`                    | Com contexto em pool ou opções singleton, registre o `ICurrentUser` como singleton. Veja a `InnerException`                                 |
 | `Entities.Audit.InterceptorNotRegistered`                                    | `InternalServerErrorException` | O `AddTooarkInterceptors` foi chamado sem o registro                                                        | Chame o `AddTooarkEntityFrameworkCore` na coleção de serviços                                                                               |
+| `Entities.Conventions.SoftDeletePropertyNotMapped;{type}`                    | `InternalServerErrorException` | Uma entidade com exclusão lógica tem o `Deleted` ignorado, como propriedade de sombra ou fora do `bool`     | Mapeie o `Deleted` (propriedade, ou campo chamado `Deleted`); para apagar de verdade, mantenha-o mapeado e use `SoftDelete = false`         |
 | `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}`              | `InternalServerErrorException` | Um tipo com exclusão lógica está abaixo de uma raiz de hierarquia que não a suporta                         | Não mapeie a classe base do Tooark como raiz, ou faça a hierarquia começar em um tipo com exclusão lógica                                   |
 | `Entities.Conventions.TenantContextRequired;{type}`                          | `InternalServerErrorException` | O `ApplyTooarkConventions()` foi chamado sem o contexto, e o modelo tem entidades com tenant                | Implemente o `ITenantDbContext` no contexto e chame `ApplyTooarkConventions(this)`                                                          |
 | `Entities.Conventions.TenantAnonymousFilter;{type}`                          | `InternalServerErrorException` | A aplicação declarou um filtro de consulta sem nome numa entidade com tenant                                | Dê nome ao filtro: `HasQueryFilter("Nome", ...)`                                                                                            |
@@ -1105,6 +1115,7 @@ O pacote integra o agregador `Tooark`, então quem instala `Tooark` já o recebe
 | `Entities.Conventions.TenantForeignKeySetNull;{dependent};{principal}`       | `InternalServerErrorException` | Com o `TenantForeignKeys`, a relação usa `DeleteBehavior.SetNull`, que anularia o `TenantId` no banco       | Use `ClientSetNull`, `Restrict` ou `Cascade`                                                                                                |
 | `Entities.Conventions.TenantForeignKeyNotSupported;{dependent};{principal}`  | `InternalServerErrorException` | Com o `TenantForeignKeys`, a chave estrangeira já usa o `TenantId`, mas não na mesma posição dos dois lados | Declare `(TenantId, ...)` apontando para `(TenantId, ...)` do principal, ou deixe o tenant fora da chave estrangeira                        |
 | `Entities.Conventions.TenantPropertyNotMapped;{type}`                        | `InternalServerErrorException` | O `TenantId` está ignorado, é propriedade de sombra ou não é `Guid`                                         | Mapeie `public Guid TenantId { get; private set; }`                                                                                         |
+| `Entities.SoftDelete.PropertyNotMapped;{type}`                               | `InternalServerErrorException` | Uma entidade com exclusão lógica sem o `Deleted` mapeado foi removida, com o `SoftDelete` ligado            | Mapeie o `Deleted`, ou use `SoftDelete = false` para apagar de verdade                                                                      |
 | `Entities.Tenant.NotResolved;{type}`                                         | `InternalServerErrorException` | Uma entidade com tenant foi incluída sem `TenantId`, e não há tenant corrente                               | Resolva o tenant (usuário autenticado, `UseTooarkTenant`), informe-o no escopo do job, ou informe o `TenantId`                              |
 | `Entities.Tenant.Mismatch;{type}`                                            | `InternalServerErrorException` | A entidade pertence a outro tenant que não o corrente                                                       | Grave só as linhas do tenant corrente; o código administrativo roda sem tenant corrente                                                     |
 | `Entities.Tenant.Changed;{type}`                                             | `InternalServerErrorException` | O `TenantId` de uma linha gravada foi trocado                                                               | Não mova linhas entre tenants pelo `SaveChanges`; veja [Limitações](#-limitações)                                                           |

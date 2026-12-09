@@ -57,6 +57,8 @@ testar cada classe: `entity is ISoftDeletable`. Elas ficam no namespace `Tooark.
 [`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.pt-BR.md#-convenções)
 aplica por elas o filtro de excluídos e o token de concorrência. Uma entidade da aplicação que as implementa sem uma
 das classes base recebe o filtro e o token, mas não tem autor na exclusão lógica nem incremento automático da versão.
+O `Deleted` dela precisa estar mapeado como `bool`: sem ele, as convenções e o interceptor lançam exceção em vez de
+apagar a linha.
 
 ### Interfaces de tenant
 

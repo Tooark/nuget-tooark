@@ -14,6 +14,11 @@ namespace Tooark.Entities.Interfaces;
 /// autor; numa entidade da aplicação que implementa a interface por conta própria, a propriedade precisa ser pública
 /// e mapeada, e a conversão só grava <c>Deleted = true</c>, sem autor.
 /// </para>
+/// <para>
+/// Sem o <c>Deleted</c> mapeado como <see cref="bool"/>, como numa implementação explícita, com <c>[NotMapped]</c> ou
+/// com um getter calculado, as convenções falham na montagem do modelo e o interceptor recusa a remoção, em vez de
+/// apagar a linha sem aviso.
+/// </para>
 /// </remarks>
 public interface ISoftDeletable
 {

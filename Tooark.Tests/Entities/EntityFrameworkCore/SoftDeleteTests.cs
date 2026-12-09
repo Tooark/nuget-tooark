@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Tooark.Entities.EntityFrameworkCore.Extensions;
+using Tooark.Entities.Interfaces;
 using Tooark.Exceptions;
 
 namespace Tooark.Tests.Entities.EntityFrameworkCore;
@@ -285,6 +286,81 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
     Assert.Equal("beta", reloaded.Name);
     Assert.Empty(await verification.Flags.ToListAsync(Token));
   }
+
+  // Testa se o Remove() de uma entidade com exclusão lógica sem o Deleted mapeado, num contexto sem as convenções,
+  // falha em vez de apagar a linha, e se a falha vem antes de qualquer conversão: a outra remoção da mesma gravação
+  // continua marcada para remoção e nada chega ao banco
+  [Theory]
+  [InlineData("ExplicitInvoice")]
+  [InlineData("NotMappedInvoice")]
+  [InlineData("ComputedInvoice")]
+  [InlineData("Category")]
+  public async Task Remove_ShouldThrowAndChangeNothing_WhenDeletedIsNotMapped(string entity)
+  {
+    // Arrange
+    var connection = OpenConnection();
+    var provider = BuildInterceptorProvider();
+    var seed = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+    seed.AddRange(
+      new ExplicitInvoice(),
+      new NotMappedInvoice(),
+      new ComputedInvoice(),
+      new Category { Name = "Papelaria" },
+      new FieldInvoice { Number = "F-1" });
+    await seed.SaveChangesAsync(Token);
+
+    var context = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+    var invoice = await context.FieldInvoices.SingleAsync(Token);
+    context.FieldInvoices.Remove(invoice);
+    context.Remove(await FindAsync(context, entity));
+
+    // Act
+    var exception = await Assert.ThrowsAsync<InternalServerErrorException>(() => context.SaveChangesAsync(Token));
+
+    // Assert
+    Assert.Contains($"Entities.SoftDelete.PropertyNotMapped;{entity}", exception.Message);
+    Assert.Equal(EntityState.Deleted, context.Entry(invoice).State);
+
+    var verification = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+
+    Assert.Equal(1, await verification.ExplicitInvoices.CountAsync(Token));
+    Assert.Equal(1, await verification.NotMappedInvoices.CountAsync(Token));
+    Assert.Equal(1, await verification.ComputedInvoices.CountAsync(Token));
+    Assert.Equal(1, await verification.Categories.CountAsync(Token));
+    Assert.False(((ISoftDeletable)await verification.FieldInvoices.SingleAsync(Token)).Deleted);
+  }
+
+  // Testa se, com a exclusão lógica desligada, a entidade sem o Deleted mapeado é apagada de verdade, sem falha
+  [Fact]
+  public async Task Remove_ShouldDeleteForReal_WhenSoftDeleteIsOffAndDeletedIsNotMapped()
+  {
+    // Arrange
+    var connection = OpenConnection();
+    var provider = BuildInterceptorProvider(options => options.SoftDelete = false);
+    var seed = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+    seed.ExplicitInvoices.Add(new ExplicitInvoice());
+    await seed.SaveChangesAsync(Token);
+
+    // Act
+    var context = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+    context.ExplicitInvoices.Remove(await context.ExplicitInvoices.SingleAsync(Token));
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewStandaloneContext<UnmappedSoftDeleteDbContext>(options => new UnmappedSoftDeleteDbContext(options), connection, provider);
+
+    Assert.Equal(0, await verification.ExplicitInvoices.CountAsync(Token));
+  }
+
+  // Busca a única linha da entidade informada
+  private static async Task<object> FindAsync(UnmappedSoftDeleteDbContext context, string entity) => entity switch
+  {
+    "ExplicitInvoice" => await context.ExplicitInvoices.SingleAsync(Token),
+    "NotMappedInvoice" => await context.NotMappedInvoices.SingleAsync(Token),
+    "ComputedInvoice" => await context.ComputedInvoices.SingleAsync(Token),
+    "Category" => await context.Categories.SingleAsync(Token),
+    _ => throw new ArgumentOutOfRangeException(nameof(entity), entity, null)
+  };
 
   // Testa se a exclusão lógica sem usuário falha e não altera a linha
   [Fact]

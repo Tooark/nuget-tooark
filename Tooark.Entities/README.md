@@ -57,7 +57,8 @@ without testing each class: `entity is ISoftDeletable`. They live in the `Tooark
 [`Tooark.Entities.EntityFrameworkCore`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Entities.EntityFrameworkCore/README.md#-conventions)
 applies the soft delete filter and the concurrency token through them. An entity of the application that implements
 them without one of the base classes gets the filter and the token, but no author on the soft delete and no automatic
-increment of the version.
+increment of the version. Its `Deleted` must be mapped as a `bool`: without it, the conventions and the interceptor
+throw instead of deleting the row.
 
 ### Tenant interfaces
 

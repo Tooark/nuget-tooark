@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Tooark.Entities.EntityFrameworkCore.Extensions;
 using Tooark.Entities.EntityFrameworkCore.Interfaces;
 using Tooark.Entities.EntityFrameworkCore.Options;
 using Tooark.Entities.Interfaces;
@@ -88,7 +89,8 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   /// <returns>O resultado da interceptação, sem alteração.</returns>
   /// <exception cref="InternalServerErrorException">
   /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, quando o usuário
-  /// atual ou o tenant não pode ser resolvido, ou quando a gravação viola uma regra de tenant.
+  /// atual ou o tenant não pode ser resolvido, quando a gravação viola uma regra de tenant, ou quando uma entidade
+  /// removida implementa <see cref="ISoftDeletable"/> sem o <c>Deleted</c> mapeado, com a exclusão lógica ligada.
   /// </exception>
   public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
   {
@@ -106,7 +108,8 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   /// <returns>O resultado da interceptação, sem alteração.</returns>
   /// <exception cref="InternalServerErrorException">
   /// Quando a gravação precisa de um autor e não há usuário atual nem usuário de sistema, quando o usuário
-  /// atual ou o tenant não pode ser resolvido, ou quando a gravação viola uma regra de tenant.
+  /// atual ou o tenant não pode ser resolvido, quando a gravação viola uma regra de tenant, ou quando uma entidade
+  /// removida implementa <see cref="ISoftDeletable"/> sem o <c>Deleted</c> mapeado, com a exclusão lógica ligada.
   /// </exception>
   public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
     DbContextEventData eventData,
@@ -151,6 +154,13 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
       .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
       .ToList();
 
+    // Toda remoção com exclusão lógica é conferida antes de qualquer alteração, para que a falha não deixe parte das
+    // entradas alterada
+    if (settings.SoftDelete)
+    {
+      EnsureSoftDeleteMapped(entries);
+    }
+
     // As regras de tenant não dependem das opções e rodam antes da exclusão lógica, que troca o estado das entradas
     // removidas: a conferência vê o que a aplicação pediu
     ApplyTenant(context, entries);
@@ -182,6 +192,33 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
         case EntityState.Modified when settings.StampAudit:
           StampUpdated(entry, UserId);
           break;
+      }
+    }
+  }
+
+  /// <summary>
+  /// Confere se cada entidade removida que implementa <see cref="ISoftDeletable"/> tem o campo de exclusão mapeado.
+  /// </summary>
+  /// <remarks>
+  /// Sem o campo, a remoção apagaria a linha de verdade, sem aviso. Com as convenções aplicadas, o modelo já recusa a
+  /// entidade na montagem; a conferência aqui cobre o contexto que usa o interceptor sem elas. Tipos owned ficam de fora:
+  /// seguem o dono, como nas convenções.
+  /// </remarks>
+  /// <param name="entries">As entradas adicionadas, modificadas e removidas.</param>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando uma entidade removida implementa <see cref="ISoftDeletable"/> e o <c>Deleted</c> dela não está mapeado como
+  /// <see cref="bool"/>, fora da sombra.
+  /// </exception>
+  private static void EnsureSoftDeleteMapped(List<EntityEntry> entries)
+  {
+    foreach (var entry in entries)
+    {
+      if (entry.State == EntityState.Deleted
+        && entry.Entity is ISoftDeletable
+        && !entry.Metadata.IsOwned()
+        && ModelBuilderExtensions.FindSoftDeleteProperty(entry.Metadata) is null)
+      {
+        throw new InternalServerErrorException($"Entities.SoftDelete.PropertyNotMapped;{entry.Metadata.DisplayName()}");
       }
     }
   }
@@ -315,7 +352,8 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   /// <param name="userId">A função que resolve o autor.</param>
   private static void SoftDelete(EntityEntry entry, Func<Guid> userId)
   {
-    // Só as entidades com o campo de exclusão mapeado podem ser excluídas logicamente
+    // Só as entidades com o campo de exclusão mapeado podem ser excluídas logicamente. A entidade sem ele já foi recusada
+    // pelo EnsureSoftDeleteMapped; o tipo owned sem o campo segue o dono e é removido junto
     if (entry.Entity is not ISoftDeletable || entry.Metadata.FindProperty(DeletedProperty) is null)
     {
       return;

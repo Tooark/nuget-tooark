@@ -95,8 +95,8 @@ public static class ModelBuilderExtensions
   /// <returns>O construtor do modelo, com as convenções aplicadas.</returns>
   /// <exception cref="ArgumentNullException">Quando o construtor do modelo é nulo.</exception>
   /// <exception cref="InternalServerErrorException">
-  /// Quando uma entidade com exclusão lógica faz parte de uma hierarquia cuja raiz não a suporta, ou quando o modelo
-  /// tem entidades com tenant.
+  /// Quando uma entidade com exclusão lógica faz parte de uma hierarquia cuja raiz não a suporta, quando o
+  /// <c>Deleted</c> dela não está mapeado como <see cref="bool"/>, ou quando o modelo tem entidades com tenant.
   /// </exception>
   public static ModelBuilder ApplyTooarkConventions(this ModelBuilder modelBuilder)
   {
@@ -149,8 +149,8 @@ public static class ModelBuilderExtensions
   /// <exception cref="ArgumentNullException">Quando o construtor do modelo ou o contexto é nulo.</exception>
   /// <exception cref="InternalServerErrorException">
   /// Quando uma hierarquia tem entidades com exclusão lógica ou com tenant abaixo de uma raiz que não as suporta,
-  /// quando o <c>TenantId</c> não está mapeado como <see cref="Guid"/>, ou quando a entidade com tenant já tem um
-  /// filtro sem nome.
+  /// quando o <c>Deleted</c> não está mapeado como <see cref="bool"/> ou o <c>TenantId</c> como <see cref="Guid"/>, ou
+  /// quando a entidade com tenant já tem um filtro sem nome.
   /// </exception>
   public static ModelBuilder ApplyTooarkConventions<TContext>(this ModelBuilder modelBuilder, TContext context)
     where TContext : DbContext, ITenantDbContext
@@ -283,6 +283,21 @@ public static class ModelBuilderExtensions
   /// <param name="type">O tipo CLR da entidade.</param>
   /// <returns><c>true</c> quando o tipo implementa <see cref="ISoftDeletable"/>.</returns>
   private static bool IsSoftDeletable(Type type) => typeof(ISoftDeletable).IsAssignableFrom(type);
+
+  /// <summary>
+  /// Encontra o campo de exclusão lógica da entidade, quando ele está mapeado como as convenções e o interceptor o leem.
+  /// </summary>
+  /// <remarks>
+  /// O campo precisa estar mapeado, fora da sombra e como <see cref="bool"/>, a mesma regra do <c>TenantId</c>. Uma
+  /// implementação explícita de <see cref="ISoftDeletable"/>, um <c>[NotMapped]</c>, um <c>Ignore</c> ou uma
+  /// propriedade só com getter calculado deixam a entidade sem o campo.
+  /// </remarks>
+  /// <param name="entityType">A entidade.</param>
+  /// <returns>O campo mapeado, ou <c>null</c> quando a entidade não o tem.</returns>
+  internal static IReadOnlyProperty? FindSoftDeleteProperty(IReadOnlyEntityType entityType) =>
+    entityType.FindProperty(DeletedProperty) is { } deleted && !deleted.IsShadowProperty() && deleted.ClrType == typeof(bool)
+      ? deleted
+      : null;
 
   /// <summary>
   /// Verifica se o tipo tem versão.
@@ -519,7 +534,10 @@ public static class ModelBuilderExtensions
   /// </summary>
   /// <param name="entityType">A entidade com exclusão lógica.</param>
   /// <param name="filteredRoots">As raízes que já receberam o filtro.</param>
-  /// <exception cref="InternalServerErrorException">Quando a raiz da hierarquia não suporta exclusão lógica.</exception>
+  /// <exception cref="InternalServerErrorException">
+  /// Quando a raiz da hierarquia não suporta exclusão lógica, ou quando o campo <c>Deleted</c> da raiz não está mapeado
+  /// como <see cref="bool"/>, fora da sombra.
+  /// </exception>
   private static void ApplySoftDeleteFilter(IMutableEntityType entityType, HashSet<IMutableEntityType> filteredRoots)
   {
     var root = entityType.GetRootType();
@@ -532,14 +550,23 @@ public static class ModelBuilderExtensions
         $"Entities.Conventions.SoftDeleteRootNotSupported;{entityType.DisplayName()};{root.DisplayName()}");
     }
 
-    // A raiz já filtrada cobre os tipos derivados, e sem o campo mapeado não há o que filtrar
-    if (!filteredRoots.Add(root) || root.FindProperty(DeletedProperty) is null)
+    // A raiz já filtrada cobre os tipos derivados
+    if (!filteredRoots.Add(root))
     {
       return;
     }
 
+    // O filtro e o interceptor leem o campo da entidade. Sem ele mapeado, as consultas devolveriam as linhas excluídas
+    // e o Remove() apagaria a linha de verdade, sem aviso
+    if (FindSoftDeleteProperty(root) is not { } deleted)
+    {
+      throw new InternalServerErrorException($"Entities.Conventions.SoftDeletePropertyNotMapped;{root.DisplayName()}");
+    }
+
+    // A propriedade fora da sombra tem o membro CLR: a propriedade da entidade ou, no mapeamento só pelo campo, o campo
     var parameter = Expression.Parameter(root.ClrType, "entity");
-    var notDeleted = Expression.Not(Expression.Property(parameter, DeletedProperty));
+    var notDeleted = Expression.Not(
+      Expression.MakeMemberAccess(parameter, deleted.PropertyInfo ?? (MemberInfo)deleted.FieldInfo!));
 
     var declared = root.GetDeclaredQueryFilters();
 

@@ -151,7 +151,8 @@ builder.Services.AddTooarkEntityFrameworkCore<HttpContextCurrentUser>(options =>
   `Deleted = true`; a row that was already soft-deleted in the database and the dependents without soft delete are
   deleted for real (see [Soft Delete](#-soft-delete)). With `false`, `Remove()` deletes the row on those entities
   too. The query filter of `ApplyTooarkConventions` does not depend on the option: rows already soft-deleted stay out
-  of the queries.
+  of the queries. With `true`, removing a soft-deletable entity without `Deleted` mapped throws
+  `Entities.SoftDelete.PropertyNotMapped`.
 
 The two switches are independent: with `StampAudit = false` and `SoftDelete = true`, `Remove()` still records who
 deleted, because the soft delete is what calls `SetDeleted`. With both off, the interceptor stamps nothing and does not
@@ -231,6 +232,13 @@ await context.SaveChangesAsync(cancellationToken); // UPDATE ... SET deleted = T
 ```
 
 A change made to the entity before `Remove()` in the same unit of work is saved together with the soft delete.
+
+`Deleted` must be mapped as a `bool`, not ignored and not as a shadow property. An explicit implementation of
+`ISoftDeletable`, `[NotMapped]`, `Ignore(e => e.Deleted)` or a computed getter leaves it out of the model. Then
+`ApplyTooarkConventions()` throws `Entities.Conventions.SoftDeletePropertyNotMapped` when the model is built, and the
+interceptor throws `Entities.SoftDelete.PropertyNotMapped` on the `SaveChanges` that removes the entity, before it
+changes any entry, instead of deleting the row. With an explicit implementation, a field named `Deleted`, mapped with
+`Property<bool>("Deleted")`, works. To delete for real, keep `Deleted` mapped and set `SoftDelete = false`.
 
 ### Reading deleted rows
 
@@ -1098,6 +1106,7 @@ The package is part of the `Tooark` aggregator, so whoever installs `Tooark` alr
 | `Entities.Audit.CurrentUserRequired`                                         | `InternalServerErrorException` | The save needs an author and there is no current user and no `SystemUserId`                                                        | Sign the user in, or set `SystemUserId` for the work done outside a request                                                       |
 | `Entities.Audit.CurrentUserNotResolved`                                      | `InternalServerErrorException` | `ICurrentUser` could not be resolved from the provider given to `AddTooarkInterceptors`                                            | With a pooled context or singleton options, register `ICurrentUser` as a singleton. See the `InnerException`                      |
 | `Entities.Audit.InterceptorNotRegistered`                                    | `InternalServerErrorException` | `AddTooarkInterceptors` was called without the registration                                                                        | Call `AddTooarkEntityFrameworkCore` on the service collection                                                                     |
+| `Entities.Conventions.SoftDeletePropertyNotMapped;{type}`                    | `InternalServerErrorException` | A soft-deletable entity has `Deleted` ignored, as a shadow property or not a `bool`                                                | Map `Deleted` (a property, or a field named `Deleted`); to delete for real, keep it mapped and set `SoftDelete = false`           |
 | `Entities.Conventions.SoftDeleteRootNotSupported;{type};{root}`              | `InternalServerErrorException` | A soft-deletable type is under a hierarchy root that does not support soft delete                                                  | Do not map the Tooark base class as the root, or make the hierarchy start at a soft-deletable type                                |
 | `Entities.Conventions.TenantContextRequired;{type}`                          | `InternalServerErrorException` | `ApplyTooarkConventions()` was called without the context, and the model has tenant entities                                       | Implement `ITenantDbContext` in the context and call `ApplyTooarkConventions(this)`                                               |
 | `Entities.Conventions.TenantAnonymousFilter;{type}`                          | `InternalServerErrorException` | The application declared an unnamed query filter on a tenant entity                                                                | Give the filter a name: `HasQueryFilter("Name", ...)`                                                                             |
@@ -1106,6 +1115,7 @@ The package is part of the `Tooark` aggregator, so whoever installs `Tooark` alr
 | `Entities.Conventions.TenantForeignKeySetNull;{dependent};{principal}`       | `InternalServerErrorException` | With `TenantForeignKeys`, the relationship uses `DeleteBehavior.SetNull`, which would set the `TenantId` to `null` in the database | Use `ClientSetNull`, `Restrict` or `Cascade`                                                                                      |
 | `Entities.Conventions.TenantForeignKeyNotSupported;{dependent};{principal}`  | `InternalServerErrorException` | With `TenantForeignKeys`, the foreign key already uses `TenantId`, but not in the same position on both sides                      | Declare `(TenantId, ...)` pointing to `(TenantId, ...)` of the principal, or leave the tenant out of the foreign key              |
 | `Entities.Conventions.TenantPropertyNotMapped;{type}`                        | `InternalServerErrorException` | `TenantId` is ignored, a shadow property or not a `Guid`                                                                           | Map `public Guid TenantId { get; private set; }`                                                                                  |
+| `Entities.SoftDelete.PropertyNotMapped;{type}`                               | `InternalServerErrorException` | A soft-deletable entity without `Deleted` mapped was removed, with `SoftDelete` on                                                 | Map `Deleted`, or set `SoftDelete = false` to delete for real                                                                     |
 | `Entities.Tenant.NotResolved;{type}`                                         | `InternalServerErrorException` | A tenant entity was added without `TenantId`, and there is no current tenant                                                       | Resolve the tenant (signed-in user, `UseTooarkTenant`), set it in the job scope, or set `TenantId`                                |
 | `Entities.Tenant.Mismatch;{type}`                                            | `InternalServerErrorException` | The entity belongs to another tenant than the current one                                                                          | Write only the rows of the current tenant; administrative code runs without a current tenant                                      |
 | `Entities.Tenant.Changed;{type}`                                             | `InternalServerErrorException` | The `TenantId` of a saved row was changed                                                                                          | Do not move rows between tenants through `SaveChanges`; see [Limitations](#-limitations)                                          |
