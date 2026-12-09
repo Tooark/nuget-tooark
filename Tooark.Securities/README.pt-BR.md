@@ -897,9 +897,10 @@ builder.Configuration.AddTooarkSecretsAws();
 builder.Services.AddTooarkDataProtection(builder.Configuration);
 ```
 
-O certificado é carregado no registro: uma senha informada só num `PostConfigure` à parte não chega a ele, e o
-registro falha com `Options.DataProtection.CertificateInvalid`. Para ajustar o Data Protection depois do registro, use
-`services.AddDataProtection()` ou o `ConfigureDataProtection`.
+O certificado é carregado no registro, com a senha da seção (só de fontes adicionadas antes dele) e da `Action`: uma
+senha informada só num `PostConfigure` à parte, ou numa fonte adicionada depois do registro, não chega a ele, e o
+registro falha com `Options.DataProtection.CertificateInvalid`, cuja mensagem diz de onde a senha é lida. Para ajustar
+o Data Protection depois do registro, use `services.AddDataProtection()` ou o `ConfigureDataProtection`.
 
 ### Armazenamento próprio com `ReadKeys` e `WriteKey`
 

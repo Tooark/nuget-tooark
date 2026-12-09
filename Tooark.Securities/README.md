@@ -903,9 +903,11 @@ builder.Configuration.AddTooarkSecretsAws();
 builder.Services.AddTooarkDataProtection(builder.Configuration);
 ```
 
-The certificate is loaded at registration: a password set only in a separate `PostConfigure` does not reach it, and
-the registration fails with `Options.DataProtection.CertificateInvalid`. To adjust Data Protection after the
-registration, use `services.AddDataProtection()` or `ConfigureDataProtection`.
+The certificate is loaded at registration, with the password from the section (only from sources added before it) and
+the `Action`: a password set only in a separate `PostConfigure`, or in a source added after the registration, does not
+reach it, and the registration fails with `Options.DataProtection.CertificateInvalid`, whose message says where the
+password is read from. To adjust Data Protection after the registration, use `services.AddDataProtection()` or
+`ConfigureDataProtection`.
 
 ### Custom storage with `ReadKeys` and `WriteKey`
 

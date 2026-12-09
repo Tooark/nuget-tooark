@@ -179,7 +179,7 @@
   "Options.Cryptography.SecretBase64InvalidSize": "The Base64 secret has an invalid size.",
   "Options.Cryptography.SecretNotConfigured": "The encryption secret is not configured.",
   "Options.DataProtection.CertificateAmbiguous": "Configure either the Data Protection certificate path or its thumbprint, not both.",
-  "Options.DataProtection.CertificateInvalid": "The Data Protection certificate could not be loaded: check the file and the password, read from the DataProtection section and the AddTooarkDataProtection Action.",
+  "Options.DataProtection.CertificateInvalid": "The Data Protection certificate could not be loaded: check the file and the password. The password is read in AddTooarkDataProtection, from the DataProtection section (only from sources added before it) and the Action; a separate services.Configure or PostConfigure is not read.",
   "Options.DataProtection.CertificateNotFound": "The Data Protection certificate {0} was not found.",
   "Options.DataProtection.CertificateNotRsa": "The Data Protection certificate must use an RSA key.",
   "Options.DataProtection.CertificatePathNotConfigured": "The Data Protection certificate password was provided without the certificate path.",

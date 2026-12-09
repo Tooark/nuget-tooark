@@ -179,7 +179,7 @@
   "Options.Cryptography.SecretBase64InvalidSize": "O segredo em Base64 tem tamanho inválido.",
   "Options.Cryptography.SecretNotConfigured": "O segredo de criptografia não está configurado.",
   "Options.DataProtection.CertificateAmbiguous": "Informe o caminho ou o thumbprint do certificado do Data Protection, não os dois.",
-  "Options.DataProtection.CertificateInvalid": "Não foi possível carregar o certificado do Data Protection: confira o arquivo e a senha, lida da seção DataProtection e da Action do AddTooarkDataProtection.",
+  "Options.DataProtection.CertificateInvalid": "Não foi possível carregar o certificado do Data Protection: confira o arquivo e a senha. A senha é lida no AddTooarkDataProtection, da seção DataProtection (só de fontes adicionadas antes dele) e da Action; um services.Configure ou PostConfigure à parte não é lido.",
   "Options.DataProtection.CertificateNotFound": "O certificado do Data Protection {0} não foi encontrado.",
   "Options.DataProtection.CertificateNotRsa": "O certificado do Data Protection precisa usar chave RSA.",
   "Options.DataProtection.CertificatePathNotConfigured": "A senha do certificado do Data Protection foi informada sem o caminho do certificado.",
