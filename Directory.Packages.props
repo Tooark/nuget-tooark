@@ -22,7 +22,7 @@
       dependabot.yml). O Magick.NET.Core vem na versão mínima pedida pelo pacote, sem pin próprio.
     -->
     <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="15.1.1" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
