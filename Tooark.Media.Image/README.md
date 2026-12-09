@@ -126,9 +126,9 @@ builder.Services.AddTooarkMediaImage(builder.Configuration);
 builder.Services.AddTooarkMediaImage(options => options.AllowedFormats = ["Jpeg", "Png", "Heic"]);
 ```
 
-The section is read at registration with the [strict
-configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
-fails there. The `Action` is applied over the section. The values are checked when the application starts
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
 (`ValidateOnStart`), with the final options, which the service receives: a value out of range stops the application
 from starting with `Options.Media.Image.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on
 the first injection of the service. To get the failure right after building the container, call

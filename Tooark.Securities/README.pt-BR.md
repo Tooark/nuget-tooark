@@ -220,8 +220,8 @@ pedem mais explicação.
   na primeira injeção do serviço. Para receber a falha logo depois de montar o container, chame
   `provider.GetService<IStartupValidator>()?.Validate()`. O `AddTooarkJwtBearer` confere a chave de validação da mesma
   forma, no início da aplicação, com as opções finais (na 5.0.0, no registro, só com a seção). Criar o
-  `JwtTokenService` direto confere de novo. As mensagens estão em [Códigos de Erro e
-  Soluções](#️-códigos-de-erro-e-soluções).
+  `JwtTokenService` direto confere de novo. As mensagens estão em
+  [Códigos de Erro e Soluções](#️-códigos-de-erro-e-soluções).
 - **`Algorithm`**: sem diferenciar maiúsculas de minúsculas e sem os espaços das pontas (`" rs256 "` vale `RS256`).
   A validação aceita só o algoritmo e a chave configurados: trocar qualquer um invalida os tokens já emitidos.
   Ausente da configuração, vale `ES256`; um valor fora da lista, ou em branco (vazio ou só com espaços), lança

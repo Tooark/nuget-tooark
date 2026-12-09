@@ -197,9 +197,9 @@ builder.Services.AddTooarkMediaVideo(builder.Configuration);
 builder.Services.AddTooarkMediaVideo(options => options.MaxDurationSeconds = 600);
 ```
 
-The section is read at registration with the [strict
-configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown key
-fails there. The `Action` is applied over the section. The values are checked when the application starts
+The section is read at registration with the
+[strict configuration](https://github.com/Tooark/nuget-tooark/blob/main/README.md#️-strict-configuration): an unknown
+key fails there. The `Action` is applied over the section. The values are checked when the application starts
 (`ValidateOnStart`), with the final options, without running FFmpeg: a value out of range stops the application from
 starting with `Options.Media.Video.ValueInvalid;{key};{minimum};{maximum}`. Without a host, the failure comes on the
 first injection of the service. To get the failure right after building the container, call
