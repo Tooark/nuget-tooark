@@ -10,8 +10,13 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="coverlet.msbuild" Version="10.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc" Version="2.3.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.14" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc" Version="2.3.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.15" />
+    <!--
+      Dependência transitiva do Microsoft.AspNetCore.Mvc, fixada aqui porque o nuspec dele (2.3.15) ainda aceita a
+      2.3.14, que carrega a CVE-2026-133292 (negação de serviço). Suba junto com o Microsoft.AspNetCore.Mvc.
+    -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Formatters.Json" Version="2.3.15" />
     <!--
       Dependência transitiva do Microsoft.AspNetCore.Http, fixada aqui porque o nuspec dele aceita a 2.3.13, que
       carrega a CVE-2026-118750 (negação de serviço). Suba junto com o Microsoft.AspNetCore.Http.
@@ -54,14 +59,25 @@
     Manutenção: todo pacote aqui DEVE ter um par equivalente no grupo net8.0 acima (mesmo Id, versão da linha 8.0.x).
   -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
-    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.15" /> <!-- Aplicado como overwrite para corrigir CVE, remover caso pacote base seja atualizado -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" /> <!-- Aplicado como overwrite para corrigir CVE (transitivo do Cryptography.Xml), remover caso pacote base seja atualizado -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.16" /> <!-- Aplicado como overwrite para corrigir CVE, remover caso pacote base seja atualizado -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" /> <!-- Aplicado como overwrite para corrigir CVE (transitivo do Cryptography.Xml), remover caso pacote base seja atualizado -->
+  </ItemGroup>
+
+  <!--
+    Pin transitivo da linha 10.0.x sem par no net8.0. O Microsoft.Bcl.Cryptography chega pelo Microsoft.IdentityModel,
+    que o JwtBearer 10.0.x traz e que pede o 10.0.2; até o 10.0.15 ele tem a CVE-2026-128145 (GHSA-jhxf-6qff-p2jg).
+    Fica fora dos grupos condicionais porque o pacote não tem versão estável na linha 8.x. No net8.0 nenhum pacote o
+    traz, e um pin transitivo só vale para o que está no grafo, então ele não tem efeito ali. Suba junto com o
+    servicing do grupo net10.0.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>
