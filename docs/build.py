@@ -24,6 +24,7 @@ import textwrap
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -571,7 +572,58 @@ def build_lang(lang, api_dir):
     shutil.copytree(work / "_site", cfg["out"], dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.map"))
 
 
-INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)([^>]*)>(.*?)</script>", re.S)
+class HtmlScan(HTMLParser):
+    """Lê uma página com o tokenizador do html.parser, da biblioteca padrão, e não com regex. Tag e atributo em
+    qualquer caixa, atributo com aspas duplas, simples ou sem aspas e fechamento como </script > ou
+    </SCRIPT x="y"> são reconhecidos, que são os furos de regex que o py/bad-tag-filter do CodeQL aponta. O
+    html.parser se aproxima do tokenizador do navegador sem ser igual a ele: o que ele não fecha cai em
+    "script sem fechamento" e falha o build.
+
+    - inline: os <script> sem src, como (início da tag de abertura, fim dela, início da de fechamento, fim dela).
+    - problems: o que fere a CSP e não tem conserto aqui (handler inline, imagem de outro domínio), mais um
+      <script> sem fechamento, que deixaria o resto da página fora da conferência.
+    """
+
+    def __init__(self, text):
+        super().__init__(convert_charrefs=False)
+        self.inline = []
+        self.problems = []
+        self._text = text
+        self._lines = [0]  # onde cada linha começa: o getpos() dá (linha, coluna) e só conta \n como quebra
+        for line in text.split("\n"):
+            self._lines.append(self._lines[-1] + len(line) + 1)
+        self._script = None
+        self.feed(text)
+        self.close()
+        if self._script:
+            self.problems.append("script sem fechamento")
+
+    def _offset(self):
+        line, column = self.getpos()
+        return self._lines[line - 1] + column
+
+    def handle_starttag(self, tag, attrs):
+        names = [name for name, _ in attrs]  # o html.parser já entrega tag e atributos em minúsculas
+        self.problems += [f"handler inline ({name}=)" for name in names if name.startswith("on")]
+        if tag == "img":
+            src = next((value for name, value in attrs if name == "src"), None) or ""
+            if re.match(r"\s*(https?:)?//", src, re.I):
+                self.problems.append(f"imagem externa {src.strip()}")
+        if tag == "script":
+            start = self._offset()
+            self._script = (start, start + len(self.get_starttag_text()), "src" in names)
+
+    # O navegador ignora a barra de <script/>: o script fica aberto até o </script>. Em <img/> não muda nada.
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._script:
+            start, body, has_src = self._script
+            self._script = None
+            if not has_src:
+                close = self._offset()
+                self.inline.append((start, body, close, self._text.index(">", close) + 1))
 
 
 def fit_csp(site):
@@ -583,7 +635,8 @@ def fit_csp(site):
     - Os toc.html são do template antigo (o moderno lê o toc.json) e trazem um onkeypress inline: saem.
     - O AnchorJS só injeta o @font-face da fonte em data: (font-src bloqueia) quando não acha um
       <style class="anchorjs"> no <head>; um vazio é inserido, e as regras dele estão no main.css.
-    - Depois dos ajustes, o build falha se sobrar qualquer uma dessas três coisas.
+    - Depois dos ajustes, cada página é lida de novo e o build falha se sobrar qualquer uma dessas três coisas.
+    - Achar e conferir as tags é com o HtmlScan, não com regex.
     """
     for toc in site.rglob("toc.html"):
         toc.unlink()
@@ -591,14 +644,14 @@ def fit_csp(site):
     for page in site.rglob("*.html"):
         text = page.read_text(encoding="utf-8")
         prefix = "../" * (len(page.relative_to(site).parts) - 1)
-
-        def externalize(m):
-            body = m.group(2)
-            name = f"tk-inline-{hashlib.sha256(body.encode('utf-8')).hexdigest()[:12]}.js"
-            scripts[name] = body
-            return f'<script{m.group(1)} src="{prefix}public/{name}"></script>'
-
-        new = INLINE_SCRIPT.sub(externalize, text)
+        new = text
+        # Do último para o primeiro: trocar um script não mexe na posição dos que vêm antes dele.
+        for start, body, close, end in reversed(HtmlScan(text).inline):
+            script = text[body:close]
+            name = f"tk-inline-{hashlib.sha256(script.encode('utf-8')).hexdigest()[:12]}.js"
+            scripts[name] = script
+            attrs = text[start + len("<script"):body - 1]
+            new = new[:start] + f'<script{attrs} src="{prefix}public/{name}"></script>' + new[end:]
         if "</head>" in new and 'class="anchorjs"' not in new:
             new = new.replace("</head>", '  <style class="anchorjs"></style>\n  </head>', 1)
         if new != text:
@@ -608,14 +661,11 @@ def fit_csp(site):
 
     problems = []
     for page in site.rglob("*.html"):
-        text = page.read_text(encoding="utf-8")
+        scan = HtmlScan(page.read_text(encoding="utf-8"))
         where = page.relative_to(site).as_posix()
-        if INLINE_SCRIPT.search(text):
+        if scan.inline:
             problems.append(f"{where}: script inline")
-        if re.search(r"\son[a-z]+=\"", text):
-            problems.append(f"{where}: handler inline (on...=)")
-        for src in re.findall(r"<img[^>]+src=\"(https?:[^\"]+)\"", text):
-            problems.append(f"{where}: imagem externa {src}")
+        problems += [f"{where}: {problem}" for problem in dict.fromkeys(scan.problems)]
     if problems:
         sys.exit("A saída fere a CSP do tooark.com:\n  " + "\n  ".join(problems[:30]))
 
