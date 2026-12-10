@@ -9,8 +9,13 @@
     <PackageVersion Include="coverlet.msbuild" Version="10.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.34" />
     <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc" Version="2.3.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.14" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc" Version="2.3.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.15" />
+    <!--
+      Dependência transitiva do Microsoft.AspNetCore.Mvc, fixada aqui porque o nuspec dele (2.3.15) ainda aceita a
+      2.3.14, que carrega a CVE-2026-133292 (negação de serviço). Suba junto com o Microsoft.AspNetCore.Mvc.
+    -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Formatters.Json" Version="2.3.15" />
     <!--
       Dependência transitiva do Microsoft.AspNetCore.Http, fixada aqui porque o nuspec dele aceita a 2.3.13, que
       carrega a CVE-2026-118750 (negação de serviço). Suba junto com o Microsoft.AspNetCore.Http.
