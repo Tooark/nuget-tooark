@@ -7,7 +7,7 @@
       editar esta linha (e o docs/build.py lê o alvo daqui).
     -->
     <TargetFramework>net10.0</TargetFramework>
-    <Version>5.1.0</Version>
+    <Version>5.1.1</Version>
     <Authors>Paulo Sergio de Freitas Junior</Authors>
     <Company>Tooark</Company>
     <!--
@@ -55,7 +55,7 @@
       um <PackageValidationBaselineVersion></PackageValidationBaselineVersion> vazio no próprio .csproj até a
       primeira publicação.
     -->
-    <PackageValidationBaselineVersion>5.0.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>5.1.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
