@@ -6,16 +6,16 @@
 
   <!-- Pacotes independentes da versão do runtime. Atualizados pelo Dependabot. -->
   <ItemGroup>
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.1" />
-    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.4" />
-    <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.1.2.2" />
-    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.3.1" />
-    <PackageVersion Include="AWSSDK.SSO" Version="4.1.0.5" />
-    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.0.5" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
+    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SimpleSystemsManagement" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SSO" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.100.1" />
     <PackageVersion Include="Google.Cloud.ParameterManager.V1" Version="1.1.0" />
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.1.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.1.0" />
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.88" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.90" />
     <!--
       Motor do Tooark.Media.Image. Leva o binário nativo do ImageMagick, que decodifica conteúdo enviado por usuários
       e recebe correções de segurança com frequência: suba as versões de correção logo que saírem (grupo próprio no
@@ -24,21 +24,21 @@
     <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
-    <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
     <!--
       Só existe em pré-lançamento: o projeto OpenTelemetry nunca publicou uma versão estável desta
       instrumentação. Fica no rc da mesma linha dos demais pacotes OpenTelemetry e gera o aviso NU5104 no
       pack (liberado no Directory.Build.props). Ao subir a linha do OpenTelemetry, suba este junto.
     -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.Process" Version="1.21.0-rc.1" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
     <PackageVersion Include="ReportGenerator" Version="5.6.3" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!--
