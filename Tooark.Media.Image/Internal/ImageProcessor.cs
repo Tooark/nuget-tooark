@@ -15,6 +15,17 @@ namespace Tooark.Media.Image.Internal;
 /// </summary>
 internal sealed class ImageProcessor : IImageProcessor
 {
+  #region Constants
+
+  /// <summary>
+  /// Limite de blocos de texto na leitura de um PNG. Com 8, a libpng guarda no máximo os seis primeiros e ignora os
+  /// demais, sem descomprimir. Os guardados só seguem para a saída com o <c>StripMetadata</c> desligado. O perfil de
+  /// cor e o bloco do EXIF não entram na conta.
+  /// </summary>
+  private const int MaxPngTextChunks = 8;
+
+  #endregion
+
   #region Private Fields
 
   /// <summary>
@@ -375,6 +386,12 @@ internal sealed class ImageProcessor : IImageProcessor
       FrameIndex = 0,
       FrameCount = frames,
     };
+
+    // A libpng guarda os blocos de texto fora dos limites do ImageMagick, e um bloco de 7 KB descomprime para 7 MB
+    if (format is EFileFormat.Png)
+    {
+      settings.SetDefine(MagickFormat.Png, "chunk-cache-max", MaxPngTextChunks);
+    }
 
     // HEIF guarda várias imagens (a principal, miniaturas, profundidade, sequências): só a principal interessa
     if (format is EFileFormat.Heic or EFileFormat.Heif or EFileFormat.Avif)
