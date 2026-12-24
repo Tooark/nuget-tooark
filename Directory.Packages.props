@@ -15,12 +15,18 @@
     <PackageVersion Include="Google.Cloud.ParameterManager.V1" Version="1.1.0" />
     <PackageVersion Include="Google.Cloud.SecretManager.V1" Version="3.0.0" />
     <PackageVersion Include="Google.Cloud.Storage.V1" Version="5.0.0" />
-    <PackageVersion Include="HtmlSanitizer" Version="10.0.1120" />
+    <!--
+      Dependências do HtmlSanitizer que o Tooark.Sanitizers também usa direto: suba os três juntos. O restore não acusa
+      quando uma delas fica abaixo da que o HtmlSanitizer pede.
+    -->
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
+    <PackageVersion Include="AngleSharp.Css" Version="1.6.2" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.113" />
     <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.14" />
     <!--
-      Dependência transitiva do Microsoft.AspNetCore.Http, fixada aqui porque o nuspec dele aceita a 2.3.13, que
-      carrega a CVE-2026-118750 (negação de serviço). Com o pin transitivo habilitado, a versão entra no nuspec do
-      Tooark.Utils e o consumidor resolve a corrigida. Suba junto com o Microsoft.AspNetCore.Http.
+      Dependência transitiva do Microsoft.AspNetCore.Http, fixada aqui porque o nuspec dele aceita uma versão sem as
+      últimas correções de segurança. Com o pin transitivo habilitado, a versão entra no nuspec do Tooark.Utils e o
+      consumidor resolve a corrigida. Suba junto com o Microsoft.AspNetCore.Http.
     -->
     <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
@@ -90,9 +96,9 @@
 
   <!--
     Pin transitivo da linha 10.0.x sem par no net8.0. O Microsoft.Bcl.Cryptography chega pelo Microsoft.IdentityModel
-    8.19.2, que o JwtBearer 10.0.x traz e que pede o 10.0.2; até o 10.0.15 ele tem a CVE-2026-128145
-    (GHSA-jhxf-6qff-p2jg). Com o pin transitivo habilitado, a versão entra no nuspec do Tooark.Securities, do
-    Tooark.Securities.OpenId e do agregador no net10.0.
+    8.19.2, que o JwtBearer 10.0.x traz e que pede o 10.0.2; as correções de segurança dele saem no servicing. Com o pin
+    transitivo habilitado, a versão entra no nuspec do Tooark.Securities, do Tooark.Securities.OpenId e do agregador no
+    net10.0.
     Fica fora dos grupos condicionais porque não há par possível: o pacote não tem versão estável na linha 8.x, e o
     scripts/check-package-pairs.sh exige o par. No net8.0 nenhum pacote o traz, e um pin transitivo só vale para o que
     está no grafo, então ele não tem efeito ali. Suba junto com o servicing do grupo net10.0.
