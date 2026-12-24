@@ -2,6 +2,7 @@ using Ganss.Xss;
 using Microsoft.Extensions.Options;
 using Tooark.Sanitizers.Interfaces;
 using Tooark.Sanitizers.Options;
+using Tooark.Sanitizers.Policies;
 
 namespace Tooark.Sanitizers;
 
@@ -82,6 +83,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
 
       _sanitizer.AllowedAttributes.Add("class");
     }
+
+    _sanitizer.HtmlParserFactory = HtmlWorkLimit.ParserFactory(_sanitizer.AllowedTags.Contains("style"));
   }
 
   #endregion
@@ -89,7 +92,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   #region Methods
 
   /// <inheritdoc/>
-  public string Sanitize(string? html) => string.IsNullOrWhiteSpace(html) ? string.Empty : _sanitizer.Sanitize(html);
+  public string Sanitize(string? html) =>
+    string.IsNullOrWhiteSpace(html) ? string.Empty : HtmlWorkLimit.Sanitize(_sanitizer, html);
 
   #endregion
 
