@@ -367,7 +367,7 @@ separation by instance name.
 | [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                   | 5.x     | The cache and its engine                            |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                             | 5.x     | Configuration errors                                |
 | [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                 | 10.x    | The distributed level over the server               |
-| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.4.x   | The connection with the server                      |
+| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.6.x   | The connection with the server                      |
 | [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis) | 2.10.x  | The backplane over pub/sub                          |
 | [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)       | 2.10.x  | The distributed lock (with `DistributedLock.Redis`) |
 | [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson) | 2.10.x  | The serialization of the values                     |
