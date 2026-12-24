@@ -535,9 +535,14 @@ creates it:
     what happened, what happens now, who is affected and how to adjust. A
     change that only shows in an edge case (a log level, whitespace trimmed
     from a value) goes under "Mudanças menores de comportamento". These
-    changes need at least a minor, never a patch.
+    changes need at least a minor, never a patch, except for the fixes in
+    the next item.
   - **Patch:** a fix whose old behavior contradicted the documentation, with
-    no new public member and nothing a correct use depended on.
+    no new public member and nothing a correct use depended on. The fix of a
+    security flaw, of a data loss or of a result that contradicts the
+    documentation goes into a patch even when it changes a result, because
+    whoever only takes patch updates needs it most. The change is documented
+    under "⚠️ Mudança de comportamento (Package)", as in a minor.
   - When in doubt, it is a major. A change that would break correct uses can
     still come earlier behind an option that is off by default, with the new
     default recorded for the next major (`TenantForeignKeys` in 5.1.0,
@@ -730,7 +735,7 @@ Before opening a PR, confirm:
 - [ ] A new package is in `GROUPS` of `docs/build.py` (`python docs/build.py --check` passes)
 - [ ] A new package is registered in every place listed in [Adding a package](#adding-a-package)
 - [ ] New code follows the [coding conventions](#coding-conventions): options validated at registration (cryptographic keys on start), `TryAdd*`, `ConfigureAwait(false)` (`true` before application code), keys translated
-- [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
+- [ ] Breaking changes are called out in the release notes with a migration note, and changes of behavior in a minor, or in a patch that fixes a security flaw, a data loss or a result that contradicts the documentation, under "⚠️ Mudança de comportamento" (see [Versioning and dependencies](#versioning-and-dependencies))
 - [ ] Linked to at least one issue (`Closes #123`) when applicable
 
 ---
