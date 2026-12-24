@@ -82,9 +82,8 @@ internal static class MagickEnvironment
   /// Número máximo de imagens numa lista: 1000 quadros.
   /// </summary>
   /// <remarks>
-  /// Do GIF, o pacote lê só o primeiro quadro. O decodificador do WebP lê todos os quadros de um WebP animado, e a
-  /// leitura do cabeçalho os conta para o limite de pixels; acima de 1000 quadros, a leitura falha como limite de
-  /// recursos.
+  /// Do GIF, o pacote lê só o primeiro quadro. O decodificador do WebP lê todos os quadros de um WebP animado, e falha
+  /// a partir de 1000: por isso o pacote conta os quadros pelo contêiner e recusa o arquivo antes da leitura.
   /// </remarks>
   internal const ulong ListLength = 1_000;
 
