@@ -205,11 +205,13 @@ What each option changes in practice:
 - **`StripMetadata`:** on, nothing is lost on display, because the orientation was applied to the pixels and the color
   was converted to sRGB before the metadata left; the GPS a phone photo carries is gone. Off, the metadata of the
   original goes to the variants, GPS included, with the EXIF orientation set to normal (the pixels are already rotated).
-  Turn it off only when the application needs that data and does not publish the variants.
+  Of the texts of a PNG, at most the first six go. Turn it off only when the application needs that data and does not
+  publish the variants.
 - **`RejectAnimated`:** off, the variants of an animated image come from its first frame, as a still image, and
   `SourceAnimated` tells the application. On, the animated image is refused with `Media.Image.AnimatedNotAllowed` (422),
-  from the header. The following frames of a GIF are never decoded; the WebP decoder reads every frame, so `MaxPixels`
-  counts the frames of an animated WebP added up.
+  from the header; the frames of a WebP are counted in the file, before ImageMagick reads it. The following frames of a
+  GIF are never decoded; the WebP decoder reads every frame, so `MaxPixels` counts the frames of an animated WebP added
+  up.
 - **`MemoryLimitMegabytes`:** past the limit, the processing fails with `Media.Image.ResourceLimitExceeded` (503)
   instead of growing until the machine runs out of memory. The limit is shared by the images processed at once, so the
   same image can pass when tried again. The package also forbids ImageMagick from moving pixels to
@@ -293,10 +295,13 @@ A request with no variant, more than 16, an invalid or repeated name (compared i
   converted from the US Web Coated (SWOP) profile. Only then is the profile removed: browsers treat an image without a
   profile as sRGB.
 - **Metadata:** with `StripMetadata`, EXIF, XMP, IPTC, comments and profiles leave. PNG variants also go without the
-  creation and modification dates ImageMagick writes as text, with `StripMetadata` on or off.
+  creation and modification dates ImageMagick writes as text, with `StripMetadata` on or off. Of a PNG, at most the
+  first six texts are read; the others are ignored without being decompressed. The color profile and the EXIF chunk are
+  always read.
 - **Animation:** an animated GIF or WebP gives its first frame; HEIF sequences and AVIF animations give their primary
-  image. A GIF is read only up to the first frame; an animated WebP is decoded whole by its decoder, up to 1000 frames,
-  under `MaxPixels` for all of them.
+  image. A GIF is read only up to the first frame; an animated WebP is decoded whole by its decoder, up to 999 frames,
+  under `MaxPixels` for all of them. A WebP with 1000 frames or more is refused with `Media.Image.Invalid` (422) before
+  it is read, in `ProbeAsync` too.
 - **Resize:** the output size is computed by the package and passed to ImageMagick as exact dimensions, with the
   Lanczos filter.
 - **Cancellation:** checked between steps and also inside decoding, resizing and encoding, through the progress
@@ -306,11 +311,9 @@ A request with no variant, more than 16, an invalid or repeated name (compared i
 
 ## 🔒 Security
 
-ImageMagick and its codecs decode untrusted content in native code, and that code has a long history of flaws: the
-[GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Anuget+Magick.NET) lists dozens of ImageMagick
-advisories against Magick.NET in 2026 alone, from memory leaks to heap overflows and policy bypasses. Each Magick.NET
-release brings the fixes; 15.1.1, the version this package pins, fixes among others a heap over-read in the HEIC decoder
-(GHSA-g3c3-wcx5-7qrw). The package does not make ImageMagick safe; it narrows what an attacker can reach:
+ImageMagick and its codecs decode untrusted content in native code, and their security fixes arrive with each Magick.NET
+release: keep this package up to date. It uses Magick.NET 15.1.2. The package does not make ImageMagick safe; it narrows
+what an attacker can reach:
 
 | Measure                           | Effect                                                                                                                      |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -485,7 +488,7 @@ section describes the licenses; it is not legal advice. Tooark itself is BSD-3-C
 
 - [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions) 5.x
 - [`Tooark.Utils`](https://www.nuget.org/packages/Tooark.Utils) 5.x (format recognition by the bytes)
-- [`Magick.NET-Q8-AnyCPU`](https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU) 15.1.1, with `Magick.NET.Core`
+- [`Magick.NET-Q8-AnyCPU`](https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU) 15.1.2, with `Magick.NET.Core`
 - [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)
 
 ---
@@ -510,7 +513,7 @@ section describes the licenses; it is not legal advice. Tooark itself is BSD-3-C
 | `Media.Image.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Width or height above `MaxWidth` or `MaxHeight`; the message has the size and the limits.                                       |
 | `Media.Image.PixelsExceeded`                    | `UnprocessableEntityException` (422)  | Width × height above `MaxPixels`.                                                                                               |
 | `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | Animated GIF or WebP with `RejectAnimated` on.                                                                                  |
-| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | The content is damaged or does not match its format; the Magick.NET exception is in `InnerException`.                           |
+| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | Content damaged or not of its format (the Magick.NET exception is in `InnerException`), or a WebP with 1000 frames or more.     |
 | `Media.Image.ResourceLimitExceeded`             | `ServiceUnavailableException` (503)   | ImageMagick hit the memory or time limit: try again a limited number of times, raise the limit or process fewer images at once. |
 | `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | A variant could not be generated (resize, crop or encoding); see `InnerException`.                                              |
 | `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Invalid variant (name, repeated name, format, fit, size, `Cover` without both limits, quality), none or over 16.                |
