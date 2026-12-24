@@ -9,6 +9,9 @@ public interface IHtmlSanitizerService
   /// Sanitiza um fragmento de HTML, mantendo só as tags, os atributos, os esquemas e o CSS permitidos.
   /// </summary>
   /// <param name="html">O HTML a ser sanitizado.</param>
-  /// <returns>O HTML sanitizado, ou texto vazio quando a entrada é nula ou em branco.</returns>
+  /// <returns>
+  /// O HTML sanitizado. Volta vazio quando a entrada é nula ou em branco, quando nada dela é permitido e quando o
+  /// trabalho que ela dá ao analisador passa do limite, mesmo sem as etiquetas que mais pesam. Nenhum caso lança exceção.
+  /// </returns>
   string Sanitize(string? html);
 }
