@@ -293,6 +293,23 @@ ser o mesmo que o editor e o viewer aceitam.
 em branco vira texto vazio. Scripts, atributos de evento, `javascript:` em qualquer grafia (maiúsculas, entidades,
 tabulação no meio) e `expression()` no CSS não sobrevivem.
 
+O trabalho que uma entrada pode dar tem limite, para que um HTML pequeno, montado para isso, não ocupe a memória nem a
+pilha do processo. O limite vale para a memória da análise, a pilha e o tamanho da árvore gerada; o da memória e o da
+árvore crescem com o tamanho da entrada, e o HTML comum fica longe deles. O HTML que passa do limite é sanitizado de
+novo:
+
+1. sem as tags de formatação (`b`, `i`, `em`, `font` e semelhantes);
+2. se ainda não couber, também sem folhas de estilo, links, blocos pré-formatados e `iframe`;
+3. se ainda não couber, o resultado é texto vazio.
+
+Nos dois primeiros casos o texto fica. Nenhuma exceção é lançada e nada avisa a aplicação: quando uma entrada que não
+está em branco voltar vazia, trate-a como conteúdo recusado. Algumas repetições longas, que nada acrescentam ao
+HTML, saem mais curtas, também dentro de texto e de valor de atributo.
+
+O CSS tem limite próprio, porque custa muito mais para ler do que o HTML. O `style` que se repete demais sai do
+elemento, e a folha de estilo no mesmo caso sai vazia; as tags, o texto e os outros estilos ficam. Quando o CSS do
+documento inteiro passa do limite, os estilos dali em diante também saem. O HTML comum fica abaixo dele.
+
 ### URL — `IUrlSanitizerService`
 
 `Sanitize(url)` devolve a URL limpa quando ela é aceita, ou texto vazio quando não é; `IsSafe(url)` responde o mesmo
@@ -455,6 +472,8 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x    | Exceções (`InternalServerErrorException`) |
 | [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x   | Sanitização de HTML, sobre o AngleSharp   |
+| [`AngleSharp`](https://www.nuget.org/packages/AngleSharp)                                                                                       | 1.x    | Análise do HTML, com o limite de trabalho |
+| [`AngleSharp.Css`](https://www.nuget.org/packages/AngleSharp.Css)                                                                               | 1.x    | Análise do CSS, com o limite de trabalho  |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x   | Leitura das opções da configuração        |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x   | Registro no container                     |
 
@@ -473,6 +492,8 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
    relativa, como no componente, e leva a outro host. Para um `returnUrl`, use o `Url.IsLocalUrl` do ASP.NET Core.
 6. **Mantenha o `SafeMode` ligado para conteúdo de usuários** — desligue só para conteúdo de autores
    confiáveis que precisa de quadros ou formulários, e limite os destinos com o `frame-src` e o `form-action` da CSP.
+7. **Limite o tamanho da entrada** — o limite de trabalho é proporcional à entrada, e um HTML grande continua custando
+   na proporção do tamanho dele.
 
 ---
 
