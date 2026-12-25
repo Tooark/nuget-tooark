@@ -218,8 +218,15 @@ clustercfg.meu-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=toke
 - **Chaves:** toda chave no servidor tem `{InstanceName}:` na frente do escopo do `Tooark.Caching` (`g:`
   compartilhada, `t:{tenant}:` de um tenant) e da chave da aplicação, depois de uma marca do formato do próprio motor.
   As chaves das tags e da trava seguem o mesmo prefixo.
-- **Valores:** serializados com o `System.Text.Json`. Uma entrada que não volta mais do JSON — o tipo mudou entre dois
-  deploys — é lida como ausente e gravada de novo, em vez de falhar a chamada.
+- **Valores:** serializados com o `System.Text.Json`. Uma entrada que não volta mais do JSON — uma propriedade que era
+  texto e virou número, ou uma propriedade `required` nova — é lida como ausente e gravada de novo, em vez de falhar a
+  chamada.
+- **Tipo que muda de forma entre dois deploys:** uma propriedade renomeada, acrescentada ou removida **não** torna a
+  entrada ausente. O valor antigo volta como acerto, com a propriedade nova no valor padrão (`null`, `0`, `false`), até
+  a entrada vencer; num deploy gradual, cada versão também lê o que a outra gravou. Ao mudar um tipo guardado, ponha a
+  versão na chave dele (`produto:v2:42`) ou, quando muda mais de um, no `InstanceName` (`pedidos-prod-v2`), que começa
+  com o cache vazio. Nos dois casos, uma remoção feita por uma versão não alcança a entrada da outra, que vale até
+  vencer.
 
 ---
 
