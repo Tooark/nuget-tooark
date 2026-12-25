@@ -61,6 +61,9 @@ As extensões disponíveis são:
 **Funcionalidade:**
 Ordenação de coleções de objetos por propriedades específicas e propriedades de sub classes. Suporta ordenação ascendente e descendente de coleções de objetos.
 
+O nome atravessa objetos aninhados com ponto (`Address.City`). Nome nulo, vazio ou inexistente, ou um caminho com mais
+de 8 passos, devolve a sequência sem ordenar.
+
 **Métodos:**
 
 - `OrderByProperty<T>(string sortProperty)`: Ordena uma coleção de objetos de forma ascendente por uma propriedade específica.

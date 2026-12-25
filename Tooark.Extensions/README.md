@@ -61,6 +61,9 @@ The available extensions are:
 **Purpose:**
 Sorts collections of objects by specific properties and by properties of nested classes. Supports ascending and descending ordering of object collections.
 
+The name crosses nested objects with a dot (`Address.City`). A null, empty or unknown name, or a path with more than
+8 steps, returns the sequence unsorted.
+
 **Methods:**
 
 - `OrderByProperty<T>(string sortProperty)`: Sorts a collection of objects in ascending order by a specific property.
