@@ -302,24 +302,43 @@ e não para um erro de quem chamou. O cancelamento continua chegando como `Opera
 ```csharp
 using Microsoft.AspNetCore.Mvc;
 using Tooark.Storage.Interfaces;
+using Tooark.Utils;
+using Tooark.Utils.Enums;
 
 [ApiController]
 [Route("documentos")]
 public sealed class DocumentoController(IStorageService storage) : ControllerBase
 {
+  // Os formatos que a aplicação aceita
+  private static readonly EFileFormat[] Formatos = [EFileFormat.Pdf, EFileFormat.Jpeg, EFileFormat.Png];
+
   [HttpPost]
   public async Task<IActionResult> Enviar(IFormFile arquivo, CancellationToken cancellationToken)
   {
-    // A chave é gerada no servidor, e não vem do nome do arquivo do usuário
-    var chave = $"documentos/{Guid.NewGuid()}{Path.GetExtension(arquivo.FileName)}";
-
     await using var conteudo = arquivo.OpenReadStream();
-    var objeto = await storage.UploadAsync(chave, conteudo, arquivo.ContentType, cancellationToken: cancellationToken);
+
+    // O tipo e a extensão declarados vêm do usuário: vale o formato reconhecido no conteúdo
+    var formato = await FileSignature.DetectAsync(conteudo, cancellationToken);
+
+    if (!Formatos.Contains(formato))
+    {
+      return BadRequest();
+    }
+
+    // A chave é gerada no servidor, e não vem do nome do arquivo do usuário
+    var chave = $"documentos/{Guid.NewGuid()}{FileSignature.GetExtension(formato)}";
+    var tipo = FileSignature.GetMimeType(formato);
+    var objeto = await storage.UploadAsync(chave, conteudo, tipo, cancellationToken: cancellationToken);
 
     return Ok(new { objeto.Key, objeto.Size });
   }
 }
 ```
+
+O `FileSignature` é do pacote
+[`Tooark.Utils`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.pt-BR.md#3-assinatura-de-arquivos).
+Ele reconhece o formato pelo início do arquivo, e não garante que o resto seja seguro: por isso o download abaixo
+entrega o arquivo como anexo.
 
 ### Upload grande pelo servidor
 
@@ -354,7 +373,11 @@ public async Task<IActionResult> Baixar(string chave, CancellationToken cancella
 
   var conteudo = await storage.DownloadAsync(chave, cancellationToken: cancellationToken);
 
-  return File(conteudo, dados.ContentType ?? "application/octet-stream");
+  // O arquivo veio de um usuário: com o nome no File(...), a resposta sai como anexo, e o navegador salva o arquivo em
+  // vez de abri-lo como uma página da API. O nosniff impede o navegador de adivinhar outro tipo
+  Response.Headers.XContentTypeOptions = "nosniff";
+
+  return File(conteudo, dados.ContentType ?? "application/octet-stream", Path.GetFileName(chave));
 }
 ```
 
@@ -652,6 +675,9 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
    inclua também uma regra de ciclo de vida que aborta multiparts incompletos.
 8. **Formulário em vez da URL de escrita** — para arquivos escolhidos pelo usuário, o `CreateUploadFormAsync` deixa o
    storage conferir o tamanho e o tipo; a URL de escrita não confere nenhum dos dois.
+9. **Arquivo de usuário sai como anexo** — um HTML ou um SVG aberto pelo domínio da API roda script na origem dela.
+   Confira o formato pelo conteúdo no upload, e responda o download com `Content-Disposition: attachment` e `nosniff`;
+   para mostrar uma imagem na página, sirva sem o anexo só os tipos de uma lista, sem o SVG.
 
 ---
 

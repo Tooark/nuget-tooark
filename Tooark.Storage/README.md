@@ -303,24 +303,43 @@ configuration, not to a caller error. Cancellation still arrives as `OperationCa
 ```csharp
 using Microsoft.AspNetCore.Mvc;
 using Tooark.Storage.Interfaces;
+using Tooark.Utils;
+using Tooark.Utils.Enums;
 
 [ApiController]
 [Route("documents")]
 public sealed class DocumentController(IStorageService storage) : ControllerBase
 {
+  // The formats the application accepts
+  private static readonly EFileFormat[] Formats = [EFileFormat.Pdf, EFileFormat.Jpeg, EFileFormat.Png];
+
   [HttpPost]
   public async Task<IActionResult> Upload(IFormFile file, CancellationToken cancellationToken)
   {
-    // The key is generated on the server, not taken from the user's file name
-    var key = $"documents/{Guid.NewGuid()}{Path.GetExtension(file.FileName)}";
-
     await using var content = file.OpenReadStream();
-    var stored = await storage.UploadAsync(key, content, file.ContentType, cancellationToken: cancellationToken);
+
+    // The declared type and extension come from the user: what counts is the format recognized in the content
+    var format = await FileSignature.DetectAsync(content, cancellationToken);
+
+    if (!Formats.Contains(format))
+    {
+      return BadRequest();
+    }
+
+    // The key is generated on the server, not taken from the user's file name
+    var key = $"documents/{Guid.NewGuid()}{FileSignature.GetExtension(format)}";
+    var type = FileSignature.GetMimeType(format);
+    var stored = await storage.UploadAsync(key, content, type, cancellationToken: cancellationToken);
 
     return Ok(new { stored.Key, stored.Size });
   }
 }
 ```
+
+`FileSignature` comes from the
+[`Tooark.Utils`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.md#3-file-signature) package. It
+recognizes the format by the start of the file and does not guarantee that the rest is safe: that is why the download
+below delivers the file as an attachment.
 
 ### Large uploads from the server
 
@@ -354,7 +373,11 @@ public async Task<IActionResult> Download(string key, CancellationToken cancella
 
   var content = await storage.DownloadAsync(key, cancellationToken: cancellationToken);
 
-  return File(content, info.ContentType ?? "application/octet-stream");
+  // The file came from a user: with the name in File(...), the response goes out as an attachment, and the browser saves
+  // the file instead of opening it as a page of the API. nosniff keeps the browser from guessing another type
+  Response.Headers.XContentTypeOptions = "nosniff";
+
+  return File(content, info.ContentType ?? "application/octet-stream", Path.GetFileName(key));
 }
 ```
 
@@ -650,6 +673,9 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
    add a lifecycle rule that aborts incomplete multipart uploads.
 8. **Form instead of the write URL** — for files chosen by the user, `CreateUploadFormAsync` lets the storage check
    the size and the type; the write URL checks neither.
+9. **User files go out as attachments** — an HTML or SVG file opened through the API's domain runs script in its
+   origin. Check the format by the content on upload, and answer the download with `Content-Disposition: attachment`
+   and `nosniff`; to show an image in the page, serve without the attachment only the types in a list, without SVG.
 
 ---
 
