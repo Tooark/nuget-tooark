@@ -83,6 +83,13 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 In the `Transaction` strategy, the transaction is opened inside the provider's resiliency strategy. That avoids the error that occurs when opening an explicit transaction with retries configured (`EnableRetryOnFailure`), but it means the operation may run more than once on a transient failure — the handler must be idempotent.
 
+Each new execution starts with an empty `DbContext`, so that it reads from the database the state the rollback left. So:
+
+- an entity the application loaded before the command is no longer tracked, and a change it had pending before the command
+  is not saved. Do both inside the handler;
+- the connection can drop after the database commits. A handler that cannot run twice checks in the database whether the
+  command was already saved, for example with an idempotency key.
+
 ### Dependency injection
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
