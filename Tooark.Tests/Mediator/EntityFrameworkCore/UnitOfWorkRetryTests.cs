@@ -70,6 +70,29 @@ public sealed class UnitOfWorkRetryTests : IDisposable
     Assert.Equal(2, await context.Movements.CountAsync(Token));
   }
 
+  // Testa se a falha ao abrir a transação, com o handler ainda sem rodar, não descarta o que a aplicação tinha pendente
+  [Fact]
+  public async Task SendAsync_ShouldKeepWhatWasPending_WhenTheTransactionFailsToOpen()
+  {
+    // Arrange
+    using var provider = await BuildProviderAsync(EUnitOfWorkStrategy.Transaction, FailurePoint.Begin);
+    using var scope = provider.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<BankDbContext>();
+    var account = await context.Accounts.SingleAsync(Token);
+    context.Movements.Add(new Movement { Id = Guid.NewGuid(), Amount = 0 });
+
+    // Act
+    var balance = await scope.ServiceProvider.GetRequiredService<IMediator>().SendAsync(new Withdraw(10), Token);
+
+    // Assert
+    Assert.Equal(90, balance);
+    Assert.Equal(90, account.Balance);
+    Assert.Equal(EntityState.Unchanged, context.Entry(account).State);
+    Assert.Equal(2, await context.Movements.CountAsync(Token));
+    Assert.Equal(1, provider.GetRequiredService<Executions>().Count);
+    Assert.True(provider.GetRequiredService<TransientFailure>().Failed);
+  }
+
   private static CancellationToken Token => TestContext.Current.CancellationToken;
 
   // Monta o container com uma conta de saldo 100, a estratégia que repete e a falha no ponto informado
@@ -82,7 +105,7 @@ public sealed class UnitOfWorkRetryTests : IDisposable
     services.AddSingleton<Executions>();
     services.AddDbContext<BankDbContext>(options => options
       .UseSqlite(_connection, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryStrategy(dependencies)))
-      .AddInterceptors(failure, new CommitFailure(failure)));
+      .AddInterceptors(failure, new TransactionFailure(failure)));
     services.AddTransient<IMediator, global::Tooark.Mediator.Mediator>();
     services.AddTransient<IRequestHandler<Withdraw, int>, WithdrawHandler>();
     services.AddTooarkMediatorUnitOfWork<BankDbContext>(strategy);
@@ -107,6 +130,7 @@ public sealed class UnitOfWorkRetryTests : IDisposable
   public enum FailurePoint
   {
     None,
+    Begin,
     Save,
     Commit
   }
@@ -152,9 +176,21 @@ public sealed class UnitOfWorkRetryTests : IDisposable
     }
   }
 
-  // Falha uma vez ao confirmar a transação, com tudo já gravado nela
-  public sealed class CommitFailure(TransientFailure failure) : DbTransactionInterceptor
+  // Falha uma vez ao abrir a transação, antes do handler, ou ao confirmá-la, com tudo já gravado nela
+  public sealed class TransactionFailure(TransientFailure failure) : DbTransactionInterceptor
   {
+    public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+      DbConnection connection,
+      TransactionStartingEventData eventData,
+      InterceptionResult<DbTransaction> result,
+      CancellationToken cancellationToken = default
+    )
+    {
+      failure.ThrowOnce(FailurePoint.Begin);
+
+      return base.TransactionStartingAsync(connection, eventData, result, cancellationToken);
+    }
+
     public override ValueTask<InterceptionResult> TransactionCommittingAsync(
       DbTransaction transaction,
       TransactionEventData eventData,
