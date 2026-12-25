@@ -313,7 +313,7 @@ public class MediaImageOptionsTests
     Assert.Contains("<policy domain=\"coder\" rights=\"none\" pattern=\"*\" />", MagickEnvironment.Policy, StringComparison.Ordinal);
     Assert.Contains("<policy domain=\"delegate\" rights=\"none\" pattern=\"*\" />", MagickEnvironment.Policy, StringComparison.Ordinal);
     Assert.Contains("pattern=\"{JPEG,PNG,GIF,WEBP,HEIC,HEIF,AVIF}\"", MagickEnvironment.Policy, StringComparison.Ordinal);
-    Assert.Contains("pattern=\"{JPEG,PNG,WEBP,AVIF}\"", MagickEnvironment.Policy, StringComparison.Ordinal);
+    Assert.Contains("pattern=\"{JPEG,PNG,WEBP,AVIF,HEIC}\"", MagickEnvironment.Policy, StringComparison.Ordinal);
     Assert.All(MagickEnvironment.Policy, caractere => Assert.True(caractere < 128));
   }
 

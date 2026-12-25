@@ -345,12 +345,15 @@ matching rule wins):
   <policy domain="module" rights="none" pattern="{MSL,MVG,SVG,MSVG,RSVG,PS,PS2,PS3,EPS,EPI,EPT,PDF,PDFA,EPDF,AI,XPS,PCL,TEXT,TXT,URL,HTTP,HTTPS,FTP,VIDEO,EPHEMERAL,SHOW,WIN,X,LABEL,CAPTION,PANGO}" />
   <policy domain="coder" rights="none" pattern="*" />
   <policy domain="coder" rights="read" pattern="{JPEG,PNG,GIF,WEBP,HEIC,HEIF,AVIF}" />
-  <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,AVIF}" />
+  <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,AVIF,HEIC}" />
   <policy domain="resource" name="map" value="0" />
   <policy domain="system" name="max-profile-count" value="16" />
   <policy domain="system" name="filename:literal" value="true" />
 </policymap>
 ```
+
+`HEIC` is on the write line because it is the module that writes AVIF: from 7.1.2-38 on, ImageMagick checks both the
+format and the module. Writing HEIC is still impossible, because the binary has no encoder for it.
 
 **The policy belongs to the process.** ImageMagick reads it once, on the first operation, and never again. Magick.NET
 15 has no call that sets a policy afterwards: `MagickNET.Initialize` with the configuration files only writes them to a
