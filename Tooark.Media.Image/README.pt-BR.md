@@ -220,9 +220,10 @@ O que cada opção muda na prática:
   enquanto é processada (uma foto de 48 MP com três variantes passou com o padrão): dimensione o limite para as imagens
   processadas ao mesmo tempo.
 - **`TimeoutSeconds`:** passado o tempo, o ImageMagick interrompe e o processamento falha com
-  `Media.Image.ResourceLimitExceeded` (503): uma imagem feita para travar o decodificador não segura o worker. Um minuto
-  sobra para uma foto de 50 MP com várias variantes, inclusive AVIF. O tempo esgotado não separa a máquina ocupada de
-  uma imagem feita para travar: limite as novas tentativas.
+  `Media.Image.ResourceLimitExceeded` (503). O tempo é conferido enquanto o decodificador entrega os pixels. A leitura
+  das varreduras de um JPEG progressivo vem antes e não é interrompida, e por isso elas têm um limite próprio (veja
+  [Processamento](#-processamento)). Um minuto sobra para uma foto de 50 MP com várias variantes, inclusive AVIF. O
+  tempo esgotado não separa a máquina ocupada de uma imagem feita para travar: limite as novas tentativas.
 
 Os limites de recursos do ImageMagick são do processo, como a política de segurança: com mais de um registro, cada
 limite fica com o maior valor informado, para que um registro com limites menores não derrube outro.
@@ -306,10 +307,14 @@ lida.
   O GIF é lido só até o primeiro quadro; o WebP animado é decodificado inteiro pelo decodificador dele, até 999 quadros,
   com o `MaxPixels` valendo para todos. O WebP com 1000 quadros ou mais é recusado com `Media.Image.Invalid` (422) antes
   da leitura, também no `ProbeAsync`.
+- **JPEG progressivo:** guarda a imagem em várias varreduras, e o decodificador lê todas antes do primeiro pixel. Os
+  codificadores comuns gravam até 18. O JPEG com mais de 64, ou sem os marcadores de reinício que declara, é recusado
+  com `Media.Image.Invalid` (422) antes da leitura, também no `ProbeAsync`. Na codificação aritmética, mais lenta, cada
+  varredura conta por três.
 - **Redimensionamento:** o tamanho de saída é calculado pelo pacote e passado ao ImageMagick como dimensões exatas, com
   o filtro Lanczos.
 - **Cancelamento:** conferido entre as etapas e também dentro da decodificação, do redimensionamento e da codificação,
-  pelo retorno de progresso do ImageMagick.
+  pelo retorno de progresso do ImageMagick. As varreduras de um JPEG progressivo são lidas antes do primeiro retorno.
 
 ---
 
@@ -510,23 +515,23 @@ descreve as licenças; não é aconselhamento jurídico. O Tooark em si é BSD-3
 
 ## ⚠️ Códigos de Erro e Soluções
 
-| Chave                                           | Exceção (status)                      | Causa e solução                                                                                                                                              |
-| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `File.SizeExceeded;{limite}`                    | `PayloadTooLargeException` (413)      | A imagem é maior que o `MaxInputBytes`.                                                                                                                      |
-| `Media.Image.Empty`                             | `BadRequestException` (400)           | O conteúdo está vazio.                                                                                                                                       |
-| `Media.Image.FormatNotAllowed;{formato}`        | `UnsupportedMediaTypeException` (415) | O formato real não está no `AllowedFormats`; `Unknown` quando nenhuma assinatura confere.                                                                    |
-| `Media.Image.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Largura ou altura acima do `MaxWidth` ou do `MaxHeight`; a mensagem traz o tamanho e os limites.                                                             |
-| `Media.Image.PixelsExceeded`                    | `UnprocessableEntityException` (422)  | Largura × altura acima do `MaxPixels`.                                                                                                                       |
-| `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | GIF ou WebP animado com o `RejectAnimated` ligado.                                                                                                           |
-| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | O conteúdo está danificado ou não corresponde ao formato (a exceção do Magick.NET fica no `InnerException`), ou é um WebP com 1000 quadros ou mais.          |
-| `Media.Image.ResourceLimitExceeded`             | `ServiceUnavailableException` (503)   | O ImageMagick chegou ao limite de memória ou de tempo: tente de novo um número limitado de vezes, aumente o limite ou processe menos imagens ao mesmo tempo. |
-| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | Uma variante não pôde ser gerada (redimensionamento, corte ou codificação); veja o `InnerException`.                                                         |
-| `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Variante inválida (nome, nome repetido, formato, encaixe, tamanho, `Cover` sem os dois limites, qualidade), nenhuma ou mais de 16.                           |
-| `Media.Image.PolicyNotApplied`                  | `InternalServerErrorException` (500)  | O Magick.NET foi usado antes do `AddTooarkMediaImage`: registre o pacote antes.                                                                              |
-| `Media.Image.InitializationFailed`              | `InternalServerErrorException` (500)  | A biblioteca nativa não carregou (plataforma não suportada) ou o diretório temporário não permite escrita.                                                   |
-| `Options.Media.Image.ValueInvalid`              | `InternalServerErrorException` (500)  | Uma opção está fora da faixa; a mensagem traz a chave e a faixa.                                                                                             |
-| `Options.Media.Image.FormatNotSupported`        | `InternalServerErrorException` (500)  | O `AllowedFormats` tem um nome fora de `Jpeg`, `Png`, `Gif`, `WebP`, `Heic`, `Heif` e `Avif`.                                                                |
-| `Options.Media.Image.FormatsRequired`           | `InternalServerErrorException` (500)  | O `AllowedFormats` está vazio.                                                                                                                               |
+| Chave                                           | Exceção (status)                      | Causa e solução                                                                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `File.SizeExceeded;{limite}`                    | `PayloadTooLargeException` (413)      | A imagem é maior que o `MaxInputBytes`.                                                                                                                                              |
+| `Media.Image.Empty`                             | `BadRequestException` (400)           | O conteúdo está vazio.                                                                                                                                                               |
+| `Media.Image.FormatNotAllowed;{formato}`        | `UnsupportedMediaTypeException` (415) | O formato real não está no `AllowedFormats`; `Unknown` quando nenhuma assinatura confere.                                                                                            |
+| `Media.Image.DimensionsExceeded`                | `UnprocessableEntityException` (422)  | Largura ou altura acima do `MaxWidth` ou do `MaxHeight`; a mensagem traz o tamanho e os limites.                                                                                     |
+| `Media.Image.PixelsExceeded`                    | `UnprocessableEntityException` (422)  | Largura × altura acima do `MaxPixels`.                                                                                                                                               |
+| `Media.Image.AnimatedNotAllowed`                | `UnprocessableEntityException` (422)  | GIF ou WebP animado com o `RejectAnimated` ligado.                                                                                                                                   |
+| `Media.Image.Invalid`                           | `UnprocessableEntityException` (422)  | O conteúdo está danificado ou não corresponde ao formato (a exceção do Magick.NET fica no `InnerException`), ou é um WebP com 1000 quadros ou mais ou um JPEG com varreduras demais. |
+| `Media.Image.ResourceLimitExceeded`             | `ServiceUnavailableException` (503)   | O ImageMagick chegou ao limite de memória ou de tempo: tente de novo um número limitado de vezes, aumente o limite ou processe menos imagens ao mesmo tempo.                         |
+| `Media.Image.ProcessingFailed`                  | `InternalServerErrorException` (500)  | Uma variante não pôde ser gerada (redimensionamento, corte ou codificação); veja o `InnerException`.                                                                                 |
+| `Media.Image.Variant*`, `Media.Image.Variants*` | `BadRequestException` (400)           | Variante inválida (nome, nome repetido, formato, encaixe, tamanho, `Cover` sem os dois limites, qualidade), nenhuma ou mais de 16.                                                   |
+| `Media.Image.PolicyNotApplied`                  | `InternalServerErrorException` (500)  | O Magick.NET foi usado antes do `AddTooarkMediaImage`: registre o pacote antes.                                                                                                      |
+| `Media.Image.InitializationFailed`              | `InternalServerErrorException` (500)  | A biblioteca nativa não carregou (plataforma não suportada) ou o diretório temporário não permite escrita.                                                                           |
+| `Options.Media.Image.ValueInvalid`              | `InternalServerErrorException` (500)  | Uma opção está fora da faixa; a mensagem traz a chave e a faixa.                                                                                                                     |
+| `Options.Media.Image.FormatNotSupported`        | `InternalServerErrorException` (500)  | O `AllowedFormats` tem um nome fora de `Jpeg`, `Png`, `Gif`, `WebP`, `Heic`, `Heif` e `Avif`.                                                                                        |
+| `Options.Media.Image.FormatsRequired`           | `InternalServerErrorException` (500)  | O `AllowedFormats` está vazio.                                                                                                                                                       |
 
 ---
 

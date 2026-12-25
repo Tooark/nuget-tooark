@@ -299,6 +299,11 @@ internal sealed class ImageProcessor : IImageProcessor
       }
     }
 
+    if (format == EFileFormat.Jpeg && !JpegScans.IsReasonable(data, first.Width, first.Height))
+    {
+      throw new UnprocessableEntityException("Media.Image.Invalid");
+    }
+
     // As orientações de 5 a 8 giram a imagem em 90 graus: a largura de exibição é a altura guardada
     var swap = first.Orientation is Orientation.LeftTop or Orientation.RightTop or Orientation.RightBottom or Orientation.LeftBottom;
 
