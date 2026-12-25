@@ -286,6 +286,53 @@ public class VaultSecretsTests
     Assert.Null(ausente);
   }
 
+  // Testa se o nome com "." ou ".." é recusado sem chamada ao cofre, sem o nome na mensagem: resolvido no endereço, ele
+  // sairia do caminho que a aplicação fixou, e até do Mount
+  [Theory]
+  [InlineData("arkuest/tenants/../prod")]
+  [InlineData("arkuest/tenants/../../../../outro/data/x")]
+  [InlineData("arkuest/./prod")]
+  [InlineData("/arkuest/prod/..")]
+  [InlineData("../sys")]
+  [InlineData("..")]
+  [InlineData(".")]
+  public async Task Service_ShouldRefuseTheName_WhenItHasARelativeSegment(string nome)
+  {
+    // Arrange
+    var cofre = Cofre();
+    var servico = Servico(cofre, ComToken);
+
+    // Act
+    var leitura = await Assert.ThrowsAsync<BadRequestException>(() => servico.GetAsync(nome, TestContext.Current.CancellationToken));
+    var campo = await Assert.ThrowsAsync<BadRequestException>(() => servico.GetFieldAsync(nome, "Jwt__Secret", TestContext.Current.CancellationToken));
+
+    // Assert
+    Assert.Equal(["Secrets.NameInvalid"], leitura.GetErrorMessages());
+    Assert.Equal(["Secrets.NameInvalid"], campo.GetErrorMessages());
+    Assert.Empty(cofre.Requisicoes);
+  }
+
+  // Testa se o ponto dentro do trecho, as barras nas pontas e a barra repetida continuam aceitos
+  [Theory]
+  [InlineData("arkuest/app.config")]
+  [InlineData("arkuest/..oculto")]
+  [InlineData("arkuest/v1..v2")]
+  [InlineData("arkuest/...")]
+  [InlineData("/arkuest//prod/")]
+  public async Task Service_ShouldAcceptTheName_WhenTheDotsArePartOfIt(string nome)
+  {
+    // Arrange
+    var cofre = Cofre();
+    cofre.Segredos[nome.Trim('/').Replace("//", "/")] = new JsonObject { ["Chave"] = "valor" };
+    var servico = Servico(cofre, ComToken);
+
+    // Act
+    var valor = await servico.GetFieldAsync(nome, "Chave", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.Equal("valor", valor);
+  }
+
   // Testa se o AppRole faz login no primeiro uso e de novo quando o token é revogado
   [Fact]
   public async Task Service_ShouldLoginWithAppRole_AndLoginAgainWhenTokenIsRevoked()

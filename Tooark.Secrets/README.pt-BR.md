@@ -296,6 +296,7 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
 | -------------------------------------- | ------------------------------ | -------------------------------------------------- | ------------------------------------------------------ |
 | `Secrets.LoadFailed;{cofre}`           | `InternalServerErrorException` | A fonte não carregou: acesso, rede ou tempo limite | Veja a `InnerException`; confira a identidade e a rede |
 | `Secrets.NameRequired`                 | `BadRequestException`          | Nome do segredo em branco                          | Informe o nome                                         |
+| `Secrets.NameInvalid`                  | `BadRequestException`          | No Vault, nome com o trecho `.` ou `..`            | Use o caminho direto do segredo                        |
 | `Secrets.FieldRequired`                | `BadRequestException`          | Campo em branco no `GetFieldAsync`                 | Informe o campo                                        |
 | `Secrets.NotJsonObject;{nome}`         | `InternalServerErrorException` | `GetFieldAsync` num segredo que não é objeto JSON  | Use `GetAsync`, ou guarde o segredo como objeto        |
 | `Secrets.AccessDenied`                 | `InternalServerErrorException` | A identidade não pode ler o segredo                | Conceda a permissão de leitura                         |

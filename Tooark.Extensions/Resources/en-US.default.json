@@ -318,6 +318,7 @@
   "Secrets.AccessDenied": "Access to the secret store was denied.",
   "Secrets.FieldRequired": "The secret field was not provided.",
   "Secrets.LoadFailed": "Could not load the secrets from {0} into the configuration.",
+  "Secrets.NameInvalid": "The secret name is invalid: the '.' and '..' segments are not accepted.",
   "Secrets.NameRequired": "The secret name was not provided.",
   "Secrets.NotJsonObject": "The secret {0} is not a JSON object.",
   "Secrets.OperationFailed": "The secret store operation failed.",
