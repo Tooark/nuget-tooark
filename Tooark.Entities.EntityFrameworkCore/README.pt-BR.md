@@ -286,6 +286,16 @@ await context.SaveChangesAsync(cancellationToken); // DELETE
 
 A decisão usa o valor lido do banco, e não o valor em memória: o handler que chama `SetDeleted(...)` e depois `Remove(...)` em uma entidade ativa continua tendo uma exclusão lógica, com um único incremento da `Version`.
 
+Só o `Remove()` da própria entidade é um expurgo. A linha já excluída que o Entity Framework Core marca para remoção por
+outro motivo continua no banco: quando o principal dela é excluído logicamente na mesma gravação, e quando ela só sai da
+coleção do principal. Dois limites:
+
+- o `Remove()` da linha na mesma gravação do `Remove()` do principal não se distingue da cascata, e a linha fica. Para
+  expurgá-la, grave a remoção dela sem a do principal;
+- se a aplicação chama `DetectChanges()`, `Entries()` ou `HasChanges()` entre tirar a linha da coleção e gravar, o Entity
+  Framework Core marca a linha como removida ali mesmo, igual a um `Remove()`, e ela é apagada. Com
+  `context.ChangeTracker.DeleteOrphansTiming = CascadeTiming.OnSaveChanges`, a linha fica também nesse caso.
+
 ### Cascata
 
 O comportamento de exclusão de cada relação é escolhido pela aplicação, com o `OnDelete`, ou vem do padrão do Entity
