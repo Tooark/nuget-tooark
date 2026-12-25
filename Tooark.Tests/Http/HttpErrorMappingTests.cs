@@ -155,6 +155,60 @@ public class HttpErrorMappingTests
     Assert.Equal("Http.RequestFailed;422", Assert.Single(ex.GetNotifications()).Message);
   }
 
+  // Testa se o texto que não vira string (a metade de um emoji) se perde sozinho, sem levar os demais erros nem a
+  // chamada: \ud83d passa pela leitura do JSON e só falha ao ser lido
+  [Theory]
+  // Na mensagem do segundo erro
+  [InlineData("""{"errors":[{"key":"K","message":"M"},{"message":"saldo \ud83d"}]}""", "M", "K")]
+  // Na mensagem do primeiro erro
+  [InlineData("""{"errors":[{"message":"\ud83d"},{"key":"K","message":"M"}]}""", "M", "K")]
+  // Na chave e no código: a mensagem é aproveitada
+  [InlineData("""{"errors":[{"code":"\ud83d","key":"\ud83d","message":"M"}]}""", "M", "Unknown")]
+  // No nome de uma propriedade do erro
+  [InlineData("""{"errors":[{"message":"X","\ud83d-nome":1},{"key":"K","message":"M"}]}""", "M", "K")]
+  // Na única mensagem: sobra a mensagem padrão
+  [InlineData("""{"errors":[{"message":"\ud83d"}]}""", "Http.RequestFailed;422", "Unknown")]
+  // No nome de uma propriedade da raiz, depois da lista
+  [InlineData("""{"errors":[{"key":"K","message":"M"}],"\ud83d-nome":1}""", "Http.RequestFailed;422", "Unknown")]
+  public async Task ErrorStatus_ShouldLoseOnlyTheUnreadableText(string corpo, string mensagem, string chave)
+  {
+    // Arrange
+    var handler = new FakeHttpMessageHandler(_ => FakeHttpMessageHandler.Json(HttpStatusCode.UnprocessableEntity, corpo, "application/problem+json"));
+
+    // Act
+    var ex = Assert.IsType<HttpRequestFailedException>(await FalhaAsync(handler));
+
+    // Assert
+    var item = Assert.Single(ex.GetNotifications());
+    Assert.Equal(mensagem, item.Message);
+    Assert.Equal(chave, item.Key);
+    Assert.Equal(corpo, ex.UpstreamBody);
+  }
+
+  // Testa se a mensagem com bytes que não são UTF-8, declarada em ISO-8859-1 ou não, vira a mensagem padrão, e não uma
+  // exceção fora das do Tooark
+  [Theory]
+  [InlineData("application/problem+json")]
+  [InlineData("application/problem+json; charset=iso-8859-1")]
+  public async Task ErrorStatus_ShouldFallBackToDefaultMessage_WhenTheTextIsNotUtf8(string tipo)
+  {
+    // Arrange
+    var handler = new FakeHttpMessageHandler(_ =>
+    {
+      var conteudo = new ByteArrayContent(Encoding.Latin1.GetBytes("""{"errors":[{"message":"Não autorizado"}]}"""));
+      conteudo.Headers.TryAddWithoutValidation("Content-Type", tipo);
+
+      return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity) { Content = conteudo };
+    });
+
+    // Act
+    var ex = Assert.IsType<HttpRequestFailedException>(await FalhaAsync(handler));
+
+    // Assert
+    Assert.Equal("Http.RequestFailed;422", Assert.Single(ex.GetNotifications()).Message);
+    Assert.NotNull(ex.UpstreamBody);
+  }
+
   // Testa se um corpo de erro acima do limite é ignorado, em vez de lido por inteiro
   [Fact]
   public async Task ErrorStatus_ShouldIgnoreBodyAboveTheLimit()
