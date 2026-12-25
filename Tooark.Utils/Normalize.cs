@@ -21,7 +21,7 @@ public static class Normalize
       return "";
     }
 
-    // Normaliza a string para decompor caracteres acentuados
+    // Normaliza a string para decompor caracteres acentuados. Sem o ICU, nada se decompõe, e a tabela cobre as letras latinas
     var normalized = value.Normalize(NormalizationForm.FormD);
 
     // StringBuilder para construir o valor normalizado
@@ -36,8 +36,10 @@ public static class Normalize
         continue;
       }
 
+      var lower = char.ToLowerInvariant(c);
+
       // Translitera os casos especiais que não se decompõem bem, com a mesma tabela do ToSlug do Tooark.Extensions
-      var transliterated = Transliteration.ToLower(char.ToLowerInvariant(c));
+      var transliterated = Transliteration.ToLower(lower);
 
       if (transliterated is not null)
       {
@@ -50,7 +52,7 @@ public static class Normalize
       }
 
       // Converte o caractere para maiúscula
-      var upper = char.ToUpperInvariant(c);
+      var upper = char.ToUpperInvariant(lower);
 
       // Mantém só números e letras de A a Z
       if ((upper >= '0' && upper <= '9') || (upper >= 'A' && upper <= 'Z'))
