@@ -71,8 +71,11 @@ public class FFmpegArgumentsTests
     Assert.Equal("matroska", Valor(argumentos, "-f"));
     Assert.Equal($"file:{Entrada}", Valor(argumentos, "-i"));
     Assert.Equal("json", Valor(argumentos, "-print_format"));
-    Assert.Contains("-show_streams", argumentos);
-    Assert.Contains("-show_format", argumentos);
+    Assert.Equal(FFmpegArguments.ProbeEntries, Valor(argumentos, "-show_entries"));
+
+    // Pedidos inteiros, o formato e os fluxos trariam os textos do arquivo, que não têm limite de tamanho
+    Assert.DoesNotContain("-show_streams", argumentos);
+    Assert.DoesNotContain("-show_format", argumentos);
 
     // As opções da entrada vêm antes do -i, como o ffprobe exige
     Assert.True(argumentos.ToList().IndexOf("-format_whitelist") < argumentos.ToList().IndexOf("-i"));
