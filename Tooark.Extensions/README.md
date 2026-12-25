@@ -40,6 +40,10 @@ dotnet add package Tooark.Extensions
 The language files ship with the assembly, so **there is nothing to configure** for the translations to
 work — not in the application, not in a container, not in a single-file publish.
 
+The Alpine and chiseled images of .NET are the exception: they come without ICU, in invariant mode, and there the
+messages come out only in English. For Portuguese or Spanish, use the regular image or the `-extra` variant, which bring
+ICU, or set `DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false`.
+
 Add the following line to your `Program.cs`:
 
 ```csharp

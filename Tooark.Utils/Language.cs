@@ -149,16 +149,17 @@ internal static class InternalLanguage
   /// <summary>
   /// A cultura padrão usada na aplicação, aplicada quando a cultura solicitada é inválida.
   /// </summary>
-  private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
+  private static readonly CultureInfo DefaultCulture = CreateDefaultCulture();
 
   #endregion
 
   #region Internal Static Fields
 
   /// <summary>
-  /// O código de idioma padrão usado na aplicação. Padrão "en-US".
+  /// O código de idioma padrão usado na aplicação. Padrão "en-US". Escolhe o arquivo de tradução e não depende das
+  /// culturas que o .NET tem.
   /// </summary>
-  internal static readonly string Default = DefaultCulture.Name;
+  internal const string Default = "en-US";
 
   #endregion
 
@@ -209,6 +210,25 @@ internal static class InternalLanguage
   #endregion
 
   #region Private Methods
+
+  /// <summary>
+  /// Cria a cultura padrão da aplicação.
+  /// </summary>
+  /// <returns>
+  /// A cultura do idioma padrão, ou a invariante em modo invariante, o das imagens Alpine e chiseled, em que o .NET não
+  /// aceita nenhuma outra.
+  /// </returns>
+  private static CultureInfo CreateDefaultCulture()
+  {
+    try
+    {
+      return CultureInfo.GetCultureInfo(Default);
+    }
+    catch (CultureNotFoundException)
+    {
+      return CultureInfo.InvariantCulture;
+    }
+  }
 
   /// <summary>
   /// Cria a cultura a partir do nome informado, retornando a cultura padrão quando o nome é inválido.
