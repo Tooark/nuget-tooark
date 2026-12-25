@@ -257,8 +257,8 @@ Derivações do preset:
   quando a aplicação substitui `Events`, informa `EventsType` ou atribui `OnTokenValidated` depois do registro. Com
   `EventsType`, mude os `TokenValidationParameters` só no callback do pacote (`ConfigureOpenIdConnect` ou
   `ConfigureJwtBearer`): trocá-los, ou o `TypeValidator` deles, depois do registro remove a conferência. O parâmetro
-  `hd` da tela de login é enviado por um evento e não vai com `EventsType`: nesse caso, informe-o em
-  `ConfigureOpenIdConnect` com `oidc.AdditionalAuthorizationParameters["hd"] = "tooark.com"`.
+  `hd` da tela de login é enviado por um evento e não vai com `EventsType`: nesse caso, informe-o na sua classe de
+  eventos, no `RedirectToIdentityProvider`, com `context.ProtocolMessage.SetParameter("hd", "tooark.com")`.
 - `ClientSecret` é obrigatório no SSO.
 - **Bearer**: valida o `id_token` do Google (JWT com `aud` = `ClientId`). O access token do Google é opaco e
   não passa por este handler.

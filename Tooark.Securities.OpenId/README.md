@@ -261,7 +261,8 @@ Preset derivations:
   registration. With `EventsType`, change the `TokenValidationParameters` only in the package callback
   (`ConfigureOpenIdConnect` or `ConfigureJwtBearer`): replacing them, or their `TypeValidator`, after the registration
   removes the check. The `hd` parameter of the login screen is sent by an event and is not sent with `EventsType`: in
-  that case, set it in `ConfigureOpenIdConnect` with `oidc.AdditionalAuthorizationParameters["hd"] = "tooark.com"`.
+  that case, set it in your events class, in `RedirectToIdentityProvider`, with
+  `context.ProtocolMessage.SetParameter("hd", "tooark.com")`.
 - `ClientSecret` is required for SSO.
 - **Bearer**: validates Google's `id_token` (JWT with `aud` = `ClientId`). Google's access token is opaque and
   does not go through this handler.
