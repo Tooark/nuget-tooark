@@ -137,6 +137,33 @@ public class HttpUpstreamBodyTests
     Assert.Equal(mensagem, semTipo.UpstreamBody);
   }
 
+  // Testa se o UTF-7, que o runtime recusa com NotSupportedException, é lido como UTF-8, como o conjunto desconhecido
+  [Theory]
+  [InlineData("text/plain; charset=utf-7")]
+  [InlineData("text/plain; charset=\"UTF-7\"")]
+  [InlineData("application/problem+json; charset=utf-7")]
+  [InlineData("application/json; charset=unicode-1-1-utf-7")]
+  public async Task UpstreamBody_ShouldDecodeAsUtf8_WhenTheCharsetIsUtf7(string contentType)
+  {
+    // Arrange
+    const string mensagem = "Crédito insuficiente";
+
+    HttpResponseMessage Resposta()
+    {
+      var content = new ByteArrayContent(Encoding.UTF8.GetBytes(mensagem));
+      content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+
+      return new HttpResponseMessage(HttpStatusCode.PaymentRequired) { Content = content };
+    }
+
+    // Act
+    var ex = await FalharAsync(Resposta);
+
+    // Assert
+    Assert.Equal(mensagem, ex.UpstreamBody);
+    Assert.Equal(HttpStatusCode.PaymentRequired, ex.UpstreamStatusCode);
+  }
+
   // Testa se a resposta sem corpo, ou só com espaços, deixa o corpo nulo
   [Theory]
   [InlineData("")]
