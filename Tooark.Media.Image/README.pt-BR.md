@@ -308,9 +308,9 @@ lida.
   com o `MaxPixels` valendo para todos. O WebP com 1000 quadros ou mais é recusado com `Media.Image.Invalid` (422) antes
   da leitura, também no `ProbeAsync`.
 - **JPEG progressivo:** guarda a imagem em várias varreduras, e o decodificador lê todas antes do primeiro pixel. Os
-  codificadores comuns gravam até 18. O JPEG com mais de 64, ou sem os marcadores de reinício que declara, é recusado
-  com `Media.Image.Invalid` (422) antes da leitura, também no `ProbeAsync`. Na codificação aritmética, mais lenta, cada
-  varredura conta por três.
+  codificadores comuns gravam até 18. O JPEG com mais de 64 é recusado com `Media.Image.Invalid` (422) antes da leitura,
+  também no `ProbeAsync`. Na codificação aritmética, mais lenta, cada varredura conta por três. O mesmo vale para o que
+  declara, somadas as varreduras, mais reinícios do que blocos de 8x8 pixels (ou do que 262.144, numa imagem pequena).
 - **Redimensionamento:** o tamanho de saída é calculado pelo pacote e passado ao ImageMagick como dimensões exatas, com
   o filtro Lanczos.
 - **Cancelamento:** conferido entre as etapas e também dentro da decodificação, do redimensionamento e da codificação,

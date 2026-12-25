@@ -304,9 +304,9 @@ A request with no variant, more than 16, an invalid or repeated name (compared i
   under `MaxPixels` for all of them. A WebP with 1000 frames or more is refused with `Media.Image.Invalid` (422) before
   it is read, in `ProbeAsync` too.
 - **Progressive JPEG:** stores the image in several scans, and the decoder reads all of them before the first pixel.
-  Common encoders write up to 18. A JPEG with more than 64, or without the restart markers it declares, is refused with
-  `Media.Image.Invalid` (422) before it is read, in `ProbeAsync` too. With arithmetic coding, which is slower, each scan
-  counts as three.
+  Common encoders write up to 18. A JPEG with more than 64 is refused with `Media.Image.Invalid` (422) before it is
+  read, in `ProbeAsync` too. With arithmetic coding, which is slower, each scan counts as three. The same goes for one
+  that declares, adding up the scans, more restarts than blocks of 8x8 pixels (or than 262,144, in a small image).
 - **Resize:** the output size is computed by the package and passed to ImageMagick as exact dimensions, with the
   Lanczos filter.
 - **Cancellation:** checked between steps and also inside decoding, resizing and encoding, through the progress

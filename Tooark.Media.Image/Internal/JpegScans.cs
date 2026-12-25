@@ -7,8 +7,8 @@ namespace Tooark.Media.Image.Internal;
 /// </summary>
 /// <remarks>
 /// A libjpeg lê todas as varreduras de um JPEG progressivo antes de entregar o primeiro pixel, e nem o tempo máximo nem
-/// o cancelamento alcançam essa fase. Cada varredura percorre a imagem inteira, mesmo com poucos bytes, e o custo é mais
-/// de dez vezes maior quando o arquivo promete marcadores de reinício que não traz.
+/// o cancelamento alcançam essa fase. Cada varredura percorre a imagem inteira, mesmo com poucos bytes, e cada reinício
+/// declarado custa perto de um microssegundo a mais quando o marcador dele falta ou vem fora de ordem.
 /// </remarks>
 internal static class JpegScans
 {
@@ -24,54 +24,44 @@ internal static class JpegScans
   internal const int ArithmeticWeight = 3;
 
   /// <summary>
+  /// Quantos reinícios uma imagem pequena pode declarar, somadas as varreduras. Numa imagem maior, é um por bloco de 8x8
+  /// pixels, o bastante para uma varredura com um reinício por unidade.
+  /// </summary>
+  internal const int MinRestarts = 262_144;
+
+  /// <summary>
   /// Confere as varreduras até o fim da imagem.
   /// </summary>
   /// <remarks>
   /// Segue a leitura da libjpeg: o que não é marcador é pulado, e o que vem depois do fim da imagem não conta. Os
-  /// segmentos são pulados pelo tamanho, e por isso a miniatura guardada no EXIF, que também é um JPEG, fica de fora.
+  /// segmentos são pulados pelo tamanho, e por isso a miniatura guardada no EXIF, que também é um JPEG, fica de fora. Os
+  /// reinícios contam pelo que o arquivo declara, e não pelos marcadores que traz: um marcador fora de ordem custa tanto
+  /// quanto o que falta, e só a decodificação mostra a diferença.
   /// </remarks>
   /// <param name="data">O conteúdo do JPEG.</param>
   /// <param name="width">Largura guardada.</param>
   /// <param name="height">Altura guardada.</param>
-  /// <returns>Falso quando há varreduras demais, ou reinícios faltando em mais do que uma varredura inteira.</returns>
+  /// <returns>Falso quando há varreduras ou reinícios demais.</returns>
   internal static bool IsReasonable(ReadOnlySpan<byte> data, uint width, uint height)
   {
-    // Um arquivo cortado no meio perde os reinícios de uma varredura: é o que se aceita faltar
-    var tolerance = Units(width, 8) * Units(height, 8);
+    var maxRestarts = Math.Max(Units(width, 8) * Units(height, 8), MinRestarts);
     var scans = 0;
     var weight = 1;
     var interval = 0;
-    long pending = 0;
-    long missing = 0;
+    long restarts = 0;
     ReadOnlySpan<byte> frame = [];
 
     while (true)
     {
       var prefix = data.IndexOf((byte)0xFF);
-      var marker = prefix < 0 || prefix + 1 >= data.Length ? Marker.End : data[prefix + 1];
 
-      if (marker is Marker.End or Marker.Scan)
-      {
-        missing += Math.Max(pending, 0);
-        scans += marker == Marker.Scan ? weight : 0;
-
-        if (scans > MaxScans || missing > tolerance)
-        {
-          return false;
-        }
-      }
-
-      if (marker == Marker.End)
+      if (prefix < 0 || prefix + 1 >= data.Length || data[prefix + 1] == Marker.End)
       {
         return true;
       }
 
+      var marker = data[prefix + 1];
       data = data[(prefix + 1)..];
-
-      if (marker is >= Marker.FirstRestart and <= Marker.LastRestart)
-      {
-        pending--;
-      }
 
       // O FF repetido é enchimento, e estes códigos não têm tamanho: o FF 00 dos dados, os reservados, os reinícios e o
       // começo da imagem
@@ -91,7 +81,13 @@ internal static class JpegScans
       }
       else if (marker == Marker.Scan)
       {
-        pending = interval == 0 ? 0 : (ScanUnits(frame, segment, width, height) - 1) / interval;
+        scans += weight;
+        restarts += interval == 0 ? 0 : (ScanUnits(frame, segment, width, height) - 1) / interval;
+
+        if (scans > MaxScans || restarts > maxRestarts)
+        {
+          return false;
+        }
       }
       else if (marker is <= 0xCF and not (Marker.Huffman or 0xC8 or 0xCC))
       {
@@ -147,7 +143,6 @@ internal static class JpegScans
     internal const byte Huffman = 0xC4;
     internal const byte FirstArithmetic = 0xC9;
     internal const byte FirstRestart = 0xD0;
-    internal const byte LastRestart = 0xD7;
     internal const byte Start = 0xD8;
     internal const byte End = 0xD9;
     internal const byte Scan = 0xDA;

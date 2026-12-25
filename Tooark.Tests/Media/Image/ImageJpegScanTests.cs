@@ -62,8 +62,8 @@ public class ImageJpegScanTests
   }
 
   // Um JPEG de poucos KB com centenas de varreduras segurava um núcleo além do tempo máximo, e nem o cancelamento o soltava:
-  // agora é recusado pelos marcadores, no ProbeAsync e no ProcessAsync. O reinício a cada bloco sem os marcadores multiplica o
-  // custo de cada varredura, e por isso tem um limite próprio
+  // agora é recusado pelos marcadores, no ProbeAsync e no ProcessAsync. O reinício a cada bloco multiplica o custo de
+  // cada varredura, e por isso tem um limite próprio
   [Theory]
   [InlineData(512, 0)]
   [InlineData(1_023, 0)]
@@ -164,34 +164,52 @@ public class ImageJpegScanTests
     Assert.False(resposta);
   }
 
-  // Com a cor em meia resolução, a varredura de um componente tem outro número de unidades: 4.096 na de vários componentes e na
-  // de cor, 16.384 na de brilho. Os reinícios certos passam, e o arquivo cortado também
-  [Fact]
-  public void IsReasonable_ShouldExpectTheRestartsOfEachScan()
-  {
-    // Arrange
-    byte[] Montar(int daImagem, int doBrilho, int daCor) =>
+  // Uma varredura do brilho e uma da cor, em meia resolução, repetidas depois da varredura dos três componentes, com os
+  // marcadores de reinício no lugar ou não
+  private static byte[] ComReinicios(int pares, int intervalo, int marcadores) =>
+  [
+    0xFF, 0xD8,
+    .. Segmento(0xC2, 8, 16, 0, 16, 0, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1),
+    .. Reinicio(intervalo),
+    .. Segmento(0xDA, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0), .. Marcadores(marcadores),
+    .. Enumerable.Range(0, pares).SelectMany(_ => (byte[])
     [
-      0xFF, 0xD8,
-      .. Segmento(0xC2, 8, 4, 0, 4, 0, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1),
-      .. Reinicio(4),
-      .. Segmento(0xDA, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0), .. Marcadores(daImagem),
-      .. Enumerable.Range(0, 8).SelectMany(_ => (byte[])
-      [
-        .. Segmento(0xDA, 1, 1, 0, 1, 63, 13), .. Marcadores(doBrilho),
-        .. Segmento(0xDA, 1, 2, 0, 1, 63, 13), .. Marcadores(daCor)
-      ])
-    ];
-    var certo = Montar(1_023, 4_095, 1_023);
+      .. Segmento(0xDA, 1, 1, 0, 1, 63, 13), .. Marcadores(marcadores),
+      .. Segmento(0xDA, 1, 2, 0, 1, 63, 13), .. Marcadores(marcadores)
+    ]),
+    0xFF, 0xD9
+  ];
 
+  // Os reinícios declarados somam as varreduras, cada uma com o número de unidades dela: em 4.096 x 4.096, com um reinício a
+  // cada quatro, são 16.383 na dos três componentes e na de cor, e 65.535 na de brilho. O limite, 262.144, deixa passar três
+  // pares e recusa o quarto. O marcador presente não abate da conta, porque o que está fora de ordem custa tanto quanto o que
+  // falta
+  [Theory]
+  [InlineData(3, 4, 0, true)]
+  [InlineData(4, 4, 0, false)]
+  [InlineData(4, 4, 65_535, false)]
+  [InlineData(31, 64, 0, true)]
+  public void IsReasonable_ShouldLimitTheDeclaredRestarts(int pares, int intervalo, int marcadores, bool esperado)
+  {
     // Act
-    var completo = JpegScans.IsReasonable([.. certo, 0xFF, 0xD9], 1_024, 1_024);
-    var cortado = JpegScans.IsReasonable(certo.AsSpan(..(certo.Length / 2)), 1_024, 1_024);
-    var semOsDoBrilho = JpegScans.IsReasonable(Montar(1_023, 0, 1_023), 1_024, 1_024);
-    var semOsDaCor = JpegScans.IsReasonable(Montar(1_023, 4_095, 0), 1_024, 1_024);
+    var resposta = JpegScans.IsReasonable(ComReinicios(pares, intervalo, marcadores), 4_096, 4_096);
 
     // Assert
-    Assert.Equal((true, true, false, true), (completo, cortado, semOsDoBrilho, semOsDaCor));
+    Assert.Equal(esperado, resposta);
+  }
+
+  // Uma varredura com um reinício por unidade passa em qualquer tamanho: é o maior número que uma imagem de uma varredura só
+  // pode ter
+  [Theory]
+  [InlineData(1_024)]
+  [InlineData(4_096)]
+  public void IsReasonable_ShouldAcceptOneRestartPerUnit_InASingleScan(int lado)
+  {
+    // Act
+    var resposta = JpegScans.IsReasonable(Progressivo(lado, 1, 1), (uint)lado, (uint)lado);
+
+    // Assert
+    Assert.True(resposta);
   }
 
   // Dados cortados ou malformados terminam a conferência sem erro
