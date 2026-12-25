@@ -374,8 +374,12 @@ Preset derivations:
 - `ValidIssuers` = `https://accounts.google.com` **and** `accounts.google.com` — Google uses both forms.
 - `HostedDomain`: sent as the `hd` parameter on the login screen **and checked against the token's `hd` claim**.
   The hint on the screen restricts nothing by itself; accounts from another domain and personal accounts
-  (without the claim) are rejected with `OpenId.HostedDomain.Invalid`. The check is chained **after** the
-  consumer callback, so it survives `ConfigureOpenIdConnect`/`ConfigureJwtBearer` even when they replace `Events`.
+  (without the claim) are rejected with `OpenId.HostedDomain.Invalid`. The check is part of the token validation, so
+  it holds even when the application replaces `Events`, sets `EventsType` or assigns `OnTokenValidated` after the
+  registration. With `EventsType`, change the `TokenValidationParameters` only in the package callback
+  (`ConfigureOpenIdConnect` or `ConfigureJwtBearer`): replacing them, or their `TypeValidator`, after the registration
+  removes the check. The `hd` parameter of the login screen is sent by an event and is not sent with `EventsType`: in
+  that case, set it in `ConfigureOpenIdConnect` with `oidc.AdditionalAuthorizationParameters["hd"] = "tooark.com"`.
 - `ClientSecret` is required for SSO.
 - **Bearer**: validates Google's `id_token` (JWT with `aud` = `ClientId`). Google's access token is opaque and
   does not go through this handler.
