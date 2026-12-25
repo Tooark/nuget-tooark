@@ -278,6 +278,33 @@ public class MediaImageOptionsTests
     Assert.False(Directory.Exists(pasta));
   }
 
+  // O fim do processo espera a remoção da pasta, mas só até o prazo: uma remoção lenta não segura o encerramento
+  [Fact]
+  public void RunOnExit_ShouldWaitForTheActionOnlyUntilTheTimeout()
+  {
+    // Arrange
+    using var liberada = new ManualResetEventSlim();
+    using var terminou = new ManualResetEventSlim();
+    var rapida = false;
+
+    // Act: a primeira ação termina a tempo; a segunda só termina depois que o método já voltou
+    MagickEnvironment.RunOnExit(() => rapida = true, TimeSpan.FromSeconds(30));
+    MagickEnvironment.RunOnExit(
+      () =>
+      {
+        liberada.Wait(TimeSpan.FromSeconds(30));
+        terminou.Set();
+      },
+      TimeSpan.FromMilliseconds(50));
+    var terminouAntes = terminou.IsSet;
+    liberada.Set();
+
+    // Assert
+    Assert.True(rapida);
+    Assert.False(terminouAntes);
+    Assert.True(terminou.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+  }
+
   // A política nega por padrão e libera só os formatos do pacote
   [Fact]
   public void Policy_ShouldDenyByDefault()
@@ -294,8 +321,14 @@ public class MediaImageOptionsTests
   [Fact]
   public void Limits_ShouldFollowTheLargestRegistration()
   {
-    // Act
-    new ServiceCollection().AddTooarkMediaImage(options => options.MemoryLimitMegabytes = 64);
+    // Act: os limites entram quando o serviço é criado, e o segundo registro pede menos memória que o padrão
+    foreach (var memoria in new[] { new MediaImageOptions().MemoryLimitMegabytes, 64 })
+    {
+      using var provedor = new ServiceCollection()
+        .AddTooarkMediaImage(options => options.MemoryLimitMegabytes = memoria)
+        .BuildServiceProvider();
+      _ = provedor.GetRequiredService<IImageProcessor>();
+    }
 
     // Assert
     Assert.Equal(0UL, ResourceLimits.Disk);

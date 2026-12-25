@@ -87,6 +87,14 @@ internal static class MagickEnvironment
   /// </remarks>
   internal const ulong ListLength = 1_000;
 
+  /// <summary>
+  /// Quantos segundos o fim do processo espera a pasta de configuração ser apagada.
+  /// </summary>
+  /// <remarks>
+  /// Apagar a pasta leva milissegundos, mas com a máquina ocupada já passou de 10 segundos.
+  /// </remarks>
+  internal const int ExitTimeoutSeconds = 2;
+
   #endregion
 
   #region Private Static Fields
@@ -180,8 +188,8 @@ internal static class MagickEnvironment
   /// Apaga a pasta de configuração, sem lançar.
   /// </summary>
   /// <remarks>
-  /// Roda no fim do processo, quando uma falha não tem mais a quem ser informada: uma pasta que não pôde ser apagada
-  /// fica para a limpeza do diretório temporário.
+  /// Roda no fim do processo, quando uma falha não tem mais a quem ser informada: uma pasta que não pôde ser apagada, ou
+  /// não a tempo, fica para a limpeza do diretório temporário.
   /// </remarks>
   /// <param name="path">A pasta a apagar.</param>
   internal static void DeleteDirectory(string path)
@@ -204,6 +212,23 @@ internal static class MagickEnvironment
   }
 
   /// <summary>
+  /// Executa uma ação do fim do processo, sem esperar por ela além do prazo.
+  /// </summary>
+  /// <remarks>
+  /// Numa thread própria, porque o pool pode estar ocupado nessa hora, e em segundo plano, para que o processo termine
+  /// mesmo com ela no meio do caminho.
+  /// </remarks>
+  /// <param name="action">A ação a executar.</param>
+  /// <param name="timeout">Quanto tempo esperar.</param>
+  internal static void RunOnExit(Action action, TimeSpan timeout)
+  {
+    var thread = new Thread(action.Invoke) { IsBackground = true };
+
+    thread.Start();
+    thread.Join(timeout);
+  }
+
+  /// <summary>
   /// Grava a política num diretório novo, aponta o ImageMagick para ele, confere que ela está valendo e agenda a
   /// remoção do diretório para o fim do processo.
   /// </summary>
@@ -222,7 +247,8 @@ internal static class MagickEnvironment
       ConfigurationDirectory = directory;
 
       // Sem a remoção, uma máquina que reinicia a aplicação acumularia uma pasta por início no diretório temporário
-      AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteDirectory(directory);
+      AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        RunOnExit(() => DeleteDirectory(directory), TimeSpan.FromSeconds(ExitTimeoutSeconds));
 
       enforced = IsPolicyEnforced();
     }
