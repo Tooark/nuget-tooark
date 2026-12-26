@@ -30,7 +30,8 @@ Cada handler de comando termina com `await context.SaveChangesAsync(...)`. Repet
 O pacote registra um behavior no pipeline do `Tooark.Mediator` que persiste as alterações uma única vez, ao final do comando:
 
 - os handlers apenas descrevem as alterações no `DbContext`;
-- a persistência ocorre somente quando o pipeline conclui sem exceção;
+- a persistência ocorre somente quando o pipeline conclui sem exceção (veja
+  [Depois de um comando que lança](#depois-de-um-comando-que-lança));
 - consultas não passam pela persistência;
 - comandos aninhados participam da mesma unidade de trabalho.
 
@@ -103,6 +104,34 @@ roda de novo:
 ### Comportamento com comandos aninhados
 
 Um comando despachado de dentro de outro comando participa da unidade de trabalho já iniciada: apenas o comando mais externo persiste. Sem esse controle, o comando interno gravaria no meio da operação do externo, e uma falha posterior deixaria o banco em estado parcial.
+
+### Depois de um comando que lança
+
+A exceção impede a gravação do comando, mas não desfaz o que o handler já pôs no `DbContext`: as alterações continuam
+pendentes, e o próximo comando que termina bem no mesmo escopo as grava junto com as dele. Quando foi o banco que recusou
+a gravação, os comandos seguintes do escopo falham com o mesmo erro.
+
+**Descarte o escopo depois da exceção.** Numa requisição web com um comando, isso já acontece. Onde um escopo atende
+vários comandos (um lote com `try/catch` por item, um consumidor de fila, um circuito do Blazor Server), crie um escopo
+por comando:
+
+```csharp
+foreach (var item in items)
+{
+  await using var scope = scopeFactory.CreateAsyncScope();
+  var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+  try
+  {
+    await mediator.SendAsync(new ImportItem(item), cancellationToken);
+  }
+  catch (TooarkException exception)
+  {
+    // O escopo sai com o que o comando deixou pendente
+    logger.LogWarning(exception, "O item foi recusado");
+  }
+}
+```
 
 ### Comportamento com notificações
 
