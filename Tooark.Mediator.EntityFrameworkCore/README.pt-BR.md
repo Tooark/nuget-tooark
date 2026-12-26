@@ -83,7 +83,9 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 Na estratégia `Transaction`, a transação é aberta dentro da estratégia de resiliência do provedor. Isso evita o erro que ocorre ao abrir transação explícita com retentativa configurada (`EnableRetryOnFailure`), mas implica que a operação pode ser executada mais de uma vez em caso de falha transitória — o handler precisa ser idempotente.
 
-Cada nova execução começa com o `DbContext` vazio, para ler do banco o estado que o rollback deixou. Por isso:
+Cada vez que o handler roda de novo, ele começa com o `DbContext` vazio, para ler do banco o estado que o rollback
+deixou. A falha ao abrir a conexão acontece antes do handler e mantém o contexto como estava. Por isso, quando o handler
+roda de novo:
 
 - a entidade que a aplicação carregou antes do comando deixa de ser rastreada, e a alteração que ela tinha pendente antes
   do comando não é gravada. Faça as duas coisas dentro do handler;
