@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
+using Polly.Retry;
 using Tooark.Http.Interfaces;
 using Tooark.Http.Internal;
 using Tooark.Http.Options;
@@ -15,6 +17,11 @@ namespace Tooark.Http.Injections;
 /// </summary>
 public static partial class TooarkDependencyInjection
 {
+  /// <summary>
+  /// Momento em que a chamada começou, anotado no contexto dela.
+  /// </summary>
+  private static readonly ResiliencePropertyKey<long> StartedAt = new("Tooark.Http.StartedAt");
+
   /// <summary>
   /// Adiciona o <see cref="IHttpClientService"/> e o cliente nomeado do Tooark, com as opções lidas da seção
   /// <c>HttpClient</c>.
@@ -346,6 +353,8 @@ public static partial class TooarkDependencyInjection
             ? PredicateResult.False()
             : shouldHandle(arguments);
       }
+
+      ReturnWhenRetryAfterDoesNotFit(resilience);
     }
 
     resilience.Retry.Delay = TimeSpan.FromMilliseconds(options.RetryDelayMilliseconds);
@@ -354,6 +363,61 @@ public static partial class TooarkDependencyInjection
     resilience.CircuitBreaker.MinimumThroughput = options.CircuitBreakerMinimumThroughput;
     resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(options.CircuitBreakerSamplingSeconds);
     resilience.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(options.CircuitBreakerBreakSeconds);
+  }
+
+  /// <summary>
+  /// Devolve na hora a resposta cujo <c>Retry-After</c> pede uma espera que não cabe no tempo que resta da chamada.
+  /// </summary>
+  /// <remarks>
+  /// O handler padrão aceita a espera sem conferir: a chamada ficaria parada até o tempo total acabar, e a resposta que
+  /// já tinha chegado se perderia em um tempo esgotado.
+  /// </remarks>
+  /// <param name="resilience">As opções do handler padrão.</param>
+  private static void ReturnWhenRetryAfterDoesNotFit(HttpStandardResilienceOptions resilience)
+  {
+    // O handler não informa quando a chamada começou. Este gerador roda uma vez por chamada, antes da primeira
+    // tentativa: anota o momento no contexto dela e devolve o tempo limite das opções
+    resilience.TotalRequestTimeout.TimeoutGenerator = arguments =>
+    {
+      arguments.Context.Properties.Set(StartedAt, Stopwatch.GetTimestamp());
+
+      return ValueTask.FromResult(resilience.TotalRequestTimeout.Timeout);
+    };
+
+    var shouldHandle = resilience.Retry.ShouldHandle;
+
+    resilience.Retry.ShouldHandle = async arguments =>
+      await shouldHandle(arguments).ConfigureAwait(false)
+      && await RetryAfterFitsAsync(resilience, arguments).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  /// Indica se a espera pedida pelo <c>Retry-After</c> da resposta cabe no tempo que resta da chamada.
+  /// </summary>
+  /// <remarks>
+  /// A espera sai do gerador do próprio handler, que lê as duas formas do cabeçalho (segundos e data). Quem troca esse
+  /// gerador ou o do tempo limite num <c>PostConfigure</c> do handler fica com o que configurou.
+  /// </remarks>
+  /// <param name="resilience">As opções do handler padrão.</param>
+  /// <param name="arguments">A tentativa que acabou.</param>
+  /// <returns>Falso quando a espera não cabe no tempo que resta. Verdadeiro também quando nada pede espera.</returns>
+  private static async ValueTask<bool> RetryAfterFitsAsync(
+    HttpStandardResilienceOptions resilience,
+    RetryPredicateArguments<HttpResponseMessage> arguments
+  )
+  {
+    if (arguments.Outcome.Result?.Headers.RetryAfter is null
+      || resilience.Retry.DelayGenerator is not { } delayGenerator
+      || !arguments.Context.Properties.TryGetValue(StartedAt, out var startedAt))
+    {
+      return true;
+    }
+
+    var delay = await delayGenerator(new(arguments.Context, arguments.Outcome, arguments.AttemptNumber))
+      .ConfigureAwait(false);
+
+    // Sem espera própria, a nova tentativa segue a das opções
+    return delay is null || Stopwatch.GetElapsedTime(startedAt) + delay < resilience.TotalRequestTimeout.Timeout;
   }
 
   /// <summary>
