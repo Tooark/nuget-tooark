@@ -23,4 +23,10 @@
     <PackageReference Include="Microsoft.Extensions.Localization" />
   </ItemGroup>
 
+  <!-- Tabela dos acentos, a mesma do Normalize do Tooark.Utils, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\LatinLetters.cs" Link="Shared\LatinLetters.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
 </Project>

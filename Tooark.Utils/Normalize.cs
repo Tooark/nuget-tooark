@@ -37,7 +37,7 @@ internal static class InternalNormalize
       return "";
     }
 
-    // Normaliza a string para decompor caracteres acentuados
+    // Normaliza a string para decompor caracteres acentuados. Sem o ICU, nada se decompõe, e a tabela tira o acento
     var normalized = value.Normalize(NormalizationForm.FormD);
 
     // StringBuilder para construir o valor normalizado
@@ -52,8 +52,10 @@ internal static class InternalNormalize
         continue;
       }
 
+      var lower = LatinLetters.WithoutAccent(char.ToLowerInvariant(c));
+
       // translitera casos especiais que não decompõem bem
-      switch (char.ToLowerInvariant(c))
+      switch (lower)
       {
         case '&': // E comercial
           normalizedValue.Append("AND");
@@ -112,7 +114,7 @@ internal static class InternalNormalize
           continue;
         default:
           // Converte o caractere para maiúscula
-          var upper = char.ToUpperInvariant(c);
+          var upper = char.ToUpperInvariant(lower);
 
           // Verifica se o caractere é um número ou letra maiúscula
           if ((upper >= '0' && upper <= '9') || (upper >= 'A' && upper <= 'Z'))
