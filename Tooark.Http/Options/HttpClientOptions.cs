@@ -165,7 +165,8 @@ public class HttpClientOptions
   /// A espera cresce de forma exponencial a cada nova tentativa, com variação aleatória, para que muitos clientes
   /// não tentem de novo no mesmo instante: com 2000, as esperas ficam em torno de 2, 4 e 8 segundos. Zero tenta de
   /// novo sem esperar. Quando a resposta traz o cabeçalho <c>Retry-After</c>, a espera daquela tentativa segue o
-  /// cabeçalho. Tentativas e esperas precisam caber em <see cref="TotalTimeoutSeconds"/>. Só vale com
+  /// cabeçalho; se ela não couber no tempo que resta da chamada, a resposta volta na hora, sem nova tentativa.
+  /// Tentativas e esperas precisam caber em <see cref="TotalTimeoutSeconds"/>. Só vale com
   /// <see cref="Resilience"/> ligado.
   /// </remarks>
   public int RetryDelayMilliseconds { get; set; } = 2000;

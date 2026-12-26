@@ -175,8 +175,8 @@ fails at startup with `Options.HttpClient.*` (see [Error Codes](#️-error-codes
   off for the client that calls a service that is not idempotent. No effect with `RetryCount: 0` or
   `Resilience: false`.
 - **`RetryDelayMilliseconds`**: with `2000`, the delays are around 2, 4 and 8 s, randomized so that many clients do
-  not retry at the same instant. A response with `Retry-After` sets the delay of that retry. `0` retries without
-  waiting.
+  not retry at the same instant. A response with `Retry-After` sets the delay of that retry, or comes back at once
+  when that delay does not fit in the time left (see [Resilience](#-resilience)). `0` retries without waiting.
 - **`CircuitBreaker*`**: the circuit counts the attempts of the client, to every host. On each failure, it opens
   when the last `CircuitBreakerSamplingSeconds` add up to at least `CircuitBreakerMinimumThroughput` attempts and the
   fraction of failures reaches `CircuitBreakerFailureRatio`: with the defaults, 10 failures in 100 attempts over the
@@ -496,8 +496,13 @@ With `Resilience` on (the default), the client gets the **standard resilience ha
 
 What you need to know to tune it:
 
-- **What is retried**: a connection failure, an attempt timeout and the responses `408`, `429` and `5xx`. A
-  `Retry-After` header of the response is honored. The other `4xx` are not retried.
+- **What is retried**: a connection failure, an attempt timeout and the responses `408`, `429` and `5xx`. The other
+  `4xx` are not retried.
+- **`Retry-After`**: the delay the response asks for takes the place of the delay of that retry. When it does not fit
+  in what is left of `TotalTimeoutSeconds`, there is no retry, and the response comes back at once: with the
+  defaults, a `429` with `Retry-After: 60` throws `HttpRequestFailedException`, with the status and the body of the
+  called service, and not `GatewayTimeoutException` after 30 s. To read the header and schedule the call, use
+  [`SendAsync`](#sendasync-the-escape-hatch), which returns the response itself.
 - **POST and PATCH are retried too, by default.** The two verbs are not idempotent: a retry can repeat the effect
   of a call the called service had already processed (an order created twice, a charge made twice). Since v4.11.0,
   `RetryNonIdempotentMethods: false` turns the retry off for those two only: they are repeated neither on a `5xx`
