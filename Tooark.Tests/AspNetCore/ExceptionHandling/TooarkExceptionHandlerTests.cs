@@ -71,6 +71,7 @@ public class TooarkExceptionHandlerTests
 
   // Testa se o código e a chave de cada item de notificação chegam ao corpo com a mensagem traduzida
   [Fact]
+  [Trait("Category", "Icu")]
   public async Task TryHandleAsync_ShouldTranslateMessages_WhenExceptionCarriesNotification()
   {
     // Arrange

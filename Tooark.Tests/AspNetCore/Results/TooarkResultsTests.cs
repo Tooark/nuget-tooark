@@ -89,6 +89,7 @@ public class TooarkResultsTests
 
   // Testa se os itens da notificação viram a lista de erros, traduzidos no idioma corrente
   [Fact]
+  [Trait("Category", "Icu")]
   public async Task ValidationProblem_ShouldWriteErrorsOfNotification()
   {
     // Arrange

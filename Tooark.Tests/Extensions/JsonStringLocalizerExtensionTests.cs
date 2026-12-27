@@ -17,6 +17,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando apenas a key
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyOnly_ShouldReturnLocalizedString()
   {
     // Arrange
@@ -34,6 +35,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando key e parâmetro
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyAndParam_ShouldReturnLocalizedString()
   {
     // Arrange
@@ -51,6 +53,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando e múltiplos parâmetros
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyAndMultiParam_ShouldReturnLocalizedString()
   {
     // Arrange
@@ -102,6 +105,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando key e lista de parâmetro
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyAndListParam_ShouldReturnLocalizedString()
   {
     // Arrange
@@ -120,6 +124,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando key e lista de múltiplos parâmetros
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyAndListMultiParam_ShouldReturnLocalizedString()
   {
     // Arrange
@@ -138,6 +143,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste para retornar todas as strings do arquivo da cultura atual de recursos
   [Fact]
+  [Trait("Category", "Icu")]
   public void GetAllStrings_CurrentCulture_ShouldReturnAllStrings()
   {
     // Arrange
@@ -193,6 +199,7 @@ public class JsonStringLocalizerExtensionTests
 
   // Teste se this[string name] retorna uma string localizada utilizando key e lista de parâmetro com quantidade de parâmetros diferente do esperado
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_CurrentCulture_WithStringKeyAndWrongCountParam_ShouldReturnKey()
   {
     // Arrange

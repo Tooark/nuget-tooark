@@ -201,6 +201,7 @@ public class FFmpegArgumentsTests
 
   // Os números saem com ponto e sem separador de milhar, qualquer que seja a cultura da thread
   [Fact]
+  [Trait("Category", "Icu")]
   public void Arguments_ShouldIgnoreTheCurrentCulture()
   {
     // Arrange

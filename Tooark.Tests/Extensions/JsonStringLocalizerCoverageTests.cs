@@ -373,6 +373,7 @@ public class JsonStringLocalizerCoverageTests
 
   // Testa se a chave existente não é sinalizada como ausente
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_ShouldNotFlagExistingKey()
   {
     // Arrange
