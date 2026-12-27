@@ -191,9 +191,9 @@ O que cada opção muda na prática:
 - **`MaxWidth`, `MaxHeight` e `MaxPixels`:** conferidos no cabeçalho, antes de os pixels ocuparem memória, e de novo
   depois da decodificação: um arquivo pequeno que declara dimensões enormes (a "bomba de descompressão") é recusado com
   `Media.Image.DimensionsExceeded` ou `Media.Image.PixelsExceeded` (422). Cada pixel ocupa 4 bytes depois de
-  decodificado, então 50 MP são cerca de 200 MB por imagem em processamento; cabe uma foto de 48 MP do iPhone. Para
-  panoramas maiores, aumente o `MaxPixels` e o `MemoryLimitMegabytes` juntos. Num WebP animado, que o decodificador lê
-  inteiro, o limite vale para os pixels de todos os quadros somados.
+  decodificado, então 50 MP são cerca de 200 MB de pixels por imagem em processamento; cabe uma foto de 48 MP do
+  iPhone. Para panoramas maiores, aumente o `MaxPixels` e o `MemoryLimitMegabytes` juntos. Num WebP animado, que o
+  decodificador lê inteiro, o limite vale para os pixels de todos os quadros somados.
 - **`DefaultQuality`:** vale para WebP, AVIF e JPEG. Com 80, a diferença para a original não aparece na tela, e o
   arquivo fica bem menor que com 90 ou mais. O PNG é sem perda e não usa a qualidade.
 - **`AllowedFormats`:** o formato é o real, reconhecido pelos bytes: um SVG chamado `foto.png` é recusado com
@@ -206,8 +206,9 @@ O que cada opção muda na prática:
 - **`StripMetadata`:** ligado, nada se perde na exibição, porque a orientação já foi aplicada aos pixels e a cor já foi
   convertida para sRGB antes de os metadados saírem; some o GPS que as fotos de celular gravam. Desligado, os metadados
   da original seguem para as variantes, inclusive o GPS, com a orientação do EXIF trocada para a normal (os pixels já
-  estão girados). Dos textos de um PNG, seguem no máximo os seis primeiros. Desligue só quando a aplicação precisa
-  desses dados e não publica as variantes.
+  estão girados). Dos textos de um PNG, seguem no máximo os seis primeiros. O `MaxInputBytes` deixa de limitar o
+  tamanho das variantes: um perfil que chega comprimido num PNG de 20 KB pode sair inteiro em cada uma, com 3 MB.
+  Desligue só quando a aplicação precisa desses dados e não publica as variantes.
 - **`RejectAnimated`:** desligado, as variantes de uma imagem animada saem do primeiro quadro, como imagem parada, e o
   `SourceAnimated` avisa a aplicação. Ligado, a imagem animada é recusada com `Media.Image.AnimatedNotAllowed` (422),
   pelo cabeçalho; os quadros de um WebP são contados no arquivo, antes de o ImageMagick lê-lo. Do GIF, os quadros
@@ -218,7 +219,11 @@ O que cada opção muda na prática:
   mesma imagem pode passar numa nova tentativa. O pacote também proíbe o ImageMagick de passar os pixels para o disco,
   o que transformaria o excesso numa lentidão difícil de enxergar. Cada imagem de 50 MP ocupa cerca de 200 MB de pixels
   enquanto é processada (uma foto de 48 MP com três variantes passou com o padrão): dimensione o limite para as imagens
-  processadas ao mesmo tempo.
+  processadas ao mesmo tempo. **O limite conta só os pixels.** A memória de trabalho do decodificador fica fora dele e
+  depende do formato: com uma imagem de 49 MP, o processo chegou a cerca de 240 MB em PNG, 420 MB em WebP, 520 MB em
+  JPEG progressivo e 800 MB em AVIF. Reserve no contêiner a memória do pior formato aceito, vezes as imagens
+  processadas ao mesmo tempo: três AVIF juntos passam de 2 GB com o limite padrão. Sem `Avif`, `Heic` e `Heif` no
+  `AllowedFormats`, conte 550 MB por imagem desse tamanho.
 - **`TimeoutSeconds`:** passado o tempo, o ImageMagick interrompe e o processamento falha com
   `Media.Image.ResourceLimitExceeded` (503). O tempo é conferido enquanto o decodificador entrega os pixels. A leitura
   das varreduras de um JPEG progressivo vem antes e não é interrompida, e por isso elas têm um limite próprio (veja

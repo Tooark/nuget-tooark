@@ -191,9 +191,9 @@ What each option changes in practice:
 - **`MaxWidth`, `MaxHeight` and `MaxPixels`:** checked in the header, before the pixels take memory, and again after
   decoding: a small file that declares huge dimensions (a "decompression bomb") is refused with
   `Media.Image.DimensionsExceeded` or `Media.Image.PixelsExceeded` (422). Each pixel takes 4 bytes once decoded, so
-  50 MP are about 200 MB per image being processed; a 48 MP iPhone photo fits. For larger panoramas, raise `MaxPixels`
-  and `MemoryLimitMegabytes` together. In an animated WebP, which the decoder reads whole, the limit applies to the
-  pixels of all frames added up.
+  50 MP are about 200 MB of pixels per image being processed; a 48 MP iPhone photo fits. For larger panoramas, raise
+  `MaxPixels` and `MemoryLimitMegabytes` together. In an animated WebP, which the decoder reads whole, the limit applies
+  to the pixels of all frames added up.
 - **`DefaultQuality`:** applies to WebP, AVIF and JPEG. At 80 the difference from the original does not show on screen,
   and the file is much smaller than at 90 or more. PNG is lossless and ignores it.
 - **`AllowedFormats`:** the format is the real one, recognized by the bytes: an SVG named `photo.png` is refused with
@@ -205,8 +205,9 @@ What each option changes in practice:
 - **`StripMetadata`:** on, nothing is lost on display, because the orientation was applied to the pixels and the color
   was converted to sRGB before the metadata left; the GPS a phone photo carries is gone. Off, the metadata of the
   original goes to the variants, GPS included, with the EXIF orientation set to normal (the pixels are already rotated).
-  Of the texts of a PNG, at most the first six go. Turn it off only when the application needs that data and does not
-  publish the variants.
+  Of the texts of a PNG, at most the first six go. `MaxInputBytes` no longer bounds the size of the variants: a profile
+  that arrives compressed in a 20 KB PNG can go out whole in each of them, with 3 MB. Turn it off only when the
+  application needs that data and does not publish the variants.
 - **`RejectAnimated`:** off, the variants of an animated image come from its first frame, as a still image, and
   `SourceAnimated` tells the application. On, the animated image is refused with `Media.Image.AnimatedNotAllowed` (422),
   from the header; the frames of a WebP are counted in the file, before ImageMagick reads it. The following frames of a
@@ -217,7 +218,11 @@ What each option changes in practice:
   same image can pass when tried again. The package also forbids ImageMagick from moving pixels to
   disk, which would turn an overload into a slowdown that is hard to see. Each 50 MP image takes about 200 MB of pixels
   while it is processed (a 48 MP photo with three variants went through with the default): size the limit for the
-  images processed at once.
+  images processed at once. **The limit counts only the pixels.** The working memory of the decoder is outside it and
+  depends on the format: with one 49 MP image, the process reached about 240 MB for PNG, 420 MB for WebP, 520 MB for
+  progressive JPEG and 800 MB for AVIF. Give the container the memory of the worst accepted format, times the images
+  processed at once: three AVIF together go past 2 GB with the default limit. Without `Avif`, `Heic` and `Heif` in
+  `AllowedFormats`, count 550 MB per image of that size.
 - **`TimeoutSeconds`:** past the time, ImageMagick stops and the processing fails with
   `Media.Image.ResourceLimitExceeded` (503). The time is checked while the decoder delivers pixels. The scans of a
   progressive JPEG are read before that and are not interrupted, so they have a limit of their own (see
