@@ -191,6 +191,7 @@ A interface `Tooark.Utils.Interfaces.ILanguage` expõe `DefaultLanguage`, `Curre
 - O nome da cultura é aceito sem diferenciar maiúsculas de minúsculas: `"pt-br"` é normalizado para `"pt-BR"`.
 - Nome nulo, vazio, fora do formato `xx-XX` ou de uma cultura inexistente resulta na cultura padrão da aplicação.
 - `SetCulture` também define `CultureInfo.CurrentUICulture`.
+- Sem o ICU, em modo invariante, o das imagens Alpine e chiseled do .NET, só existe a cultura invariante: `SetCulture` aplica essa cultura para qualquer nome, `Current` fica vazio, e as mensagens saem em inglês. O README do [Tooark.Extensions](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/README.pt-BR.md#️-configuração) diz como ter as traduções nessas imagens.
 
 [**Exemplo de Uso**](#idiomas)
 
