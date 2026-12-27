@@ -298,6 +298,22 @@ configuration, not to a caller error. Cancellation still arrives as `OperationCa
 
 ## 📝 Usage Examples
 
+**The package does not check who owns the file.** The key is opaque, with no separation by user or by tenant:
+`DownloadAsync` and `GetSignedUrlAsync` serve any key in the bucket. Authorization belongs to the application: keep the
+key and the owner in the database, take the identifier of the record in the route, not the key, and check the access
+before downloading or signing. In the examples, that record is `IFiles`:
+
+```csharp
+public interface IFiles
+{
+  // Saves the key with the current user and tenant, and returns the identifier
+  Task<Guid> AddAsync(string key, CancellationToken cancellationToken);
+
+  // Returns the key only when the current user may read the file; otherwise, null
+  Task<string?> GetKeyAsync(Guid id, CancellationToken cancellationToken);
+}
+```
+
 ### Uploading a file received by the API
 
 ```csharp
@@ -308,7 +324,7 @@ using Tooark.Utils.Enums;
 
 [ApiController]
 [Route("documents")]
-public sealed class DocumentController(IStorageService storage) : ControllerBase
+public sealed class DocumentController(IStorageService storage, IFiles files) : ControllerBase
 {
   // The formats the application accepts
   private static readonly EFileFormat[] Formats = [EFileFormat.Pdf, EFileFormat.Jpeg, EFileFormat.Png];
@@ -330,8 +346,9 @@ public sealed class DocumentController(IStorageService storage) : ControllerBase
     var key = $"documents/{Guid.NewGuid()}{FileSignature.GetExtension(format)}";
     var type = FileSignature.GetMimeType(format);
     var stored = await storage.UploadAsync(key, content, type, cancellationToken: cancellationToken);
+    var id = await files.AddAsync(stored.Key, cancellationToken);
 
-    return Ok(new { stored.Key, stored.Size });
+    return Ok(new { id, stored.Size });
   }
 }
 ```
@@ -361,9 +378,17 @@ with `File(...)`, which closes it at the end of the response) to release the con
 before the end cancels the download.
 
 ```csharp
-[HttpGet("content/{**key}")]
-public async Task<IActionResult> Download(string key, CancellationToken cancellationToken)
+[HttpGet("{id:guid}/content")]
+public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
 {
+  // The key comes from the application's record, which checks the owner, and not from the route
+  var key = await files.GetKeyAsync(id, cancellationToken);
+
+  if (key is null)
+  {
+    return NotFound();
+  }
+
   var info = await storage.GetInfoAsync(key, cancellationToken: cancellationToken);
 
   if (info is null)
@@ -561,10 +586,13 @@ const response = await fetch(form.url, { method: "POST", body });
 ### Temporary link to a private file
 
 ```csharp
-[HttpGet("{**key}")]
-public async Task<IActionResult> Open(string key, CancellationToken cancellationToken)
+[HttpGet("{id:guid}")]
+public async Task<IActionResult> Open(Guid id, CancellationToken cancellationToken)
 {
-  if (!await storage.ExistsAsync(key, cancellationToken: cancellationToken))
+  // Whoever holds the signed URL reads the file without a credential: the owner is checked before signing
+  var key = await files.GetKeyAsync(id, cancellationToken);
+
+  if (key is null || !await storage.ExistsAsync(key, cancellationToken: cancellationToken))
   {
     return NotFound();
   }
@@ -602,14 +630,14 @@ await fetch(url, { method: "PUT", body: file });
 ### `@tooark/wysiwyg` media
 
 The [`@tooark/wysiwyg`](https://www.npmjs.com/package/@tooark/wysiwyg) editor stores images and videos through the
-`uploadFile` hook, and the saved JSON carries the URL. Save the **key** and return a path of your own API, which
-generates a fresh signed URL on each access: a signed URL in the JSON would expire within 7 days at most. The relative
-path starts with `/`, which the component and `Tooark.Sanitizers` accept.
+`uploadFile` hook, and the saved JSON carries the URL. Save the **key** in the application's record and return a path of
+your own API, which checks the access and generates a fresh signed URL each time: a signed URL in the JSON would expire
+within 7 days at most. The relative path starts with `/`, which the component and `Tooark.Sanitizers` accept.
 
 ```ts
 editor.uploadFile = async (file) => {
-  const { key } = await api.upload(file); // POST /documents, as in the first example
-  return { src: `/documents/${key}`, alt: file.name }; // GET /documents/{key} redirects
+  const { id } = await api.upload(file); // POST /documents, as in the first example
+  return { src: `/documents/${id}`, alt: file.name }; // GET /documents/{id} redirects
 };
 ```
 
@@ -676,6 +704,9 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 9. **User files go out as attachments** — an HTML or SVG file opened through the API's domain runs script in its
    origin. Check the format by the content on upload, and answer the download with `Content-Disposition: attachment`
    and `nosniff`; to show an image in the page, serve without the attachment only the types in a list, without SVG.
+10. **Check the owner before delivering** — the package does not separate users or tenants. Do not take the key from the
+    route: look it up in the application's record, by the identifier, and only download or sign when the caller may read
+    the file.
 
 ---
 
