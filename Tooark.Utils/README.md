@@ -237,6 +237,7 @@ The `Tooark.Utils.Interfaces.ILanguage` interface exposes `DefaultLanguage`, `Cu
 - The culture name is accepted case-insensitively: `"pt-br"` is normalized to `"pt-BR"`.
 - A null or blank name, one outside the `xx-XX` format (two letters, a hyphen, two letters), one that .NET does not recognize (`CultureNotFoundException`) and a null `CultureInfo` result in the application's default culture. Whether a well-formed name that is not a real culture, such as `jp-JP`, is recognized depends on the culture data of the runtime: with ICU it is accepted as is.
 - `SetCulture` also sets `CultureInfo.CurrentUICulture`.
+- Without ICU, in invariant mode, as in the Alpine and chiseled images of .NET, only the invariant culture exists: `SetCulture` applies it for any name, `Current` is empty, and the messages come out in English. The README of [Tooark.Extensions](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/README.md#️-configuration) says how to have the translations in those images.
 
 [**Usage Example**](#languages)
 

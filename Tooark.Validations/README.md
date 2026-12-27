@@ -223,6 +223,11 @@ Validations for protocols.
 `Url` checks the whole address: scheme, host with a top-level domain of 2 to 6 letters, and optional path, query
 and fragment. The other types check only the scheme at the start of the value — `http://` alone passes `IsHttp`.
 
+In the path, `Url` accepts only letters, digits, hyphens and slashes, and it does not accept the port. It therefore refuses
+valid addresses, such as `https://example.com/manual.pdf`, `https://example.com/a_b` and `https://example.com:8443/`. For
+a link typed by a person, check it with `Uri.TryCreate` and refuse separately what must not pass: other schemes, user and
+password, an IP address and a host without a domain, such as `localhost`.
+
 [**Usage Example**](#protocol)
 
 ### 16. Regex
