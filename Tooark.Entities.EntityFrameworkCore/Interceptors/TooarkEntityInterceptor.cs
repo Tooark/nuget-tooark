@@ -103,6 +103,9 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
       return;
     }
 
+    // Lida antes da cascata e da detecção de alterações, que marcam para remoção também o que a aplicação não removeu
+    var removed = settings.SoftDelete ? ReadRemoved(context.ChangeTracker) : [];
+
     // O SaveChanges aplica a cascata logo depois do interceptor, qualquer que seja o momento configurado no
     // contexto. Antecipá-la mostra ao interceptor os dependentes e os órfãos que seriam removidos, que de
     // outro modo passariam por ele ainda sem marca quando a cascata é adiada.
@@ -113,9 +116,16 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
 
     // O interceptor roda antes da detecção de alterações do SaveChanges. Entries() dispara a detecção quando
     // ela é automática, e a lista é materializada porque o laço troca o estado das entradas.
-    var entries = context.ChangeTracker.Entries()
+    var tracked = context.ChangeTracker.Entries();
+    var entries = tracked
       .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
       .ToList();
+
+    // A decisão vem antes do laço, que troca o estado dos principais: depois dele não se sabe quem arrastou a linha
+    if (settings.SoftDelete)
+    {
+      KeepDragged(tracked, removed, entries);
+    }
 
     // O usuário é resolvido uma vez por gravação e só quando alguma entrada precisa dele: salvar o que não
     // tem auditoria não exige usuário.
@@ -143,6 +153,79 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   }
 
   /// <summary>
+  /// Lê as entidades já marcadas para remoção, sem disparar a detecção de alterações.
+  /// </summary>
+  /// <param name="tracker">O rastreio do contexto.</param>
+  /// <returns>As entidades marcadas para remoção até aqui.</returns>
+  private static HashSet<object> ReadRemoved(ChangeTracker tracker)
+  {
+    var automatic = tracker.AutoDetectChangesEnabled;
+    tracker.AutoDetectChangesEnabled = false;
+
+    try
+    {
+      return tracker.Entries()
+        .Where(entry => entry.State == EntityState.Deleted)
+        .Select(entry => entry.Entity)
+        .ToHashSet(ReferenceEqualityComparer.Instance);
+    }
+    finally
+    {
+      tracker.AutoDetectChangesEnabled = automatic;
+    }
+  }
+
+  /// <summary>
+  /// Devolve ao rastreio a linha já excluída que o Entity Framework marcou para remoção sem a aplicação pedir.
+  /// </summary>
+  /// <remarks>
+  /// O <c>Remove()</c> de uma linha já excluída é o expurgo dela, mas a entrada também chega marcada para remoção pela
+  /// cascata do principal e por ter saído da coleção dele. Nesses dois casos o principal continua no banco, e apagar a
+  /// linha perderia o registro dela e, pela cascata do banco, os dependentes que ninguém carregou.
+  /// </remarks>
+  /// <param name="tracked">Todas as entradas do contexto.</param>
+  /// <param name="removed">As entidades que já estavam marcadas para remoção antes da detecção de alterações.</param>
+  /// <param name="entries">As entradas adicionadas, modificadas e removidas.</param>
+  private static void KeepDragged(IEnumerable<EntityEntry> tracked, HashSet<object> removed, List<EntityEntry> entries)
+  {
+    var excluded = entries.FindAll(entry => entry.State == EntityState.Deleted && IsSoftDeletable(entry) && IsAlreadyDeleted(entry));
+
+    // É o caso de quase toda gravação, e o que vem abaixo percorre tudo o que está rastreado
+    if (excluded.Count == 0)
+    {
+      return;
+    }
+
+    var finder = new DraggedEntryFinder(tracked, removed, IsSoftDeletable, IsAlreadyDeleted);
+
+    // A lista é montada inteira antes da primeira troca de estado, que mudaria a resposta das entradas seguintes
+    foreach (var entry in excluded.FindAll(finder.IsDragged))
+    {
+      entry.State = EntityState.Unchanged;
+
+      RestoreOwned(entry);
+
+      // Recupera as alterações que a aplicação fez na entidade antes da remoção
+      entry.DetectChanges();
+    }
+  }
+
+  /// <summary>
+  /// Verifica se a entidade tem o campo de exclusão mapeado e, por isso, pode ser excluída logicamente.
+  /// </summary>
+  /// <param name="entry">A entrada da entidade.</param>
+  /// <returns><c>true</c> quando a remoção da entidade é convertida em exclusão lógica.</returns>
+  private static bool IsSoftDeletable(EntityEntry entry) =>
+    entry.Entity is (SoftDeletableEntity or AuditableEntity) && entry.Metadata.FindProperty(DeletedProperty) is not null;
+
+  /// <summary>
+  /// Verifica se a linha já está excluída logicamente no banco.
+  /// </summary>
+  /// <param name="entry">A entrada de uma entidade com o campo de exclusão mapeado.</param>
+  /// <returns><c>true</c> quando o valor lido do banco marca a linha como excluída.</returns>
+  private static bool IsAlreadyDeleted(EntityEntry entry) => entry.Property(DeletedProperty).OriginalValue is true;
+
+  /// <summary>
   /// Converte a remoção em exclusão lógica quando a entidade a suporta.
   /// </summary>
   /// <param name="entry">A entrada marcada para remoção.</param>
@@ -150,15 +233,15 @@ public sealed class TooarkEntityInterceptor(IServiceProvider serviceProvider, IO
   private static void SoftDelete(EntityEntry entry, Func<Guid> userId)
   {
     // Só as entidades com o campo de exclusão mapeado podem ser excluídas logicamente
-    if (entry.Entity is not (SoftDeletableEntity or AuditableEntity) || entry.Metadata.FindProperty(DeletedProperty) is null)
+    if (!IsSoftDeletable(entry))
     {
       return;
     }
 
-    // A linha que já está excluída no banco é removida de verdade. O valor original é o que decide: a
-    // entidade que a aplicação marcou com SetDeleted nesta unidade de trabalho ainda não foi gravada como
-    // excluída, e removê-la aqui apagaria a linha.
-    if (entry.Property(DeletedProperty).OriginalValue is true)
+    // A linha que já está excluída no banco é removida de verdade; a que foi só arrastada pelo principal já voltou ao
+    // rastreio no KeepDragged. O valor original é o que decide: a entidade que a aplicação marcou com SetDeleted nesta
+    // unidade de trabalho ainda não foi gravada como excluída, e removê-la aqui apagaria a linha.
+    if (IsAlreadyDeleted(entry))
     {
       return;
     }

@@ -235,6 +235,16 @@ await context.SaveChangesAsync(cancellationToken); // DELETE
 
 The decision uses the value read from the database, not the value in memory: a handler that calls `SetDeleted(...)` and then `Remove(...)` on an active entity still gets a soft delete, with a single increment of `Version`.
 
+Only the `Remove()` of the entity itself is a purge. An already deleted row that Entity Framework Core marks for removal
+for another reason stays in the database: when its principal is soft deleted in the same save, and when it only leaves the
+collection of the principal. Two limits:
+
+- the `Remove()` of the row in the same save as the `Remove()` of its principal cannot be told apart from the cascade, and
+  the row stays. To purge it, save it without the principal;
+- if the application calls `DetectChanges()`, `Entries()` or `HasChanges()` between taking the row out of the collection
+  and saving, Entity Framework Core marks the row as removed right there, like a `Remove()`, and the row is deleted. With
+  `context.ChangeTracker.DeleteOrphansTiming = CascadeTiming.OnSaveChanges`, the row stays in this case too.
+
 ### Cascade
 
 When the application removes a principal, Entity Framework Core marks the **loaded** dependents of its required relationships for removal as well. The interceptor decides entity by entity:
