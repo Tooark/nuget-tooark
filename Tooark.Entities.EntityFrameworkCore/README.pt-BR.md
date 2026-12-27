@@ -360,6 +360,14 @@ Framework Core cria outro índice único, sem o filtro.
 gravação anterior do mesmo contexto, `customer.Profile = newProfile` apaga a linha dele de verdade, com ou sem o índice
 filtrado, e a cascata do banco leva junto os dependentes dela.
 
+**Para passar o dependente a outro principal, atribua-o direto ao novo** (`other.Profile = customer.Profile`) ou troque
+a chave estrangeira dele. Se a navegação antiga for anulada na mesma gravação (`customer.Profile = null`), o Entity
+Framework Core o mantém marcado para remoção, e ele chega ao novo principal já excluído logicamente, sem erro.
+
+Quando o novo principal já tem um dependente, use o índice filtrado e faça em duas gravações: na primeira, o `Remove()`
+do que sai; na segunda, **em outro contexto**, a mudança do que entra. Numa gravação só, os dois `UPDATE` saem na ordem
+das chaves primárias, e, conforme essa ordem, a gravação falha com `DbUpdateException`.
+
 Com o índice filtrado, um principal pode ter várias linhas, uma ativa e as outras excluídas. **Leia as excluídas com
 `AsNoTracking()`.** Quando um contexto rastreia dois dependentes do mesmo principal, o Entity Framework Core fica com o
 último que foi carregado e desliga o outro, e a gravação seguinte remove o desligado: o ativo é excluído logicamente, e o

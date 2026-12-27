@@ -184,6 +184,87 @@ public class SoftDeleteOneToOneTests : EntityFrameworkCoreTestBase
     Assert.Equal(0, await verification.Visas.IgnoreQueryFilters().CountAsync(Token));
   }
 
+  // Testa o que o README diz sobre passar o dependente a outro principal: pela navegação ou pela chave, ele chega ativo. Com
+  // a navegação antiga anulada na mesma gravação, o Entity Framework o mantém marcado para remoção, e ele chega excluído
+  [Theory]
+  [InlineData(Move.Navigation, false)]
+  [InlineData(Move.ForeignKey, false)]
+  [InlineData(Move.NullAndNavigation, true)]
+  public async Task Move_ShouldKeepTheDependentActive_UnlessTheOldNavigationIsCleared(Move move, bool deleted)
+  {
+    // Arrange
+    var (connection, provider) = await SeedAsync();
+
+    var seed = NewTravelContext(connection, provider);
+    var other = new Traveler();
+    seed.Travelers.Add(other);
+    await seed.SaveChangesAsync(Token);
+
+    // Act
+    var context = NewTravelContext(connection, provider);
+    var travelers = await context.Travelers.Include(t => t.Passport).ToListAsync(Token);
+    var source = travelers.Single(t => t.Passport is not null);
+    var target = travelers.Single(t => t.Id == other.Id);
+    var passport = source.Passport!;
+
+    switch (move)
+    {
+      case Move.Navigation:
+        target.Passport = passport;
+        break;
+
+      case Move.ForeignKey:
+        passport.TravelerId = target.Id;
+        break;
+
+      case Move.NullAndNavigation:
+        source.Passport = null;
+        target.Passport = passport;
+        break;
+    }
+
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var saved = await NewTravelContext(connection, provider).Passports.IgnoreQueryFilters().SingleAsync(Token);
+
+    Assert.Equal((other.Id, deleted), (saved.TravelerId, saved.Deleted));
+  }
+
+  // Testa a receita do README para o principal que já tem dependente: com o índice filtrado, o que sai é excluído em uma
+  // gravação, e o que entra muda na seguinte, em outro contexto, qualquer que seja a ordem das chaves
+  [Theory]
+  [InlineData("A-1", "B-2")]
+  [InlineData("B-2", "A-1")]
+  public async Task Move_ShouldReplaceTheDependent_WhenTheOldOneWasRemovedInAnotherContext(string leaving, string coming)
+  {
+    // Arrange
+    var (connection, provider) = await SeedAsync(filtered: true);
+
+    var seed = NewTravelContext(connection, provider, filtered: true);
+    seed.Travelers.Add(new Traveler { Passport = new Passport { Number = "B-2" } });
+    await seed.SaveChangesAsync(Token);
+
+    // Act
+    var removal = NewTravelContext(connection, provider, filtered: true);
+    var removed = await removal.Passports.SingleAsync(p => p.Number == leaving, Token);
+    removal.Remove(removed);
+    await removal.SaveChangesAsync(Token);
+
+    var context = NewTravelContext(connection, provider, filtered: true);
+    var target = await context.Travelers.Include(t => t.Passport).SingleAsync(t => t.Id == removed.TravelerId, Token);
+    target.Passport = (await context.Travelers.Include(t => t.Passport).SingleAsync(t => t.Id != target.Id, Token)).Passport;
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var passports = await NewTravelContext(connection, provider, filtered: true).Passports.IgnoreQueryFilters().ToListAsync(Token);
+
+    Assert.Equal(2, passports.Count);
+    Assert.All(passports, passport => Assert.Equal(target.Id, passport.TravelerId));
+    Assert.False(passports.Single(passport => passport.Number == coming).Deleted);
+    Assert.True(passports.Single(passport => passport.Number == leaving).Deleted);
+  }
+
   // Desliga o passaporte do viajante, sozinho ou junto com o pedido de exclusão dele
   private static async Task UnlinkAsync(TravelDbContext context, Unlink unlink)
   {
@@ -221,6 +302,14 @@ public class SoftDeleteOneToOneTests : EntityFrameworkCoreTestBase
     filtered
       ? NewStandaloneContext<FilteredTravelDbContext>(options => new FilteredTravelDbContext(options), connection, provider)
       : NewStandaloneContext<PlainTravelDbContext>(options => new PlainTravelDbContext(options), connection, provider);
+
+  // Formas de passar o dependente a outro principal
+  public enum Move
+  {
+    Navigation,
+    ForeignKey,
+    NullAndNavigation
+  }
 
   // Formas de desligar o dependente do principal
   public enum Unlink

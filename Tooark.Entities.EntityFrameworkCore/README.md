@@ -359,6 +359,15 @@ Framework Core creates another unique index, without the filter.
 same context, `customer.Profile = newProfile` deletes its row for real, with or without the filtered index, and the
 database cascade takes its dependents with it.
 
+**To move the dependent to another principal, assign it straight to the new one** (`other.Profile = customer.Profile`) or
+change its foreign key. If the old navigation is set to `null` in the same save (`customer.Profile = null`), Entity
+Framework Core keeps it marked for removal, and it reaches the new principal already soft-deleted, without an error.
+
+When the new principal already has a dependent, use the filtered index and take two saves: in the first, the `Remove()`
+of the one that leaves; in the second, **in another context**, the move of the one that comes in. In a single save, the
+two `UPDATE` statements go out in primary key order, and, depending on that order, the save fails with
+`DbUpdateException`.
+
 With the filtered index, a principal can have several rows, one active and the others deleted. **Read the deleted ones
 with `AsNoTracking()`.** When a context tracks two dependents of the same principal, Entity Framework Core keeps the last
 one loaded and unlinks the other, and the next save removes the unlinked one: the active one is soft-deleted, and the one
