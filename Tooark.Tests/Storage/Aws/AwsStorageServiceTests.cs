@@ -451,16 +451,19 @@ public class AwsStorageServiceTests
   {
     // Arrange
     using var cliente = new AmazonS3Client(new BasicAWSCredentials("AKIAEXEMPLO", "segredo"), RegionEndpoint.SAEast1);
+    var relogio = System.Diagnostics.Stopwatch.StartNew();
 
     // Act
     var url = await Criar(cliente).GetSignedUrlAsync("pasta/a b.txt", TimeSpan.FromMinutes(5), cancellationToken: TestContext.Current.CancellationToken);
+    var decorrido = (int)Math.Ceiling(relogio.Elapsed.TotalSeconds);
 
     // Assert
     Assert.Equal(Uri.UriSchemeHttps, url.Scheme);
     Assert.Contains(Bucket, url.Host + url.AbsolutePath);
-    // O SDK conta os segundos restantes no momento da assinatura: com a máquina carregada, um segundo já passou
+    // O SDK conta os segundos restantes no momento da assinatura: desconta o que a própria chamada demorou, mais um
+    // segundo do arredondamento dele
     var validade = int.Parse(System.Web.HttpUtility.ParseQueryString(url.Query)["X-Amz-Expires"]!, System.Globalization.CultureInfo.InvariantCulture);
-    Assert.InRange(validade, 298, 300);
+    Assert.InRange(validade, 300 - decorrido - 1, 300);
     Assert.Contains("X-Amz-Signature=", url.Query);
     Assert.Contains("AKIAEXEMPLO", url.Query);
   }
