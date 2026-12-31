@@ -200,8 +200,8 @@ What each option changes in practice:
   `Media.Image.FormatNotAllowed;Svg` (415). The given list replaces the default: `["Jpeg", "Png"]` refuses HEIC and WebP.
   Names are case-insensitive. Generic `Heif` is out of the default because phones write HEIC; add it to accept HEIF from
   other sources. A name outside the supported list fails at startup with `Options.Media.Image.FormatNotSupported`, and
-  an empty list with `Options.Media.Image.FormatsRequired`. BMP and TIFF are not supported on purpose: TIFF has a long
-  history of decoder flaws, and neither is a web format.
+  an empty list with `Options.Media.Image.FormatsRequired`. BMP and TIFF are not supported on purpose: neither is
+  a web format, and each accepted format is more native code within reach of whoever sends the file.
 - **`StripMetadata`:** on, nothing is lost on display, because the orientation was applied to the pixels and the color
   was converted to sRGB before the metadata left; the GPS a phone photo carries is gone. Off, the metadata of the
   original goes to the variants, GPS included, with the EXIF orientation set to normal (the pixels are already rotated).

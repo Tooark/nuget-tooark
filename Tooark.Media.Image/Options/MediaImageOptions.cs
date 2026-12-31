@@ -78,7 +78,7 @@ public sealed class MediaImageOptions
   /// <remarks>
   /// É o teto da política de segurança do ImageMagick que o pacote aplica: nenhum outro formato é lido, mesmo que o
   /// ImageMagick saiba ler. SVG, PDF, PostScript e os formatos de script ou de rede ficam de fora de propósito, e
-  /// BMP e TIFF também: o TIFF tem um histórico longo de falhas no decodificador, e nenhum dos dois é formato da web.
+  /// BMP e TIFF também: nenhum dos dois é formato da web, e cada formato aceito é mais código nativo exposto.
   /// </remarks>
   public static IReadOnlyList<string> SupportedFormats { get; } = ["Jpeg", "Png", "Gif", "WebP", "Heic", "Heif", "Avif"];
 

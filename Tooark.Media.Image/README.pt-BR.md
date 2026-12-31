@@ -201,8 +201,8 @@ O que cada opção muda na prática:
   passam a ser recusados. Os nomes não diferenciam maiúsculas. O `Heif` genérico fica fora do padrão porque os celulares
   gravam HEIC; inclua-o para aceitar HEIF de outras origens. Um nome fora da lista suportada falha no startup com
   `Options.Media.Image.FormatNotSupported`, e a lista vazia, com `Options.Media.Image.FormatsRequired`. BMP e TIFF não
-  são suportados de propósito: o TIFF tem um histórico longo de falhas no decodificador, e nenhum dos dois é formato da
-  web.
+  são suportados de propósito: nenhum dos dois é formato da web, e cada formato aceito é mais código nativo ao alcance
+  de quem envia o arquivo.
 - **`StripMetadata`:** ligado, nada se perde na exibição, porque a orientação já foi aplicada aos pixels e a cor já foi
   convertida para sRGB antes de os metadados saírem; some o GPS que as fotos de celular gravam. Desligado, os metadados
   da original seguem para as variantes, inclusive o GPS, com a orientação do EXIF trocada para a normal (os pixels já
