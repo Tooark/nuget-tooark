@@ -338,7 +338,7 @@ string withSymbols = Normalize.Value("R&D 100$"); // RANDD100DOLLAR
   `Microsoft.AspNetCore.App`, então o pacote também roda em aplicações console e worker. Dentro de uma aplicação
   ASP.NET Core o assembly do próprio framework prevalece e o `IFormFile` é o mesmo tipo. **Sai do pacote na v5**,
   junto com os métodos que recebem um `IFormFile`, obsoletos desde a v4.11.0.
-- [Microsoft.AspNetCore.WebUtilities](https://www.nuget.org/packages/Microsoft.AspNetCore.WebUtilities/) 2.3.14 — dependência transitiva do pacote acima, fixada na versão que corrige a CVE-2026-118750, para o consumidor nunca resolver a 2.3.x vulnerável. Sai junto com ele na v5.
+- [Microsoft.AspNetCore.WebUtilities](https://www.nuget.org/packages/Microsoft.AspNetCore.WebUtilities/) 2.3.14 — dependência transitiva do pacote acima, fixada para o consumidor sempre resolver a versão com as últimas correções. Sai junto com ele na v5.
 - [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
 - [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)
 
