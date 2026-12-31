@@ -148,6 +148,58 @@ public class HtmlSanitizerServiceTests
     Assert.Equal("<p class=\"destaque\">x</p>", resultado);
   }
 
+  // Testa se o name sai dos elementos que o navegador expõe no document (DOM clobbering), mesmo liberado, e fica nos demais
+  [Theory]
+  [InlineData("<img name=\"getElementById\" src=\"https://tooark.com/a.png\">", "<img src=\"https://tooark.com/a.png\">")]
+  [InlineData("<form name=\"f\"><input name=\"q\"></form>", "<form><input name=\"q\"></form>")]
+  [InlineData("<a name=\"topo\">x</a>", "<a name=\"topo\">x</a>")]
+  public void Sanitize_ShouldRemoveNameFromNamedPropertyTags_EvenWhenAllowed(string html, string esperado)
+  {
+    // Arrange
+    var padrao = Criar();
+    var liberado = Criar(new HtmlOptions { AllowedTags = ["img", "form", "input", "a"], AllowedAttributes = ["src", "name"] });
+
+    // Act
+    var resultadoPadrao = padrao.Sanitize(html);
+    var resultadoLiberado = liberado.Sanitize(html);
+
+    // Assert
+    Assert.Equal(esperado, resultadoPadrao);
+    Assert.Equal(esperado, resultadoLiberado);
+  }
+
+  // Testa se o name do iframe, que só passa listado, também sai
+  [Fact]
+  public void Sanitize_ShouldRemoveNameFromListedIframe()
+  {
+    // Arrange
+    var sanitizador = Criar(new HtmlOptions { AllowedTags = ["iframe"], AllowedAttributes = ["src", "name"] });
+
+    // Act
+    var resultado = sanitizador.Sanitize("<iframe name=\"alert\" src=\"https://tooark.com/\"></iframe>");
+
+    // Assert
+    Assert.Equal("<iframe src=\"https://tooark.com/\"></iframe>", resultado);
+  }
+
+  // Testa se o contenteditable sai por padrão e só fica quando liberado na lista de atributos
+  [Fact]
+  public void Sanitize_ShouldRemoveContentEditable_UnlessAllowed()
+  {
+    // Arrange
+    var padrao = Criar();
+    var liberado = Criar(new HtmlOptions { AllowedAttributes = ["contenteditable"] });
+    const string html = "<div contenteditable=\"true\">x</div>";
+
+    // Act
+    var resultadoPadrao = padrao.Sanitize(html);
+    var resultadoLiberado = liberado.Sanitize(html);
+
+    // Assert
+    Assert.Equal("<div>x</div>", resultadoPadrao);
+    Assert.Equal(html, resultadoLiberado);
+  }
+
   // Testa se a configuração que libera uma tag executável é recusada
   [Theory]
   [InlineData("script")]
