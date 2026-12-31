@@ -482,9 +482,9 @@ PQ (HDR10). `VideoInfo.DynamicRange` tells which one, by the transfer the video 
 
 ## 🔒 Security
 
-FFmpeg decodes untrusted content in native code and has a long history of vulnerabilities in its demuxers and decoders.
-Its documentation also describes features that read other files or the network from inside a media file (HLS playlists,
-concat lists, image sequences, network protocols). The package narrows what a crafted upload can reach:
+FFmpeg decodes untrusted content in native code: keep the installed build up to date. Its documentation also describes
+features that read other files or the network from inside a media file (HLS playlists, concat lists, image sequences,
+network protocols). The package narrows what a crafted upload can reach:
 
 | Measure                              | Effect                                                                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |

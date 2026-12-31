@@ -481,10 +481,9 @@ HLG ou PQ (HDR10). O `VideoInfo.DynamicRange` diz qual, pela transferência que 
 
 ## 🔒 Segurança
 
-O FFmpeg decodifica conteúdo não confiável em código nativo e tem um histórico longo de vulnerabilidades nos demuxers e
-nos decodificadores. A documentação dele também descreve recursos que leem outros arquivos ou a rede a partir de um
-arquivo de mídia (playlists HLS, listas de concatenação, sequências de imagens, protocolos de rede). O pacote estreita o
-que um envio forjado consegue alcançar:
+O FFmpeg decodifica conteúdo não confiável em código nativo: mantenha atualizada a versão instalada. A documentação dele
+também descreve recursos que leem outros arquivos ou a rede a partir de um arquivo de mídia (playlists HLS, listas de
+concatenação, sequências de imagens, protocolos de rede). O pacote estreita o que um envio forjado consegue alcançar:
 
 | Medida                                       | Efeito                                                                                                                                                    |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
