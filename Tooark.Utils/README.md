@@ -27,6 +27,8 @@ Conversão de arquivos e extração de extensões.
 - `Extension(string stringFile)`: Extrai a extensão do arquivo de uma string base64.
 - `Extension(IFormFile fromFile)`: Extrai a extensão do arquivo de um `IFormFile`.
 
+A extensão é o texto declarado por quem envia o arquivo, em maiúsculas: o subtipo da data URL (`image/svg+xml` devolve `SVG+XML`) ou o final do nome do arquivo. Passam letras e dígitos ASCII e, entre eles, ponto, hífen, sublinhado e mais, com até 127 caracteres; qualquer outro texto devolve nulo. Compare o retorno com a lista de extensões que a aplicação aceita.
+
 [**Exemplo de Uso**](#conversão-de-arquivos-e-extração-de-extensões)
 
 ### 2. Validação de Arquivos
@@ -112,8 +114,8 @@ var formFile = new FormFile(new MemoryStream(), 0, 0, "file", "file.txt");
 MemoryStream? memoryStream = FileConvert.ToMemoryStream(base64String);
 MemoryStream? memoryStreamFromFile = FileConvert.ToMemoryStream(formFile);
 
-string? extension = FileConvert.Extension(base64String); // png
-string? extensionFromFile = FileConvert.Extension(formFile); // txt
+string? extension = FileConvert.Extension(base64String); // PNG
+string? extensionFromFile = FileConvert.Extension(formFile); // TXT
 ```
 
 ### Validação de Arquivos
