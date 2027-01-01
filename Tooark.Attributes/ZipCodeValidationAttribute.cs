@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
+using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
 namespace Tooark.Attributes;
@@ -35,7 +35,7 @@ public partial class ZipCodeValidationAttribute : ValidationAttribute
     }
 
     // Verifique se o valor é um código postal válido.
-    if (!Regex.IsMatch(zipCode, RegexPattern.ZipCode, RegexOptions.None, TimeSpan.FromMilliseconds(300)))
+    if (!new Validation().Match(zipCode, RegexPattern.ZipCode, "ZipCode", "Field.Invalid;ZipCode").IsValid)
     {
       // Defina a mensagem de erro padrão.
       ErrorMessage = "Field.Invalid;ZipCode";

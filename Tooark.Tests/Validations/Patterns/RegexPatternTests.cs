@@ -138,6 +138,71 @@ public class RegexPatternTests
     Assert.Equal(expected, result);
   }
 
+  // Teste de padrão de e-mail com partes de um caractere, pontos seguidos e hífen na ponta do rótulo do domínio.
+  [Theory]
+  [InlineData("j@empresa.com", true)]
+  [InlineData("joao@x.com", true)]
+  [InlineData("a@b.co", true)]
+  [InlineData("joao.silva_1-2@mail.empresa.com.br", true)]
+  [InlineData("joao@empresa.xn--p1ai", true)]
+  [InlineData("joao@empresa..com.br", false)]
+  [InlineData("joao@empresa.com..br", false)]
+  [InlineData("joao@empresa-.com.br", false)]
+  [InlineData("joao@mail.-empresa.com.br", false)]
+  [InlineData("joao@empresa", false)]
+  [InlineData("joao@", false)]
+  [InlineData("@empresa.com", false)]
+  public void TestEmailPattern_Labels(string input, bool expected)
+  {
+    // Arrange & Act
+    var result = Regex.IsMatch(input, RegexPattern.Email, RegexOptions.None, TimeSpan.FromMilliseconds(250));
+
+    // Assert
+    Assert.Equal(expected, result);
+  }
+
+  // Teste de padrão de domínio de e-mail com partes de um caractere, pontos seguidos e hífen na ponta do rótulo.
+  [Theory]
+  [InlineData("@b.co", true)]
+  [InlineData("@x.com", true)]
+  [InlineData("@mail.empresa.com.br", true)]
+  [InlineData("@empresa.xn--p1ai", true)]
+  [InlineData("@empresa.com..br", false)]
+  [InlineData("@empresa-.com.br", false)]
+  [InlineData("@empresa", false)]
+  [InlineData("@", false)]
+  public void TestEmailDomainPattern_Labels(string input, bool expected)
+  {
+    // Arrange & Act
+    var result = Regex.IsMatch(input, RegexPattern.EmailDomain, RegexOptions.None, TimeSpan.FromMilliseconds(250));
+
+    // Assert
+    Assert.Equal(expected, result);
+  }
+
+  // Teste de padrão de e-mail e de domínio com texto longo e hostil. O tempo limite de 10 segundos é folga: um padrão
+  // sem retrocesso responde em milissegundos, e o padrão com quantificadores sobrepostos não termina e lança exceção.
+  [Theory]
+  [InlineData("b", "")] // Domínio sem ponto
+  [InlineData("b", "!")] // Domínio com caractere inválido no fim
+  [InlineData("b.", "!")] // Muitos rótulos e caractere inválido no fim
+  [InlineData("b-", "")] // Hífens alternados, com hífen no fim
+  public void TestEmailPatterns_LongHostileInput(string part, string end)
+  {
+    // Arrange
+    var domain = "@" + string.Concat(Enumerable.Repeat(part, 20_000)) + end;
+    var email = new string('a', 20_000) + domain;
+    var timeout = TimeSpan.FromSeconds(10);
+
+    // Act
+    var emailResult = Regex.IsMatch(email, RegexPattern.Email, RegexOptions.None, timeout);
+    var domainResult = Regex.IsMatch(domain, RegexPattern.EmailDomain, RegexOptions.None, timeout);
+
+    // Assert
+    Assert.False(emailResult);
+    Assert.False(domainResult);
+  }
+
   // Teste de padrão de IP.
   [Theory]
   [InlineData("192.168.0.1", true)]

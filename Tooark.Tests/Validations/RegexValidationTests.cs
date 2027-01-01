@@ -137,6 +137,44 @@ public class RegexValidationTests
     Assert.Equal(property, validation.Notifications.First().Key);
   }
 
+  // Teste para validar que o Match reprova o valor quando o tempo limite acaba, sem lançar exceção. O padrão tem
+  // quantificador dentro de quantificador, e o custo dobra a cada caractere
+  [Fact]
+  public void Match_ShouldAddNotification_WhenTimeoutIsReached()
+  {
+    // Arrange
+    var property = "TestProperty";
+    var validation = new Validation();
+    string value = new string('a', 64) + "!";
+    string pattern = @"^(a+)+$";
+
+    // Act
+    validation.Match(value, pattern, property, "Message", timeout: 50);
+
+    // Assert
+    Assert.Single(validation.Notifications);
+    Assert.Equal(property, validation.Notifications.First().Key);
+  }
+
+  // Teste para validar que o NotMatch também reprova o valor quando o tempo limite acaba, sem lançar exceção: sem
+  // resposta, não dá para afirmar que o valor não corresponde ao padrão
+  [Fact]
+  public void NotMatch_ShouldAddNotification_WhenTimeoutIsReached()
+  {
+    // Arrange
+    var property = "TestProperty";
+    var validation = new Validation();
+    string value = new string('a', 64) + "!";
+    string pattern = @"^(a+)+$";
+
+    // Act
+    validation.NotMatch(value, pattern, property, "Message", timeout: 50);
+
+    // Assert
+    Assert.Single(validation.Notifications);
+    Assert.Equal(property, validation.Notifications.First().Key);
+  }
+
   // Teste para validar se o valor não corresponde ao padrão e não cria notificação, com valor que não corresponde
   [Fact]
   public void NotMatch_ShouldNotAddNotification_WhenValueNotMatchPattern_WithCaseSensitive()

@@ -10,15 +10,29 @@ public partial class Validation
 {
   #region Validates
   /// <summary>
-  /// Função para validar condição de correspondência.
+  /// Verifica se o valor corresponde ao padrão.
   /// </summary>
-  /// <remarks>value: Valor a ser validado.</remarks>
-  /// <remarks>pattern: Padrão a ser comparado.</remarks>
-  /// <remarks>options: Opções de regex para Case Sensitive.</remarks>
-  /// <remarks>timeout: Tempo limite para validação. Em milissegundos.</remarks>
-  /// <returns>Função de validação.</returns>
-  private readonly Func<string, string, RegexOptions, int, bool> MatchFunc = (value, pattern, options, timeout) =>
-    Regex.IsMatch(value ?? "", pattern, options, TimeSpan.FromMilliseconds(timeout));
+  /// <remarks>
+  /// O tempo limite protege contra padrões sujeitos a retrocesso excessivo. Quando ele acaba, não há resposta (nulo) nem
+  /// exceção: o <c>Match</c> e o <c>NotMatch</c> reprovam o valor.
+  /// </remarks>
+  /// <param name="value">Valor a ser validado.</param>
+  /// <param name="pattern">Padrão a ser comparado.</param>
+  /// <param name="options">Opções de regex para Case Sensitive.</param>
+  /// <param name="timeout">Tempo limite para validação. Em milissegundos.</param>
+  /// <returns>True quando o valor corresponde ao padrão, false quando não corresponde e nulo quando o tempo acaba.</returns>
+  private static bool? MatchFunc(string value, string pattern, RegexOptions options, int timeout)
+  {
+    try
+    {
+      return Regex.IsMatch(value ?? "", pattern, options, TimeSpan.FromMilliseconds(timeout));
+    }
+    catch (RegexMatchTimeoutException)
+    {
+      // Sem resposta no tempo limite: as duas validações reprovam o valor
+      return null;
+    }
+  }
 
   /// <summary>
   /// Função para validar condição.
@@ -81,7 +95,7 @@ public partial class Validation
     string message,
     RegexOptions options = RegexOptions.None,
     int timeout = 300
-  ) => Validate(property, message, () => !MatchFunc(value, pattern, options, timeout));
+  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout) != true);
   #endregion
 
   #region NotMatch
@@ -123,6 +137,6 @@ public partial class Validation
     string message,
     RegexOptions options = RegexOptions.None,
     int timeout = 300
-  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout));
+  ) => Validate(property, message, () => MatchFunc(value, pattern, options, timeout) != false);
   #endregion
 }

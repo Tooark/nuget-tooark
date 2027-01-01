@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
 using Tooark.Enums;
+using Tooark.Validations;
 
 namespace Tooark.Attributes;
 
@@ -36,7 +36,7 @@ public partial class DocumentValidationAttribute(EDocumentType type) : Validatio
 
     // Verifique se o valor é um document válido.
     if (
-      !Regex.IsMatch(document, type.ToRegex(), RegexOptions.None, TimeSpan.FromMilliseconds(300)) ||
+      !new Validation().Match(document, type.ToRegex(), "Document", "Field.Invalid;Document").IsValid ||
       !type.IsValid(document)
     )
     {

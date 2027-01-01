@@ -72,6 +72,36 @@ public class EmailValidationTests
     Assert.Equal("Field.Invalid;Email", _emailValidationAttribute.ErrorMessage);
   }
 
+  // Teste de email com partes de um caractere, que são endereços válidos
+  [Theory]
+  [InlineData("j@empresa.com")]
+  [InlineData("joao@x.com")]
+  public void IsValid_ShouldBeValid_WhenPartHasOneCharacter(string email)
+  {
+    // Arrange & Act
+    var result = _emailValidationAttribute.IsValid(email);
+
+    // Assert
+    Assert.True(result);
+  }
+
+  // Teste de email longo e hostil: o valor é reprovado, e não vira exceção
+  [Theory]
+  [InlineData(64)]
+  [InlineData(20_000)]
+  public void IsValid_ShouldBeInvalid_WhenEmailIsLongAndHostile(int length)
+  {
+    // Arrange
+    var email = new string('a', length) + "@" + new string('b', length);
+
+    // Act
+    var result = _emailValidationAttribute.IsValid(email);
+
+    // Assert
+    Assert.False(result);
+    Assert.Equal("Field.Invalid;Email", _emailValidationAttribute.ErrorMessage);
+  }
+
   // Teste de email nulo ou vazio
   [Theory]
   [InlineData("")]

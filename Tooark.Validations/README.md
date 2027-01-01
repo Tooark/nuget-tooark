@@ -165,6 +165,8 @@ Validações para protocolos.
 **Funcionalidade:**
 Validações para expressões regulares.
 
+Toda validação por expressão regular tem tempo limite: 300 ms por padrão, ou o valor de `timeout` no `Match` e no `NotMatch`. Quando o tempo acaba, as duas reprovam o valor, sem lançar exceção.
+
 [**Exemplo de Uso**](#regex)
 
 ### 16. String
