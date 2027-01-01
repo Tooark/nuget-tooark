@@ -7,6 +7,10 @@ namespace Tooark.Extensions;
 /// <summary>
 /// Método de extensão para Enumerable.
 /// </summary>
+/// <remarks>
+/// O nome da propriedade pode atravessar objetos aninhados com ponto (<c>Endereco.Cidade</c>), com até 8 passos. Uma
+/// propriedade inexistente ou um caminho mais longo devolve a sequência sem ordenar.
+/// </remarks>
 public static class EnumerableExtensions
 {
   /// <summary>
@@ -39,6 +43,15 @@ public static class EnumerableExtensions
 /// </summary>
 internal static class InternalEnumerableExtensions
 {
+  /// <summary>
+  /// Quantidade máxima de passos do caminho.
+  /// </summary>
+  /// <remarks>
+  /// O nome pode vir do cliente, e um tipo com uma propriedade do próprio tipo aceita um caminho sem fim. A montagem da
+  /// expressão desce um nível de recursão por passo, e o custo de compilá-la cresce mais rápido que o número de passos.
+  /// </remarks>
+  private const int MaximumSteps = 8;
+
   /// <summary>
   /// Método de seleção.
   /// </summary>
@@ -268,8 +281,15 @@ internal static class InternalEnumerableExtensions
       return false;
     }
 
-    // Quebra a string para verificar se existe a propriedade ou campo
-    var properties = sortProperty.Split('.');
+    // Quebra a string para verificar se existe a propriedade ou campo, sem passar do primeiro passo além do limite
+    var properties = sortProperty.Split('.', MaximumSteps + 1);
+
+    // Verifica se o caminho passa do limite
+    if (properties.Length > MaximumSteps)
+    {
+      // Retorna falso antes da montagem da expressão, que é recursiva
+      return false;
+    }
 
     // Pega o tipo do objeto
     Type type = typeof(T);
