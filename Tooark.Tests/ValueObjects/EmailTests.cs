@@ -72,6 +72,18 @@ public class EmailTests
     Assert.Null(email.Value);
   }
 
+  // Testa se o endereço de email longo e hostil é inválido, sem lançar exceção
+  [Fact]
+  public void Email_ShouldBeInvalid_WhenEmailIsLongAndHostile()
+  {
+    // Arrange & Act
+    var email = new Email(new string('a', 20_000) + "@" + new string('b', 20_000));
+
+    // Assert
+    Assert.False(email.IsValid);
+    Assert.Null(email.Value);
+  }
+
   // Testa se o método ToString retorna o endereço de email
   [Fact]
   public void Email_ShouldReturnCorrectStringRepresentation()

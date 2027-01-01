@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
+using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
 namespace Tooark.Attributes;
@@ -35,7 +35,7 @@ public partial class EmailValidationAttribute : ValidationAttribute
     }
 
     // Verifique se o valor é um email válido.
-    if (!Regex.IsMatch(email, RegexPattern.Email, RegexOptions.None, TimeSpan.FromMilliseconds(300)))
+    if (!new Validation().Match(email, RegexPattern.Email, "Email", "Field.Invalid;Email").IsValid)
     {
       // Defina a mensagem de erro padrão.
       ErrorMessage = "Field.Invalid;Email";

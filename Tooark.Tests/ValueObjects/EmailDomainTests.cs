@@ -55,6 +55,18 @@ public class EmailDomainTests
     Assert.Null(domain.Value);
   }
 
+  // Testa se o domínio de email longo e hostil é inválido, sem lançar exceção
+  [Fact]
+  public void EmailDomain_ShouldBeInvalid_WhenDomainIsLongAndHostile()
+  {
+    // Arrange & Act
+    var domain = new EmailDomain("@" + new string('b', 20_000));
+
+    // Assert
+    Assert.False(domain.IsValid);
+    Assert.Null(domain.Value);
+  }
+
   // Testa se o método ToString retorna o domínio de email
   [Fact]
   public void EmailDomain_ShouldReturnCorrectStringRepresentation()

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
@@ -25,7 +24,7 @@ public sealed class LinkVideo : ValueObject
   public LinkVideo(string link, bool youtube = true, bool vimeo = true, bool dailymotion = true)
   {
     // Método de validação de expressão regular.
-    static bool RegexValidation(string link, string pattern) => Regex.IsMatch(link, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(300));
+    static bool RegexValidation(string link, string pattern) => new Validation().Match(link, pattern, "LinkVideo", "Field.Invalid;LinkVideo").IsValid;
 
     // Verifica se o link é válido.
     bool linkIsValid = !string.IsNullOrWhiteSpace(link) &&

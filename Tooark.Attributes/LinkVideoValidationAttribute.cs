@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
+using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
 namespace Tooark.Attributes;
@@ -49,7 +49,7 @@ public partial class LinkVideoValidationAttribute(
     else
     {
       // Método de validação de expressão regular.
-      static bool RegexValidation(string link, string pattern) => Regex.IsMatch(link, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(300));
+      static bool RegexValidation(string link, string pattern) => new Validation().Match(link, pattern, "Link", "Field.Invalid;Link").IsValid;
 
       // Verifique se o valor é um link válido.
       if (

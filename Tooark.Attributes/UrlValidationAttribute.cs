@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
+using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
 namespace Tooark.Attributes;
@@ -24,7 +24,7 @@ public partial class UrlValidationAttribute : ValidationAttribute
     string? url = value?.ToString();
 
     // Método de validação de expressão regular.
-    static bool RegexValidation(string url, string pattern) => Regex.IsMatch(url, pattern, RegexOptions.None, TimeSpan.FromMilliseconds(300));
+    static bool RegexValidation(string url, string pattern) => new Validation().Match(url, pattern, "Url", "Field.Invalid;Url").IsValid;
 
     // Verifique se o valor é nulo.
     if (string.IsNullOrEmpty(url))

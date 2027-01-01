@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
+using Tooark.Validations;
 using Tooark.Validations.Patterns;
 
 namespace Tooark.Attributes;
@@ -48,7 +48,7 @@ public class PasswordValidationAttribute(
     string regexPassword = MountRegex(lowercase, uppercase, number, symbol, length);
 
     // Verifique se o valor é um password válido.
-    if (!Regex.IsMatch(password, regexPassword, RegexOptions.None, TimeSpan.FromMilliseconds(300)))
+    if (!new Validation().Match(password, regexPassword, "Password", "Field.Invalid;Password").IsValid)
     {
       // Defina a mensagem de erro padrão.
       ErrorMessage = "Field.Invalid;Password";
