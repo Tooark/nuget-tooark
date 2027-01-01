@@ -13,9 +13,15 @@
 
   <ItemGroup>
     <None Update="Resources\**\*.json">
-      <Pack>true</Pack>
-      <PackagePath>contentFiles/any/any/</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!--
+      Traduções no pacote. Com mais de um alvo, o empacotamento lê os itens da avaliação sem TargetFramework, onde os
+      arquivos do projeto não entram sozinhos: um Update com Pack não alcança nenhum, e o pacote sai sem as traduções.
+    -->
+    <None Include="Resources\**\*.json" Condition="'$(TargetFramework)' == ''">
+      <Pack>true</Pack>
+      <PackagePath>contentFiles/any/any/Resources/</PackagePath>
     </None>
   </ItemGroup>
 
