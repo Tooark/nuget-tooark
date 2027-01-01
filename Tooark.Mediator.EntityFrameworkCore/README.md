@@ -30,7 +30,8 @@ Every command handler ends with `await context.SaveChangesAsync(...)`. Repeated 
 The package registers a behavior in the `Tooark.Mediator` pipeline that persists the changes once, at the end of the command:
 
 - handlers only describe the changes on the `DbContext`;
-- persistence happens only when the pipeline completes without an exception;
+- persistence happens only when the pipeline completes without an exception (see
+  [After a command that throws](#after-a-command-that-throws));
 - queries do not go through persistence;
 - nested commands take part in the same unit of work.
 
@@ -83,6 +84,15 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 In the `Transaction` strategy, the transaction is opened inside the provider's resiliency strategy. That avoids the error that occurs when opening an explicit transaction with retries configured (`EnableRetryOnFailure`), but it means the operation may run more than once on a transient failure — the handler must be idempotent.
 
+Each time the handler runs again, it starts with an empty `DbContext`, so that it reads from the database the state the
+rollback left. A failure to open the connection happens before the handler, and keeps the context as it was. So, when the
+handler runs again:
+
+- an entity the application loaded before the command is no longer tracked, and a change it had pending before the command
+  is not saved. Do both inside the handler;
+- the connection can drop after the database commits. A handler that cannot run twice checks in the database whether the
+  command was already saved, for example with an idempotency key.
+
 ### Dependency injection
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
@@ -94,6 +104,34 @@ In the `Transaction` strategy, the transaction is opened inside the provider's r
 ### Behavior with nested commands
 
 A command dispatched from within another command takes part in the unit of work already started: only the outermost command persists. Without that control, the inner command would write in the middle of the outer one's operation, and a later failure would leave the database in a partial state.
+
+### After a command that throws
+
+The exception keeps the command from being saved, but it does not undo what the handler already put in the `DbContext`:
+the changes stay pending, and the next command that succeeds in the same scope saves them along with its own. When it was
+the database that refused the save, the next commands of the scope fail with the same error.
+
+**Discard the scope after the exception.** In a web request with one command, that already happens. Where one scope
+serves several commands (a batch with a `try/catch` per item, a queue consumer, a Blazor Server circuit), create one
+scope per command:
+
+```csharp
+foreach (var item in items)
+{
+  await using var scope = scopeFactory.CreateAsyncScope();
+  var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+  try
+  {
+    await mediator.SendAsync(new ImportItem(item), cancellationToken);
+  }
+  catch (TooarkException exception)
+  {
+    // The scope goes away with what the command left pending
+    logger.LogWarning(exception, "The item was refused");
+  }
+}
+```
 
 ### Behavior with notifications
 

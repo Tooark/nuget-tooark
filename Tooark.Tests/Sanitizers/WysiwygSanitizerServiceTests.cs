@@ -324,6 +324,91 @@ public class WysiwygSanitizerServiceTests
     // Assert
     Assert.Equal(1, bloco!["attrs"]!["level"]!.GetValue<int>());
   }
+  // Testa se os atributos de uma lista numerada com o tipo errado caem, e a lista fica
+  [Theory]
+  [InlineData("""{"start":"3","type":"z"}""")]
+  [InlineData("""{"start":1.5,"type":1}""")]
+  [InlineData("""{"start":{},"type":null}""")]
+  public void Sanitize_ShouldDropInvalidListAttributes(string atributos)
+  {
+    // Arrange
+    var item = new JsonObject { ["type"] = "listItem", ["content"] = new JsonArray(Paragrafo("item")) };
+    var lista = new JsonObject
+    {
+      ["type"] = "orderedList",
+      ["attrs"] = JsonNode.Parse(atributos),
+      ["content"] = new JsonArray(item)
+    };
+
+    // Act
+    var bloco = PrimeiroBloco(Documento(lista))!;
+
+    // Assert
+    Assert.Equal("orderedList", (string?)bloco["type"]);
+    Assert.Null(bloco["attrs"]?["start"]);
+    Assert.Null(bloco["attrs"]?["type"]);
+    Assert.Single(bloco["content"]!.AsArray());
+  }
+
+  // Testa se a largura e a altura fora da faixa, ou que não são número nem texto, caem, e a imagem fica
+  [Theory]
+  [InlineData("0")]
+  [InlineData("-10")]
+  [InlineData("100001")]
+  [InlineData("{}")]
+  [InlineData("true")]
+  public void Sanitize_ShouldDropInvalidImageSize(string tamanho)
+  {
+    // Arrange
+    var imagem = new JsonObject
+    {
+      ["type"] = "image",
+      ["attrs"] = new JsonObject
+      {
+        ["src"] = "https://tooark.com/a.png",
+        ["width"] = JsonNode.Parse(tamanho),
+        ["height"] = JsonNode.Parse(tamanho)
+      }
+    };
+
+    // Act
+    var atributos = PrimeiroBloco(Documento(imagem))!["attrs"]!.AsObject();
+
+    // Assert
+    Assert.Equal("https://tooark.com/a.png", (string?)atributos["src"]);
+    Assert.Null(atributos["width"]);
+    Assert.Null(atributos["height"]);
+  }
+
+  // Testa se o que não é um objeto no lugar de um nó ou de uma marca cai, e o texto fica
+  [Fact]
+  public void Sanitize_ShouldDropNodesAndMarks_WhenTheyAreNotObjects()
+  {
+    // Arrange
+    var documento = Documento(JsonValue.Create("solto"), Paragrafo("texto", JsonValue.Create("bold"), new JsonObject { ["type"] = 1 }));
+
+    // Act
+    var blocos = Criar().Sanitize(documento)!["content"]!.AsArray();
+
+    // Assert
+    var texto = Assert.Single(blocos)!["content"]![0]!;
+    Assert.Equal("texto", (string?)texto["text"]);
+    Assert.Null(texto["marks"]);
+  }
+
+  // Testa se a marca sem atributos não falha: o link cai, porque precisa do endereço, e o estilo fica vazio
+  [Fact]
+  public void Sanitize_ShouldHandleMarks_WhenAttributesAreMissing()
+  {
+    // Act
+    var link = Marcas(new JsonObject { ["type"] = "link" });
+    var estilo = Marcas(new JsonObject { ["type"] = "textStyle" });
+
+    // Assert
+    Assert.Null(link);
+    Assert.Equal("textStyle", (string?)Assert.Single(estilo!)!["type"]);
+    Assert.Null(estilo![0]!["attrs"]);
+  }
 
   // Testa se chaves e atributos desconhecidos não são copiados
   [Fact]

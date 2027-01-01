@@ -176,7 +176,8 @@ faixa falha no startup com `Options.HttpClient.*` (veja [Códigos de Erro](#️-
   `Resilience: false`.
 - **`RetryDelayMilliseconds`**: com `2000`, as esperas ficam em torno de 2, 4 e 8 s, com variação aleatória para que
   muitos clientes não tentem de novo no mesmo instante. Uma resposta com `Retry-After` define a espera daquela
-  tentativa. `0` tenta de novo sem esperar.
+  tentativa, ou volta na hora quando essa espera não cabe no tempo que resta (veja [Resiliência](#-resiliência)). `0`
+  tenta de novo sem esperar.
 - **`CircuitBreaker*`**: o circuito conta as tentativas do cliente, de todos os hosts. A cada falha, ele abre quando
   os últimos `CircuitBreakerSamplingSeconds` somam pelo menos `CircuitBreakerMinimumThroughput` tentativas e a
   fração de falhas chega a `CircuitBreakerFailureRatio`: com os padrões, 10 falhas em 100 tentativas nos últimos
@@ -495,7 +496,12 @@ Com `Resilience` ligado (o padrão), o cliente recebe o **handler padrão de res
 O que é preciso saber para ajustar:
 
 - **O que é tentado de novo**: a falha de conexão, o tempo limite da tentativa e as respostas `408`, `429` e `5xx`.
-  O cabeçalho `Retry-After` da resposta é respeitado. Os demais `4xx` não são tentados de novo.
+  Os demais `4xx` não são tentados de novo.
+- **`Retry-After`**: a espera que a resposta pede entra no lugar da espera daquela tentativa. Quando ela não cabe no
+  que resta do `TotalTimeoutSeconds`, não há nova tentativa, e a resposta volta na hora: com os padrões, um `429` com
+  `Retry-After: 60` lança a `HttpRequestFailedException`, com o status e o corpo do serviço chamado, e não a
+  `GatewayTimeoutException` depois de 30 s. Para ler o cabeçalho e agendar a chamada, use o
+  [`SendAsync`](#sendasync-a-saída-para-o-resto), que devolve a própria resposta.
 - **POST e PATCH também são tentados de novo, por padrão.** Os dois verbos não são idempotentes: a nova tentativa
   pode repetir o efeito de uma chamada que o serviço chamado já tinha processado (um pedido criado duas vezes, uma
   cobrança feita duas vezes). Desde a v4.11.0, `RetryNonIdempotentMethods: false` desliga a nova tentativa só dos

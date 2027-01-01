@@ -18,7 +18,9 @@ public interface ISecretService
   /// <param name="name">O nome do segredo no cofre (no Vault, o caminho no KV).</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>O valor do segredo, ou nulo quando ele não existe.</returns>
-  /// <exception cref="BadRequestException">Quando o nome está em branco.</exception>
+  /// <exception cref="BadRequestException">
+  /// Quando o nome está em branco ou, no Vault, tem um trecho <c>.</c> ou <c>..</c>.
+  /// </exception>
   /// <exception cref="InternalServerErrorException">Quando o acesso é negado ou o cofre falha.</exception>
   Task<string?> GetAsync(string name, CancellationToken cancellationToken = default);
 
@@ -30,7 +32,9 @@ public interface ISecretService
   /// <param name="field">O nome do campo, com a caixa exata.</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>O valor do campo, ou nulo quando o segredo ou o campo não existe.</returns>
-  /// <exception cref="BadRequestException">Quando o nome ou o campo está em branco.</exception>
+  /// <exception cref="BadRequestException">
+  /// Quando o nome ou o campo está em branco ou, no Vault, o nome tem um trecho <c>.</c> ou <c>..</c>.
+  /// </exception>
   /// <exception cref="InternalServerErrorException">
   /// Quando o segredo não é um objeto JSON, o acesso é negado ou o cofre falha.
   /// </exception>

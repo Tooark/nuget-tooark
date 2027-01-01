@@ -253,8 +253,12 @@ Derivações do preset:
 - `ValidIssuers` = `https://accounts.google.com` **e** `accounts.google.com` — o Google usa as duas formas.
 - `HostedDomain`: enviado como parâmetro `hd` na tela de login **e conferido na claim `hd` do token**. A
   sugestão na tela não restringe nada por si só; contas de outro domínio e contas pessoais (sem a claim) são
-  rejeitadas com `OpenId.HostedDomain.Invalid`. A conferência é encadeada **depois** do callback do consumidor,
-  então sobrevive a `ConfigureOpenIdConnect`/`ConfigureJwtBearer` mesmo quando eles substituem `Events`.
+  rejeitadas com `OpenId.HostedDomain.Invalid`. A conferência faz parte da validação do token, então vale mesmo
+  quando a aplicação substitui `Events`, informa `EventsType` ou atribui `OnTokenValidated` depois do registro. Com
+  `EventsType`, mude os `TokenValidationParameters` só no callback do pacote (`ConfigureOpenIdConnect` ou
+  `ConfigureJwtBearer`): trocá-los, ou o `TypeValidator` deles, depois do registro remove a conferência. O parâmetro
+  `hd` da tela de login é enviado por um evento e não vai com `EventsType`: nesse caso, informe-o na sua classe de
+  eventos, no `RedirectToIdentityProvider`, com `context.ProtocolMessage.SetParameter("hd", "tooark.com")`.
 - `ClientSecret` é obrigatório no SSO.
 - **Bearer**: valida o `id_token` do Google (JWT com `aud` = `ClientId`). O access token do Google é opaco e
   não passa por este handler.

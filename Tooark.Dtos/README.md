@@ -213,16 +213,43 @@ The response:
 ### Search with ordering
 
 ```csharp
+using System.Linq.Expressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Tooark.Dtos;
 
-[HttpGet]
-public IActionResult List([FromQuery] SearchOrderDto filter)
-{
-  var query = _context.People.OrderByProperty(filter.OrderBy ?? nameof(Person.Name));
+// The fields the listing accepts in OrderBy, with the column of each one
+private static readonly Dictionary<string, Expression<Func<Person, object>>> SortFields =
+  new(StringComparer.OrdinalIgnoreCase)
+  {
+    ["name"] = p => p.Name,
+    ["createdAt"] = p => p.CreatedAt
+  };
 
-  // ...
+[HttpGet]
+public async Task<IActionResult> List([FromQuery] SearchOrderDto filter)
+{
+  if (!SortFields.TryGetValue(filter.OrderBy ?? "name", out var field))
+  {
+    return BadRequest();
+  }
+
+  var query = filter.OrderAsc ? _context.People.OrderBy(field) : _context.People.OrderByDescending(field);
+
+  // The Id breaks ties: without it, two people with the same value may swap pages between one query and the next
+  var people = await query
+    .ThenBy(p => p.Id)
+    .Skip((int)(filter.PageIndexLogical * filter.PageSize))
+    .Take((int)filter.PageSize)
+    .ToListAsync();
+
+  return Ok(new ResponseDto<List<Person>>(people));
 }
 ```
+
+> **Sort in the database, and only by the fields in your list.** `OrderByProperty` from `Tooark.Extensions` is for
+> in-memory collections: applied to a `DbSet`, it reads the whole table and sorts in the application. It also accepts
+> any property, and sorting by one the response does not show reveals the order of its values.
 
 ### Response with validation errors
 

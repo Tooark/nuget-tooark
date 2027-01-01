@@ -185,9 +185,10 @@ internal static class HttpErrorMapper
         notifications.Add(new NotificationItem(message, GetText(error, "key"), GetText(error, "code")));
       }
     }
-    catch (JsonException)
+    catch (Exception exception) when (exception is JsonException or InvalidOperationException)
     {
-      // Corpo que não é JSON válido: a resposta de erro segue com a mensagem padrão
+      // Corpo que não é JSON válido, ou com um nome de propriedade ilegível, que o leitor de JSON só recusa na busca: a
+      // resposta de erro segue com a mensagem padrão
       notifications.Clear();
     }
 
@@ -264,9 +265,9 @@ internal static class HttpErrorMapper
         // O valor pode vir entre aspas: charset="utf-8"
         encoding = Encoding.GetEncoding(charSet.Trim().Trim('"'));
       }
-      catch (ArgumentException)
+      catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
       {
-        // Conjunto de caracteres desconhecido para o runtime: segue como UTF-8, o padrão do JSON
+        // Conjunto de caracteres desconhecido para o runtime, ou desligado nele (UTF-7): segue como UTF-8, o padrão do JSON
       }
     }
 
@@ -280,22 +281,31 @@ internal static class HttpErrorMapper
   /// </summary>
   /// <param name="error">O erro.</param>
   /// <param name="name">O nome da propriedade.</param>
-  /// <returns>O texto, ou nulo quando a propriedade não existe, não é texto ou está em branco.</returns>
+  /// <returns>O texto, ou nulo quando a propriedade não existe, não é texto, está em branco ou é ilegível.</returns>
   private static string? GetText(JsonElement error, string name)
   {
-    if (!error.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+    try
     {
+      if (!error.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+      {
+        return null;
+      }
+
+      var text = property.GetString();
+
+      if (string.IsNullOrWhiteSpace(text))
+      {
+        return null;
+      }
+
+      return text.Length > MaximumErrorTextLength ? text[..MaximumErrorTextLength] : text;
+    }
+    catch (InvalidOperationException)
+    {
+      // Texto que passa pela leitura do JSON e não vira string: metade de um par substituto ou bytes que não são UTF-8.
+      // Perde-se só ele, e não os demais erros da lista
       return null;
     }
-
-    var text = property.GetString();
-
-    if (string.IsNullOrWhiteSpace(text))
-    {
-      return null;
-    }
-
-    return text.Length > MaximumErrorTextLength ? text[..MaximumErrorTextLength] : text;
   }
 
   #endregion

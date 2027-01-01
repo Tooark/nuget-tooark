@@ -171,7 +171,8 @@ path "secret/metadata/arkuest/prod" {
   não é texto (número, objeto) chega no formato JSON.
 - **Versão atual** — vale a versão atual de cada segredo; um segredo excluído é ignorado.
 - **`ISecretService`** — o nome é o caminho no KV, e o valor é o objeto JSON com os campos; o `GetFieldAsync` lê um
-  campo.
+  campo. Um nome com o trecho `.` ou `..` é recusado com `Secrets.NameInvalid`, sem chamar o cofre. Num nome montado com
+  um valor de fora, confira também se o valor tem `/`: ele leva a leitura para um nível abaixo do caminho.
 
 ---
 

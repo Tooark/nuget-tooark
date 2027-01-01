@@ -178,7 +178,8 @@ internal static class InternalStringExtensions
         continue;
       }
 
-      var lower = char.ToLowerInvariant(c);
+      // Sem o ICU, a letra chega com o acento, e a tabela o tira
+      var lower = LatinLetters.WithoutAccent(char.ToLowerInvariant(c));
 
       // Transliteração pontual (após remover diacríticos)
       switch (lower)

@@ -220,6 +220,14 @@ Validações para protocolos.
 - `Wss`
 - `ProtocolWebSocket`
 
+O `Url` confere o endereço inteiro: esquema, host com domínio de topo de 2 a 6 letras, e caminho, query e
+fragmento opcionais. Os demais tipos conferem só o esquema no início do valor — `http://` sozinho passa no `IsHttp`.
+
+No caminho, o `Url` só aceita letras, dígitos, hífen e barra, e não aceita a porta. Por isso recusa endereços válidos, como
+`https://example.com/manual.pdf`, `https://example.com/a_b` e `https://example.com:8443/`. Para o link que uma pessoa
+digita, confira com o `Uri.TryCreate` e recuse à parte o que não deve passar: outros esquemas, usuário e senha, endereço
+IP e host sem domínio, como `localhost`.
+
 [**Exemplo de Uso**](#protocolo)
 
 ### 16. Regex

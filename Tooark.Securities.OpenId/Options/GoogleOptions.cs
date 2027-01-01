@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Tooark.Exceptions;
+using Tooark.Securities.OpenId.Internal;
 
 namespace Tooark.Securities.OpenId.Options;
 
@@ -128,8 +130,9 @@ public class GoogleOptions : OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>OpenIdConnect</c> a configurar.</param>
   /// <remarks>
-  /// A conferência do domínio é encadeada após o callback do consumidor, então sobrevive a
-  /// <see cref="OpenIdOptions.ConfigureOpenIdConnect"/> — inclusive quando ele substitui os eventos.
+  /// O domínio é conferido na validação do token, que não depende dos eventos, e outra vez no evento, para o caso de a
+  /// aplicação substituir os parâmetros de validação depois do registro. As duas conferências são encadeadas após
+  /// <see cref="OpenIdOptions.ConfigureOpenIdConnect"/>, então sobrevivem a ele.
   /// </remarks>
   public override void ConfigureHandler(OpenIdConnectOptions target)
   {
@@ -177,8 +180,9 @@ public class GoogleOptions : OpenIdOptions
   /// </summary>
   /// <param name="target">Opções do handler <c>JwtBearer</c> a configurar.</param>
   /// <remarks>
-  /// A conferência do domínio é encadeada após o callback do consumidor, então sobrevive a
-  /// <see cref="OpenIdOptions.ConfigureJwtBearer"/> — inclusive quando ele substitui os eventos.
+  /// O domínio é conferido na validação do token, que não depende dos eventos, e outra vez no evento, para o caso de a
+  /// aplicação substituir os parâmetros de validação depois do registro. As duas conferências são encadeadas após
+  /// <see cref="OpenIdOptions.ConfigureJwtBearer"/>, então sobrevivem a ele.
   /// </remarks>
   public override void ConfigureHandler(JwtBearerOptions target)
   {
@@ -212,17 +216,25 @@ public class GoogleOptions : OpenIdOptions
   }
 
   /// <summary>
+  /// Acrescenta à validação do token, com <see cref="HostedDomain"/>, a conferência do domínio, nos dois handlers.
+  /// </summary>
+  /// <param name="parameters">Parâmetros de validação do handler, depois do callback do consumidor.</param>
+  internal override void ComposeTokenValidation(TokenValidationParameters parameters)
+  {
+    if (HostedDomain is not null)
+    {
+      GoogleHostedDomainValidator.Apply(parameters, HostedDomain);
+    }
+  }
+
+  /// <summary>
   /// Verifica se a claim <c>hd</c> do usuário corresponde ao domínio configurado.
   /// </summary>
   /// <param name="principal">Usuário autenticado pelo token.</param>
   /// <param name="hostedDomain">Domínio configurado.</param>
   /// <returns>True quando a claim existe e confere, ignorando maiúsculas e minúsculas.</returns>
-  internal static bool IsHostedDomainValid(ClaimsPrincipal? principal, string hostedDomain)
-  {
-    var claim = principal?.FindFirst(HostedDomainClaimType)?.Value;
-
-    return string.Equals(claim, hostedDomain, StringComparison.OrdinalIgnoreCase);
-  }
+  internal static bool IsHostedDomainValid(ClaimsPrincipal? principal, string hostedDomain) =>
+    GoogleHostedDomainValidator.IsValid(principal?.Claims ?? [], hostedDomain);
 
   #endregion
 }

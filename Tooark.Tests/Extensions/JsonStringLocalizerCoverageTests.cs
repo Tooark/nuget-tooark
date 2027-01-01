@@ -160,6 +160,7 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Storage.Gcp.CredentialsUnavailable")]
   [InlineData("Secrets.LoadFailed;AWS")]
   [InlineData("Secrets.NameRequired")]
+  [InlineData("Secrets.NameInvalid")]
   [InlineData("Secrets.FieldRequired")]
   [InlineData("Secrets.NotJsonObject;arkuest/prod")]
   [InlineData("Secrets.AccessDenied")]

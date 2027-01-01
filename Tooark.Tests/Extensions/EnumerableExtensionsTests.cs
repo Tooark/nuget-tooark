@@ -242,6 +242,66 @@ public class EnumerableExtensionsTests
     Assert.Equal("Name K", result[4]);
   }
 
+  // Uma categoria que aponta para outra do mesmo tipo: o caminho pode ter qualquer comprimento
+  private sealed class Categoria
+  {
+    public int Ordem { get; set; }
+    public DateTime CriadaEm { get; set; }
+    public Categoria? Pai { get; set; }
+    public IList<Categoria> Filhas { get; set; } = [];
+  }
+
+  // Testa se o caminho de oito passos, que é o limite, ainda ordena
+  [Theory]
+  [InlineData("Pai.Pai.Pai.Pai.Pai.Pai.Pai.Ordem")]
+  [InlineData("CriadaEm.Date.Date.Date.Date.Date.Date.Date")]
+  [InlineData("Filhas.Filhas.Filhas.Filhas.Filhas.Filhas.Filhas.Ordem")]
+  public void OrderByProperty_SortsByPathAtTheLimit(string caminho)
+  {
+    // Arrange
+    var categorias = NovasCategorias(2, 1, 3);
+
+    // Act
+    var crescente = categorias.OrderByProperty(caminho).Select(categoria => categoria.Ordem);
+    var decrescente = categorias.OrderByPropertyDescending(caminho).Select(categoria => categoria.Ordem);
+
+    // Assert
+    Assert.Equal([1, 2, 3], crescente);
+    Assert.Equal([3, 2, 1], decrescente);
+  }
+
+  // Testa se o caminho além do limite, que pode vir do cliente, devolve a sequência sem ordenar, como a propriedade
+  // inexistente. Sem o limite, 1.000 passos levam segundos e 10.000 derrubam o processo por estouro de pilha
+  [Theory]
+  [InlineData("Pai", "Pai", "Ordem", 9)]
+  [InlineData("Pai", "Pai", "Ordem", 10_000)]
+  [InlineData("CriadaEm", "Date", "Date", 10_000)]
+  [InlineData("Filhas", "Filhas", "Ordem", 10_000)]
+  public void OrderByProperty_ReturnsOriginal_WhenThePathIsTooLong(string primeiro, string repetido, string folha, int passos)
+  {
+    // Arrange
+    var caminho = string.Join('.', [primeiro, .. Enumerable.Repeat(repetido, passos - 2), folha]);
+    var categorias = NovasCategorias(2, 1, 3);
+
+    // Act
+    var crescente = categorias.OrderByProperty(caminho);
+    var decrescente = categorias.OrderByPropertyDescending(caminho);
+
+    // Assert
+    Assert.Same(categorias, crescente);
+    Assert.Same(categorias, decrescente);
+  }
+
+  // Cria categorias que são pai e filha delas mesmas, na ordem informada
+  private static Categoria[] NovasCategorias(params int[] ordens) => [.. ordens.Select(ordem =>
+  {
+    var categoria = new Categoria { Ordem = ordem, CriadaEm = new DateTime(2026, 1, ordem, 0, 0, 0, DateTimeKind.Utc) };
+    categoria.Pai = categoria;
+    categoria.Filhas.Add(categoria);
+
+    return categoria;
+  })];
+
   // Teste para ordenar por uma propriedade de uma classe dentro de uma lista
   [Fact]
   public void OrderByProperty_SortsByListDeepProperty()

@@ -1,5 +1,7 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Tooark.Entities;
 using Tooark.Entities.EntityFrameworkCore.Extensions;
 using Tooark.Exceptions;
 
@@ -445,6 +447,286 @@ public class SoftDeleteTests : EntityFrameworkCoreTestBase
     Assert.Equal(0, await verification.OrderItems.IgnoreQueryFilters().CountAsync(Token));
   }
 
+  // Testa se o dependente que já estava excluído continua no banco quando o principal ativo é removido, com a cascata
+  // imediata e adiada, e se a alteração feita nele antes da remoção é gravada
+  [Theory]
+  [InlineData(CascadeTiming.Immediate, false)]
+  [InlineData(CascadeTiming.Immediate, true)]
+  [InlineData(CascadeTiming.OnSaveChanges, true)]
+  [InlineData(CascadeTiming.Never, true)]
+  public async Task Remove_ShouldKeepAlreadyDeletedDependents_WhenPrincipalIsSoftDeleted(CascadeTiming timing, bool async)
+  {
+    // Arrange - o item excluído antes do pedido continua rastreado no mesmo contexto
+    var provider = BuildProvider();
+
+    var seed = NewContext(provider);
+    seed.Orders.Add(new Order { Number = "P-1", Items = [new OrderItem { Name = "Caneta" }, new OrderItem { Name = "Caderno" }] });
+    await seed.SaveChangesAsync(Token);
+
+    var context = NewContext(provider);
+    context.ChangeTracker.CascadeDeleteTiming = timing;
+    var order = await context.Orders.Include(o => o.Items).SingleAsync(Token);
+    var removed = order.Items.Single(item => item.Name == "Caneta");
+    context.OrderItems.Remove(removed);
+    await SaveAsync(context, async);
+
+    // Act
+    removed.Name = "Caneta azul";
+    context.Orders.Remove(order);
+    await SaveAsync(context, async);
+
+    // Assert
+    var verification = NewContext(provider);
+    var items = await verification.OrderItems.IgnoreQueryFilters().OrderBy(item => item.Name).ToListAsync(Token);
+
+    Assert.True((await verification.Orders.IgnoreQueryFilters().SingleAsync(Token)).Deleted);
+    Assert.Equal(["Caderno", "Caneta azul"], items.Select(item => item.Name));
+    Assert.All(items, item => Assert.True(item.Deleted));
+  }
+
+  // Testa a pasta já excluída de uma estante ativa que é removida: a pasta fica, com a parte dela, e a cascata do banco
+  // não leva as folhas ativas que ninguém carregou
+  [Fact]
+  public async Task Remove_ShouldNotReachUnloadedDependents_WhenAlreadyDeletedDependentIsDraggedByPrincipal()
+  {
+    // Arrange
+    var (connection, provider) = await SeedShelfAsync();
+
+    // Act
+    var context = NewShelfContext(connection, provider);
+    context.Shelves.Remove((await context.Binders.IgnoreQueryFilters().Include(binder => binder.Shelf).SingleAsync(Token)).Shelf);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewShelfContext(connection, provider);
+    var binder = await verification.Binders.IgnoreQueryFilters().SingleAsync(Token);
+
+    Assert.True((await verification.Shelves.IgnoreQueryFilters().SingleAsync(Token)).Deleted);
+    Assert.True(binder.Deleted);
+    Assert.Equal("Azul", binder.Cover?.Color);
+    Assert.Equal(["Ativa"], await verification.Sheets.Select(sheet => sheet.Name).ToListAsync(Token));
+    Assert.Equal(2, await verification.Sheets.IgnoreQueryFilters().CountAsync(Token));
+  }
+
+  // Testa a mesma remoção com os três níveis carregados: o que já estava excluído fica como estava, a folha ativa é
+  // excluída logicamente, e nada é apagado
+  [Fact]
+  public async Task Remove_ShouldKeepTheWholeBranch_WhenAlreadyDeletedDependentIsDraggedWithItsDependents()
+  {
+    // Arrange
+    var (connection, provider) = await SeedShelfAsync();
+
+    // Act
+    var context = NewShelfContext(connection, provider);
+    var binder = await context.Binders.IgnoreQueryFilters().Include(b => b.Shelf).Include(b => b.Sheets).SingleAsync(Token);
+    context.Shelves.Remove(binder.Shelf);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewShelfContext(connection, provider);
+    var sheets = await verification.Sheets.IgnoreQueryFilters().ToListAsync(Token);
+
+    Assert.True((await verification.Shelves.IgnoreQueryFilters().SingleAsync(Token)).Deleted);
+    Assert.True((await verification.Binders.IgnoreQueryFilters().SingleAsync(Token)).Deleted);
+    Assert.Equal(2, sheets.Count);
+    Assert.All(sheets, sheet => Assert.True(sheet.Deleted));
+  }
+
+  // Testa se o dependente que já estava excluído continua no banco quando sai da coleção do principal, e se o contexto
+  // que o perdeu de vista ainda grava. A detecção antecipada é a de quem lê o ChangeTracker antes de salvar: com a
+  // remoção imediata do órfão, ela o marca como um Remove(), e por isso só o momento adiado entra aqui
+  [Theory]
+  [InlineData(CascadeTiming.Immediate, false)]
+  [InlineData(CascadeTiming.OnSaveChanges, false)]
+  [InlineData(CascadeTiming.OnSaveChanges, true)]
+  public async Task Remove_ShouldKeepAlreadyDeletedDependent_WhenItLeavesTheCollection(CascadeTiming timing, bool detectBefore)
+  {
+    // Arrange - depois da exclusão lógica, o item continua na coleção em memória
+    var provider = BuildProvider();
+
+    var seed = NewContext(provider);
+    seed.Orders.Add(new Order { Number = "P-1", Items = [new OrderItem { Name = "Caneta" }, new OrderItem { Name = "Caderno" }] });
+    await seed.SaveChangesAsync(Token);
+
+    var context = NewContext(provider);
+    context.ChangeTracker.DeleteOrphansTiming = timing;
+    var order = await context.Orders.Include(o => o.Items).SingleAsync(Token);
+    var removed = order.Items.Single(item => item.Name == "Caneta");
+    context.OrderItems.Remove(removed);
+    await context.SaveChangesAsync(Token);
+
+    // Act
+    order.Items.Remove(removed);
+
+    if (detectBefore)
+    {
+      context.ChangeTracker.DetectChanges();
+    }
+
+    await context.SaveChangesAsync(Token);
+
+    order.Number = "P-2";
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewContext(provider);
+    var items = await verification.OrderItems.IgnoreQueryFilters().ToListAsync(Token);
+
+    Assert.Equal("P-2", (await verification.Orders.SingleAsync(Token)).Number);
+    Assert.Equal(2, items.Count);
+    Assert.True(items.Single(item => item.Name == "Caneta").Deleted);
+    Assert.False(items.Single(item => item.Name == "Caderno").Deleted);
+  }
+
+  // Testa o mesmo desligamento pela navegação do dependente, numa relação em que o principal não tem a coleção
+  [Fact]
+  public async Task Remove_ShouldKeepAlreadyDeletedDependent_WhenItsReferenceIsCleared()
+  {
+    // Arrange
+    var (connection, provider) = await SeedShelfAsync();
+
+    // Act
+    var context = NewShelfContext(connection, provider);
+    (await context.Binders.IgnoreQueryFilters().Include(binder => binder.Shelf).SingleAsync(Token)).Shelf = null!;
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewShelfContext(connection, provider);
+
+    Assert.True((await verification.Binders.IgnoreQueryFilters().SingleAsync(Token)).Deleted);
+    Assert.False((await verification.Shelves.SingleAsync(Token)).Deleted);
+  }
+
+  // Testa se o expurgo pedido pela aplicação continua apagando a linha com o principal ativo carregado, tanto pela
+  // coleção quanto pela navegação de volta
+  [Fact]
+  public async Task Remove_ShouldReallyDeleteAlreadyDeletedDependent_WhenPrincipalIsLoadedAndStays()
+  {
+    // Arrange
+    var provider = BuildProvider();
+
+    var seed = NewContext(provider);
+    seed.Orders.Add(new Order { Number = "P-1", Items = [new OrderItem { Name = "Caneta" }, new OrderItem { Name = "Caderno" }] });
+    await seed.SaveChangesAsync(Token);
+
+    var removal = NewContext(provider);
+    removal.OrderItems.Remove(await removal.OrderItems.SingleAsync(item => item.Name == "Caneta", Token));
+    await removal.SaveChangesAsync(Token);
+
+    var (connection, shelfProvider) = await SeedShelfAsync();
+
+    // Act
+    var context = NewContext(provider);
+    var order = await context.Orders.IgnoreQueryFilters().Include(o => o.Items).SingleAsync(Token);
+    context.OrderItems.Remove(order.Items.Single(item => item.Name == "Caneta"));
+    await context.SaveChangesAsync(Token);
+
+    var shelfContext = NewShelfContext(connection, shelfProvider);
+    shelfContext.Binders.Remove(await shelfContext.Binders.IgnoreQueryFilters().Include(binder => binder.Shelf).SingleAsync(Token));
+    await shelfContext.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewContext(provider);
+
+    Assert.Equal("Caderno", (await verification.OrderItems.IgnoreQueryFilters().SingleAsync(Token)).Name);
+    Assert.False((await verification.Orders.SingleAsync(Token)).Deleted);
+    Assert.Equal(0, await NewShelfContext(connection, shelfProvider).Binders.IgnoreQueryFilters().CountAsync(Token));
+  }
+
+  // Testa se o expurgo pedido antes de o principal ser lido continua apagando a linha: o Entity Framework não liga ao
+  // principal o dependente que já estava marcado para remoção, e ele fica fora da coleção sem ter saído dela
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Remove_ShouldReallyDeleteAlreadyDeletedDependent_WhenPrincipalIsLoadedAfterwards(bool include)
+  {
+    // Arrange
+    var provider = BuildProvider();
+
+    var seed = NewContext(provider);
+    seed.Orders.Add(new Order { Number = "P-1", Items = [new OrderItem { Name = "Caneta" }, new OrderItem { Name = "Caderno" }] });
+    await seed.SaveChangesAsync(Token);
+
+    var removal = NewContext(provider);
+    removal.OrderItems.Remove(await removal.OrderItems.SingleAsync(item => item.Name == "Caneta", Token));
+    await removal.SaveChangesAsync(Token);
+
+    // Act
+    var context = NewContext(provider);
+    context.OrderItems.Remove(await context.OrderItems.IgnoreQueryFilters().SingleAsync(item => item.Name == "Caneta", Token));
+    _ = await (include ? context.Orders.Include(o => o.Items) : context.Orders.AsQueryable()).SingleAsync(Token);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewContext(provider);
+
+    Assert.Equal("Caderno", (await verification.OrderItems.IgnoreQueryFilters().SingleAsync(Token)).Name);
+    Assert.False((await verification.Orders.SingleAsync(Token)).Deleted);
+  }
+
+  // Testa se o dependente que saiu da coleção ainda pode ser expurgado pelo Remove() dele, na mesma gravação ou depois
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Remove_ShouldReallyDeleteAlreadyDeletedDependent_WhenItHasLeftTheCollection(bool saveBetween)
+  {
+    // Arrange
+    var provider = BuildProvider();
+
+    var seed = NewContext(provider);
+    seed.Orders.Add(new Order { Number = "P-1", Items = [new OrderItem { Name = "Caneta" }, new OrderItem { Name = "Caderno" }] });
+    await seed.SaveChangesAsync(Token);
+
+    var context = NewContext(provider);
+    var order = await context.Orders.Include(o => o.Items).SingleAsync(Token);
+    var removed = order.Items.Single(item => item.Name == "Caneta");
+    context.OrderItems.Remove(removed);
+    await context.SaveChangesAsync(Token);
+
+    // Act
+    order.Items.Remove(removed);
+
+    if (saveBetween)
+    {
+      await context.SaveChangesAsync(Token);
+    }
+
+    context.OrderItems.Remove(removed);
+    await context.SaveChangesAsync(Token);
+
+    // Assert
+    var verification = NewContext(provider);
+
+    Assert.Equal("Caderno", (await verification.OrderItems.IgnoreQueryFilters().SingleAsync(Token)).Name);
+  }
+
+  // Grava uma estante ativa com uma pasta já excluída, que tem uma folha ativa e uma já excluída
+  private async Task<(SqliteConnection Connection, IServiceProvider Provider)> SeedShelfAsync()
+  {
+    var connection = OpenConnection();
+    var provider = BuildInterceptorProvider();
+
+    var seed = NewShelfContext(connection, provider);
+    var removed = new Sheet { Name = "Excluída" };
+    var binder = new Binder { Shelf = new Shelf(), Cover = new Cover { Color = "Azul" }, Sheets = [new Sheet { Name = "Ativa" }, removed] };
+    seed.Binders.Add(binder);
+    await seed.SaveChangesAsync(Token);
+
+    // A folha é removida antes: com a pasta, a cascata levaria as duas
+    seed.Sheets.Remove(removed);
+    await seed.SaveChangesAsync(Token);
+
+    var removal = NewShelfContext(connection, provider);
+    removal.Binders.Remove(await removal.Binders.SingleAsync(Token));
+    await removal.SaveChangesAsync(Token);
+
+    return (connection, provider);
+  }
+
+  // Abre um contexto da estante no banco informado
+  private ShelfDbContext NewShelfContext(SqliteConnection connection, IServiceProvider provider) =>
+    NewStandaloneContext<ShelfDbContext>(options => new ShelfDbContext(options), connection, provider);
+
   // Testa se a cascata adiada para o SaveChanges também vira exclusão lógica nos dependentes
   [Theory]
   [InlineData(CascadeTiming.OnSaveChanges)]
@@ -590,6 +872,57 @@ public class ClientCascadeDbContext(DbContextOptions<ClientCascadeDbContext> opt
       .WithOne()
       .HasForeignKey(comment => comment.ArticleId)
       .OnDelete(DeleteBehavior.ClientCascade);
+
+    modelBuilder.ApplyTooarkConventions();
+  }
+}
+
+// Principal de três níveis, sem a coleção dos dependentes
+public class Shelf : AuditableEntity;
+
+// Nível do meio, com a navegação de volta e uma parte em tabela própria
+public class Binder : SoftDeletableEntity
+{
+  public Guid ShelfId { get; set; }
+
+  public Shelf Shelf { get; set; } = null!;
+
+  public Cover? Cover { get; set; }
+
+  public List<Sheet> Sheets { get; set; } = [];
+}
+
+// Parte do nível do meio
+public class Cover
+{
+  public string Color { get; set; } = string.Empty;
+}
+
+// Último nível, que a cascata do banco alcança quando o do meio é apagado
+public class Sheet : SoftDeletableEntity
+{
+  public Guid BinderId { get; set; }
+
+  public string Name { get; set; } = string.Empty;
+}
+
+// Contexto com três níveis em cascata, todos com exclusão lógica
+public class ShelfDbContext(DbContextOptions<ShelfDbContext> options) : DbContext(options)
+{
+  public DbSet<Shelf> Shelves => Set<Shelf>();
+
+  public DbSet<Binder> Binders => Set<Binder>();
+
+  public DbSet<Sheet> Sheets => Set<Sheet>();
+
+  protected override void OnModelCreating(ModelBuilder modelBuilder)
+  {
+    modelBuilder.Entity<Binder>(binder =>
+    {
+      binder.HasOne(b => b.Shelf).WithMany().HasForeignKey(b => b.ShelfId);
+      binder.HasMany(b => b.Sheets).WithOne().HasForeignKey(sheet => sheet.BinderId);
+      binder.OwnsOne(b => b.Cover, cover => cover.ToTable("Covers"));
+    });
 
     modelBuilder.ApplyTooarkConventions();
   }

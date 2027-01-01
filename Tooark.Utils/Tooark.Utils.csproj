@@ -28,4 +28,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Http" />
   </ItemGroup>
 
+  <!-- Tabela dos acentos, a mesma do ToSlug do Tooark.Extensions, compartilhada como código-fonte (tipo interno) -->
+  <ItemGroup>
+    <Compile Include="..\Shared\LatinLetters.cs" Link="Shared\LatinLetters.cs" />
+    <Using Include="Tooark.Shared" />
+  </ItemGroup>
+
 </Project>

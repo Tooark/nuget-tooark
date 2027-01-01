@@ -171,7 +171,8 @@ path "secret/metadata/arkuest/prod" {
   text (number, object) arrives in JSON format.
 - **Current version** — the current version of each secret applies; a deleted secret is skipped.
 - **`ISecretService`** — the name is the KV path, and the value is the JSON object with the fields; `GetFieldAsync`
-  reads one field.
+  reads one field. A name with a `.` or `..` segment is refused with `Secrets.NameInvalid`, without calling the store.
+  In a name built with an outside value, also check the value for `/`: it takes the read to a level below the path.
 
 ---
 

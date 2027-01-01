@@ -191,6 +191,7 @@ The `Tooark.Utils.Interfaces.ILanguage` interface exposes `DefaultLanguage`, `Cu
 - The culture name is accepted case-insensitively: `"pt-br"` is normalized to `"pt-BR"`.
 - A null or empty name, one outside the `xx-XX` format, or one of a non-existent culture results in the application's default culture.
 - `SetCulture` also sets `CultureInfo.CurrentUICulture`.
+- Without ICU, in invariant mode, as in the Alpine and chiseled images of .NET, only the invariant culture is accepted by default: `SetCulture` applies it for any name, `Current` is empty, and the messages come out in English. The README of [Tooark.Extensions](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Extensions/README.md#️-configuration) says how to have the translations in those images.
 
 [**Usage Example**](#languages)
 
@@ -337,7 +338,7 @@ string withSymbols = Normalize.Value("R&D 100$"); // RANDD100DOLLAR
   shared framework, so the package also runs in console and worker applications. Inside an ASP.NET Core
   application the framework's own assembly wins and `IFormFile` is the same type. **It leaves the package in
   v5**, together with the methods that take an `IFormFile`, obsolete since v4.11.0.
-- [Microsoft.AspNetCore.WebUtilities](https://www.nuget.org/packages/Microsoft.AspNetCore.WebUtilities/) 2.3.14 — transitive dependency of the package above, pinned to the version that fixes CVE-2026-118750 so consumers never resolve the vulnerable 2.3.x. It leaves with it in v5.
+- [Microsoft.AspNetCore.WebUtilities](https://www.nuget.org/packages/Microsoft.AspNetCore.WebUtilities/) 2.3.14 — transitive dependency of the package above, pinned so consumers always resolve the version with the latest fixes. It leaves with it in v5.
 - [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)
 - [`Tooark.Validations`](https://www.nuget.org/packages/Tooark.Validations)
 

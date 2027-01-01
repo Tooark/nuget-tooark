@@ -40,6 +40,10 @@ dotnet add package Tooark.Extensions
 Os arquivos de idioma acompanham o assembly, então **não há nada a configurar** para as traduções
 funcionarem — nem em aplicação, nem em contêiner, nem em publicação single-file.
 
+As imagens Alpine e chiseled do .NET são a exceção: vêm sem o ICU, em modo invariante, e nelas as mensagens saem só em
+inglês. Para português ou espanhol, use a imagem comum ou a variante `-extra`, que trazem o ICU, ou defina
+`DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false`.
+
 Adicione a seguinte linha no seu arquivo `Program.cs`:
 
 ```csharp
@@ -60,6 +64,9 @@ As extensões disponíveis são:
 
 **Funcionalidade:**
 Ordenação de coleções de objetos por propriedades específicas e propriedades de sub classes. Suporta ordenação ascendente e descendente de coleções de objetos.
+
+O nome atravessa objetos aninhados com ponto (`Address.City`). Nome nulo, vazio ou inexistente, ou um caminho com mais
+de 8 passos, devolve a sequência sem ordenar.
 
 **Métodos:**
 
