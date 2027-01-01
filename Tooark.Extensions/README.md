@@ -48,6 +48,8 @@ Ordenação de coleções de objetos por propriedades específicas e propriedade
 - `OrderByProperty<T>(string sortProperty)`: Ordena uma coleção de objetos de forma ascendente por uma propriedade específica.
 - `OrderByPropertyDescending<T>(string sortProperty)`: Ordena uma coleção de objetos de forma descendente por uma propriedade específica.
 
+O nome pode atravessar objetos aninhados com ponto (`Address.City`), com até 8 passos. Uma propriedade inexistente ou um caminho mais longo devolve a coleção sem ordenar.
+
 [**Exemplo de Uso**](#extensão-de-enumeráveis)
 
 ### 2. Configuração do JsonStringLocalizer (Extensão Localiza String dentro de Json)

@@ -311,6 +311,67 @@ public class EnumerableExtensionsTests
     Assert.Equal(categories.First().Id, result[0]);
   }
 
+  // Uma pasta que aponta para outra do mesmo tipo: o caminho pode ter qualquer comprimento
+  private sealed class Pasta
+  {
+    public int Ordem { get; set; }
+    public DateTime CriadaEm { get; set; }
+    public Pasta? Pai { get; set; }
+    public IList<Pasta> Filhas { get; set; } = [];
+  }
+
+  // Cria pastas que são pai e filha delas mesmas, na ordem informada
+  private static Pasta[] NovasPastas(params int[] ordens) => ordens
+    .Select(ordem =>
+    {
+      var pasta = new Pasta { Ordem = ordem, CriadaEm = new DateTime(2026, 1, ordem, 0, 0, 0, DateTimeKind.Utc) };
+      pasta.Pai = pasta;
+      pasta.Filhas.Add(pasta);
+
+      return pasta;
+    })
+    .ToArray();
+
+  // Teste para ordenar por um caminho de oito passos, que é o limite
+  [Theory]
+  [InlineData("Pai.Pai.Pai.Pai.Pai.Pai.Pai.Ordem")]
+  [InlineData("CriadaEm.Date.Date.Date.Date.Date.Date.Date")]
+  [InlineData("Filhas.Filhas.Filhas.Filhas.Filhas.Filhas.Filhas.Ordem")]
+  public void OrderByProperty_SortsByPathAtTheLimit(string caminho)
+  {
+    // Arrange
+    var pastas = NovasPastas(2, 1, 3);
+
+    // Act
+    var crescente = pastas.OrderByProperty(caminho).Select(pasta => pasta.Ordem);
+    var decrescente = pastas.OrderByPropertyDescending(caminho).Select(pasta => pasta.Ordem);
+
+    // Assert
+    Assert.Equal([1, 2, 3], crescente);
+    Assert.Equal([3, 2, 1], decrescente);
+  }
+
+  // Teste para um caminho além do limite, que devolve a sequência sem ordenar, como a propriedade inexistente
+  [Theory]
+  [InlineData("Pai", "Pai", "Ordem", 9)]
+  [InlineData("Pai", "Pai", "Ordem", 10_000)]
+  [InlineData("CriadaEm", "Date", "Date", 10_000)]
+  [InlineData("Filhas", "Filhas", "Ordem", 10_000)]
+  public void OrderByProperty_ReturnsOriginal_WhenThePathIsTooLong(string primeiro, string repetido, string folha, int passos)
+  {
+    // Arrange
+    var caminho = primeiro + string.Concat(Enumerable.Repeat("." + repetido, passos - 2)) + "." + folha;
+    var pastas = NovasPastas(2, 1, 3);
+
+    // Act
+    var crescente = pastas.OrderByProperty(caminho);
+    var decrescente = pastas.OrderByPropertyDescending(caminho);
+
+    // Assert
+    Assert.Same(pastas, crescente);
+    Assert.Same(pastas, decrescente);
+  }
+
   // Teste para ordenar por booleano
   [Fact]
   public void OrderByProperty_SortsByBoolProperty()
