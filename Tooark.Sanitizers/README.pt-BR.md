@@ -198,7 +198,8 @@ Cada lista informada é **tudo o que passa** naquele grupo; ausente (nula), vale
 - **`AllowedCssProperties`**: uma declaração com propriedade fora da lista sai do `style`, e as demais ficam: com
   `["color"]`, `style="color: red; font-weight: bold"` fica só com a cor. Com `[]`, nenhuma declaração passa e o
   `style` sai das tags. Valores com `expression()` ou com `url()` de um esquema fora de `AllowedSchemes` também saem.
-  Só tem efeito com `style` em `AllowedAttributes`, o que já vale sem aquela opção.
+  Só tem efeito com `style` em `AllowedAttributes`, o que já vale sem aquela opção. Para conteúdo de usuários, informe
+  uma lista própria (veja [Boas Práticas](#-boas-práticas), item 7).
 - **`AllowedClasses`**: informar as classes libera o atributo `class` só com elas, diferenciando maiúsculas de
   minúsculas: com `["destaque"]`, `class="destaque outra"` vira `class="destaque"`, e uma tag sem nenhuma classe da
   lista perde o atributo. Com `["*"]`, o `class` passa com qualquer classe, sem conferência: o conteúdo pode usar
@@ -492,7 +493,21 @@ var wysiwyg = new WysiwygSanitizerService(opcoes);
    relativa, como no componente, e leva a outro host. Para um `returnUrl`, use o `Url.IsLocalUrl` do ASP.NET Core.
 6. **Mantenha o `SafeMode` ligado para conteúdo de usuários** — desligue só para conteúdo de autores
    confiáveis que precisa de quadros ou formulários, e limite os destinos com o `frame-src` e o `form-action` da CSP.
-7. **Limite o tamanho da entrada** — o limite de trabalho é proporcional à entrada, e um HTML grande continua custando
+7. **Limite o CSS do conteúdo de usuários** — a lista padrão aceita `position`, `z-index` e `opacity`: um elemento do
+   HTML sanitizado pode cobrir a página, até invisível, e receber os cliques. A correção da lista padrão vem na 5.2.0,
+   prevista para 03/01/2027. Até lá, libere só a formatação que você usa:
+
+   ```json
+   {
+     "Sanitizers": {
+       "Html": {
+         "AllowedCssProperties": ["color", "background-color", "font-weight", "font-style", "text-align"]
+       }
+     }
+   }
+   ```
+
+8. **Limite o tamanho da entrada** — o limite de trabalho é proporcional à entrada, e um HTML grande continua custando
    na proporção do tamanho dele.
 
 ---
