@@ -199,6 +199,7 @@
   "Secrets.AccessDenied": "O acesso ao cofre de segredos foi negado.",
   "Secrets.FieldRequired": "O campo do segredo não foi informado.",
   "Secrets.LoadFailed": "Não foi possível carregar os segredos de {0} na configuração.",
+  "Secrets.NameInvalid": "O nome do segredo é inválido: os trechos '.' e '..' não são aceitos.",
   "Secrets.NameRequired": "O nome do segredo não foi informado.",
   "Secrets.NotJsonObject": "O segredo {0} não é um objeto JSON.",
   "Secrets.OperationFailed": "A operação no cofre de segredos falhou.",
