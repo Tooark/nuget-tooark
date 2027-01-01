@@ -301,6 +301,7 @@ The package runs on the base .NET runtime, without ASP.NET Core and without any 
 | -------------------------------------- | ------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- |
 | `Secrets.LoadFailed;{store}`           | `InternalServerErrorException` | The source did not load: access, network or timeout   | See the `InnerException`; check the identity and network |
 | `Secrets.NameRequired`                 | `BadRequestException`          | Blank secret name                                     | Provide the name                                         |
+| `Secrets.NameInvalid`                  | `BadRequestException`          | In Vault, a name with a `.` or `..` segment           | Use the direct path of the secret                        |
 | `Secrets.FieldRequired`                | `BadRequestException`          | Blank field in `GetFieldAsync`                        | Provide the field                                        |
 | `Secrets.NotJsonObject;{name}`         | `InternalServerErrorException` | `GetFieldAsync` on a secret that is not a JSON object | Use `GetAsync`, or keep the secret as an object          |
 | `Secrets.AccessDenied`                 | `InternalServerErrorException` | The identity cannot read the secret                   | Grant the read permission                                |

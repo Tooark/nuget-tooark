@@ -200,7 +200,7 @@ spaces at the ends. What is not accepted during sanitization is removed from the
   stay: with `["color"]`, `style="color: red; font-weight: bold"` keeps only the color. With `[]`, no declaration
   passes and `style` leaves the tags. Values with `expression()` or with a `url()` whose scheme is not in
   `AllowedSchemes` go too. It only has an effect with `style` in `AllowedAttributes`, which already holds without
-  that option.
+  that option. For user content, give a list of your own (see [Best Practices](#-best-practices), item 7).
 - **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
   `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
   the attribute. With `["*"]`, `class` passes with any class, unchecked: the content can use any class of the page's
@@ -294,6 +294,22 @@ same the editor and the viewer accept.
 `Sanitize(html)` returns the fragment with only the allowed tags, attributes, schemes and CSS. Null or blank input
 becomes empty text. Scripts, event attributes, `javascript:` in any spelling (uppercase, entities, a tab in the
 middle) and `expression()` in CSS do not survive.
+
+The work an input can cause has a limit, so that a small HTML made for it does not take the memory or the stack of the
+process. The limit covers the memory of the parsing, the stack and the size of the resulting tree; the memory and the
+tree grow with the size of the input, and common HTML stays far below them. HTML past the limit is sanitized again:
+
+1. without the formatting tags (`b`, `i`, `em`, `font` and the like);
+2. if it still does not fit, also without style sheets, links, preformatted blocks and `iframe`;
+3. if it still does not fit, the result is empty text.
+
+In the first two cases the text stays. No exception is thrown and nothing tells the application: when input that is not
+blank comes back empty, treat it as refused content. Some long repetitions that add nothing to the HTML come out
+shorter, also inside text and attribute values.
+
+CSS has a limit of its own, because it costs much more to read than HTML. A `style` that repeats too much leaves the
+element, and a style sheet in the same case comes out empty; the tags, the text and the other styles stay. When the CSS
+of the whole document passes the limit, the styles from that point on also leave. Common HTML stays below it.
 
 ### URL — `IUrlSanitizerService`
 
@@ -459,6 +475,8 @@ var wysiwyg = new WysiwygSanitizerService(options);
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                         | 5.x     | Exceptions (`InternalServerErrorException`) |
 | [`HtmlSanitizer`](https://www.nuget.org/packages/HtmlSanitizer)                                                                                 | 11.x    | HTML sanitization, on top of AngleSharp     |
+| [`AngleSharp`](https://www.nuget.org/packages/AngleSharp)                                                                                       | 1.x     | HTML parsing, with the work limit           |
+| [`AngleSharp.Css`](https://www.nuget.org/packages/AngleSharp.Css)                                                                               | 1.x     | CSS parsing, with the work limit            |
 | [`Microsoft.Extensions.Options.ConfigurationExtensions`](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions)   | 10.x    | Reading the options from configuration      |
 | [`Microsoft.Extensions.DependencyInjection.Abstractions`](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | 10.x    | Container registration                      |
 
@@ -477,6 +495,22 @@ var wysiwyg = new WysiwygSanitizerService(options);
    in the component, and leads to another host. For a `returnUrl`, use ASP.NET Core's `Url.IsLocalUrl`.
 6. **Keep `SafeMode` on for user content** — turn it off only for trusted content that needs frames or forms, and
    limit the destinations with the CSP `frame-src` and `form-action`.
+7. **Limit the CSS of user content** — the default list accepts `position`, `z-index` and `opacity`: an element of the
+   sanitized HTML can cover the page, even invisible, and take the clicks. The fix of the default list comes in 5.2.0,
+   planned for January 3, 2027. Until then, allow only the formatting you use:
+
+   ```json
+   {
+     "Sanitizers": {
+       "Html": {
+         "AllowedCssProperties": ["color", "background-color", "font-weight", "font-style", "text-align"]
+       }
+     }
+   }
+   ```
+
+8. **Limit the size of the input** — the work limit is proportional to the input, so a large HTML still costs in
+   proportion to its size.
 
 ---
 

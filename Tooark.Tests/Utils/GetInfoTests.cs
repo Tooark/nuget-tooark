@@ -140,6 +140,7 @@ public class GetInfoTests
 
   // Testa se o método Name retorna o nome no idioma correspondente ao cultura definida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US", "Name in English")]
   [InlineData("es-ES", "Nombre en Español")]
   [InlineData("fr-FR", "Nom en Français")]
@@ -168,6 +169,7 @@ public class GetInfoTests
 
   // Testa se o método Title retorna o titulo no idioma correspondente ao cultura definida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US", "Title in English")]
   [InlineData("es-ES", "Título en Español")]
   [InlineData("fr-FR", "Titre en Français")]
@@ -196,6 +198,7 @@ public class GetInfoTests
 
   // Testa se o método Description retorna o descrição no idioma correspondente ao cultura definida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US", "Description in English")]
   [InlineData("es-ES", "Descripción en Español")]
   [InlineData("fr-FR", "Description en Français")]
@@ -224,6 +227,7 @@ public class GetInfoTests
 
   // Testa se o método Keywords retorna as palavras-chave no idioma correspondente ao cultura definida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US", "Keywords in English")]
   [InlineData("es-ES", "Palabras clave en Español")]
   [InlineData("fr-FR", "Mots-clés en Français")]
@@ -252,6 +256,7 @@ public class GetInfoTests
 
   // Testa se o método Custom retorna a propriedade correspondente ao cultura definida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US", "Other in en-US")]
   [InlineData("es-ES", "Otros en es-ES")]
   [InlineData("fr-FR", "Autre en fr-FR")]

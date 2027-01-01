@@ -286,6 +286,16 @@ await context.SaveChangesAsync(cancellationToken); // DELETE
 
 A decisão usa o valor lido do banco, e não o valor em memória: o handler que chama `SetDeleted(...)` e depois `Remove(...)` em uma entidade ativa continua tendo uma exclusão lógica, com um único incremento da `Version`.
 
+Só o `Remove()` da própria entidade é um expurgo. A linha já excluída que o Entity Framework Core marca para remoção por
+outro motivo continua no banco: quando o principal dela é excluído logicamente na mesma gravação, e quando ela só sai da
+coleção do principal. Dois limites:
+
+- o `Remove()` da linha na mesma gravação do `Remove()` do principal não se distingue da cascata, e a linha fica. Para
+  expurgá-la, grave a remoção dela sem a do principal;
+- se a aplicação chama `DetectChanges()`, `Entries()` ou `HasChanges()` entre tirar a linha da coleção e gravar, o Entity
+  Framework Core marca a linha como removida ali mesmo, igual a um `Remove()`, e ela é apagada. Com
+  `context.ChangeTracker.DeleteOrphansTiming = CascadeTiming.OnSaveChanges`, a linha fica também nesse caso.
+
 ### Cascata
 
 O comportamento de exclusão de cada relação é escolhido pela aplicação, com o `OnDelete`, ou vem do padrão do Entity
@@ -304,12 +314,64 @@ Quando a aplicação remove um principal, o Entity Framework Core marca para rem
 | Principal apagado de verdade, dependentes com exclusão lógica                 | Os dependentes das relações obrigatórias também são **apagados de verdade**: o Entity Framework Core reaplica a cascata ao salvar                 |
 | Tipos owned de um dono excluído logicamente                                   | Mantidos, com os valores deles                                                                                                                    |
 | Dependente obrigatório tirado da coleção do principal (órfão)                 | Excluído logicamente quando suporta, mantendo a chave estrangeira                                                                                 |
+| Dependente obrigatório de um para um desligado com `null`                     | **Apagado de verdade**, mesmo ativo. Use o `Remove()` dele (veja [Relação de um para um](#relação-de-um-para-um))                                 |
 
 O principal é apagado de verdade quando não suporta exclusão lógica, quando já está excluído logicamente ou quando o `SoftDelete` está desligado. A remoção de um principal dá o mesmo resultado quando o contexto adia a cascata (`ChangeTracker.CascadeDeleteTiming`).
 
 Para excluir logicamente um principal junto com todos os dependentes, carregue-os (`Include`) antes de chamar o `Remove()`.
 Isso vale com `Cascade` e com `ClientCascade`; com `Restrict`, o `Remove()` falha quando os dependentes estão
 carregados (veja abaixo).
+
+### Relação de um para um
+
+Para excluir logicamente o dependente de uma relação de um para um, chame o `Remove()` dele e deixe a navegação do
+principal como está:
+
+```csharp
+context.Remove(customer.Profile); // exclusão lógica
+
+await context.SaveChangesAsync(cancellationToken);
+```
+
+**Não anule a navegação (`customer.Profile = null`).** Numa relação obrigatória com `Cascade` ou `ClientCascade`, isso
+apaga a linha de verdade, mesmo ativa, e a cascata do banco leva junto os dependentes dela. O resultado é o mesmo com o
+`Remove()` ou o `SetDeleted(...)` do dependente na mesma gravação. Para que a gravação falhe com
+`InvalidOperationException` em vez de apagar, defina `ChangeTracker.DeleteOrphansTiming = CascadeTiming.Never` no
+construtor do contexto.
+
+O Entity Framework Core cria sozinho um índice único na chave estrangeira da relação de um para um. A linha excluída
+logicamente mantém a chave e continua ocupando o lugar: gravar outro dependente para o mesmo principal falha com
+`DbUpdateException`. Para liberar o lugar, declare o índice com um filtro, escrito na sintaxe do banco, e gere a
+migração:
+
+```csharp
+modelBuilder.Entity<Profile>()
+  .HasIndex(profile => profile.CustomerId)
+  .IsUnique()
+  .HasFilter("deleted = 0"); // SQLite; no PostgreSQL, "deleted = FALSE"
+```
+
+Com o índice filtrado, `customer.Profile = newProfile` exclui o antigo logicamente e inclui o novo na mesma gravação.
+Com o [`TenantForeignKeys`](#chaves-estrangeiras-entre-tenants) ligado, a chave estrangeira leva o tenant, e o índice
+também: `HasIndex(profile => new { profile.TenantId, profile.CustomerId })`, nessa ordem. Sem o tenant, o Entity
+Framework Core cria outro índice único, sem o filtro.
+
+**Troque em uma gravação só, ou em outro contexto.** Quando o dependente antigo já foi excluído logicamente por uma
+gravação anterior do mesmo contexto, `customer.Profile = newProfile` apaga a linha dele de verdade, com ou sem o índice
+filtrado, e a cascata do banco leva junto os dependentes dela.
+
+**Para passar o dependente a outro principal, atribua-o direto ao novo** (`other.Profile = customer.Profile`) ou troque
+a chave estrangeira dele. Se a navegação antiga for anulada na mesma gravação (`customer.Profile = null`), o Entity
+Framework Core o mantém marcado para remoção, e ele chega ao novo principal já excluído logicamente, sem erro.
+
+Quando o novo principal já tem um dependente, use o índice filtrado e faça em duas gravações: na primeira, o `Remove()`
+do que sai; na segunda, **em outro contexto**, a mudança do que entra. Numa gravação só, os dois `UPDATE` saem na ordem
+das chaves primárias, e, conforme essa ordem, a gravação falha com `DbUpdateException`.
+
+Com o índice filtrado, um principal pode ter várias linhas, uma ativa e as outras excluídas. **Leia as excluídas com
+`AsNoTracking()`.** Quando um contexto rastreia dois dependentes do mesmo principal, o Entity Framework Core fica com o
+último que foi carregado e desliga o outro, e a gravação seguinte remove o desligado: o ativo é excluído logicamente, e o
+que já estava excluído é apagado de verdade.
 
 ### Evitando a exclusão em massa por cascata
 
@@ -320,6 +382,7 @@ e os dependentes desses dependentes. Há `DELETE` de verdade quando:
 - o principal não suporta exclusão lógica (`DetailedEntity`, `VersionedEntity`, uma entidade da aplicação);
 - o principal já estava excluído logicamente, e o `Remove()` o expurga (veja
   [Removendo uma entidade que já está excluída](#removendo-uma-entidade-que-já-está-excluída));
+- a entidade é desligada com `null` do principal dela, numa [relação de um para um](#relação-de-um-para-um);
 - o `SoftDelete` está desligado;
 - o `ExecuteDelete` ou um SQL enviado direto apaga as linhas.
 
@@ -988,7 +1051,7 @@ O handler que já chama o `SetUpdatedBy` continua funcionando: o interceptor rec
 - **Tipos owned e filhos.** A alteração feita só em um tipo owned ou em uma entidade filha não marca o dono como modificado, então o dono não é carimbado. Chame o `SetUpdatedBy` no dono quando a alteração precisa contar como alteração do dono.
 - **Entidades desconectadas.** A detecção compara os valores atuais com os originais. A entidade anexada com `Update()` toma os valores atuais como originais, então o interceptor a carimba. Não chame o `SetUpdatedBy` antes de anexar: em uma `DetailedEntity` o autor é substituído pelo usuário atual, e em uma entidade com `Version` a gravação falha com `DbUpdateConcurrencyException`, porque a versão tomada como original já não é a que está no banco.
 - **Dependentes que não foram carregados.** A exclusão lógica não alcança os dependentes que não estão rastreados (veja [Cascata](#cascata)).
-- **Índices únicos.** A linha excluída logicamente continua ocupando os valores dela em um índice único. Use um índice filtrado quando o valor precisa ficar disponível de novo.
+- **Índices únicos.** A linha excluída logicamente continua ocupando os valores dela em um índice único. Use um índice filtrado quando o valor precisa ficar disponível de novo. A relação de um para um tem um índice único que o Entity Framework Core cria sozinho (veja [Relação de um para um](#relação-de-um-para-um)).
 - **`FileEntity.Type`.** O `EFileType` é uma classe, e o Entity Framework Core não a mapeia por convenção. O pacote não a configura: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.
 - **Índices únicos e tenants.** Um índice único numa entidade com tenant vale entre todos os tenants. Inclua o `TenantId` nele (`HasIndex(p => new { p.TenantId, p.Codigo }).IsUnique()`) quando o valor é único por tenant; esse índice também substitui o que o pacote adicionaria.
 - **As convenções de tenant mudam o modelo.** O índice e o token de concorrência no `TenantId` aparecem na próxima migração, assim como as chaves únicas e as chaves estrangeiras compostas do `TenantForeignKeys`.

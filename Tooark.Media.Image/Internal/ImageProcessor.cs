@@ -15,6 +15,17 @@ namespace Tooark.Media.Image.Internal;
 /// </summary>
 internal sealed class ImageProcessor : IImageProcessor
 {
+  #region Constants
+
+  /// <summary>
+  /// Limite de blocos de texto na leitura de um PNG. Com 8, a libpng guarda no máximo os seis primeiros e ignora os
+  /// demais, sem descomprimir. Os guardados só seguem para a saída com o <c>StripMetadata</c> desligado. O perfil de
+  /// cor e o bloco do EXIF não entram na conta.
+  /// </summary>
+  private const int MaxPngTextChunks = 8;
+
+  #endregion
+
   #region Private Fields
 
   /// <summary>
@@ -239,6 +250,18 @@ internal sealed class ImageProcessor : IImageProcessor
       throw new UnsupportedMediaTypeException($"Media.Image.FormatNotAllowed;{format}");
     }
 
+    // O WebP conta os quadros pelo contêiner, antes do ImageMagick: a leitura do cabeçalho dele percorre todos, e não
+    // informa quantos são
+    var webpFrames = format == EFileFormat.WebP ? WebPFrameCount(data) : 0;
+
+    CheckAnimation(webpFrames);
+
+    // O ImageMagick não decodifica uma lista deste tamanho
+    if ((ulong)webpFrames >= MagickEnvironment.ListLength)
+    {
+      throw new UnprocessableEntityException("Media.Image.Invalid");
+    }
+
     List<IMagickImageInfo> frames;
 
     try
@@ -260,14 +283,10 @@ internal sealed class ImageProcessor : IImageProcessor
 
     CheckLimits(first.Width, first.Height);
 
-    // O WebP conta os quadros pelo contêiner: a leitura do cabeçalho do ImageMagick não informa todos
-    var frameCount = format == EFileFormat.WebP ? WebPFrameCount(data) : frames.Count;
+    var frameCount = format == EFileFormat.WebP ? webpFrames : frames.Count;
     var animated = frameCount > 1;
 
-    if (animated && _options.RejectAnimated)
-    {
-      throw new UnprocessableEntityException("Media.Image.AnimatedNotAllowed");
-    }
+    CheckAnimation(frameCount);
 
     // O WebP animado é decodificado inteiro, cada quadro no tamanho da tela: os pixels somados passam pelo limite
     if (format == EFileFormat.WebP && animated)
@@ -278,6 +297,11 @@ internal sealed class ImageProcessor : IImageProcessor
       {
         throw new UnprocessableEntityException($"Media.Image.PixelsExceeded;{total};{_options.MaxPixels}");
       }
+    }
+
+    if (format == EFileFormat.Jpeg && !JpegScans.IsReasonable(data, first.Width, first.Height))
+    {
+      throw new UnprocessableEntityException("Media.Image.Invalid");
     }
 
     // As orientações de 5 a 8 giram a imagem em 90 graus: a largura de exibição é a altura guardada
@@ -292,12 +316,26 @@ internal sealed class ImageProcessor : IImageProcessor
   }
 
   /// <summary>
+  /// Recusa a imagem animada quando as opções pedem.
+  /// </summary>
+  /// <param name="frameCount">O número de quadros.</param>
+  /// <exception cref="UnprocessableEntityException">Quando há mais de um quadro e a animação não é aceita.</exception>
+  private void CheckAnimation(int frameCount)
+  {
+    if (frameCount > 1 && _options.RejectAnimated)
+    {
+      throw new UnprocessableEntityException("Media.Image.AnimatedNotAllowed");
+    }
+  }
+
+  /// <summary>
   /// Conta os quadros de um WebP pelos blocos <c>ANMF</c> do contêiner RIFF.
   /// </summary>
   /// <remarks>
   /// O decodificador do WebP do ImageMagick lê todos os quadros de um WebP animado, mesmo quando só o primeiro é pedido,
   /// e a leitura do cabeçalho não informa quantos são. Os blocos ficam no primeiro nível do RIFF, um por quadro; um
-  /// tamanho de bloco que passa do conteúdo encerra a contagem.
+  /// tamanho de bloco que passa do conteúdo encerra a contagem. O tamanho do próprio <c>ANMF</c> não vale para pular o
+  /// quadro: a libwebp não o confere, e um valor falso esconderia os quadros seguintes.
   /// </remarks>
   /// <param name="data">O conteúdo do WebP.</param>
   /// <returns>O número de quadros, no mínimo 1.</returns>
@@ -311,9 +349,11 @@ internal sealed class ImageProcessor : IImageProcessor
       var chunk = data.Slice((int)offset, 8);
       var size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
 
+      // Do ANMF só se pula o cabeçalho do quadro, de 16 bytes: os blocos da imagem vêm em seguida, como os demais
       if (chunk[..4].SequenceEqual("ANMF"u8))
       {
         count++;
+        size = Math.Min(size, 16);
       }
 
       // Cada bloco ocupa o cabeçalho, o tamanho declarado e um byte de preenchimento quando o tamanho é ímpar
@@ -375,6 +415,12 @@ internal sealed class ImageProcessor : IImageProcessor
       FrameIndex = 0,
       FrameCount = frames,
     };
+
+    // A libpng guarda os blocos de texto fora dos limites do ImageMagick, e um bloco de 7 KB descomprime para 7 MB
+    if (format is EFileFormat.Png)
+    {
+      settings.SetDefine(MagickFormat.Png, "chunk-cache-max", MaxPngTextChunks);
+    }
 
     // HEIF guarda várias imagens (a principal, miniaturas, profundidade, sequências): só a principal interessa
     if (format is EFileFormat.Heic or EFileFormat.Heif or EFileFormat.Avif)

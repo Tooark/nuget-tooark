@@ -30,7 +30,8 @@ Cada handler de comando termina com `await context.SaveChangesAsync(...)`. Repet
 O pacote registra um behavior no pipeline do `Tooark.Mediator` que persiste as alterações uma única vez, ao final do comando:
 
 - os handlers apenas descrevem as alterações no `DbContext`;
-- a persistência ocorre somente quando o pipeline conclui sem exceção;
+- a persistência ocorre somente quando o pipeline conclui sem exceção (veja
+  [Depois de um comando que lança](#depois-de-um-comando-que-lança));
 - consultas não passam pela persistência;
 - comandos aninhados participam da mesma unidade de trabalho.
 
@@ -83,6 +84,15 @@ builder.Services.AddTooarkMediatorUnitOfWork<AppDbContext>(EUnitOfWorkStrategy.T
 
 Na estratégia `Transaction`, a transação é aberta dentro da estratégia de resiliência do provedor. Isso evita o erro que ocorre ao abrir transação explícita com retentativa configurada (`EnableRetryOnFailure`), mas implica que a operação pode ser executada mais de uma vez em caso de falha transitória — o handler precisa ser idempotente.
 
+Cada vez que o handler roda de novo, ele começa com o `DbContext` vazio, para ler do banco o estado que o rollback
+deixou. A falha ao abrir a conexão acontece antes do handler e mantém o contexto como estava. Por isso, quando o handler
+roda de novo:
+
+- a entidade que a aplicação carregou antes do comando deixa de ser rastreada, e a alteração que ela tinha pendente antes
+  do comando não é gravada. Faça as duas coisas dentro do handler;
+- a conexão pode cair depois de o banco confirmar. O handler que não pode rodar duas vezes confere no banco se o comando
+  já foi gravado, por exemplo com uma chave de idempotência.
+
 ### Injeção de dependência
 
 - `TooarkDependencyInjection.AddTooarkMediatorUnitOfWork<TContext>(IServiceCollection, EUnitOfWorkStrategy)`
@@ -109,6 +119,34 @@ O caso mais comum são os handlers de uma notificação com `ParallelWhenAll` (o
 
 - `NotifyPublishStrategy = ENotifyStrategy.Sequential`, e os handlers rodam um depois do outro;
 - um escopo por comando (`IServiceScopeFactory.CreateScope()`), e cada um tem o próprio `DbContext` e a própria unidade de trabalho.
+
+### Depois de um comando que lança
+
+A exceção impede a gravação do comando, mas não desfaz o que o handler já pôs no `DbContext`: as alterações continuam
+pendentes, e o próximo comando que termina bem no mesmo escopo as grava junto com as dele. Quando foi o banco que recusou
+a gravação, os comandos seguintes do escopo falham com o mesmo erro.
+
+**Descarte o escopo depois da exceção.** Numa requisição web com um comando, isso já acontece. Onde um escopo atende
+vários comandos (um lote com `try/catch` por item, um consumidor de fila, um circuito do Blazor Server), crie um escopo
+por comando:
+
+```csharp
+foreach (var item in items)
+{
+  await using var scope = scopeFactory.CreateAsyncScope();
+  var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+  try
+  {
+    await mediator.SendAsync(new ImportItem(item), cancellationToken);
+  }
+  catch (TooarkException exception)
+  {
+    // O escopo sai com o que o comando deixou pendente
+    logger.LogWarning(exception, "O item foi recusado");
+  }
+}
+```
 
 ### Comportamento com notificações
 

@@ -297,29 +297,65 @@ e não para um erro de quem chamou. O cancelamento continua chegando como `Opera
 
 ## 📝 Exemplos de Uso
 
+**O pacote não confere de quem é o arquivo.** A chave é opaca, sem separação por usuário nem por tenant: o
+`DownloadAsync` e o `GetSignedUrlAsync` atendem qualquer chave do bucket. A autorização é da aplicação: guarde a chave e
+o dono no banco, receba na rota o identificador do registro, e não a chave, e confira o acesso antes de baixar ou de
+assinar. Nos exemplos, esse registro é o `IArquivos`:
+
+```csharp
+public interface IArquivos
+{
+  // Grava a chave com o usuário e o tenant atuais, e devolve o identificador
+  Task<Guid> IncluirAsync(string chave, CancellationToken cancellationToken);
+
+  // Devolve a chave só quando o usuário atual pode ler o arquivo; nos outros casos, null
+  Task<string?> ObterChaveAsync(Guid id, CancellationToken cancellationToken);
+}
+```
+
 ### Upload de um arquivo recebido pela API
 
 ```csharp
 using Microsoft.AspNetCore.Mvc;
 using Tooark.Storage.Interfaces;
+using Tooark.Utils;
+using Tooark.Utils.Enums;
 
 [ApiController]
 [Route("documentos")]
-public sealed class DocumentoController(IStorageService storage) : ControllerBase
+public sealed class DocumentoController(IStorageService storage, IArquivos arquivos) : ControllerBase
 {
+  // Os formatos que a aplicação aceita
+  private static readonly EFileFormat[] Formatos = [EFileFormat.Pdf, EFileFormat.Jpeg, EFileFormat.Png];
+
   [HttpPost]
   public async Task<IActionResult> Enviar(IFormFile arquivo, CancellationToken cancellationToken)
   {
-    // A chave é gerada no servidor, e não vem do nome do arquivo do usuário
-    var chave = $"documentos/{Guid.NewGuid()}{Path.GetExtension(arquivo.FileName)}";
-
     await using var conteudo = arquivo.OpenReadStream();
-    var objeto = await storage.UploadAsync(chave, conteudo, arquivo.ContentType, cancellationToken: cancellationToken);
 
-    return Ok(new { objeto.Key, objeto.Size });
+    // O tipo e a extensão declarados vêm do usuário: vale o formato reconhecido no conteúdo
+    var formato = await FileSignature.DetectAsync(conteudo, cancellationToken);
+
+    if (!Formatos.Contains(formato))
+    {
+      return BadRequest();
+    }
+
+    // A chave é gerada no servidor, e não vem do nome do arquivo do usuário
+    var chave = $"documentos/{Guid.NewGuid()}{FileSignature.GetExtension(formato)}";
+    var tipo = FileSignature.GetMimeType(formato);
+    var objeto = await storage.UploadAsync(chave, conteudo, tipo, cancellationToken: cancellationToken);
+    var id = await arquivos.IncluirAsync(objeto.Key, cancellationToken);
+
+    return Ok(new { id, objeto.Size });
   }
 }
 ```
+
+O `FileSignature` é do pacote
+[`Tooark.Utils`](https://github.com/Tooark/nuget-tooark/blob/main/Tooark.Utils/README.pt-BR.md#3-assinatura-de-arquivos).
+Ele reconhece o formato pelo início do arquivo, e não garante que o resto seja seguro: por isso o download abaixo
+entrega o arquivo como anexo.
 
 ### Upload grande pelo servidor
 
@@ -342,9 +378,17 @@ Os dois provedores devolvem um stream que lê da rede conforme é consumido. Fec
 download.
 
 ```csharp
-[HttpGet("conteudo/{**chave}")]
-public async Task<IActionResult> Baixar(string chave, CancellationToken cancellationToken)
+[HttpGet("{id:guid}/conteudo")]
+public async Task<IActionResult> Baixar(Guid id, CancellationToken cancellationToken)
 {
+  // A chave vem do registro da aplicação, que confere o dono, e não da rota
+  var chave = await arquivos.ObterChaveAsync(id, cancellationToken);
+
+  if (chave is null)
+  {
+    return NotFound();
+  }
+
   var dados = await storage.GetInfoAsync(chave, cancellationToken: cancellationToken);
 
   if (dados is null)
@@ -354,7 +398,11 @@ public async Task<IActionResult> Baixar(string chave, CancellationToken cancella
 
   var conteudo = await storage.DownloadAsync(chave, cancellationToken: cancellationToken);
 
-  return File(conteudo, dados.ContentType ?? "application/octet-stream");
+  // O arquivo veio de um usuário: com o nome no File(...), a resposta sai como anexo, e o navegador salva o arquivo em
+  // vez de abri-lo como uma página da API. O nosniff impede o navegador de adivinhar outro tipo
+  Response.Headers.XContentTypeOptions = "nosniff";
+
+  return File(conteudo, dados.ContentType ?? "application/octet-stream", Path.GetFileName(chave));
 }
 ```
 
@@ -540,10 +588,13 @@ const resposta = await fetch(formulario.url, { method: "POST", body: corpo });
 ### Link temporário para um arquivo privado
 
 ```csharp
-[HttpGet("{**chave}")]
-public async Task<IActionResult> Abrir(string chave, CancellationToken cancellationToken)
+[HttpGet("{id:guid}")]
+public async Task<IActionResult> Abrir(Guid id, CancellationToken cancellationToken)
 {
-  if (!await storage.ExistsAsync(chave, cancellationToken: cancellationToken))
+  // Quem tem a URL assinada lê o arquivo sem credencial: a conferência do dono vem antes de assinar
+  var chave = await arquivos.ObterChaveAsync(id, cancellationToken);
+
+  if (chave is null || !await storage.ExistsAsync(chave, cancellationToken: cancellationToken))
   {
     return NotFound();
   }
@@ -581,14 +632,14 @@ await fetch(url, { method: "PUT", body: arquivo });
 ### Mídia do `@tooark/wysiwyg`
 
 O editor [`@tooark/wysiwyg`](https://www.npmjs.com/package/@tooark/wysiwyg) guarda imagens e vídeos pelo gancho
-`uploadFile`, e o JSON salvo leva a URL. Grave a **chave** e devolva um caminho da própria API, que gera uma URL
-assinada nova a cada acesso: uma URL assinada no JSON expiraria em no máximo 7 dias. O caminho relativo começa com
-`/`, que o componente e o `Tooark.Sanitizers` aceitam.
+`uploadFile`, e o JSON salvo leva a URL. Grave a **chave** no registro da aplicação e devolva um caminho da própria
+API, que confere o acesso e gera uma URL assinada nova a cada vez: uma URL assinada no JSON expiraria em no máximo 7
+dias. O caminho relativo começa com `/`, que o componente e o `Tooark.Sanitizers` aceitam.
 
 ```ts
 editor.uploadFile = async (file) => {
-  const { chave } = await api.enviar(file); // POST /documentos, como no primeiro exemplo
-  return { src: `/documentos/${chave}`, alt: file.name }; // GET /documentos/{chave} redireciona
+  const { id } = await api.enviar(file); // POST /documentos, como no primeiro exemplo
+  return { src: `/documentos/${id}`, alt: file.name }; // GET /documentos/{id} redireciona
 };
 ```
 
@@ -652,6 +703,11 @@ O pacote roda no runtime base do .NET, sem o ASP.NET Core e sem SDK de nuvem.
    inclua também uma regra de ciclo de vida que aborta multiparts incompletos.
 8. **Formulário em vez da URL de escrita** — para arquivos escolhidos pelo usuário, o `CreateUploadFormAsync` deixa o
    storage conferir o tamanho e o tipo; a URL de escrita não confere nenhum dos dois.
+9. **Arquivo de usuário sai como anexo** — um HTML ou um SVG aberto pelo domínio da API roda script na origem dela.
+   Confira o formato pelo conteúdo no upload, e responda o download com `Content-Disposition: attachment` e `nosniff`;
+   para mostrar uma imagem na página, sirva sem o anexo só os tipos de uma lista, sem o SVG.
+10. **Confira o dono antes de entregar** — o pacote não separa usuários nem tenants. Não receba a chave pela rota:
+    busque-a no registro da aplicação, pelo identificador, e só baixe ou assine quando quem pede pode ler o arquivo.
 
 ---
 

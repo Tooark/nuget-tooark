@@ -82,6 +82,19 @@ TOOARK_TEST_REDIS=localhost:6379 dotnet test --project Tooark.Tests/Tooark.Tests
 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-trait "Category=FFmpeg"
 ```
 
+### Without ICU
+
+The Alpine and chiseled images of .NET ship without ICU, in invariant globalization mode: the only culture is the
+invariant one, and .NET does not split a letter from its accent. The mode applies to the whole process, so CI runs the
+suite once more with it on, except for the FFmpeg tests:
+
+```bash
+DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet test --project Tooark.Tests/Tooark.Tests.csproj -- --filter-not-trait "Category=Icu" "Category=FFmpeg"
+```
+
+A test that needs a specific culture, or compares a translated message, gets the `[Trait("Category", "Icu")]` trait and
+stays out of this run. Any other test has to pass in both modes.
+
 ---
 
 ## 📊 Coverage

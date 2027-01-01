@@ -227,6 +227,7 @@ public class DtosReviewTests
 
   // Testa se a mensagem passa uma única vez pelo localizador
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData(false, "O campo Nome é obrigatório")]
   [InlineData(true, "T.VLD.STR5: O campo Nome é obrigatório")]
   public void Notification_ShouldBeLocalizedOnce(bool comCodigo, string esperado)
@@ -245,6 +246,7 @@ public class DtosReviewTests
 
   // Testa se a tradução funciona sem nenhum registro no container
   [Fact]
+  [Trait("Category", "Icu")]
   public void Localizer_ShouldWorkWithoutDependencyInjection()
   {
     // Arrange
@@ -461,6 +463,7 @@ public class DtosReviewTests
 
   // Testa se os dados e os erros convivem no construtor que recebe os dois
   [Fact]
+  [Trait("Category", "Icu")]
   public void Response_ShouldKeepDataAndErrorsTogether()
   {
     // Arrange

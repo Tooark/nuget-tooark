@@ -378,6 +378,7 @@ public class EntitiesReviewTests
 
   // Testa se a mensagem do identificador vazio chega traduzida, e não como chave
   [Fact]
+  [Trait("Category", "Icu")]
   public void EmptyId_ShouldProduceATranslatableKey()
   {
     // Arrange

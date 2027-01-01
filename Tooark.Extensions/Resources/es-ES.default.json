@@ -318,6 +318,7 @@
   "Secrets.AccessDenied": "Se denegó el acceso al almacén de secretos.",
   "Secrets.FieldRequired": "No se informó el campo del secreto.",
   "Secrets.LoadFailed": "No fue posible cargar los secretos de {0} en la configuración.",
+  "Secrets.NameInvalid": "El nombre del secreto no es válido: no se aceptan los tramos '.' ni '..'.",
   "Secrets.NameRequired": "No se informó el nombre del secreto.",
   "Secrets.NotJsonObject": "El secreto {0} no es un objeto JSON.",
   "Secrets.OperationFailed": "La operación en el almacén de secretos falló.",

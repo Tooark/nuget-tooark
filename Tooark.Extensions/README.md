@@ -40,6 +40,10 @@ dotnet add package Tooark.Extensions
 The language files ship with the assembly, so **there is nothing to configure** for the translations to
 work — not in the application, not in a container, not in a single-file publish.
 
+The Alpine and chiseled images of .NET are the exception: they come without ICU, in invariant mode, and there the
+messages come out only in English. For Portuguese or Spanish, use the regular image or the `-extra` variant, which bring
+ICU, or set `DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false`.
+
 Add the following line to your `Program.cs`:
 
 ```csharp
@@ -64,8 +68,8 @@ Sorts collections of objects by specific properties and by properties of nested 
 The name accepts public properties and fields and crosses nested objects with a dot (`Address.City`). A null
 object in the middle of the path sorts as the default value of the type. A step that is a collection (any
 `IEnumerable<T>`: a list, an array or a set, but not a string) uses its first element (`Items.Price`), unless the
-next step is a member of the collection itself (`Items.Count`). A null, empty or unknown name returns the sequence
-unsorted.
+next step is a member of the collection itself (`Items.Count`). A null, empty or unknown name, or a path with more
+than 8 steps, returns the sequence unsorted.
 
 **Methods:**
 

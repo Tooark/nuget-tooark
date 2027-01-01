@@ -39,6 +39,7 @@ public class ILanguageTests
 
   // Testa se a cultura atual é alterada corretamente
   [Fact]
+  [Trait("Category", "Icu")]
   public void CurrentCulture_ShouldReturnCorrectValue()
   {
     // Arrange
@@ -55,6 +56,7 @@ public class ILanguageTests
 
   // Testa se a cultura atual é alterada corretamente
   [Fact]
+  [Trait("Category", "Icu")]
   public void SetCulture_WithString_ShouldSetCorrectCulture()
   {
     // Arrange
@@ -70,6 +72,7 @@ public class ILanguageTests
 
   // Testa se a cultura atual é alterada corretamente com um objeto CultureInfo
   [Fact]
+  [Trait("Category", "Icu")]
   public void SetCulture_WithCultureInfo_ShouldSetCorrectCulture()
   {
     // Arrange

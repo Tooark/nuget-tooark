@@ -388,7 +388,8 @@ moments, and do not send every query to the source at the same instant.
 
 With `EagerRefresh` (off by default, globally or per entry with `CacheEntryOptions.EagerRefresh`), a read made after
 `EagerRefreshThreshold` of the duration returns the cached value and runs the factory **in the background**: a hot key
-is renewed before it expires, and no read waits for the source.
+is renewed before it expires, and no read waits for the source. Cancelling the read does not stop the refresh, which
+runs to the end; on the first load, with no cached value, the cancellation reaches the factory as it does in any entry.
 
 > ⚠️ The background factory runs after the call returned. A factory that uses scoped services of the caller — the
 > `DbContext` of the request, above all — fails, because the scope may be disposed, or competes for the context with

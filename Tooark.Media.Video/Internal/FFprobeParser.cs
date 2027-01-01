@@ -139,7 +139,7 @@ internal enum ProbeOutcome
 }
 
 /// <summary>
-/// Leitura da saída JSON do ffprobe (<c>-show_format -show_streams</c>).
+/// Leitura da saída JSON do ffprobe (<see cref="FFmpegArguments.ProbeEntries"/>).
 /// </summary>
 internal static class FFprobeParser
 {

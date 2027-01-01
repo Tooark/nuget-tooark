@@ -286,6 +286,16 @@ await context.SaveChangesAsync(cancellationToken); // DELETE
 
 The decision uses the value read from the database, not the value in memory: a handler that calls `SetDeleted(...)` and then `Remove(...)` on an active entity still gets a soft delete, with a single increment of `Version`.
 
+Only the `Remove()` of the entity itself is a purge. An already deleted row that Entity Framework Core marks for removal
+for another reason stays in the database: when its principal is soft deleted in the same save, and when it only leaves the
+collection of the principal. Two limits:
+
+- the `Remove()` of the row in the same save as the `Remove()` of its principal cannot be told apart from the cascade, and
+  the row stays. To purge it, save it without the principal;
+- if the application calls `DetectChanges()`, `Entries()` or `HasChanges()` between taking the row out of the collection
+  and saving, Entity Framework Core marks the row as removed right there, like a `Remove()`, and the row is deleted. With
+  `context.ChangeTracker.DeleteOrphansTiming = CascadeTiming.OnSaveChanges`, the row stays in this case too.
+
 ### Cascade
 
 The delete behavior of each relationship is chosen by the application, with `OnDelete`, or comes from the defaults of
@@ -304,11 +314,64 @@ When the application removes a principal, Entity Framework Core marks the **load
 | Principal deleted for real, soft-deletable dependents                   | The dependents of required relationships are **deleted for real** too: Entity Framework Core reapplies the cascade when saving             |
 | Owned types of a soft-deleted owner                                     | Kept, with their values                                                                                                                    |
 | Required dependent taken out of the principal's collection (orphan)     | Soft-deleted when it supports it, keeping its foreign key                                                                                  |
+| Required one-to-one dependent unlinked with `null`                      | **Deleted for real**, even when active. Use its `Remove()` (see [One-to-one relationships](#one-to-one-relationships))                     |
 
 A principal is deleted for real when it does not support soft delete, when it is already soft-deleted, or when `SoftDelete` is off. Removing a principal gives the same result when the context defers the cascade (`ChangeTracker.CascadeDeleteTiming`).
 
 To soft-delete a principal together with all its dependents, load them (`Include`) before calling `Remove()`. This
 works with `Cascade` and `ClientCascade`; with `Restrict`, `Remove()` fails when the dependents are loaded (see below).
+
+### One-to-one relationships
+
+To soft-delete the dependent of a one-to-one relationship, call its `Remove()` and leave the navigation of the principal
+as it is:
+
+```csharp
+context.Remove(customer.Profile); // soft delete
+
+await context.SaveChangesAsync(cancellationToken);
+```
+
+**Do not set the navigation to `null` (`customer.Profile = null`).** On a required relationship with `Cascade` or
+`ClientCascade`, that deletes the row for real, even when it is active, and the database cascade takes its dependents
+with it. The result is the same with the `Remove()` or the `SetDeleted(...)` of the dependent in the same save. To have
+the save fail with `InvalidOperationException` instead, set `ChangeTracker.DeleteOrphansTiming = CascadeTiming.Never` in
+the constructor of the context.
+
+Entity Framework Core creates a unique index on the foreign key of a one-to-one relationship on its own. The
+soft-deleted row keeps the key and still holds the place: saving another dependent for the same principal fails with
+`DbUpdateException`. To free the place, declare the index with a filter, written in the syntax of the database, and
+generate the migration:
+
+```csharp
+modelBuilder.Entity<Profile>()
+  .HasIndex(profile => profile.CustomerId)
+  .IsUnique()
+  .HasFilter("deleted = 0"); // SQLite; on PostgreSQL, "deleted = FALSE"
+```
+
+With the filtered index, `customer.Profile = newProfile` soft-deletes the old one and inserts the new one in the same
+save. With [`TenantForeignKeys`](#foreign-keys-between-tenants) on, the foreign key carries the tenant, and so does the
+index: `HasIndex(profile => new { profile.TenantId, profile.CustomerId })`, in that order. Without the tenant, Entity
+Framework Core creates another unique index, without the filter.
+
+**Replace in one save, or in another context.** When the old dependent was already soft-deleted by an earlier save of the
+same context, `customer.Profile = newProfile` deletes its row for real, with or without the filtered index, and the
+database cascade takes its dependents with it.
+
+**To move the dependent to another principal, assign it straight to the new one** (`other.Profile = customer.Profile`) or
+change its foreign key. If the old navigation is set to `null` in the same save (`customer.Profile = null`), Entity
+Framework Core keeps it marked for removal, and it reaches the new principal already soft-deleted, without an error.
+
+When the new principal already has a dependent, use the filtered index and take two saves: in the first, the `Remove()`
+of the one that leaves; in the second, **in another context**, the move of the one that comes in. In a single save, the
+two `UPDATE` statements go out in primary key order, and, depending on that order, the save fails with
+`DbUpdateException`.
+
+With the filtered index, a principal can have several rows, one active and the others deleted. **Read the deleted ones
+with `AsNoTracking()`.** When a context tracks two dependents of the same principal, Entity Framework Core keeps the last
+one loaded and unlinks the other, and the next save removes the unlinked one: the active one is soft-deleted, and the one
+that was already deleted is deleted for real.
 
 ### Avoiding a mass delete by cascade
 
@@ -319,6 +382,7 @@ the dependents of those dependents. A real `DELETE` happens when:
 - the principal does not support soft delete (`DetailedEntity`, `VersionedEntity`, an entity of the application);
 - the principal was already soft-deleted, and `Remove()` purges it (see
   [Removing an entity that is already deleted](#removing-an-entity-that-is-already-deleted));
+- the entity is unlinked with `null` from its principal, in a [one-to-one relationship](#one-to-one-relationships);
 - `SoftDelete` is off;
 - `ExecuteDelete` or SQL sent directly deletes the rows.
 
@@ -988,7 +1052,7 @@ A handler that already calls `SetUpdatedBy` keeps working: the interceptor recog
 - **Owned types and children.** A change made only in an owned type or in a child entity does not mark the owner as modified, so the owner is not stamped. Call `SetUpdatedBy` on the owner when the change must count as a change of the owner.
 - **Disconnected entities.** The detection compares current and original values. An entity attached with `Update()` takes its current values as the original ones, so the interceptor stamps it. Do not call `SetUpdatedBy` before attaching: on a `DetailedEntity` the author is replaced by the current user, and on an entity with `Version` the save fails with `DbUpdateConcurrencyException`, because the version taken as original is no longer the one in the database.
 - **Dependents that were not loaded.** A soft delete does not reach the dependents that are not tracked (see [Cascade](#cascade)).
-- **Unique indexes.** A soft-deleted row still occupies its values in a unique index. Use a filtered index when the value must be reusable.
+- **Unique indexes.** A soft-deleted row still occupies its values in a unique index. Use a filtered index when the value must be reusable. A one-to-one relationship has a unique index that Entity Framework Core creates on its own (see [One-to-one relationships](#one-to-one-relationships)).
 - **`FileEntity.Type`.** `EFileType` is a class, and Entity Framework Core does not map it by convention. The package does not configure it: `modelBuilder.Entity<Attachment>().Property(a => a.Type).HasConversion(type => type.ToInt(), id => (EFileType)id)`.
 - **Unique indexes and tenants.** A unique index on a tenant entity is unique across every tenant. Put `TenantId` in it (`HasIndex(p => new { p.TenantId, p.Code }).IsUnique()`) when the value is unique per tenant; that index also replaces the one the package would add.
 - **The tenant conventions change the model.** The index and the concurrency token on `TenantId` show up in the next migration, and so do the unique keys and the composite foreign keys of `TenantForeignKeys`.

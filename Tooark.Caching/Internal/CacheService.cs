@@ -210,17 +210,39 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
     var hadStale = false;
 
     CacheEnvelope<T> envelope;
+    var entryOptions = engine.CreateEntryOptions(options);
+
+    // Na atualização antecipada, a renovação em segundo plano ainda usa o token de quem leu para consultar o nível
+    // distribuído. Cancelado ali, o FusionCache 2.10.0 a abandona sem soltar a trava da chave, e as leituras seguintes ao
+    // vencimento não terminam (https://github.com/ZiggyCreatures/FusionCache/issues/655). O motor recebe então um token
+    // que ninguém cancela, e o cancelamento de quem chamou é respeitado aqui
+    var detached = entryOptions.EagerRefreshThreshold is not null && cancellationToken.CanBeCanceled;
+
+    if (detached)
+    {
+      cancellationToken.ThrowIfCancellationRequested();
+    }
 
     try
     {
-      envelope = await engine.Cache.GetOrSetAsync<CacheEnvelope<T>>(
+      var pending = engine.Cache.GetOrSetAsync<CacheEnvelope<T>>(
         fullKey,
         async (context, token) =>
         {
           CacheEnvelope<T>? produced;
 
+          // O motor chama o factory sem token só na renovação em segundo plano, que não acompanha quem leu. Nas demais
+          // execuções vale o token de quem chamou, para que o cancelamento chegue à origem, e para que uma chamada já
+          // cancelada, na vez dela na fila da chave, não a consulte
+          if (detached && token.CanBeCanceled)
+          {
+            token = cancellationToken;
+          }
+
           try
           {
+            token.ThrowIfCancellationRequested();
+
             produced = await produce(token).ConfigureAwait(false);
           }
           catch (Exception exception) when (IsAnswer(exception))
@@ -256,9 +278,13 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
           return produced;
         },
         default,
-        engine.CreateEntryOptions(options),
+        entryOptions,
         CacheKeys.ScopeTags(options.Tags, prefix),
-        cancellationToken).ConfigureAwait(false);
+        detached ? new CancellationTokenSource().Token : cancellationToken);
+
+      envelope = detached
+        ? await WaitAsync(pending, cancellationToken).ConfigureAwait(false)
+        : await pending.ConfigureAwait(false);
     }
     catch (CacheFactoryException exception)
     {
@@ -288,6 +314,41 @@ internal sealed class CacheService(CacheEngine engine, ICacheBloomFilter bloomFi
     }
 
     return envelope;
+  }
+
+  /// <summary>
+  /// Espera o motor até o cancelamento de quem chamou, sem cancelar o motor.
+  /// </summary>
+  /// <typeparam name="TResult">O tipo do resultado.</typeparam>
+  /// <param name="pending">A chamada ao motor.</param>
+  /// <param name="cancellationToken">O token de quem chamou.</param>
+  /// <returns>O resultado do motor.</returns>
+  /// <exception cref="OperationCanceledException">Quando quem chamou cancela antes do fim.</exception>
+  private static async ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> pending, CancellationToken cancellationToken)
+  {
+    // O valor guardado na memória chega pronto, sem uma tarefa para esperar
+    if (pending.IsCompleted)
+    {
+      return await pending.ConfigureAwait(false);
+    }
+
+    var task = pending.AsTask();
+
+    try
+    {
+      return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+      // Ninguém mais espera a chamada: a falha dela é lida aqui, para não chegar ao UnobservedTaskException da aplicação
+      _ = task.ContinueWith(
+        static finished => _ = finished.Exception,
+        CancellationToken.None,
+        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+        TaskScheduler.Default);
+
+      throw;
+    }
   }
 
   /// <summary>

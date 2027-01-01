@@ -80,6 +80,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
     }
 
     ApplyClasses(html.AllowedClasses);
+
+    _sanitizer.HtmlParserFactory = HtmlWorkLimit.ParserFactory(_sanitizer.AllowedTags.Contains("style"));
   }
 
   #endregion
@@ -87,7 +89,8 @@ public sealed class HtmlSanitizerService : IHtmlSanitizerService
   #region Methods
 
   /// <inheritdoc/>
-  public string Sanitize(string? html) => string.IsNullOrWhiteSpace(html) ? string.Empty : _sanitizer.Sanitize(html);
+  public string Sanitize(string? html) =>
+    string.IsNullOrWhiteSpace(html) ? string.Empty : HtmlWorkLimit.Sanitize(_sanitizer, html);
 
   #endregion
 

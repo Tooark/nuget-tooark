@@ -98,9 +98,14 @@ public static class Language
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
+    /// O código do idioma padrão, que escolhe o arquivo de tradução. Não depende das culturas que o .NET tem.
+    /// </summary>
+    private const string DefaultLanguageCode = "en-US";
+
+    /// <summary>
     /// A cultura padrão usada na aplicação, aplicada quando a cultura solicitada é inválida.
     /// </summary>
-    private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
+    private static readonly CultureInfo DefaultCulture = CreateDefaultCulture();
 
     #endregion
 
@@ -109,7 +114,7 @@ public static class Language
     /// <summary>
     /// O código de idioma padrão usado na aplicação. Padrão "en-US".
     /// </summary>
-    public string DefaultLanguage => DefaultCulture.Name;
+    public string DefaultLanguage => DefaultLanguageCode;
 
     /// <summary>
     /// O código de idioma atual do ambiente de execução.
@@ -156,6 +161,25 @@ public static class Language
     #endregion
 
     #region Private Methods
+
+    /// <summary>
+    /// Cria a cultura padrão da aplicação.
+    /// </summary>
+    /// <returns>
+    /// A cultura do idioma padrão, ou a invariante em modo invariante, o das imagens Alpine e chiseled, em que o .NET não
+    /// aceita nenhuma outra.
+    /// </returns>
+    private static CultureInfo CreateDefaultCulture()
+    {
+      try
+      {
+        return CultureInfo.GetCultureInfo(DefaultLanguageCode);
+      }
+      catch (CultureNotFoundException)
+      {
+        return CultureInfo.InvariantCulture;
+      }
+    }
 
     /// <summary>
     /// Cria a cultura a partir do nome informado, retornando a cultura padrão quando o nome é inválido.

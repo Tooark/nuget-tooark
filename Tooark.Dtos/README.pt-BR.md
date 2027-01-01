@@ -214,17 +214,43 @@ A resposta:
 ### Busca com ordenação
 
 ```csharp
+using System.Linq.Expressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Tooark.Dtos;
-using Tooark.Extensions;
+
+// Os campos que a listagem aceita no OrderBy, com a coluna de cada um
+private static readonly Dictionary<string, Expression<Func<Pessoa, object>>> CamposDeOrdenacao =
+  new(StringComparer.OrdinalIgnoreCase)
+  {
+    ["nome"] = p => p.Nome,
+    ["criadoEm"] = p => p.CriadoEm
+  };
 
 [HttpGet]
-public IActionResult Listar([FromQuery] SearchOrderDto filtro)
+public async Task<IActionResult> Listar([FromQuery] SearchOrderDto filtro)
 {
-  var query = _context.Pessoas.OrderByProperty(filtro.OrderBy ?? nameof(Pessoa.Nome));
+  if (!CamposDeOrdenacao.TryGetValue(filtro.OrderBy ?? "nome", out var campo))
+  {
+    return BadRequest();
+  }
 
-  // ...
+  var query = filtro.OrderAsc ? _context.Pessoas.OrderBy(campo) : _context.Pessoas.OrderByDescending(campo);
+
+  // O Id desempata: sem ele, duas pessoas com o mesmo valor podem trocar de página entre uma consulta e outra
+  var pessoas = await query
+    .ThenBy(p => p.Id)
+    .Skip((int)(filtro.PageIndexLogical * filtro.PageSize))
+    .Take((int)filtro.PageSize)
+    .ToListAsync();
+
+  return Ok(new ResponseDto<List<Pessoa>>(pessoas));
 }
 ```
+
+> **Ordene no banco, e só pelos campos da sua lista.** O `OrderByProperty` do `Tooark.Extensions` é para coleções
+> em memória: aplicado a um `DbSet`, ele lê a tabela inteira e ordena na aplicação. Ele também aceita qualquer
+> propriedade, e ordenar por uma que a resposta não mostra revela a ordem dos valores dela.
 
 ### Resposta com erros de validação
 

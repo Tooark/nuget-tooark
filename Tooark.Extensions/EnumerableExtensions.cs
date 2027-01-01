@@ -9,10 +9,25 @@ namespace Tooark.Extensions;
 /// </summary>
 /// <remarks>
 /// O nome da propriedade pode atravessar objetos aninhados com ponto (<c>Endereco.Cidade</c>) e aceita
-/// propriedades e campos públicos. Um objeto nulo no meio do caminho ordena como o valor padrão do tipo.
+/// propriedades e campos públicos. Um objeto nulo no meio do caminho ordena como o valor padrão do tipo. Um caminho com
+/// mais de 8 passos é tratado como propriedade inexistente.
 /// </remarks>
 public static class EnumerableExtensions
 {
+  #region Constants
+
+  /// <summary>
+  /// Quantidade máxima de passos do caminho.
+  /// </summary>
+  /// <remarks>
+  /// O nome pode vir do cliente, e um tipo que tem uma propriedade do próprio tipo aceita um caminho sem fim
+  /// (<c>CriadoEm.Date.Date</c>). O custo de compilar a expressão cresce mais rápido que o número de passos, e cada
+  /// passo é um nível de recursão.
+  /// </remarks>
+  private const int MaximumSteps = 8;
+
+  #endregion
+
   #region Private Static Fields
 
   /// <summary>
@@ -45,8 +60,8 @@ public static class EnumerableExtensions
   /// <param name="source">Sequência de objetos a ser ordenada.</param>
   /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
   /// <returns>
-  /// Retorna a sequência de objetos ordenados de forma ascendente. Propriedade nula, vazia ou inexistente
-  /// devolve a sequência original, sem ordenar.
+  /// Retorna a sequência de objetos ordenados de forma ascendente. Propriedade nula, vazia ou inexistente, ou um
+  /// caminho com mais de 8 passos, devolve a sequência original, sem ordenar.
   /// </returns>
   public static IEnumerable<T> OrderByProperty<T>(this IEnumerable<T> source, string sortProperty)
   {
@@ -60,8 +75,8 @@ public static class EnumerableExtensions
   /// <param name="source">Sequência de objetos a ser ordenada.</param>
   /// <param name="sortProperty">Propriedade a ser utilizada para ordenar.</param>
   /// <returns>
-  /// Retorna a sequência de objetos ordenados de forma descendente. Propriedade nula, vazia ou inexistente
-  /// devolve a sequência original, sem ordenar.
+  /// Retorna a sequência de objetos ordenados de forma descendente. Propriedade nula, vazia ou inexistente, ou um
+  /// caminho com mais de 8 passos, devolve a sequência original, sem ordenar.
   /// </returns>
   public static IEnumerable<T> OrderByPropertyDescending<T>(this IEnumerable<T> source, string sortProperty)
   {
@@ -285,8 +300,14 @@ public static class EnumerableExtensions
       return false;
     }
 
-    // Quebra a string para verificar se existe a propriedade ou campo
-    var properties = sortProperty.Split('.');
+    // Quebra a string para verificar se existe a propriedade ou campo, sem passar do primeiro passo além do limite
+    var properties = sortProperty.Split('.', MaximumSteps + 1);
+
+    // Um caminho além do limite é recusado aqui, antes da montagem da expressão, que é recursiva
+    if (properties.Length > MaximumSteps)
+    {
+      return false;
+    }
 
     // Pega o tipo do objeto
     Type type = typeof(T);

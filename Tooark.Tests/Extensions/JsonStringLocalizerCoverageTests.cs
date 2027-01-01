@@ -179,6 +179,7 @@ public class JsonStringLocalizerCoverageTests
   [InlineData("Options.Storage.Gcp.CredentialsUnavailable")]
   [InlineData("Secrets.LoadFailed;AWS")]
   [InlineData("Secrets.NameRequired")]
+  [InlineData("Secrets.NameInvalid")]
   [InlineData("Secrets.FieldRequired")]
   [InlineData("Secrets.NotJsonObject;arkuest/prod")]
   [InlineData("Secrets.AccessDenied")]
@@ -372,6 +373,7 @@ public class JsonStringLocalizerCoverageTests
 
   // Testa se a chave existente não é sinalizada como ausente
   [Fact]
+  [Trait("Category", "Icu")]
   public void LocalizedString_ShouldNotFlagExistingKey()
   {
     // Arrange

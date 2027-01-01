@@ -12,7 +12,11 @@ namespace Tooark.Tests.Http.Support;
 internal static class HttpTestHost
 {
   // Registra o cliente do Tooark com o handler primário falso no lugar da rede
-  public static ServiceProvider WithHandler(FakeHttpMessageHandler handler, Action<HttpClientOptions>? configure = null)
+  public static ServiceProvider WithHandler(
+    FakeHttpMessageHandler handler,
+    Action<HttpClientOptions>? configure = null,
+    Action<IServiceCollection>? register = null
+  )
   {
     var services = new ServiceCollection();
 
@@ -24,6 +28,7 @@ internal static class HttpTestHost
     });
 
     services.AddHttpClient(HttpClientService.ClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+    register?.Invoke(services);
 
     return services.BuildServiceProvider();
   }

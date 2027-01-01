@@ -2,7 +2,7 @@ name: CI
 
 # Valida pull requests antes do merge: formatação (.editorconfig), lista de pacotes do release e grupos do site
 # de documentação, build em Release (warnings são erros), validação de pacote contra a baseline e a suíte
-# completa de testes, com cobertura.
+# de testes, uma vez sem o ICU e outra completa, com cobertura.
 # A publicação continua exclusiva do workflow de release (tooark.yml), disparado no push em main. O job
 # "build-and-test" é status check obrigatório no ruleset da branch main: um pull request vermelho não pode ser
 # mesclado.
@@ -77,6 +77,17 @@ jobs:
           ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap|colorspace) ' || true
           ffmpeg -hide_banner -decoders | grep -E ' (av1|libdav1d|libaom-av1|vp9|libvpx-vp9|hevc|h264) ' || true
           ffmpeg -hide_banner -encoders | grep -E ' (libx264|libx265|libwebp|aac) ' || true
+
+      # As imagens Alpine e chiseled do .NET vêm sem o ICU, em modo invariante, e um defeito que só existe ali não aparece
+      # na suíte comum. Ficam de fora os testes que pedem uma cultura (categoria Icu) e os do FFmpeg, que não dependem
+      # dela. Roda antes da cobertura, que altera os assemblies enquanto mede.
+      - name: Test without ICU (invariant globalization)
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: >-
+          dotnet test --project Tooark.Tests/Tooark.Tests.csproj --configuration Release --no-build
+          --
+          --filter-not-trait "Category=Icu" "Category=FFmpeg"
 
       - name: Test (with coverage)
         env:

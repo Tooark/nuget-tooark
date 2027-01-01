@@ -543,14 +543,18 @@ public static class FileSignature
       return EFileFormat.Unknown;
     }
 
-    // Os elementos do cabeçalho vão até o tamanho declarado, ou até onde foi lido
-    var end = headerSize > (ulong)(data.Length - position) ? data.Length : position + (int)headerSize;
+    // Os elementos do cabeçalho vão até o tamanho declarado, ou até onde foi lido. O corte vale também para a leitura
+    // do identificador e do tamanho: um elemento que começa dentro do cabeçalho e termina fora não passa do fim
+    if (headerSize < (ulong)(data.Length - position))
+    {
+      data = data[..(position + (int)headerSize)];
+    }
 
-    while (position < end)
+    while (position < data.Length)
     {
       if (!TryReadElementId(data, ref position, out var id)
         || !TryReadVint(data, ref position, out var size)
-        || size > (ulong)(end - position))
+        || size > (ulong)(data.Length - position))
       {
         break;
       }

@@ -84,8 +84,18 @@ public sealed class VaultSecretService : SecretServiceBase, IDisposable
   #region Protected Methods
 
   /// <inheritdoc/>
-  protected override async Task<string?> ReadAsync(string name, CancellationToken cancellationToken) =>
-    (await _client.ReadAsync(name.Trim('/'), cancellationToken).ConfigureAwait(false))?.GetRawText();
+  /// <exception cref="BadRequestException">Quando o nome tem um trecho <c>.</c> ou <c>..</c>.</exception>
+  protected override async Task<string?> ReadAsync(string name, CancellationToken cancellationToken)
+  {
+    // O endereço da chamada resolve "." e "..": um nome montado com um valor de fora sairia do caminho que a aplicação
+    // fixou, e até do Mount. A mensagem vai sem o nome, porque o erro 400 pode chegar a quem mandou o valor
+    if (name.Split('/').Any(segment => segment is "." or ".."))
+    {
+      throw new BadRequestException("Secrets.NameInvalid");
+    }
+
+    return (await _client.ReadAsync(name.Trim('/'), cancellationToken).ConfigureAwait(false))?.GetRawText();
+  }
 
   #endregion
 

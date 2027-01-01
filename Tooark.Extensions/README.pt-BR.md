@@ -40,6 +40,10 @@ dotnet add package Tooark.Extensions
 Os arquivos de idioma acompanham o assembly, então **não há nada a configurar** para as traduções
 funcionarem — nem em aplicação, nem em contêiner, nem em publicação single-file.
 
+As imagens Alpine e chiseled do .NET são a exceção: vêm sem o ICU, em modo invariante, e nelas as mensagens saem só em
+inglês. Para português ou espanhol, use a imagem comum ou a variante `-extra`, que trazem o ICU, ou defina
+`DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false`.
+
 Adicione a seguinte linha no seu arquivo `Program.cs`:
 
 ```csharp
@@ -64,7 +68,8 @@ Ordenação de coleções de objetos por propriedades específicas e propriedade
 O nome aceita propriedades e campos públicos e atravessa objetos aninhados com ponto (`Address.City`). Um objeto
 nulo no meio do caminho ordena como o valor padrão do tipo. Um passo que é uma coleção (qualquer `IEnumerable<T>`:
 uma lista, um array ou um conjunto, mas não um texto) usa o primeiro elemento dela (`Itens.Preco`), salvo quando o
-próximo passo é da própria coleção (`Itens.Count`). Nome nulo, vazio ou inexistente devolve a sequência sem ordenar.
+próximo passo é da própria coleção (`Itens.Count`). Nome nulo, vazio ou inexistente, ou um caminho com mais de 8
+passos, devolve a sequência sem ordenar.
 
 **Métodos:**
 

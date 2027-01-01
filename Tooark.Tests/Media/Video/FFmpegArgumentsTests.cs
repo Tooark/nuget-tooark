@@ -71,12 +71,27 @@ public class FFmpegArgumentsTests
     Assert.Equal("matroska", Valor(argumentos, "-f"));
     Assert.Equal($"file:{Entrada}", Valor(argumentos, "-i"));
     Assert.Equal("json", Valor(argumentos, "-print_format"));
-    Assert.Contains("-show_streams", argumentos);
-    Assert.Contains("-show_format", argumentos);
+    Assert.Equal(FFmpegArguments.ProbeEntries, Valor(argumentos, "-show_entries"));
+
+    // Pedidos inteiros, o formato e os fluxos trariam os textos do arquivo, que não têm limite de tamanho
+    Assert.DoesNotContain("-show_streams", argumentos);
+    Assert.DoesNotContain("-show_format", argumentos);
 
     // As opções da entrada vêm antes do -i, como o ffprobe exige
     Assert.True(argumentos.ToList().IndexOf("-format_whitelist") < argumentos.ToList().IndexOf("-i"));
     Assert.True(argumentos.ToList().IndexOf("-codec_whitelist") < argumentos.ToList().IndexOf("-i"));
+  }
+
+  // A análise só pede seções que o ffprobe conhece desde a 4.4, a do Ubuntu 22.04: com um nome desconhecido, ele recusa todo
+  // vídeo, e o stream_side_data só existe a partir da 5.1
+  [Fact]
+  public void ProbeEntries_ShouldAskOnlyForSectionsOfOldVersions()
+  {
+    // Act
+    var secoes = FFmpegArguments.ProbeEntries.Split(':').Select(secao => secao.Split('=')[0]);
+
+    // Assert
+    Assert.Equal(["format", "stream", "stream_disposition", "stream_side_data_list", "stream_tags"], secoes);
   }
 
   // A codificação decodifica uma vez, divide para cada versão e grava um MP4 por versão com as opções de cada uma
@@ -186,6 +201,7 @@ public class FFmpegArgumentsTests
 
   // Os números saem com ponto e sem separador de milhar, qualquer que seja a cultura da thread
   [Fact]
+  [Trait("Category", "Icu")]
   public void Arguments_ShouldIgnoreTheCurrentCulture()
   {
     // Arrange

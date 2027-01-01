@@ -23,6 +23,12 @@ internal sealed class ProcessRunner
   /// </summary>
   private static readonly TimeSpan KillTimeout = TimeSpan.FromSeconds(10);
 
+  /// <summary>
+  /// Maior linha entregue da saída padrão, em caracteres: o resto dela é descartado. As linhas que o pacote lê têm poucas
+  /// dezenas de caracteres, e a linha cortada do JSON do ffprobe já não é lida.
+  /// </summary>
+  internal const int MaxLineLength = 64 * 1024;
+
   #endregion
 
   #region Properties
@@ -43,7 +49,7 @@ internal sealed class ProcessRunner
   /// <param name="arguments">Os argumentos, um por item, sem shell.</param>
   /// <param name="workingDirectory">A pasta de trabalho, ou nula para a atual.</param>
   /// <param name="timeout">O tempo máximo.</param>
-  /// <param name="onOutputLine">Recebe cada linha da saída padrão, ou nulo para descartá-la.</param>
+  /// <param name="onOutputLine">Recebe cada linha da saída padrão, até <see cref="MaxLineLength"/>, ou nulo para descartá-la.</param>
   /// <param name="cancellationToken">Token de cancelamento: cancelado, o processo é encerrado com os filhos.</param>
   /// <returns>Uma tarefa concluída quando o processo termina com sucesso.</returns>
   /// <exception cref="FFmpegStartException">Quando o binário não pode ser executado.</exception>
@@ -209,36 +215,66 @@ internal sealed class ProcessRunner
   }
 
   /// <summary>
-  /// Lê a saída padrão linha a linha.
+  /// Lê a saída padrão em blocos e entrega linha a linha, sem montar inteira a linha que passa do teto.
   /// </summary>
   /// <param name="reader">A saída padrão.</param>
   /// <param name="onLine">Recebe cada linha, ou nulo para descartá-la.</param>
   /// <returns>A tarefa da leitura.</returns>
   private static async Task ReadOutputAsync(StreamReader reader, Action<string>? onLine)
   {
-    string? line;
+    var buffer = new char[4_096];
+    var line = new StringBuilder();
+    var previous = '\0';
+    int read;
     ExceptionDispatchInfo? failure = null;
 
-    while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) is not null)
+    while ((read = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
     {
-      if (failure is not null)
+      foreach (var character in buffer.AsSpan(0, read))
       {
-        continue;
-      }
+        // O fim da linha é o do ReadLine: \n, \r ou os dois juntos
+        if (character is not ('\r' or '\n'))
+        {
+          if (line.Length < MaxLineLength)
+          {
+            line.Append(character);
+          }
+        }
+        else if (character == '\r' || previous != '\r')
+        {
+          Deliver();
+        }
 
-      try
-      {
-        onLine?.Invoke(line);
-      }
-      catch (Exception exception)
-      {
-        // A leitura continua até o fim: com a saída parada, o processo bloquearia ao escrever, até o tempo máximo. A
-        // falha de quem recebe as linhas aparece quando o processo termina
-        failure = ExceptionDispatchInfo.Capture(exception);
+        previous = character;
       }
     }
 
+    // A última linha pode vir sem o fim
+    if (line.Length > 0)
+    {
+      Deliver();
+    }
+
     failure?.Throw();
+
+    void Deliver()
+    {
+      if (failure is null)
+      {
+        try
+        {
+          onLine?.Invoke(line.ToString());
+        }
+        catch (Exception exception)
+        {
+          // A leitura continua até o fim: com a saída parada, o processo bloquearia ao escrever, até o tempo máximo. A
+          // falha de quem recebe as linhas aparece quando o processo termina
+          failure = ExceptionDispatchInfo.Capture(exception);
+        }
+      }
+
+      line.Clear();
+    }
   }
 
   /// <summary>

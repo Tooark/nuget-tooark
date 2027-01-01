@@ -43,7 +43,8 @@ internal static class MagickEnvironment
   /// <item><c>module</c>: nenhum módulo de script, vetor, documento, rede ou janela (MSL, MVG, SVG, PostScript, PDF,
   /// XPS, PCL, texto, URL, HTTP, FTP, vídeo, rótulos).</item>
   /// <item><c>coder</c>: todo codificador recusado; voltam só JPEG, PNG, GIF, WebP, HEIC, HEIF e AVIF para leitura e
-  /// JPEG, PNG, WebP e AVIF para escrita.</item>
+  /// JPEG, PNG, WebP e AVIF para escrita. O HEIC está na linha da escrita por ser o módulo que grava o AVIF: a partir
+  /// da 7.1.2-38, o ImageMagick confere o formato e o módulo. O binário não tem o codificador para gravar HEIC.</item>
   /// <item><c>resource</c>: nenhum cache de pixels em arquivo mapeado.</item>
   /// <item><c>system</c>: no máximo 16 perfis por imagem, e um <c>%</c> no nome é texto, e não marcador de
   /// formatação.</item>
@@ -66,7 +67,7 @@ internal static class MagickEnvironment
       <policy domain="module" rights="none" pattern="{MSL,MVG,SVG,MSVG,RSVG,PS,PS2,PS3,EPS,EPI,EPT,PDF,PDFA,EPDF,AI,XPS,PCL,TEXT,TXT,URL,HTTP,HTTPS,FTP,VIDEO,EPHEMERAL,SHOW,WIN,X,LABEL,CAPTION,PANGO}" />
       <policy domain="coder" rights="none" pattern="*" />
       <policy domain="coder" rights="read" pattern="{JPEG,PNG,GIF,WEBP,HEIC,HEIF,AVIF}" />
-      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,AVIF}" />
+      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,AVIF,HEIC}" />
       <policy domain="resource" name="map" value="0" />
       <policy domain="system" name="max-profile-count" value="16" />
       <policy domain="system" name="filename:literal" value="true" />
@@ -82,11 +83,18 @@ internal static class MagickEnvironment
   /// Número máximo de imagens numa lista: 1000 quadros.
   /// </summary>
   /// <remarks>
-  /// Do GIF, o pacote lê só o primeiro quadro. O decodificador do WebP lê todos os quadros de um WebP animado, e a
-  /// leitura do cabeçalho os conta para o limite de pixels; acima de 1000 quadros, a leitura falha como limite de
-  /// recursos.
+  /// Do GIF, o pacote lê só o primeiro quadro. O decodificador do WebP lê todos os quadros de um WebP animado, e falha
+  /// a partir de 1000: por isso o pacote conta os quadros pelo contêiner e recusa o arquivo antes da leitura.
   /// </remarks>
   internal const ulong ListLength = 1_000;
+
+  /// <summary>
+  /// Quantos segundos o fim do processo espera a pasta de configuração ser apagada.
+  /// </summary>
+  /// <remarks>
+  /// Apagar a pasta leva milissegundos, mas com a máquina ocupada já passou de 10 segundos.
+  /// </remarks>
+  internal const int ExitTimeoutSeconds = 2;
 
   #endregion
 
@@ -181,8 +189,8 @@ internal static class MagickEnvironment
   /// Apaga a pasta de configuração, sem lançar.
   /// </summary>
   /// <remarks>
-  /// Roda no fim do processo, quando uma falha não tem mais a quem ser informada: uma pasta que não pôde ser apagada
-  /// fica para a limpeza do diretório temporário.
+  /// Roda no fim do processo, quando uma falha não tem mais a quem ser informada: uma pasta que não pôde ser apagada, ou
+  /// não a tempo, fica para a limpeza do diretório temporário.
   /// </remarks>
   /// <param name="path">A pasta a apagar.</param>
   internal static void DeleteDirectory(string path)
@@ -205,6 +213,23 @@ internal static class MagickEnvironment
   }
 
   /// <summary>
+  /// Executa uma ação do fim do processo, sem esperar por ela além do prazo.
+  /// </summary>
+  /// <remarks>
+  /// Numa thread própria, porque o pool pode estar ocupado nessa hora, e em segundo plano, para que o processo termine
+  /// mesmo com ela no meio do caminho.
+  /// </remarks>
+  /// <param name="action">A ação a executar.</param>
+  /// <param name="timeout">Quanto tempo esperar.</param>
+  internal static void RunOnExit(Action action, TimeSpan timeout)
+  {
+    var thread = new Thread(action.Invoke) { IsBackground = true };
+
+    thread.Start();
+    thread.Join(timeout);
+  }
+
+  /// <summary>
   /// Grava a política num diretório novo, aponta o ImageMagick para ele, confere que ela está valendo e agenda a
   /// remoção do diretório para o fim do processo.
   /// </summary>
@@ -223,7 +248,8 @@ internal static class MagickEnvironment
       ConfigurationDirectory = directory;
 
       // Sem a remoção, uma máquina que reinicia a aplicação acumularia uma pasta por início no diretório temporário
-      AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteDirectory(directory);
+      AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        RunOnExit(() => DeleteDirectory(directory), TimeSpan.FromSeconds(ExitTimeoutSeconds));
 
       enforced = IsPolicyEnforced();
     }

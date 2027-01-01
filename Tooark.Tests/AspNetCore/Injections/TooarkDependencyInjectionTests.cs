@@ -86,6 +86,7 @@ public class TooarkDependencyInjectionTests
 
   // Testa se as chaves de tradução e o erro sem texto chegam traduzidos na resposta
   [Fact]
+  [Trait("Category", "Icu")]
   public void AddTooarkModelStateEnvelope_ShouldTranslateErrorKeys()
   {
     // Arrange

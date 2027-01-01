@@ -219,8 +219,14 @@ clustercfg.my-cache.abc123.use1.cache.amazonaws.com:6379,ssl=true,password=token
 - **Keys:** every key in the server has `{InstanceName}:` in front of the scope of `Tooark.Caching` (`g:` shared,
   `t:{tenant}:` of a tenant) and of the key of the application, after a marker of the engine's own format. The keys
   of the tags and of the lock follow the same prefix.
-- **Values:** serialized with `System.Text.Json`. An entry that no longer deserializes — its type changed between two
-  deploys — is read as missing and written again, instead of failing the call.
+- **Values:** serialized with `System.Text.Json`. An entry that no longer deserializes — a property that was text and
+  became a number, or a new `required` property — is read as missing and written again, instead of failing the call.
+- **A type that changes shape between two deploys:** a renamed, added or removed property does **not** make the entry
+  missing. The old value comes back as a hit, with the new property at its default value (`null`, `0`, `false`), until
+  the entry expires; in a rolling deploy, each version also reads what the other wrote. When you change a cached type,
+  put the version in its key (`product:v2:42`) or, when more than one changes, in `InstanceName` (`orders-prod-v2`),
+  which starts with an empty cache. In both cases, a removal made by one version does not reach the entry of the
+  other, which lives until it expires.
 
 ---
 
@@ -367,7 +373,7 @@ separation by instance name.
 | [`Tooark.Caching`](https://www.nuget.org/packages/Tooark.Caching)                                                                                   | 5.x     | The cache and its engine                            |
 | [`Tooark.Exceptions`](https://www.nuget.org/packages/Tooark.Exceptions)                                                                             | 5.x     | Configuration errors                                |
 | [`Microsoft.Extensions.Caching.StackExchangeRedis`](https://www.nuget.org/packages/Microsoft.Extensions.Caching.StackExchangeRedis)                 | 10.x    | The distributed level over the server               |
-| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.4.x   | The connection with the server                      |
+| [`StackExchange.Redis`](https://www.nuget.org/packages/StackExchange.Redis)                                                                         | 3.6.x   | The connection with the server                      |
 | [`ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis) | 2.10.x  | The backplane over pub/sub                          |
 | [`ZiggyCreatures.FusionCache.Locking.Distributed.Redis`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Locking.Distributed.Redis)       | 2.10.x  | The distributed lock (with `DistributedLock.Redis`) |
 | [`ZiggyCreatures.FusionCache.Serialization.SystemTextJson`](https://www.nuget.org/packages/ZiggyCreatures.FusionCache.Serialization.SystemTextJson) | 2.10.x  | The serialization of the values                     |

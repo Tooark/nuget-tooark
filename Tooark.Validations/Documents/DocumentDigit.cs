@@ -186,6 +186,8 @@ public static class DocumentDigit
   /// <remarks>
   /// Segue o cálculo do registro nacional: o primeiro dígito usa pesos de 9 a 1 e o segundo, de 1 a 9,
   /// ambos sobre os nove primeiros dígitos, com o resto do módulo 11 reduzido a zero quando chega a 10.
+  /// Quando essa redução acontece no primeiro, o segundo perde 2, ainda em módulo 11: o cálculo original inclui
+  /// o primeiro dígito, já reduzido, na conta do segundo.
   /// </remarks>
   /// <param name="value">CNH a ser verificada, com ou sem formatação.</param>
   /// <returns>True quando os dígitos verificadores conferem.</returns>
@@ -222,7 +224,13 @@ public static class DocumentDigit
     var first = descending % 11;
     var second = ascending % 11;
 
-    first = first == 10 ? 0 : first;
+    if (first == 10)
+    {
+      // Somar 9 é subtrair 2 sem sair do módulo 11
+      first = 0;
+      second = (second + 9) % 11;
+    }
+
     second = second == 10 ? 0 : second;
 
     // Compara com os dígitos informados

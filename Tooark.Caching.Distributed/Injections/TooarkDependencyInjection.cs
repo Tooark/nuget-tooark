@@ -255,8 +255,9 @@ public static partial class TooarkDependencyInjection
     entry.DistributedCacheHardTimeout = TimeSpan.FromMilliseconds(options.TimeoutMilliseconds);
     entry.DistributedLockTimeout = TimeSpan.FromMilliseconds(options.LockTimeoutMilliseconds);
 
-    // Uma entrada que não volta pelo JSON (o tipo mudou entre dois deploys) é lida como ausente e gravada de novo, em
-    // vez de falhar a chamada
+    // Uma entrada que não volta pelo JSON (uma propriedade que era texto e virou número entre dois deploys) é lida como
+    // ausente e gravada de novo, em vez de falhar a chamada. Uma propriedade renomeada ou acrescentada não falha: a
+    // entrada antiga volta com o valor padrão nela
     entry.ReThrowSerializationExceptions = false;
 
     // Sem o backplane, nenhuma instância é avisada de uma remoção por tag feita em outra: a marca da remoção fica pouco

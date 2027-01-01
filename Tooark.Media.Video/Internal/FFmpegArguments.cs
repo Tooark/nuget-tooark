@@ -57,6 +57,21 @@ internal static class FFmpegArguments
   /// </summary>
   internal const string HevcParameters = "log-level=error:open-gop=0:scenecut=0:forced-idr=1:high-tier=0";
 
+  /// <summary>
+  /// O que a análise pede ao ffprobe: só os campos que o <see cref="FFprobeParser"/> lê. Os outros, como os textos que o
+  /// arquivo traz, podem ter o tamanho do arquivo.
+  /// </summary>
+  /// <remarks>
+  /// A rotação é pedida com a lista inteira dos dados laterais, que é curta. O nome que pede só ela
+  /// (<c>stream_side_data=rotation</c>) não existe antes do FFmpeg 5.1, e o ffprobe recusa todo vídeo quando não conhece um
+  /// dos nomes.
+  /// </remarks>
+  internal const string ProbeEntries =
+    "format=duration,bit_rate" +
+    ":stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,duration," +
+    "color_range,color_space,color_transfer,color_primaries" +
+    ":stream_disposition=attached_pic:stream_side_data_list:stream_tags=rotate";
+
   #endregion
 
   #region Internal Methods
@@ -82,7 +97,7 @@ internal static class FFmpegArguments
     [
       "-hide_banner", "-loglevel", "error",
       .. Input(input, container, whitelist),
-      "-print_format", "json", "-show_format", "-show_streams",
+      "-print_format", "json", "-show_entries", ProbeEntries,
     ];
   }
 

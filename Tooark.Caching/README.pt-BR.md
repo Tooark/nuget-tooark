@@ -386,7 +386,8 @@ levam todas as consultas à origem no mesmo instante.
 
 Com `EagerRefresh` (desligado por padrão, nas opções ou por entrada com `CacheEntryOptions.EagerRefresh`), uma leitura
 feita depois de `EagerRefreshThreshold` do tempo devolve o valor guardado e roda o factory **em segundo plano**: a chave
-muito lida é renovada antes de vencer, e nenhuma leitura espera pela origem.
+muito lida é renovada antes de vencer, e nenhuma leitura espera pela origem. O cancelamento de quem leu não interrompe a
+renovação, que segue até o fim; na primeira carga, sem valor guardado, ele chega ao factory como nas demais entradas.
 
 > ⚠️ O factory em segundo plano roda depois de a chamada ter retornado. Um factory que usa serviços com escopo de quem
 > chamou — principalmente o `DbContext` da requisição — falha, porque o escopo pode já ter sido descartado, ou disputa

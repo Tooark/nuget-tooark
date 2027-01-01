@@ -25,6 +25,7 @@ public class LanguageTests
 
   // Testa se a cultura atual é alterada corretamente
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US")]
   [InlineData("es-ES")]
   [InlineData("jp-JP")]
@@ -42,6 +43,7 @@ public class LanguageTests
 
   // Testa se a cultura atual é alterada corretamente com um objeto CultureInfo
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en-US")]
   [InlineData("es-ES")]
   [InlineData("jp-JP")]
@@ -62,6 +64,7 @@ public class LanguageTests
 
   // Testa se a cultura atual mantém o valor padrão quando a cultura informada é inválida
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("en")]
   [InlineData("es")]
   [InlineData("jp")]
@@ -79,6 +82,7 @@ public class LanguageTests
 
   // Testa se a cultura atual aceita o nome sem diferenciar maiúsculas de minúsculas
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData("pt-br", "pt-BR")]
   [InlineData("PT-BR", "pt-BR")]
   [InlineData("Es-Es", "es-ES")]
@@ -93,6 +97,7 @@ public class LanguageTests
 
   // Testa se a cultura atual mantém o valor padrão quando o nome da cultura não é informado
   [Theory]
+  [Trait("Category", "Icu")]
   [InlineData(null)]
   [InlineData("")]
   [InlineData("   ")]
@@ -110,6 +115,7 @@ public class LanguageTests
 
   // Testa se a cultura atual mantém o valor padrão quando a cultura informada é nula
   [Fact]
+  [Trait("Category", "Icu")]
   public void SetCulture_ShouldDefaultCulture_WhenCultureInfoNull()
   {
     // Arrange
@@ -132,6 +138,7 @@ public class LanguageTests
 
   // Testa se o idioma de um fluxo de execução não vaza para outro
   [Fact]
+  [Trait("Category", "Icu")]
   public async Task Current_ShouldNotLeakBetweenExecutionFlows()
   {
     // Arrange
@@ -167,6 +174,7 @@ public class LanguageTests
 
   // Testa se o idioma atual acompanha a cultura do ambiente de execução
   [Fact]
+  [Trait("Category", "Icu")]
   public void Current_ShouldFollowCurrentCulture()
   {
     // Arrange
