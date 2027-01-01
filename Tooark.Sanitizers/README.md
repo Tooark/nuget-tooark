@@ -153,7 +153,8 @@ the group (nothing passes) and a blank item stops the application from starting.
 - **`AllowedCssProperties`**: a declaration whose property is not in the list leaves the `style`, and the others
   stay: with `["color"]`, `style="color: red; font-weight: bold"` keeps only the color. Values with `expression()` or
   with a `url()` whose scheme is not in `AllowedSchemes` go too. It only has an effect with `style` in
-  `AllowedAttributes`, which already holds without that option.
+  `AllowedAttributes`, which already holds without that option. For user content, give a list of your own (see
+  [Best Practices](#-best-practices), item 7).
 - **`AllowedClasses`**: providing the classes allows the `class` attribute with only them, case-sensitively: with
   `["destaque"]`, `class="destaque other"` becomes `class="destaque"`, and a tag with no class from the list loses
   the attribute. With `["*"]`, `class` passes with any class, unchecked: the content can use any class of the page's
@@ -438,7 +439,21 @@ var wysiwyg = new WysiwygSanitizerService(options);
    in the component, and leads to another host. For a `returnUrl`, use ASP.NET Core's `Url.IsLocalUrl`.
 6. **Turn `SafeMode` on for user content** — it is the v5 default; leave it off only for trusted content that needs
    frames or forms, and limit the destinations with the CSP `frame-src` and `form-action`.
-7. **Limit the size of the input** — the work limit is proportional to the input, so a large HTML still costs in
+7. **Limit the CSS of user content** — the default list accepts `position`, `z-index` and `opacity`: an element of the
+   sanitized HTML can cover the page, even invisible, and take the clicks. The fix of the default list comes in 5.2.0,
+   planned for January 3, 2027. Until then, allow only the formatting you use:
+
+   ```json
+   {
+     "Sanitizers": {
+       "Html": {
+         "AllowedCssProperties": ["color", "background-color", "font-weight", "font-style", "text-align"]
+       }
+     }
+   }
+   ```
+
+8. **Limit the size of the input** — the work limit is proportional to the input, so a large HTML still costs in
    proportion to its size.
 
 ---

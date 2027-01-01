@@ -182,6 +182,21 @@ public class HtmlSanitizerServiceTests
     Assert.Equal("<iframe src=\"https://tooark.com/\"></iframe>", resultado);
   }
 
+  // Testa se a lista de CSS que o README recomenda mantém a formatação e tira o que deixa um elemento cobrir a página
+  [Fact]
+  public void Sanitize_ShouldKeepOnlyFormatting_WithTheRecommendedCssList()
+  {
+    // Arrange
+    var sanitizador = Criar(new HtmlOptions { AllowedCssProperties = ["color", "background-color", "font-weight", "font-style", "text-align"] });
+    const string formatacao = "color: rgba(255, 0, 0, 1); background-color: rgba(0, 0, 255, 1); font-weight: bold; font-style: italic; text-align: center";
+
+    // Act
+    var resultado = sanitizador.Sanitize($"<p style=\"position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9; opacity: 0; {formatacao}\">x</p>");
+
+    // Assert
+    Assert.Equal($"<p style=\"{formatacao}\">x</p>", resultado);
+  }
+
   // Testa se o contenteditable sai por padrão e só fica quando liberado na lista de atributos
   [Fact]
   public void Sanitize_ShouldRemoveContentEditable_UnlessAllowed()
