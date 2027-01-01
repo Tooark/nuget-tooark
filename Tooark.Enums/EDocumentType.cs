@@ -213,8 +213,15 @@ public sealed class EDocumentType
     var digit1 = sum1 % 11;
     var digit2 = sum2 % 11;
 
-    // Verifica se os dígitos verificadores são 10
-    digit1 = digit1 == 10 ? 0 : digit1;
+    // Verifica se o primeiro dígito verificador é 10
+    if (digit1 == 10)
+    {
+      // O 10 vira 0, e o segundo dígito perde 2: somar 9 é subtrair 2 sem sair do módulo 11
+      digit1 = 0;
+      digit2 = (digit2 + 9) % 11;
+    }
+
+    // Verifica se o segundo dígito verificador é 10
     digit2 = digit2 == 10 ? 0 : digit2;
 
     // Verifica se os dígitos verificadores são iguais aos dígitos da CNH
