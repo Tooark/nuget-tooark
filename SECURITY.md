@@ -44,13 +44,13 @@ All packages in this repository share one version number and are released
 together. Security fixes are published as a new patch of the **current major
 line** on NuGet.
 
-| Version | Supported                                           |
-| ------- | --------------------------------------------------- |
-| 5.x     | ✅ Active — features, bug fixes and security fixes  |
-| 4.x     | ⚠️ Security fixes only, until April 30, 2027 (`v4`) |
-| 3.x     | ⚠️ Security fixes only, until December 2026 (`v3`)  |
-| 2.x     | ⚠️ Security fixes only, until December 2026 (`v2`)  |
-| ≤ 1.x   | ❌ End of life — please upgrade                     |
+| Version | Supported                                                |
+| ------- | -------------------------------------------------------- |
+| 5.x     | ✅ Active — features, bug fixes and security fixes       |
+| 4.x     | ⚠️ Security fixes only, until April 30, 2027 (`v4`)      |
+| 3.x     | ❌ End of life on December 31, 2026 (last version 3.3.9) |
+| 2.x     | ❌ End of life on December 31, 2026 (last version 2.3.8) |
+| ≤ 1.x   | ❌ End of life — please upgrade                          |
 
 Packages target `net10.0`. When a .NET runtime reaches end of support by
 Microsoft, the corresponding target framework stops receiving security fixes
@@ -60,6 +60,11 @@ the 4.x line still targets it, and v5 targets `net10.0` only.
 Until April 30, 2027, the 4.x line receives dependency updates that fix
 vulnerabilities and fixes for flaws of high or critical severity in the code of
 the packages. After that date it is end of life. New features go to 5.x.
+
+Nothing is released for the 3.x and 2.x lines after December 31, 2026, not even
+security fixes. Applications on them should move to 5.x, which requires .NET 10.
+There is no need to stop at 4.x: the 5.0.0 release notes have a
+[section for 3.x and 2.x users](Notes/v5.0.0.md#vindo-da-3x) (in Portuguese).
 
 Always update to the latest version before reporting a bug or vulnerability.
 
