@@ -1,5 +1,7 @@
 # Tooark
 
+> ⚠️ **Fim de suporte:** a linha 3.x tem suporte até **31/12/2026**, e a 3.3.9 é a última versão. Migre para a linha 5.x, que exige o .NET 10, seguindo o [guia de migração](https://github.com/Tooark/nuget-tooark/blob/main/Notes/v5.0.0.md#vindo-da-3x).
+
 ## Sobre o Projeto
 
 Tooark é uma biblioteca voltada para projetos .NET, oferecendo uma coleção de pacotes modulares que facilitam o desenvolvimento de aplicações robustas e escaláveis. Cada pacote foi projetado para atender a necessidades específicas, como validações, notificações, manipulação de objetos de valor, entre outros.

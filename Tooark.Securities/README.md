@@ -1,5 +1,7 @@
 # Tooark.Securities
 
+> ⚠️ **Fim de suporte:** a linha 3.x tem suporte até **31/12/2026**, e a 3.3.9 é a última versão. Migre para a linha 5.x, que exige o .NET 10, seguindo o [guia de migração](https://github.com/Tooark/nuget-tooark/blob/main/Notes/v5.0.0.md#vindo-da-3x).
+
 Biblioteca de segurança para aplicações .NET, fornecendo serviços de **criptografia AES** e **autenticação JWT** com suporte a múltiplos algoritmos.
 
 ## 📦 Conteúdo do Pacote
@@ -62,7 +64,7 @@ Configuração exemplo para token JWT com algoritmos simétricos (utiliza _Secre
     "Secret": "sua-chave-secreta-com-pelo-menos-32-caracteres",
     "Issuer": "sua-aplicacao",
     "Audience": "seus-clientes",
-    "Expires": 60
+    "ExpirationTime": 60
   }
 }
 ```
@@ -77,7 +79,7 @@ Configuração exemplo para token JWT com algoritmos assimétricos (_PrivateKey_
     "PublicKey": "sua-chave-publica-em-base64",
     "Issuer": "sua-aplicacao",
     "Audience": "seus-clientes",
-    "Expires": 60
+    "ExpirationTime": 60
   }
 }
 ```
@@ -188,7 +190,7 @@ var app = builder.Build();
     "Secret": "minha-chave-secreta-super-segura-32chars",
     "Issuer": "minha-api",
     "Audience": "meus-clientes",
-    "Expires": 60
+    "ExpirationTime": 60
   }
 }
 ```
@@ -203,7 +205,7 @@ var app = builder.Build();
     "PublicKey": "MIIBIjANBgkqhkiG9w...chave-publica-base64...",
     "Issuer": "minha-api",
     "Audience": "meus-clientes",
-    "Expires": 60
+    "ExpirationTime": 60
   }
 }
 ```
@@ -428,7 +430,7 @@ openssl pkcs8 -topk8 -nocrypt -in ec_private.pem -out ec_private_pkcs8.pem
 ### JWT
 
 1. **Use algoritmos assimétricos (RS/PS/ES) em produção** - Permite validar tokens sem expor a chave de assinatura
-2. **Configure `Expires` apropriadamente** - Tokens de curta duração são mais seguros
+2. **Configure `ExpirationTime` apropriadamente** - O valor é em minutos, e o padrão é 5. Tokens de curta duração são mais seguros
 3. **Use `Issuer` e `Audience`** - Previne uso indevido de tokens entre aplicações
 4. **Armazene chaves em Secret Manager** - Nunca commite chaves no código fonte
 

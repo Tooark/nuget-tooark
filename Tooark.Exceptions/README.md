@@ -1,5 +1,7 @@
 # Tooark.Exceptions
 
+> ⚠️ **Fim de suporte:** a linha 3.x tem suporte até **31/12/2026**, e a 3.3.9 é a última versão. Migre para a linha 5.x, que exige o .NET 10, seguindo o [guia de migração](https://github.com/Tooark/nuget-tooark/blob/main/Notes/v5.0.0.md#vindo-da-3x).
+
 Biblioteca que fornece exceções padronizadas para projetos .NET, com mapeamento para status HTTP e suporte a múltiplas formas de construção de mensagens de erro.
 
 ## Conteúdo
