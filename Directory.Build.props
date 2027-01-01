@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Version>3.3.8</Version>
+    <Version>3.3.9</Version>
     <Owners>Tooark</Owners>
     <Company>Tooark</Company>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -16,6 +16,11 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU5104</WarningsNotAsErrors>
     <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!--
+      O SDK 10 tira do grafo os pacotes que o runtime já traz, e com eles o pino do System.Text.RegularExpressions, que
+      então não chega ao pacote publicado. Um projeto só net8.0 não tem essa poda e resolvia a versão anterior.
+    -->
+    <RestoreEnablePackagePruning Condition="'$(TargetFramework)' == 'net8.0'">false</RestoreEnablePackagePruning>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
